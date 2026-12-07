@@ -1,4 +1,4 @@
-import { defineElement, escapeHtml, type RenderContext } from '@hp/core';
+import { defineElement, escapeHtml, type RenderContext, type SchemaNode } from '@hp/core';
 
 const n = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -82,6 +82,20 @@ export const vlineElement = defineElement({
   name: '竖线',
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 0.75, borderColor: '#000000' },
+  schema: [
+    { kind: 'field', key: 'borderWidth', label: '线宽', control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 } },
+    {
+      kind: 'field', key: 'borderStyle', label: '线型', control: {
+        type: 'select',
+        options: [
+          { label: '实线', value: 'solid' },
+          { label: '虚线', value: 'dashed' },
+          { label: '点线', value: 'dotted' },
+        ],
+      },
+    },
+    { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
+  ],
   render(ctx: RenderContext) {
     const o = ctx.options;
     return {
@@ -90,11 +104,29 @@ export const vlineElement = defineElement({
   },
 });
 
+/** rect / oval 共用的边框 + 填充属性面板（旧引擎二者属性一致） */
+const SHAPE_SCHEMA: SchemaNode[] = [
+  { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 } },
+  {
+    kind: 'field', key: 'borderStyle', label: '线型', control: {
+      type: 'select',
+      options: [
+        { label: '实线', value: 'solid' },
+        { label: '虚线', value: 'dashed' },
+        { label: '点线', value: 'dotted' },
+      ],
+    },
+  },
+  { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
+  { kind: 'field', key: 'backgroundColor', label: '填充颜色', control: { type: 'color' } },
+];
+
 export const rectElement = defineElement({
   type: 'rect',
   name: '矩形',
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
+  schema: [...SHAPE_SCHEMA],
   render(ctx: RenderContext) {
     const o = ctx.options;
     const bw = n(o.borderWidth, 1);
@@ -111,6 +143,7 @@ export const ovalElement = defineElement({
   name: '椭圆',
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
+  schema: [...SHAPE_SCHEMA],
   render(ctx: RenderContext) {
     const o = ctx.options;
     const bw = n(o.borderWidth, 1);

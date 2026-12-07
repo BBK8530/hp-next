@@ -154,3 +154,38 @@ describe('新元素注册即可被设计器渲染（验收锚点）', () => {
     expect(el.options.height).toBe(30);
   });
 });
+
+describe('内置元素的设计器元数据契约', () => {
+  // 设计器通用性的前提：每种元素都得有 name / schema（哪怕平铺），
+  // 否则属性面板只剩公共布局组，用户无法编辑该元素特有属性。
+  // 曾漏掉 vline/rect/oval 的 schema，这里钉死防回归。
+  const TYPES = [
+    'text', 'seal', 'longText', 'table', 'pageNumber',
+    'barcode', 'qrcode', 'image', 'hline', 'vline', 'rect', 'oval', 'html',
+  ];
+
+  for (const type of TYPES) {
+    it(`${type} 具备 name + schema（属性面板可编辑）`, () => {
+      const def = defaultRegistry.get(type);
+      expect(def, `注册表缺少 ${type}`).toBeDefined();
+      expect(def!.name, `${type} 缺少 name`).toBeTruthy();
+      expect(def!.schema, `${type} 缺少 schema，属性面板会空白`).toBeDefined();
+      expect(def!.schema!.length, `${type} schema 为空`).toBeGreaterThan(0);
+    });
+  }
+
+  it('形状元素暴露边框属性，rect/oval 还暴露填充色', () => {
+    const keys = (type: string) =>
+      (defaultRegistry.get(type)!.schema ?? [])
+        .filter((n) => n.kind === 'field')
+        .map((n) => (n as { key: string }).key);
+    for (const t of ['hline', 'vline', 'rect', 'oval']) {
+      expect(keys(t)).toContain('borderWidth');
+      expect(keys(t)).toContain('borderStyle');
+      expect(keys(t)).toContain('borderColor');
+    }
+    for (const t of ['rect', 'oval']) {
+      expect(keys(t), `${t} 缺少填充色属性`).toContain('backgroundColor');
+    }
+  });
+});

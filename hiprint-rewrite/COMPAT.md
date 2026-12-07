@@ -183,6 +183,12 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 - 组件库由 `registry.list()` 分组生成，属性面板由元素 `schema` 生成 —— 新增元素只写
   `defineElement(...)`，设计器零改动（印章组件端到端验收通过）。
 - 验收入口：`designer.html`；端到端脚本 `tools/designer-check.mjs`（11 项全绿）。
+- **全元素类型覆盖验收**：`tools/designer-elements.mjs` 遍历注册表全部 13 种元素，
+  逐一验证组件库出现、双击新增、设计态渲染无兜底、属性面板有专属 schema 字段、
+  改 X 写回模板并撤销恢复（16 项全绿）。发现并修复：`vline` / `rect` / `oval`
+  原缺 `schema`（属性面板只剩公共布局组，无法改线宽/颜色）—— 已在 `basics.ts`
+  补齐边框三件套，`rect` / `oval` 另补旧引擎的 `backgroundColor` 填充色；
+  `tests/designer.test.ts` 新增元数据契约测试防回归。
 
 **第一版未做**：多选、对齐分布、标尺、右键菜单、删除整页/批量清空、多面板切换 UI、
 `coordinate` / `widthHeight` / `optionsGroup` 等更细的设计器专用控件。
