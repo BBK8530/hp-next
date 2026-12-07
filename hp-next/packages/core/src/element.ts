@@ -110,6 +110,13 @@ export interface ElementDefinition {
   name: string;
   group?: string;
   defaultOptions?: Record<string, unknown>;
+  /**
+   * 从组件库拖入画布时的初始尺寸（pt）。
+   *
+   * 设计器不硬编码任何元素尺寸——新增元素只要在这里声明，拖入即得到正确的外框。
+   * 不填时设计器按 type 用一套兜底尺寸，但自定义组件建议显式给出。
+   */
+  defaultSize?: { width: number; height: number };
   schema?: SchemaNode[];
   render: (ctx: RenderContext) => RenderResult | Promise<RenderResult>;
   /**

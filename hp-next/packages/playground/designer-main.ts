@@ -1,0 +1,86 @@
+/**
+ * 设计器演示入口：加载一个 fixture 作为初始模板，接回现有 renderTemplate 预览。
+ *
+ * 验收锚点：印章组件在注册表里就是 defineElement({...}) 一个对象，
+ * 这里不写任何「印章专用」代码，它照样出现在组件库、可拖入、改色、撤销、保存、打印。
+ */
+import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type LegacyTemplate } from '@hp/core';
+import '@hp/elements';
+import { createDesigner } from '@hp/designer';
+import { downloadPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
+
+const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
+  string,
+  { default: { id: string; name: string; json: LegacyTemplate; printData: Record<string, unknown>; extendCss?: string } }
+>;
+const list = Object.entries(fixtures)
+  .filter(([p]) => !p.includes('/_'))
+  .map(([p, m]) => ({ path: p, ...m.default }))
+  .sort((a, b) => a.id.localeCompare(b.id));
+
+let current = list[0]!;
+const container = document.getElementById('designer-root')!;
+
+const runner = new InlineRunner();
+const measurer = new CanvasMeasurer();
+let htmlMeasurer = new DomHtmlMeasurer(current.extendCss);
+let lastCss = '';
+let lastW = 595.28;
+let lastH = 841.89;
+let previewHtml = '';
+
+// 预览面板（复用现有渲染链路），挂在页面底部
+const previewBox = document.createElement('div');
+previewBox.style.cssText = 'position:fixed;right:0;top:0;width:520px;height:100vh;overflow:auto;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12);display:none;padding:12px';
+previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+  <strong style="font-weight:600">预览</strong>
+  <button data-p="close">关闭</button>
+  <button data-p="print">打印</button>
+  <button data-p="pdf">PDF</button>
+  <span data-p="status" style="font-size:12px;color:#6b7280"></span>
+</div><div data-p="stage"></div>`;
+document.body.appendChild(previewBox);
+
+const designer = createDesigner({
+  container,
+  template: JSON.parse(JSON.stringify(current.json)) as LegacyTemplate,
+  data: current.printData,
+  extendCss: current.extendCss,
+  fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
+});
+
+async function renderPreview() {
+  const res = await renderTemplate(designer.template, current.printData, {
+    runner, measurer, htmlMeasurer, extendCss: current.extendCss,
+  });
+  previewHtml = res.html;
+  lastCss = res.css;
+  lastW = res.pages[0]?.width ?? lastW;
+  lastH = res.pages[0]?.height ?? lastH;
+  previewBox.querySelector('[data-p="stage"]')!.innerHTML = `<style>${res.css}</style>${res.html}`;
+  previewBox.querySelector('[data-p="status"]')!.textContent = `${res.pages.length} 页`;
+}
+
+designer.onPreview = () => {
+  previewBox.style.display = 'block';
+  void renderPreview();
+};
+
+previewBox.querySelector('[data-p="close"]')!.addEventListener('click', () => {
+  previewBox.style.display = 'none';
+});
+previewBox.querySelector('[data-p="print"]')!.addEventListener('click', () => {
+  if (previewHtml) void printViaBrowser({ html: previewHtml, css: lastCss, widthPt: lastW, heightPt: lastH, title: current.name });
+});
+previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
+  if (!previewHtml) return;
+  const status = previewBox.querySelector('[data-p="status"]')!;
+  status.textContent = '生成中…';
+  void downloadPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf`, css: lastCss })
+    .then(() => { status.textContent = 'PDF 已生成'; });
+});
+
+console.table(list.map((f) => f.id));
+
+// 调试/验收入口：暴露实时模板引用，便于自动化断言属性写回
+(window as unknown as { __designerTemplate?: LegacyTemplate }).__designerTemplate = designer.template;

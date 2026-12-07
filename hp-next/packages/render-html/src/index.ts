@@ -1,5 +1,5 @@
 import type { LayoutPage, LayoutResult } from '@hp/core';
-import { layoutTemplate, stripStyleTag, type LegacyTemplate, type PrintData } from '@hp/core';
+import { elementBoxTag, layoutTemplate, stripStyleTag, type LegacyTemplate, type PrintData } from '@hp/core';
 
 export const BASE_CSS = `
 .hp-root { margin: 0; padding: 0; }
@@ -27,14 +27,7 @@ export const BASE_CSS = `
 
 export function renderPage(page: LayoutPage): string {
   const els = page.elements
-    .map((el) => {
-      // 旋转是 CSS transform（旧引擎同样如此）：只影响绘制，不影响布局盒与分页
-      const rotate = el.rotate ? `;transform:rotate(${el.rotate}deg)` : '';
-      // 通用盒样式（背景 / 边框 / 内边距 / z-index / 文本修饰），由 core 算好
-      const box = el.boxStyle ? `;${el.boxStyle}` : '';
-      const wrap = el.wrap ? ` data-wrap="${el.wrap}"` : '';
-      return `<div class="hp-el hp-el-${el.type}"${wrap} style="left:${el.x}pt;top:${el.y}pt;width:${el.w}pt;height:${el.h}pt${box}${rotate}">${el.html}</div>`;
-    })
+    .map((el) => `${elementBoxTag(el)}${el.html}</div>`)
     .join('');
   // 水印层放在最前面，保证元素都压在它上面
   const wm = page.watermark ?? '';

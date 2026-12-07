@@ -172,10 +172,23 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 
 （`borderStyle` 经源码核对是线/形控件属性，不是列级属性；线/形元素早已实现，见第二节。）
 
-### C 级 — 设计器专用（M2 再做）
+### C 级 — 设计器专用
 
-`coordinate`、`widthHeight`、`optionsGroup`、`pageBreak`、`showInPage`、`unShowInPage`、
-`axis`、`dataType`、`orient`、`panelPaperRule`、`panelPageRule`、`panelLayoutOptions`
+**M2 第一版已实现（`@hp/designer`，vertical slice）**：拖入/双击组件库新增、单选、
+移动、8 向缩放、吸附对齐线、schema 驱动属性面板、删除、撤销重做（命令模式 + 连续操作合并）、
+缩放、保存 JSON、接回现有预览/打印/PDF。
+
+- 画布复用 `def.render` + `elementBoxTag`，与打印同源（所见即所得），不调用 `layoutTemplate`。
+- 文档模型就是 `LegacyTemplate` JSON 本身，无转换层；命令持有元素对象引用，增删不漂移。
+- 组件库由 `registry.list()` 分组生成，属性面板由元素 `schema` 生成 —— 新增元素只写
+  `defineElement(...)`，设计器零改动（印章组件端到端验收通过）。
+- 验收入口：`designer.html`；端到端脚本 `tools/designer-check.mjs`（11 项全绿）。
+
+**第一版未做**：多选、对齐分布、标尺、右键菜单、删除整页/批量清空、多面板切换 UI、
+`coordinate` / `widthHeight` / `optionsGroup` 等更细的设计器专用控件。
+
+**仍属设计器专用、渲染无关（未做）**：`pageBreak`、`showInPage`、`unShowInPage`、`axis`、
+`dataType`、`orient`、`panelPaperRule`、`panelPageRule`、`panelLayoutOptions`
 
 ---
 

@@ -447,7 +447,7 @@ export async function layoutTemplate(
           h: seg.height,
           html: seg.html,
           ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
-          ...extraBoxOf(el.options, String(el.printElementType?.type ?? 'unknown')),
+          ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
         });
       }
 
@@ -513,7 +513,7 @@ export async function layoutTemplate(
         h: res.height ?? ctx.height,
         html: res.html,
         ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
-        ...extraBoxOf(el.options, String(el.printElementType?.type ?? 'unknown')),
+        ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
       });
     } catch (e) {
       warnings.push(`元素 "${d.def.type}"（${d.key}）渲染失败：${(e as Error).message}`);
@@ -549,8 +549,8 @@ export async function layoutTemplate(
   return { pages, warnings, codeErrors };
 }
 
-/** 盒样式与换行模式（空值不写，避免污染 DOM） */
-function extraBoxOf(
+/** 盒样式与换行模式（空值不写，避免污染 DOM）；设计器与打印共用同一套 */
+export function elementBoxStyleOf(
   options: Record<string, unknown>,
   type: string,
 ): { boxStyle?: string; wrap?: string } {
