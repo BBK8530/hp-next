@@ -1,4 +1,4 @@
-import { DomHtmlMeasurer, InlineRunner, defaultRegistry, type LegacyTemplate } from '@hp/core';
+import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, defaultRegistry, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
 import { BASE_CSS, printViaBrowser, renderTemplate } from '@hp/render-html';
 
@@ -31,6 +31,8 @@ for (const f of list) {
 }
 
 const runner = new InlineRunner();
+// 浏览器里用 canvas 真实量字宽；Node 下没有 canvas 会自动退回估算
+const measurer = new CanvasMeasurer();
 // renderFormatter 这类「返回自定义 HTML」的属性只能靠真实 DOM 量高度
 const htmlMeasurer = new DomHtmlMeasurer();
 
@@ -41,7 +43,7 @@ function setStatus(html: string) {
 async function draw() {
   const tpl = injected ? withSeal(current.json) : current.json;
   const t0 = performance.now();
-  const res = await renderTemplate(tpl, current.printData, { runner, htmlMeasurer });
+  const res = await renderTemplate(tpl, current.printData, { runner, measurer, htmlMeasurer });
   const ms = (performance.now() - t0).toFixed(1);
 
   stage.innerHTML = `<style>${BASE_CSS}</style>` + res.html;

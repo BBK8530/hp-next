@@ -139,3 +139,24 @@ describe('布局与输出', () => {
     expect((res.html.match(/class="hp-page"/g) ?? []).length).toBe(2);
   });
 });
+
+describe('styler 参数位置（旧签名 value, options, $el, templateData）', () => {
+  it('第 4 参是 templateData，第 3 参是 undefined（纯函数拿不到活 DOM）', async () => {
+    const t = tpl([
+      {
+        options: {
+          left: 0,
+          top: 0,
+          width: 100,
+          height: 20,
+          field: 'n',
+          styler: 'function (v, o, el, d) { return { color: d.color, opacity: el === undefined ? 0.5 : 0.9 } }',
+        },
+        printElementType: { type: 'text' },
+      },
+    ]);
+    const res = await renderTemplate(t, { n: 1, color: '#123456' });
+    expect(res.html).toContain('color:#123456');
+    expect(res.html).toContain('opacity:0.5');
+  });
+});

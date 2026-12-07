@@ -91,7 +91,10 @@ export async function layoutTemplate(
         sites.push({ key, prop: 'formatter', src: el.options.formatter, args: [raw, el.options, data] });
       }
       if (typeof el.options.styler === 'string' && el.options.styler.trim()) {
-        sites.push({ key, prop: 'styler', src: el.options.styler, args: [raw, el.options, data] });
+        // 旧签名 (value, options, $el, templateData)：第 3 参是真实 jQuery 元素。
+        // 我们的 render 是纯函数、拿不到活 DOM，这里显式传 undefined，
+        // 保证第 4 参 templateData 落在正确位置（之前错位是真实 bug）。
+        sites.push({ key, prop: 'styler', src: el.options.styler, args: [raw, el.options, undefined, data] });
       }
       collectCodeSources(el.options, innerSources);
     });
