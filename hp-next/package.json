@@ -25,6 +25,7 @@
     "vitest": "^2.1.8"
   },
   "dependencies": {
+    "bwip-js": "^4.11.4",
     "vue-plugin-hiprint": "^0.0.62"
   }
 }

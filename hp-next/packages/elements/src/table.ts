@@ -1,3 +1,4 @@
+import { codeSvg } from './codes.js';
 import {
   defineElement,
   escapeHtml,
@@ -50,6 +51,11 @@ interface ColDef {
   styler2?: string;
   /** 表头单元格样式（旧引擎 column.stylerHeader） */
   stylerHeader?: string;
+  barcodeType?: string;
+  qrcodeType?: string;
+  scale?: number;
+  /** 旧引擎的列高，条码列用它撑高 */
+  tableColumnHeight?: number;
 }
 
 /** 展开 colspan 之后的一个「数据列」 */
@@ -211,14 +217,6 @@ function paintCell(
     }
   }
   const style = styles.join(';');
-  const unsupported = (what: string): CellPaint => ({
-    html: escapeHtml(`${rawValue ?? ''}`),
-    height: m.lineHeight + m.cellExtra,
-    lines: [String(rawValue ?? '')],
-    splittable: !!rawValue,
-    style,
-  });
-
   // 列内容类型：旧引擎支持 sequence / barcode / qrcode / image
   if (slot.textType === 'sequence') {
     const text = String(rowIndex + 1);
@@ -235,8 +233,21 @@ function paintCell(
     };
   }
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
-    // 未实现：明确降级为文本，而不是静默画错（M4 待补 SVG 编码器）
-    return unsupported(slot.textType);
+    const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+    const svg = codeSvg(text, {
+      symbology: String(
+        slot.def?.barcodeType ?? slot.def?.qrcodeType ?? (slot.textType === 'qrcode' ? 'qrcode' : 'code128'),
+      ),
+      scale: num(slot.def?.scale, 2),
+    });
+    return {
+      html: svg ?? escapeHtml(text),
+      // 旧引擎用 tableColumnHeight 撑高条码行，默认 30pt
+      height: Math.max(m.lineHeight + m.cellExtra, num(slot.def?.tableColumnHeight, 30)),
+      lines: [],
+      splittable: false,
+      style,
+    };
   }
 
   // formatter2(value, row, index, options)：只改值，不改渲染方式
@@ -559,11 +570,6 @@ function build(ctx: RenderContext) {
   }
 
   const warnings: string[] = [];
-  slots.forEach((slot, i) => {
-    if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
-      warnings.push(`第 ${i + 1} 列 tableTextType=${slot.textType} 尚未实现，已降级为纯文本`);
-    }
-  });
 
   return {
     rows,

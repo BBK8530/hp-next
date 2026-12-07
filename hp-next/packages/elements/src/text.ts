@@ -1,4 +1,5 @@
 import { defineElement, escapeHtml, type RenderContext } from '@hp/core';
+import { codeSvg, isMatrixCode } from './codes.js';
 
 const n = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -77,6 +78,26 @@ export const textElement = defineElement({
   render(ctx: RenderContext) {
     const o = ctx.options;
     const raw = ctx.value;
+
+    // 旧引擎允许 text 元素通过 textType 直接画条码/二维码（template1 就是这种写法）
+    const textType = String(o.textType ?? 'text');
+    if (textType === 'barcode' || textType === 'qrcode') {
+      // 没有绑定 field 时，码值常写在 title / testData 上（template1 正是如此）
+      const source = raw ?? o.testData ?? o.title;
+      const text = source === undefined || source === null ? '' : String(source);
+      const svg = codeSvg(text, {
+        symbology: String(o.barcodeType ?? o.qrcodeType ?? (textType === 'qrcode' ? 'qrcode' : 'code128')),
+        scale: n(o.scale, 2),
+        includeText: !!o.includeText,
+      });
+      if (svg) {
+        return { html: `<div style="width:100%;height:100%;${ctx.style}">${svg}</div>` };
+      }
+      return {
+        html: `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${ctx.style}">码生成失败：${escapeHtml(text)}</div>`,
+      };
+    }
+    void isMatrixCode;
     const text = raw === undefined || raw === null ? '' : String(raw);
     const showTitle = !o.hideTitle && o.title;
     const vAlign = String(o.textContentVerticalAlign ?? 'middle');

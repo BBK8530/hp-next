@@ -78,7 +78,8 @@ tools/
 | 合并块分页 | ✅ 块原子不拆页；块高于一页时降级按行切，并在页边界截断 rowspan + 补续接单元格 |
 | 旧模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
 | 列级代码属性 | ✅ `formatter2`（改值）、`styler2`（单元格样式）、`stylerHeader`（表头样式）、`rowStyler`（行样式） |
-| 列内容类型 | ✅ `tableTextType`：`sequence`（行号）、`text`、`image`；`barcode`/`qrcode` 明确告警并降级为文本 |
+| 列内容类型 | ✅ `tableTextType`：`sequence`（行号）、`text`、`image`、`barcode`、`qrcode` |
+| 条码 / 二维码 | ✅ 独立元素 `barcode` / `qrcode`，以及 text 元素的 `textType`；统一输出**矢量 SVG**（bwip-js，Node 可跑） |
 | 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
 | 打印 | ✅ iframe 独立文档 |
 | 元素覆盖 | 10/13（缺 barcode、qrcode；table 无合并/分组） |
@@ -100,7 +101,7 @@ tools/
 |---|---|---|
 | `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
 | 行高模型与旧引擎不同 | template7：我们 7 页（45 行/页、15.6pt/行），旧引擎 16 页（约 19 行/页、约 37pt/行）。旧引擎未设 `tableBodyRowHeight` 时的默认行高来源尚未定位；template3 设了 30，我们已对齐 | 待定（需要更多样本反推） |
-| barcode / qrcode 未实现 | 列级 `tableTextType=barcode/qrcode` 与 text 元素的 `textType` 均未实现，当前明确告警并降级为文本 | M4（D3） |
+| ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
 | 未做像素 diff | 只能证明几何一致，不能证明观感一致；需等表格行高模型对齐后再上 | M1 之后 |
 
 ## 超高行的处理策略

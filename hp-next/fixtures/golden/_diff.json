@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T07:32:03.156Z",
+  "generatedAt": "2026-12-07T07:36:20.526Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -60,7 +60,7 @@
       "autoHeight": 1,
       "unsupported": 0,
       "blocked": "renderFormatter",
-      "newPages": 1
+      "newPages": 2
     },
     {
       "id": "template3",

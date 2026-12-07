@@ -296,11 +296,62 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(res.pages[0]!.elements[0]!.html).toContain('background:#fafafa');
   });
 
-  it('barcode / qrcode 列明确降级为文本并告警，不静默画错', async () => {
+  it('barcode 列输出矢量 SVG，且不再降级为文本', async () => {
     const res = await mk([
-      { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode' },
+      { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode', barcodeType: 'code128' },
     ]);
-    expect(res.warnings.some((w) => /tableTextType=barcode 尚未实现/.test(w))).toBe(true);
-    expect(res.pages[0]!.elements[0]!.html).toContain('>A0<');
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<svg');
+    expect(res.warnings).toHaveLength(0);
+  });
+
+  it('qrcode 列输出矢量 SVG', async () => {
+    const res = await mk([
+      { title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode' },
+    ]);
+    expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
+  });
+});
+
+describe('条码 / 二维码元素', () => {
+  it('barcode 元素输出 SVG（矢量，可进 PDF）', async () => {
+    const res = await layoutTemplate(
+      panel([
+        {
+          options: { left: 20, top: 20, width: 160, height: 40, field: 'code', barcodeType: 'code128' },
+          printElementType: { type: 'barcode' },
+        },
+      ]),
+      { code: 'HP-2026-0001' },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<svg');
+    expect(html).toContain('viewBox');
+  });
+
+  it('text 元素通过 textType 画二维码（template1 的写法）', async () => {
+    const res = await layoutTemplate(
+      panel([
+        {
+          options: { left: 20, top: 20, width: 60, height: 60, field: 'url', textType: 'qrcode' },
+          printElementType: { type: 'text' },
+        },
+      ]),
+      { url: 'https://example.com/print' },
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
+  });
+
+  it('空值时显示明确提示，不是白块', async () => {
+    const res = await layoutTemplate(
+      panel([
+        {
+          options: { left: 20, top: 20, width: 100, height: 40, field: 'code' },
+          printElementType: { type: 'barcode' },
+        },
+      ]),
+      { code: '' },
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
   });
 });
