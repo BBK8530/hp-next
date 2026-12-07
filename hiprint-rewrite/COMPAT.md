@@ -108,8 +108,8 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `tableHeaderFontSize` / `tableHeaderFontWeight` | ✅ | 表头字号/字重，默认继承正文 + 700 |
 | `autoCompletion` | ✅ | 自动补全：行数不足时补空行撑满可用高度，受 `maxRows` 约束 |
 | `maxRows` | ✅ | 每页最大行数：分页上限 + 补行上限 |
-| `gridColumns` | ❌ | **一行多组**：2/3/4 列并排（数据横向铺开） |
-| `gridColumnsGutter` | ❌ | 多组之间的间距 |
+| `gridColumns` | ✅ | 一行多组 2/3/4：每组独立小表并排，数据按「行×组数+组号」分配；有合并时退化为单组并告警 |
+| `gridColumnsGutter` | ❌ | 多组之间的间距（当前靠边框分隔，未单独支持） |
 | `gridColumnsDirection` | ❌ | 多组排列方向 |
 | `gridColumnsFooterFormatter` | ❌ | 多组的脚函数 |
 | `lHeight` | ❌ | 最低高度 |
@@ -150,7 +150,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | ~~`lHeight`~~ | ✅ longText 已实现 |
 | ~~`autoCompletion`~~ | ✅ 已实现 |
 | ~~`maxRows`~~ | ✅ 已实现 |
-| `gridColumns` | 数据横向铺开成 2/3/4 组，版面结构完全不同 |
+| ~~`gridColumns`~~ | ✅ 已实现（`gridColumnsGutter` / `gridColumnsDirection` 仍缺） |
 
 ### B 级 — 影响视觉，不影响结构
 

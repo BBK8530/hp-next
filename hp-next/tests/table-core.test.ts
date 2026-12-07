@@ -597,3 +597,60 @@ describe('自动补全与每页最大行数', () => {
     expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBe(5);
   });
 });
+
+describe('一行多组（gridColumns）', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ a: `A${i}` }));
+  const mk = (extra: Record<string, unknown> = {}, n = rows.length) =>
+    layoutTemplate(
+      panel(
+        [
+          tableEl({
+            columns: [[{ title: '列', field: 'a', width: 120, checked: true }]],
+            ...extra,
+          }),
+        ],
+        780,
+      ),
+      { rows: rows.slice(0, n) },
+    );
+  /** 取出每个小表里的数据单元格文本 */
+  const cellsOf = (html: string) =>
+    [...html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim());
+
+  it('gridColumns: 3 输出 3 个并排小表，每个 33.33% 宽', async () => {
+    const res = await mk({ gridColumns: 3 });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('display:flex');
+    expect((html.match(/width:33\.333/g) ?? []).length).toBe(3);
+    // 三个表头
+    expect((html.match(/<thead>/g) ?? []).length).toBe(3);
+  });
+
+  it('数据按「行×组数+组号」分配，读起来是左上到右', async () => {
+    const res = await mk({ gridColumns: 3 });
+    const cells = cellsOf(res.pages[0]!.elements[0]!.html);
+    // 12 条按 3 组轮询：组0=A0,A3,A6,A9 组1=A1,A4,A7,A10 组2=A2,A5,A8,A11
+    expect(cells).toHaveLength(12);
+    const group0 = cells.slice(0, 4);
+    expect(group0).toEqual(['A0', 'A3', 'A6', 'A9']);
+    expect(cells.slice(4, 8)).toEqual(['A1', 'A4', 'A7', 'A10']);
+    expect(cells.slice(8)).toEqual(['A2', 'A5', 'A8', 'A11']);
+  });
+
+  it('与合并单元格冲突时退化为单组并告警', async () => {
+    const res = await mk({
+      gridColumns: 3,
+      rowsColumnsMerge: 'function(row, col, colIndex, rowIndex){ return colIndex === 0 && rowIndex === 0 ? [2, 1] : [1, 1] }',
+    });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('display:flex');
+    expect(res.warnings.some((w) => /gridColumns=3 与合并单元格/.test(w))).toBe(true);
+  });
+
+  it('未设置时是单组（默认行为不变）', async () => {
+    const res = await mk();
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('display:flex');
+    expect((html.match(/<thead>/g) ?? []).length).toBe(1);
+  });
+});

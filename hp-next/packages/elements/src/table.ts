@@ -580,6 +580,30 @@ function rowBlocks(vrows: VRow[]): number[][] {
  * 交叉点交给 `border-collapse: collapse` 合并 —— 这样「只要横线」「只要竖线」
  * 这类组合才能表达出来。之前每个 td 都写四边框，等于横竖线绑死在一起。
  */
+/** 一行多组（旧引擎 gridColumns）：每组是一个独立小表，横向并排 */
+function gridColumnsOf(o: Record<string, unknown>): number {
+  return Math.max(1, Math.min(4, Math.trunc(num(o.gridColumns, 1)) || 1));
+}
+
+/**
+ * 按「行 × 组数 + 组号」分配：组内第 k 行取数据第 k*n+g 条，
+ * 视觉上就是从左上往右读（旧引擎注释：从剩余行中取属于本组 gidx % gridColumns === u 的行）。
+ */
+function splitByGroup<T>(list: T[], n: number): T[][] {
+  const out: T[][] = Array.from({ length: n }, () => []);
+  list.forEach((item, i) => out[i % n]!.push(item));
+  return out;
+}
+
+/** 把 n 个小表横向拼起来 */
+function gridWrapHtml(n: number, parts: string[]): string {
+  const width = 100 / n;
+  const cols = parts
+    .map((html) => `<div style="width:${width}%;box-sizing:border-box;overflow:hidden">${html}</div>`)
+    .join('');
+  return `<div style="display:flex;width:100%;align-items:flex-start">${cols}</div>`;
+}
+
 function rowBorderCss(v: unknown, color: string): string {
   const line = `${CELL_BORDER}pt solid ${color}`;
   switch (String(v ?? 'border')) {
@@ -907,13 +931,34 @@ function build(ctx: RenderContext) {
   const fontSize = num(o.fontSize, 12);
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
-  const slots = slotsOf(headerRows, ctx.width as number);
+  let slots = slotsOf(headerRows, ctx.width as number);
   const m = metricsOf(fontSize, pad, o.headerHeight, headerRows.length, {
     bodyRowHeight: o.tableBodyRowHeight,
     headerRowHeight: o.tableHeaderRowHeight,
   });
 
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
+
+  /**
+   * 一行多组（旧引擎 gridColumns）：每组是一个独立小表，只占元素宽度的 1/N。
+   * 所以**列宽必须按 1/N 算**，否则 colgroup 会按整宽分配、后几列被挤出可视区
+   * （踩过：表头只剩第一列）。
+   *
+   * 合并单元格跨组会破坏 rowspan 语义，所以先探一次合并情况；有合并就退化为单组。
+   * 探测只在设置了 gridColumns 时发生，不影响默认路径。
+   */
+  const gridWarnings: string[] = [];
+  let gridN = 1;
+  const wantGrid = gridColumnsOf(o);
+  if (wantGrid > 1) {
+    const probe = computeSpans(rows, slots, mergeFn, ctx.data);
+    if (probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
+      gridWarnings.push(`gridColumns=${wantGrid} 与合并单元格不能同时生效，已退化为单组`);
+    } else {
+      gridN = wantGrid;
+      slots = slotsOf(headerRows, (ctx.width as number) / gridN);
+    }
+  }
 
   /**
    * 分组计划。分组时**每一组单独算合并与序号** —— 旧引擎 createRowTarget 拿到的是
@@ -1194,6 +1239,18 @@ export const tableElement = defineElement({
     const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
     const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
+    /**
+     * 一行多组（旧引擎 gridColumns）。合并单元格跨组会破坏 rowspan 语义，
+     * 所以有合并时退化为单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
+     */
+    let gridN = gridColumnsOf(ctx.options);
+    // 注意别叫 warnings：下面每页的告警也叫 warnings，会遮蔽掉这一条（踩过）
+    const gridWarnings: string[] = [];
+    if (gridN > 1 && vrows.some((v) => v.spans.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
+      gridWarnings.push(`gridColumns=${gridN} 与合并单元格不能同时生效，已退化为单组`);
+      gridN = 1;
+    }
+
     if (!vrows.length) {
       return [
         {
@@ -1219,6 +1276,9 @@ export const tableElement = defineElement({
      */
     const pages: number[][] = [];
     let cur: number[] = [];
+    /** 多组时每组各自累计高度（并排，互不影响） */
+    let groupUsed: number[] = Array.from({ length: gridN }, () => 0);
+    const usedOf = (slot: number) => (gridN > 1 ? groupUsed[slot % gridN]! : groupUsed[0]!);
     let used = 0;
     let pageIdx = 0;
     const flush = () => {
@@ -1226,6 +1286,7 @@ export const tableElement = defineElement({
         pages.push(cur);
         cur = [];
         used = 0;
+        groupUsed = Array.from({ length: gridN }, () => 0);
         pageIdx++;
       }
     };
@@ -1234,13 +1295,16 @@ export const tableElement = defineElement({
       if (blockH <= capAt(pageIdx) + 1e-6) {
         if (cur.length && used + blockH > capAt(pageIdx) + 1e-6) flush();
         if (maxRows && cur.length + block.length > maxRows) flush();
+        if (cur.length && usedOf(cur.length) + blockH > capAt(pageIdx) + 1e-6) flush();
+        for (const vi of block) groupUsed[cur.length % gridN] = usedOf(cur.length) + vrows[vi]!.height;
         cur.push(...block);
         used += blockH;
       } else {
         for (const vi of block) {
           const rh = vrows[vi]!.height;
-          if (cur.length && used + rh > capAt(pageIdx) + 1e-6) flush();
+          if (cur.length && usedOf(cur.length) + rh > capAt(pageIdx) + 1e-6) flush();
           if (maxRows && cur.length >= maxRows) flush();
+          groupUsed[cur.length % gridN] = usedOf(cur.length) + rh;
           cur.push(vi);
           used += rh;
         }
@@ -1298,8 +1362,12 @@ export const tableElement = defineElement({
         }
       }
 
-      return {
-        html: tableHtml(b.slots, vrows, rowIndexes, b.headerRows, {
+      const parts = gridN > 1 ? splitByGroup(rowIndexes, gridN) : [rowIndexes];
+      const bodyHPerGroup = gridN > 1
+        ? Math.max(...parts.map((g) => g.reduce((sum, vi) => sum + vrows[vi]!.height, 0)))
+        : bodyH;
+      const renderGroup = (idx: number[]) =>
+        tableHtml(b.slots, vrows, idx, b.headerRows, {
           showHeader: withHeader,
           fontSize: b.fontSize,
           pad: b.pad,
@@ -1311,9 +1379,12 @@ export const tableElement = defineElement({
           showFooter: withFooter,
           footerExtra,
           padRows,
-        }),
-        height: pt(bodyH + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH),
-        warnings: [...(gi === 0 ? b.warnings : []), ...warnings],
+        });
+
+      return {
+        html: gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup)) : renderGroup(rowIndexes),
+        height: pt(bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH),
+        warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
       };
     });
   },

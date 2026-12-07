@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:15:13.265Z",
+  "generatedAt": "2026-12-07T12:19:30.560Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -43,6 +43,21 @@
       "missing": 0,
       "extra": 0,
       "autoHeight": 0,
+      "unsupported": 0,
+      "blocked": "-",
+      "newPages": 1
+    },
+    {
+      "id": "grid-demo",
+      "oldTotal": 2,
+      "comparable": 1,
+      "mismatch": 0,
+      "blockedDev": 0,
+      "accuracy": "100.0%",
+      "maxDelta": 0,
+      "missing": 0,
+      "extra": 0,
+      "autoHeight": 1,
       "unsupported": 0,
       "blocked": "-",
       "newPages": 1

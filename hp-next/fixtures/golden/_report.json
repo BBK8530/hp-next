@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:08:20.454Z",
+  "generatedAt": "2026-12-07T12:17:24.869Z",
   "report": [
     {
       "id": "all-elements",
@@ -20,6 +20,13 @@
       "ok": true,
       "bytes": 11290,
       "elements": 16,
+      "papers": 2
+    },
+    {
+      "id": "grid-demo",
+      "ok": true,
+      "bytes": 5446,
+      "elements": 41,
       "papers": 2
     },
     {
@@ -53,7 +60,7 @@
     {
       "id": "template3",
       "ok": true,
-      "bytes": 17550,
+      "bytes": 17555,
       "elements": 33,
       "papers": 2
     },
@@ -81,7 +88,7 @@
     {
       "id": "template7",
       "ok": true,
-      "bytes": 254200,
+      "bytes": 252760,
       "elements": 656,
       "papers": 16
     },
