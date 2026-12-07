@@ -184,7 +184,15 @@ export async function layoutTemplate(
           if (!segs.length) segs.push({ html: '', height: pt(0) });
           segments.set(key, segs);
           pageCount = Math.max(pageCount, segs.length);
-          // 只有单页装得下的流式元素才参与补偿；跨页元素的后续元素排布留给 M4
+          /**
+           * 自动高度补偿只对「单页装得下」的元素累加。
+           *
+           * 跨页元素不能用它的段高去推后续元素：元素被推低 → 可用高度变小 → 分页变多
+           * → 段高再变 → 正反馈，实测页数会从 3 页涨到 7 页。
+           * 跨页元素下方的元素现在由「落页归属」保证排在它的最后一页，
+           * 残余的十几~几十 pt 重叠来自行高模型与旧引擎不同（作者是按旧高度画的），
+           * 等行高模型对齐后自然消失 —— 已记录在 README 的已知差距里。
+           */
           if (!isFixed && segs.length === 1) {
             delta += (segs[0]!.height as number) - declaredH;
           }
@@ -198,6 +206,92 @@ export async function layoutTemplate(
         warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
       }
+    }
+
+    /**
+     * pass 1.4：流内纵向避让（整体平移）。
+     *
+     * 为什么整体平移而不是逐个下推：逐个推会破坏作者设计的相对布局，
+     * 还可能把上面的元素推进下方长文本的位置，制造新的重叠（踩过）。
+     * 整体平移保持相对关系，只把「跨页元素下方那一整段」一起挪下去。
+     *
+     * 位置是分段之后才修的，因此不会回头影响分页，不会出现
+     * 「推低 → 可用高度变小 → 段变多 → 再推低」的正反馈（3 页涨到 7 页那个坑）。
+     */
+    {
+      const first = firstMultiPass(segments, `${pi}`);
+      if (first >= 0) {
+        const flowSegs = segments.get(`${pi}:${first}`)!;
+        const flowEl = els[first]!;
+        const flowY = yByKey.get(`${pi}:${first}`) ?? numOr(flowEl.options.top, 0);
+        const flowBottom = flowY + (flowSegs[flowSegs.length - 1]!.height as number);
+
+        const trailing: Array<{ key: string; y: number; h: number }> = [];
+        for (let ei = first + 1; ei < els.length; ei++) {
+          const key = `${pi}:${ei}`;
+          const segs = segments.get(key);
+          if (!segs?.length) continue;
+          trailing.push({
+            key,
+            y: yByKey.get(key) ?? numOr(els[ei]!.options.top, 0),
+            h: segs.length === 1 ? (segs[0]!.height as number) : (segs[segs.length - 1]!.height as number),
+          });
+        }
+
+        if (trailing.length) {
+          const minTop = Math.min(...trailing.map((t) => t.y));
+          const maxBottom = Math.max(...trailing.map((t) => t.y + t.h));
+          const wanted = Math.max(0, flowBottom + 2 - minTop);
+          const capacity = Math.max(0, (footer as number) - maxBottom - 2);
+          const shift = Math.min(wanted, capacity);
+          if (shift > 0.5) for (const t of trailing) yByKey.set(t.key, t.y + shift);
+          if (wanted > capacity + 0.5) {
+            warnings.push(
+              `panel[${pi}] 表格下方内容需要下移 ${wanted.toFixed(1)}pt 才能避开表格，` +
+                `但页脚只容得下 ${capacity.toFixed(1)}pt，已按可用空间平移 ${shift.toFixed(1)}pt`,
+            );
+          }
+        }
+      }
+    }
+
+    /**
+     * pass 1.5：决定每个元素落哪几页。
+     *
+     * 旧引擎的行为（实测 template1）：表格上方的标题/页眉线在每页重复，
+     * 表格下方的备注只跟在表格**最后**一页上。之前我们让所有元素在每页重复，
+     * 结果是「多页表格之后的元素压在表格上」——这是这次要修的缺陷。
+     *
+     * 规则：
+     *   1) 第一个跨页元素之前的元素 → 每页重复（页眉/标题）
+     *   2) 从它开始按顺序串成一条流：跨 N 页就占 N 页，后面的元素接在它最后一页
+     */
+    const firstMulti = els.findIndex((_, i) => (segments.get(`${pi}:${i}`)?.length ?? 1) > 1);
+
+    interface Placement {
+      from: number;
+      to: number;
+      /** true = 每页都出现（页眉类），忽略 from/to */
+      repeat: boolean;
+    }
+    const placement = new Map<string, Placement>();
+    let cursor = 0;
+    for (let ei = 0; ei < els.length; ei++) {
+      const key = `${pi}:${ei}`;
+      const segs = segments.get(key);
+      if (!segs) continue;
+      if (firstMulti >= 0 && ei < firstMulti) {
+        placement.set(key, { from: 0, to: 0, repeat: true });
+        continue;
+      }
+      const from = cursor;
+      const to = from + segs.length - 1;
+      placement.set(key, { from, to, repeat: false });
+      cursor = to;
+    }
+    {
+      const flowEnd = [...placement.values()].filter((v) => !v.repeat).reduce((m, v) => Math.max(m, v.to), -1);
+      pageCount = Math.max(1, flowEnd + 1);
     }
 
     for (let p = 0; p < pageCount; p++) {
@@ -217,8 +311,12 @@ export async function layoutTemplate(
         const el = els[ei]!;
         const key = `${pi}:${ei}`;
         const segs = segments.get(key);
-        if (!segs) continue;
-        const seg = segs[Math.min(p, segs.length - 1)];
+        const place = placement.get(key);
+        if (!segs || !place) continue;
+        if (!place.repeat && (p < place.from || p > place.to)) continue;
+
+        const segIdx = place.repeat ? Math.min(p, segs.length - 1) : Math.min(p - place.from, segs.length - 1);
+        const seg = segs[segIdx];
         if (!seg) continue;
         if (seg.warnings?.length) {
           const elType = el.printElementType?.type ?? 'unknown';
@@ -265,6 +363,15 @@ export async function layoutTemplate(
   }
 
   return { pages, warnings, codeErrors };
+}
+
+/** 第一个「跨页元素」的下标；-1 表示没有 */
+function firstMultiPass(segments: Map<string, ElementSegment[]>, panelKey: string): number {
+  for (let i = 0; ; i++) {
+    const segs = segments.get(`${panelKey}:${i}`);
+    if (!segs) return -1;
+    if (segs.length > 1) return i;
+  }
 }
 
 function buildCtx(
