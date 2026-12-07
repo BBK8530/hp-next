@@ -32,12 +32,17 @@ const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
 
 /**
  * 仍然阻塞自动高度的代码型属性。
- * 注意 rowsColumnsMerge 已实现，不再列入；renderFormatter 也已实现，
- * 但它的行高来自任意 HTML，Node 环境没有 DOM 量不准 —— 所以仍标阻塞，
- * 只是阻塞理由从「未实现」变成「需要浏览器侧量测」。
+ *
+ * `renderFormatter` 已实现，但它的行高来自**任意 HTML** —— Node 里没有 DOM，
+ * 只能按文本折行估算（`TextHtmlMeasurer`）。纯文本流够准，遇到 flex 布局就高估
+ * （template4 的 `.products{display:flex;flex-wrap:wrap}` 让 `.col-25 + .col-75`
+ * 并排显示，估算却当成两行，算出 455pt，旧引擎实测 288pt）。
+ *
+ * 这类模板在**浏览器里是准的**（`DomHtmlMeasurer` 直接量），golden 跑在 Node
+ * 所以仍然阻塞 —— 是工具限制，不是功能缺失。
  */
 const BLOCKING_KEYS = [
-  // 只有它还需要 DOM 量高（Node 侧退化为单行），其余代码型属性都已实现
+  // 只有它还需要真实 DOM 量高（Node 侧只能估算），其余代码型属性都已实现
   'renderFormatter',
 ];
 

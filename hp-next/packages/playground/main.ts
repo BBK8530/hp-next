@@ -4,7 +4,7 @@ import { BASE_CSS, downloadPdf, printViaBrowser, renderTemplate } from '@hp/rend
 
 const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
   string,
-  { default: { id: string; name: string; json: LegacyTemplate; printData: Record<string, unknown> } }
+  { default: { id: string; name: string; json: LegacyTemplate; printData: Record<string, unknown>; extendCss?: string } }
 >;
 
 const list = Object.entries(fixtures)
@@ -37,6 +37,8 @@ function stressData(fixture: { printData: Record<string, unknown> }, n: number):
 const STRESS_ROWS = Number(new URLSearchParams(location.search).get('rows') ?? 0) || 0;
 let injected = false;
 let lastHtml = '';
+/** 最近一次渲染用的完整样式（BASE_CSS + 模板 extendCss），打印 / PDF 必须复用 */
+let lastCss = BASE_CSS;
 let lastW = 595.28;
 let lastH = 841.89;
 
@@ -50,8 +52,12 @@ for (const f of list) {
 const runner = new InlineRunner();
 // 浏览器里用 canvas 真实量字宽；Node 下没有 canvas 会自动退回估算
 const measurer = new CanvasMeasurer();
-// renderFormatter 这类「返回自定义 HTML」的属性只能靠真实 DOM 量高度
-const htmlMeasurer = new DomHtmlMeasurer();
+/**
+ * renderFormatter 这类「返回自定义 HTML」的属性只能靠真实 DOM 量高度。
+ * 量测环境必须带上模板自带的 extendCss —— template4 的 `.products{padding:5pt}`
+ * 不注入的话表格量到 407pt（旧引擎 484.5pt），分页会错位。
+ */
+let htmlMeasurer = new DomHtmlMeasurer(current.extendCss);
 
 function setStatus(html: string) {
   statusEl.innerHTML = html;
@@ -61,11 +67,13 @@ async function draw() {
   const tpl = injected ? withSeal(current.json) : current.json;
   const t0 = performance.now();
   const data = STRESS_ROWS ? stressData(current, STRESS_ROWS) : current.printData;
-  const res = await renderTemplate(tpl, data, { runner, measurer, htmlMeasurer });
+  const res = await renderTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss: current.extendCss });
   const ms = (performance.now() - t0).toFixed(1);
 
-  stage.innerHTML = `<style>${BASE_CSS}</style>` + res.html;
+  // 用 res.css（BASE_CSS + 模板 extendCss），而不是裸的 BASE_CSS
+  stage.innerHTML = `<style>${res.css}</style>` + res.html;
   lastHtml = res.html;
+  lastCss = res.css;
   lastW = res.pages[0]?.width ?? lastW;
   lastH = res.pages[0]?.height ?? lastH;
 
@@ -106,6 +114,9 @@ function withSeal(tpl: LegacyTemplate): LegacyTemplate {
 select.addEventListener('change', () => {
   current = list.find((f) => f.id === select.value) ?? list[0]!;
   injected = false;
+  // 每个模板自带不同的 extendCss，量测器要跟着换（内部会重新注入 style）
+  document.getElementById('hp-extend-css')?.remove();
+  htmlMeasurer = new DomHtmlMeasurer(current.extendCss);
   void draw();
 });
 
@@ -121,6 +132,7 @@ $('#pdf').addEventListener('click', () => {
   setStatus('正在生成 PDF（光栅）…');
   void downloadPdf(lastHtml, { widthPt: lastW, heightPt: lastH }, {
     filename: `${current.id}.pdf`,
+    css: lastCss,
     onProgress: (i, total) => setStatus(`正在生成 PDF… ${i}/${total} 页`),
   })
     .then((r) => {
@@ -133,7 +145,7 @@ $('#pdf').addEventListener('click', () => {
 
 $('#print').addEventListener('click', () => {
   if (!lastHtml) return;
-  void printViaBrowser({ html: lastHtml, css: BASE_CSS, widthPt: lastW, heightPt: lastH, title: current.name });
+  void printViaBrowser({ html: lastHtml, css: lastCss, widthPt: lastW, heightPt: lastH, title: current.name });
 });
 
 // 启动自检：元素注册表里有什么

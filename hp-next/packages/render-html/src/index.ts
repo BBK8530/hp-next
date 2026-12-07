@@ -1,5 +1,5 @@
 import type { LayoutPage, LayoutResult } from '@hp/core';
-import { layoutTemplate, type LegacyTemplate, type PrintData } from '@hp/core';
+import { layoutTemplate, stripStyleTag, type LegacyTemplate, type PrintData } from '@hp/core';
 
 export const BASE_CSS = `
 .hp-root { margin: 0; padding: 0; }
@@ -38,7 +38,10 @@ export function renderPage(page: LayoutPage): string {
     .join('');
   // 水印层放在最前面，保证元素都压在它上面
   const wm = page.watermark ?? '';
-  return `<div class="hp-page" data-page="${page.index}" style="width:${page.width}pt;height:${page.height}pt">${wm}${els}</div>`;
+  // 面板字体落在页容器上：元素没设 fontFamily 时写的是 `font-family:inherit`，
+  // 靠这里生效（旧引擎同样把 panel.fontFamily 设在 .hiprint-printPaper 上）。
+  const font = page.fontFamily ? `;font-family:${page.fontFamily}` : '';
+  return `<div class="hp-page" data-page="${page.index}" style="width:${page.width}pt;height:${page.height}pt${font}">${wm}${els}</div>`;
 }
 
 export function renderHTML(pages: LayoutPage[]): string {
@@ -47,17 +50,32 @@ export function renderHTML(pages: LayoutPage[]): string {
 
 export interface RenderTemplateResult extends LayoutResult {
   html: string;
+  /** 基础样式 + 模板自带 extendCss，可直接放进 <style> */
   css: string;
 }
 
-/** 一步到位：模板 + 数据 -> 可打印 HTML（M0 不含分页） */
+export type RenderTemplateOptions = Parameters<typeof layoutTemplate>[2] & {
+  /**
+   * 模板自带的 CSS（旧模板的 `extendCss` 字段，内容通常是整段 `<style>…</style>`）。
+   *
+   * 旧引擎不在核心里处理它 —— demo 层把它挂到 `link[media=print]`，
+   * 打印/导出 PDF 时再通过 `styleHandler` 注入。我们收进 API：
+   * 既拼进输出 CSS，也交给量测器（否则 `renderFormatter` 的高度会偏小）。
+   */
+  extendCss?: string;
+};
+
+/** 一步到位：模板 + 数据 -> 可打印 HTML */
 export async function renderTemplate(
   template: LegacyTemplate,
   data: PrintData = {},
-  opts: Parameters<typeof layoutTemplate>[2] = {},
+  opts: RenderTemplateOptions = {},
 ): Promise<RenderTemplateResult> {
-  const res = await layoutTemplate(template, data, opts);
-  return { ...res, html: renderHTML(res.pages), css: BASE_CSS };
+  const { extendCss, ...layoutOpts } = opts;
+  const res = await layoutTemplate(template, data, layoutOpts);
+  // extendCss 整段是 `<style>…</style>`，必须剥掉外层标签才能拼进我们的 <style>
+  const extra = extendCss ? stripStyleTag(extendCss) : '';
+  return { ...res, html: renderHTML(res.pages), css: extra ? `${BASE_CSS}\n${extra}` : BASE_CSS };
 }
 
 export interface PrintOptions {

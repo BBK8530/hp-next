@@ -43,6 +43,13 @@ export interface PdfOptions {
    * 百页文档按 scale 2 要 4~5 分钟，压到 1.5 约省 45% 时间，打印观感差别很小。
    */
   autoScale?: boolean;
+  /**
+   * 页面样式，默认 `BASE_CSS`。
+   *
+   * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
+   * （`.products{display:flex}` 失效，卡片直接塌成一行行文字）。
+   */
+  css?: string;
 }
 
 /** 大文档阈值与降采样目标倍率 */
@@ -89,7 +96,7 @@ export async function renderPdf(
   const quality = opts.quality ?? 0.92;
   const notes: string[] = [];
   const host = ensureHost();
-  host.innerHTML = `<style>${BASE_CSS}</style>${html}`;
+  host.innerHTML = `<style>${opts.css ?? BASE_CSS}</style>${html}`;
 
   try {
     // 字体与图片就绪后再光栅化，否则首屏可能是空白

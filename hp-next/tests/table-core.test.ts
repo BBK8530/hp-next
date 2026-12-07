@@ -648,15 +648,48 @@ describe('一行多组（gridColumns）', () => {
     expect((html.match(/<thead>/g) ?? []).length).toBe(3);
   });
 
-  it('数据按「行×组数+组号」分配，读起来是左上到右', async () => {
+  /**
+   * 填充方向（旧引擎 `gridColumnsDirection`）：
+   *   默认（`''`，顺序填充）→ 先填满第一列，再填第二列
+   *   `'horizontal'`       → 第 k 行进第 k % n 组，从左上往右读
+   *
+   * 实测证据：grid-demo 样本 12 行、3 组、未声明高度，旧引擎把 12 行全塞进第 1 组，
+   * 第 2/3 组只有表头 —— 这就是「顺序填充」。
+   */
+  it('默认顺序填充：先填满第一列再换列', async () => {
     const res = await mk({ gridColumns: 3 });
     const cells = cellsOf(res.pages[0]!.elements[0]!.html);
-    // 12 条按 3 组轮询：组0=A0,A3,A6,A9 组1=A1,A4,A7,A10 组2=A2,A5,A8,A11
     expect(cells).toHaveLength(12);
-    const group0 = cells.slice(0, 4);
-    expect(group0).toEqual(['A0', 'A3', 'A6', 'A9']);
+    // 12 行 / 3 列 = 每列 4 行，连续分配
+    expect(cells.slice(0, 4)).toEqual(['A0', 'A1', 'A2', 'A3']);
+    expect(cells.slice(4, 8)).toEqual(['A4', 'A5', 'A6', 'A7']);
+    expect(cells.slice(8)).toEqual(['A8', 'A9', 'A10', 'A11']);
+  });
+
+  it('horizontal：按行轮询分配，从左上往右读', async () => {
+    const res = await mk({ gridColumns: 3, gridColumnsDirection: 'horizontal' });
+    const cells = cellsOf(res.pages[0]!.elements[0]!.html);
+    expect(cells).toHaveLength(12);
+    expect(cells.slice(0, 4)).toEqual(['A0', 'A3', 'A6', 'A9']);
     expect(cells.slice(4, 8)).toEqual(['A1', 'A4', 'A7', 'A10']);
     expect(cells.slice(8)).toEqual(['A2', 'A5', 'A8', 'A11']);
+  });
+
+  it('gridColumnsGutter：每组左右留白，外层负 margin 抵消', async () => {
+    const res = await mk({ gridColumns: 3, gridColumnsGutter: 3 });
+    const html = res.pages[0]!.elements[0]!.html;
+    // 组间 2×gutter，最外侧对齐元素边界
+    expect(html).toContain('padding-left:3pt');
+    expect(html).toContain('padding-right:3pt');
+    expect(html).toContain('margin-left:-3pt');
+    expect(html).toContain('margin-right:-3pt');
+  });
+
+  it('不设 gutter 时不写 padding / 负 margin（不污染默认输出）', async () => {
+    const res = await mk({ gridColumns: 3 });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('padding-left:0pt');
+    expect(html).not.toContain('margin-left:-0pt');
   });
 
   it('与合并单元格冲突时退化为单组并告警', async () => {
@@ -674,5 +707,146 @@ describe('一行多组（gridColumns）', () => {
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).not.toContain('display:flex');
     expect((html.match(/<thead>/g) ?? []).length).toBe(1);
+  });
+});
+
+describe('一行多组的分页容量', () => {
+  /**
+   * 两种方向的每页容量不同：
+   *   顺序填充 → 每列各自能撑到 cap，一页最多 n×cap
+   *   横排     → n 列共享一份 cap（各列约 cap/n）
+   * 早期版本按横排语义分页，所以「顺序填充」下数据永远只进第一列。
+   */
+  // 单列一页约 40 行（可用高 ~740pt / 每行 ~18.5pt）：
+  // 顺序填充 3 列 → 一页 120 行；横排 3 列 → 一页 40 行
+  const rows = Array.from({ length: 200 }, (_, i) => ({ a: `R${i}` }));
+  const mk = async (extra: Record<string, unknown>) =>
+    layoutTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            printElements: [
+              {
+                options: {
+                  left: 20,
+                  top: 20,
+                  width: 500,
+                  field: 'rows',
+                  fontSize: 12,
+                  columns: [[{ title: '列', field: 'a', width: 120, checked: true }]],
+                  ...extra,
+                },
+                printElementType: { type: 'table' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { rows },
+    );
+
+  /**
+   * 两种方向的**容量相同**：每列各自能撑到 cap，一页最多 n×cap。
+   * 差别只在「哪些行进哪一列」，不在能装多少行。
+   * （旧实现用「总高 ≤ cap」做容量检查，那等于把 n 列当成一列，横排会白白多出 n 倍页数。）
+   */
+  it('两种方向页数相同（每列各撑一页高度，一页 n×cap）', async () => {
+    const seq = await mk({ gridColumns: 3 });
+    const hor = await mk({ gridColumns: 3, gridColumnsDirection: 'horizontal' });
+    expect(seq.pages.length).toBe(hor.pages.length);
+    // 200 行、每列约 40 行、3 列 → 一页 120 行 → 2 页
+    expect(seq.pages.length).toBe(2);
+  });
+
+  it('第一列的内容顺序不同：顺序填充连续，横排隔 n 取一', async () => {
+    const firstCol = async (extra: Record<string, unknown>) => {
+      const res = await mk(extra);
+      const html = res.pages[0]!.elements[0]!.html;
+      // 第一个小表 = 第一列，取它的数据单元格
+      const firstTable = html.split('<table')[1] ?? '';
+      return [...firstTable.matchAll(/>R(\d+)</g)].map((m) => Number(m[1]));
+    };
+    const seq = await firstCol({ gridColumns: 3 });
+    const hor = await firstCol({ gridColumns: 3, gridColumnsDirection: 'horizontal' });
+    expect(seq.slice(0, 4)).toEqual([0, 1, 2, 3]);
+    expect(hor.slice(0, 4)).toEqual([0, 3, 6, 9]);
+  });
+
+  it('两种方向都不丢行', async () => {
+    for (const extra of [{ gridColumns: 3 }, { gridColumns: 3, gridColumnsDirection: 'horizontal' }]) {
+      const res = await mk(extra);
+      const all = res.pages.flatMap((p) => [...p.elements[0]!.html.matchAll(/>R(\d+)</g)].map((m) => Number(m[1])));
+      expect(new Set(all).size).toBe(200);
+    }
+  });
+});
+
+describe('跨页续接的合并单元格（rowsColumnsMergeClean）', () => {
+  /**
+   * 合并块跨页时，下一页首行要补一个「续接单元格」把 rowspan 接上。
+   * 旧引擎 `fixMergeSpan` 默认**保留原文字**，只有 `rowsColumnsMergeClean` 为真才清空。
+   * 默认保留是有道理的：跨页后合并格变空白，使用者会以为是漏行。
+   */
+  const mk = async (extra: Record<string, unknown>) =>
+    layoutTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 120, // 故意很小，逼出跨页
+            printElements: [
+              {
+                options: {
+                  left: 20,
+                  top: 20,
+                  width: 400,
+                  field: 'rows',
+                  fontSize: 12,
+                  columns: [
+                    [
+                      { title: '组', field: 'g', width: 200, checked: true },
+                      { title: '值', field: 'v', width: 200, checked: true },
+                    ],
+                  ],
+                  // 第 0 列整列合并成一个格子，必然跨页
+                  rowsColumnsMerge: 'function(row, col, colIndex, rowIndex){ return colIndex === 0 && rowIndex === 0 ? [12, 1] : (colIndex === 0 ? [0, 0] : [1, 1]) }',
+                  ...extra,
+                },
+                printElementType: { type: 'table' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { rows: Array.from({ length: 12 }, (_, i) => ({ g: '合并组', v: `V${i}` })) },
+    );
+
+  it('默认在续页重复合并格的文字', async () => {
+    const res = await mk({});
+    expect(res.pages.length).toBeGreaterThan(1);
+    const page2 = res.pages[1]!.elements[0]!.html;
+    expect(page2).toContain('合并组');
+  });
+
+  it('rowsColumnsMergeClean 打开时续页的合并格留空', async () => {
+    const res = await mk({ rowsColumnsMergeClean: true });
+    expect(res.pages.length).toBeGreaterThan(1);
+    const page2 = res.pages[1]!.elements[0]!.html;
+    expect(page2).not.toContain('合并组');
+    // 但格子本身还在（rowspan 续接不能丢）
+    expect(page2).toContain('<td');
+  });
+
+  it('字符串 "true" 也认（旧引擎的 select 只产出字符串）', async () => {
+    const res = await mk({ rowsColumnsMergeClean: 'true' });
+    expect(res.pages[1]!.elements[0]!.html).not.toContain('合并组');
   });
 });

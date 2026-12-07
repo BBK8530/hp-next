@@ -39,8 +39,16 @@ export interface RenderContext {
   /** 元素外框尺寸，pt */
   width: Pt;
   height: Pt;
-  /** 由 styler 计算出的内联样式，元素应原样拼到根节点上 */
+  /** 由 styler 计算出的内联样式，元素应原样拼到根节点上（已含 font-family） */
   style: string;
+  /**
+   * 解析后的实际字体名，只用于**测量**。
+   *
+   * 渲染侧写的是 `font-family:inherit`（元素没设时），浏览器会去继承面板字体；
+   * 但 Canvas 的 `font` 属性不接受 `inherit`，所以量宽必须拿到具体字体名。
+   * 取值顺序：元素 fontFamily > 面板 fontFamily > undefined（测量器用默认族）。
+   */
+  fontFamily?: string;
   /** 文本测量器：需要折行的元素（长文本/表格）用它，而不是直接碰 DOM */
   measurer: TextMeasurer;
   /** 当前页页码，从 1 开始；仅在 repeat='each' 的元素上保证有值 */

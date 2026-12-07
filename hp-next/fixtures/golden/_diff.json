@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:40:30.027Z",
+  "generatedAt": "2026-12-07T13:02:47.887Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -165,18 +165,18 @@
     {
       "id": "template4",
       "oldTotal": 6,
-      "comparable": 4,
+      "comparable": 3,
       "mismatch": 0,
-      "blockedDev": 2,
+      "blockedDev": 1,
       "intentionalDev": 0,
       "accuracy": "100.0%",
-      "maxDelta": 412.25,
-      "missing": 0,
-      "extra": 7,
+      "maxDelta": 343.5,
+      "missing": 1,
+      "extra": 3,
       "autoHeight": 2,
       "unsupported": 0,
       "blocked": "renderFormatter",
-      "newPages": 1
+      "newPages": 2
     },
     {
       "id": "template5",
@@ -246,28 +246,6 @@
   "detail": {
     "template4": [
       {
-        "type": "rect",
-        "old": {
-          "type": "rect",
-          "x": 22.5,
-          "y": 608.25,
-          "w": 538.5,
-          "h": 177
-        },
-        "new": {
-          "type": "rect",
-          "x": 22.5,
-          "y": 196,
-          "w": 538.5,
-          "h": 177
-        },
-        "dx": 0,
-        "dy": 412.25,
-        "dw": 0,
-        "dh": 0,
-        "blocked": true
-      },
-      {
         "type": "text",
         "old": {
           "type": "text",
@@ -278,15 +256,15 @@
         },
         "new": {
           "type": "text",
-          "x": 36,
-          "y": 235,
-          "w": 511.5,
-          "h": 124.5
+          "x": 7.5,
+          "y": 814.5,
+          "w": 168,
+          "h": 16
         },
-        "dx": 0,
-        "dy": 412.25,
-        "dw": 0,
-        "dh": 0,
+        "dx": 28.5,
+        "dy": 167.25,
+        "dw": 343.5,
+        "dh": 108.5,
         "blocked": true
       }
     ]

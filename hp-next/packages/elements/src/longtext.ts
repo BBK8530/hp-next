@@ -5,12 +5,23 @@ const num = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
-function styleOf(ctx: RenderContext): TextStyle & { lineHeight: number; color: string; align: string } {
+function styleOf(ctx: RenderContext): TextStyle & {
+  lineHeight: number;
+  color: string;
+  align: string;
+  /** 渲染用的字体：元素没设时写 inherit，交给面板字体 */
+  cssFont: string;
+  /** 测量用的字体：Canvas 不接受 inherit，必须有具体字体名 */
+  measureFont: string;
+} {
   const o = ctx.options;
   const fontSize = num(o.fontSize, 9);
   return {
     fontSize,
-    fontFamily: String(o.fontFamily ?? 'SimSun, serif'),
+    // 渲染与测量分开：写 inherit 才能继承面板字体，但量宽必须拿到具体字体
+    cssFont: typeof o.fontFamily === 'string' && o.fontFamily.trim() ? o.fontFamily.trim() : 'inherit',
+    measureFont: ctx.fontFamily ?? 'sans-serif',
+    fontFamily: String(o.fontFamily ?? 'inherit'),
     fontWeight: o.fontWeight as string | number | undefined,
     letterSpacing: num(o.letterSpacing, 0),
     lineHeight: lineHeightOf({ fontSize, lineHeight: num(o.lineHeight, 0) || undefined }),
@@ -55,7 +66,7 @@ function shell(
   minHeight = 0,
 ): string {
   const h = minHeight > 0 ? `min-height:${minHeight}pt;` : '';
-  return `<div style="width:100%;height:100%;${h}overflow:hidden;font-size:${st.fontSize}pt;font-family:${st.fontFamily};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
+  return `<div style="width:100%;height:100%;${h}overflow:hidden;font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
 }
 
 /**
@@ -80,7 +91,7 @@ export const longTextElement = defineElement({
     const text = textOf(ctx);
     const indent = indentOf(ctx);
     // 缩进占宽度：按「宽度 − 缩进」折行，保证不溢出
-    const lines = wrapLines(text, st, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
+    const lines = wrapLines(text, { ...st, fontFamily: st.measureFont }, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
     const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
     const shown = lines.slice(0, maxLines);
     const contentH = shown.length * st.lineHeight;
@@ -96,7 +107,7 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    const lines = wrapLines(text, st, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
+    const lines = wrapLines(text, { ...st, fontFamily: st.measureFont }, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
 
     // 首页和续页的可用高度不同：续页从 paperHeader 开始，能多排几行。
     const perPage = (h: number) => Math.max(1, Math.floor(h / st.lineHeight + 1e-6));

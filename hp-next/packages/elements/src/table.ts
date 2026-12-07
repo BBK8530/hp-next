@@ -311,8 +311,10 @@ function paintCell(
             typeof out === 'object'
               ? String((out as { outerHTML?: string }).outerHTML ?? out)
               : String(out);
+          // 量到的是「内容区」高度，还要加上单元格内边距与边框才是行高
           const measured = ctx.measureHtml?.(html, Math.max(1, slot.width - pad * 2), fontSize);
-          return { html, height: measured ?? m.lineHeight + m.cellExtra, lines: [], splittable: false, style };
+          const cellH = measured !== undefined ? measured + m.cellExtra : m.lineHeight + m.cellExtra;
+          return { html, height: cellH, lines: [], splittable: false, style };
         }
       } catch {
         // 降级为纯文本
@@ -612,22 +614,21 @@ function gridColumnsOf(o: Record<string, unknown>): number {
 }
 
 /**
- * 按「行 × 组数 + 组号」分配：组内第 k 行取数据第 k*n+g 条，
- * 视觉上就是从左上往右读（旧引擎注释：从剩余行中取属于本组 gidx % gridColumns === u 的行）。
+ * 把 n 个小表横向拼起来。
+ *
+ * `gutter` 是旧引擎的「一行多组间隔」（pt）：每列左右各留 gutter，外层再负同样
+ * 距离抵消，效果就是**相邻两组之间 2×gutter、最外侧对齐元素边界**。
+ * 旧引擎的做法一模一样：`.table-grid-row{margin-left/right:-v}` +
+ * `.tableGridColumnsGutterRow{padding-left/right:v}`。
  */
-function splitByGroup<T>(list: T[], n: number): T[][] {
-  const out: T[][] = Array.from({ length: n }, () => []);
-  list.forEach((item, i) => out[i % n]!.push(item));
-  return out;
-}
-
-/** 把 n 个小表横向拼起来 */
-function gridWrapHtml(n: number, parts: string[]): string {
+function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
+  const pad = gutter > 0 ? `padding-left:${gutter}pt;padding-right:${gutter}pt;` : '';
+  const outer = gutter > 0 ? `margin-left:-${gutter}pt;margin-right:-${gutter}pt;` : '';
   const cols = parts
-    .map((html) => `<div style="width:${width}%;box-sizing:border-box;overflow:hidden">${html}</div>`)
+    .map((html) => `<div style="width:${width}%;box-sizing:border-box;overflow:hidden;${pad}">${html}</div>`)
     .join('');
-  return `<div style="display:flex;width:100%;align-items:flex-start">${cols}</div>`;
+  return `<div style="display:flex;width:100%;align-items:flex-start;${outer}">${cols}</div>`;
 }
 
 function rowBorderCss(v: unknown, color: string): string {
@@ -865,6 +866,8 @@ function tableHtml(
     };
     /** 自动补全的空行数（autoCompletion） */
     padRows?: number;
+    /** 跨页续接的合并单元格是否清空文字（旧引擎 rowsColumnsMergeClean） */
+    mergeClean?: boolean;
   },
 ): string {
   const { fontSize, pad, border, m } = opts;
@@ -909,7 +912,13 @@ function tableHtml(
         const originSpan = originVr.spans[o.c]!;
         const rowSpan = Math.min(o.r + originSpan.rowSpan - 1, pageEnd) - vi + 1;
         const attrs = `${originSpan.colSpan > 1 ? ` colspan="${originSpan.colSpan}"` : ''}${rowSpan > 1 ? ` rowspan="${rowSpan}"` : ''}`;
-        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)};${originVr.cells[o.c]!.style}">${originVr.cells[o.c]!.html}</td>`);
+        /**
+         * 续接单元格默认**重复原格文字**（旧引擎的 `fixMergeSpan` 只在
+         * `rowsColumnsMergeClean` 为真时才 `text("")`）。跨页后不重复显示，
+         * 使用者会以为是漏行，所以默认保持重复，需要干净的排版才显式打开。
+         */
+        const carryHtml = opts.mergeClean ? '' : originVr.cells[o.c]!.html;
+        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)};${originVr.cells[o.c]!.style}">${carryHtml}</td>`);
         if (originSpan.colSpan > 1) skipUntil = ci + originSpan.colSpan - 1;
       }
       return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${cells.join('')}</tr>`;
@@ -1095,7 +1104,7 @@ function build(ctx: RenderContext) {
     try {
       const html = String(footerFn(o, rows, ctx.data, rows, 0) ?? '');
       const measured = ctx.measureHtml ? ctx.measureHtml(html, ctx.width as number, fontSize) : undefined;
-      footerExtraH = Math.max(m.lineHeight + m.cellExtra, measured ?? 0);
+      footerExtraH = Math.max(m.lineHeight + m.cellExtra, measured !== undefined ? measured + m.cellExtra : 0);
     } catch {
       footerExtraH = m.lineHeight + m.cellExtra;
     }
@@ -1195,6 +1204,40 @@ export const tableElement = defineElement({
       },
     },
     { kind: 'field', key: 'tableHeaderRepeat', label: '每页重复表头', control: { type: 'switch' } },
+    {
+      kind: 'field',
+      key: 'gridColumns',
+      label: '一行多组',
+      control: {
+        type: 'select',
+        options: [
+          { label: '1 组', value: 1 },
+          { label: '2 组', value: 2 },
+          { label: '3 组', value: 3 },
+          { label: '4 组', value: 4 },
+        ],
+      },
+    },
+    {
+      kind: 'field',
+      key: 'gridColumnsDirection',
+      label: '多组排列',
+      control: {
+        type: 'select',
+        options: [
+          { label: '顺序填充（先填满一列）', value: '' },
+          { label: '横排填充（从左上往右）', value: 'horizontal' },
+        ],
+      },
+      when: (o) => Number(o.gridColumns ?? 1) > 1,
+    },
+    {
+      kind: 'field',
+      key: 'gridColumnsGutter',
+      label: '组间隔',
+      control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 },
+      when: (o) => Number(o.gridColumns ?? 1) > 1,
+    },
   ],
   render(ctx: RenderContext) {
     const b = build(ctx);
@@ -1297,42 +1340,99 @@ export const tableElement = defineElement({
     const blocks = rowBlocks(vrows);
 
     /**
+     * 一行多组的填充方向（旧引擎 `gridColumnsDirection`）：
+     *
+     *   `''`（默认，顺序填充）→ **先填满第一列**，再填第二列。实测证据：grid-demo
+     *       12 行数据、3 组、未声明高度，旧引擎把 12 行全塞进第 1 组，第 2/3 组只有表头。
+     *   `'horizontal'`（横排填充）→ 第 k 行进第 `k % n` 组，视觉上从左上往右读。
+     *
+     * 注意两者**每页容量不同**：横排时 n 列共享一份 `cap`（各列约 cap/n 高），
+     * 竖排时每列各自能撑到 `cap`，一页最多 n×cap。早期版本按横排语义分页、
+     * 却把默认当成横排，导致「顺序填充」永远只有一列有数据。
+     */
+    /** 跨页续接的合并单元格是否清空文字（旧引擎 rowsColumnsMergeClean） */
+    const mergeClean =
+      ctx.options.rowsColumnsMergeClean === true || String(ctx.options.rowsColumnsMergeClean) === 'true';
+    const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
+    const multi = gridN > 1;
+    /** 一组多列之间的间隔（旧引擎 gridColumnsGutter，pt） */
+    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
+
+    /**
      * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
      * 截断 rowspan 并补续接单元格。
      */
     const pages: number[][] = [];
+    /** 与 pages 平行：每行落在第几列（单组时恒为 0） */
+    const colsOf: number[][] = [];
     let cur: number[] = [];
-    /** 多组时每组各自累计高度（并排，互不影响） */
-    let groupUsed: number[] = Array.from({ length: gridN }, () => 0);
-    const usedOf = (slot: number) => (gridN > 1 ? groupUsed[slot % gridN]! : groupUsed[0]!);
-    let used = 0;
+    let curCols: number[] = [];
+    /** 当前页各列已用高度 */
+    let colUsed: number[] = Array.from({ length: gridN }, () => 0);
+    /** 顺序填充时的当前列 */
+    let seqCol = 0;
+    /** 横排填充时页内已排行数（决定下一行进哪列） */
+    let rowInPage = 0;
     let pageIdx = 0;
+
     const flush = () => {
-      if (cur.length) {
-        pages.push(cur);
-        cur = [];
-        used = 0;
-        groupUsed = Array.from({ length: gridN }, () => 0);
-        pageIdx++;
-      }
+      if (!cur.length) return;
+      pages.push(cur);
+      colsOf.push(curCols);
+      cur = [];
+      curCols = [];
+      colUsed = Array.from({ length: gridN }, () => 0);
+      seqCol = 0;
+      rowInPage = 0;
+      pageIdx = pages.length;
     };
+
+    /** 当前页该行会落到哪一列 */
+    const nextCol = (): number => (multi ? (sequential ? seqCol : rowInPage % gridN) : 0);
+
+    /** 这一块放得下吗（按目标列的已用高度算） */
+    const fits = (blockH: number): boolean => colUsed[nextCol()]! + blockH <= capAt(pageIdx) + 1e-6;
+
+    const put = (block: number[], blockH: number) => {
+      const c = nextCol();
+      for (const vi of block) {
+        cur.push(vi);
+        curCols.push(c);
+      }
+      colUsed[c] = colUsed[c]! + blockH;
+      rowInPage += block.length;
+    };
+
     for (const block of blocks) {
       const blockH = block.reduce((sum, vi) => sum + vrows[vi]!.height, 0);
-      if (blockH <= capAt(pageIdx) + 1e-6) {
-        if (cur.length && used + blockH > capAt(pageIdx) + 1e-6) flush();
+      const tooTall = blockH > capAt(pageIdx) + 1e-6;
+
+      if (!tooTall) {
+        // 放不下时：顺序填充先换下一列，最后一列也满了才换页
+        if (cur.length && !fits(blockH)) {
+          if (sequential && multi && seqCol < gridN - 1) {
+            seqCol++;
+            colUsed[seqCol] = 0;
+          } else {
+            flush();
+          }
+        }
         if (maxRows && cur.length + block.length > maxRows) flush();
-        if (cur.length && usedOf(cur.length) + blockH > capAt(pageIdx) + 1e-6) flush();
-        for (const vi of block) groupUsed[cur.length % gridN] = usedOf(cur.length) + vrows[vi]!.height;
-        cur.push(...block);
-        used += blockH;
+        put(block, blockH);
       } else {
+        // 整块比一页还高：退化为逐行放置
         for (const vi of block) {
           const rh = vrows[vi]!.height;
-          if (cur.length && usedOf(cur.length) + rh > capAt(pageIdx) + 1e-6) flush();
+          if (cur.length && colUsed[nextCol()]! + rh > capAt(pageIdx) + 1e-6) {
+            if (sequential && multi && seqCol < gridN - 1) {
+              seqCol++;
+              colUsed[seqCol] = 0;
+            } else {
+              flush();
+            }
+          }
           if (maxRows && cur.length >= maxRows) flush();
-          groupUsed[cur.length % gridN] = usedOf(cur.length) + rh;
-          cur.push(vi);
-          used += rh;
+          put([vi], rh);
         }
       }
     }
@@ -1342,7 +1442,10 @@ export const tableElement = defineElement({
 
     if (b.hasSummary && !footerEveryPage) {
       const lastBody = (pages[pages.length - 1] ?? []).reduce((sum, vi) => sum + vrows[vi]!.height, 0);
-      if (lastBody + b.m.lineHeight + b.m.cellExtra > capAt(pages.length - 1) + 1e-6) pages.push([]);
+      if (lastBody + b.m.lineHeight + b.m.cellExtra > capAt(pages.length - 1) + 1e-6) {
+        pages.push([]);
+        colsOf.push([]);
+      }
     }
 
     const groups = pages.length ? pages : [[]];
@@ -1363,35 +1466,51 @@ export const tableElement = defineElement({
         ? (pageSummary ? b.m.lineHeight + b.m.cellExtra : 0) + (footerExtra ? b.footerExtraH : 0)
         : 0;
 
+      /**
+       * 多组：按分页阶段记下的列号分组（不能再用 `i % n` 重新推 ——
+       * 「顺序填充」下同一列的行是连续的，重新推会把内容串组）。
+       */
+      const parts: number[][] =
+        gridN > 1
+          ? (() => {
+              const out: number[][] = Array.from({ length: gridN }, () => []);
+              const cols = colsOf[gi] ?? [];
+              rowIndexes.forEach((vi, i) => out[cols[i] ?? 0]!.push(vi));
+              return out;
+            })()
+          : [rowIndexes];
+      const bodyHPerGroup =
+        gridN > 1 ? Math.max(...parts.map((g) => g.reduce((sum, vi) => sum + vrows[vi]!.height, 0))) : bodyH;
+
       const warnings: string[] = [];
       const cap = capAt(gi);
-      if (bodyH > cap + 1e-6) {
+      // 多组时一页的「高度」是各列里最高的那一列，不是所有列之和
+      const tallest = bodyHPerGroup;
+      if (tallest > cap + 1e-6) {
         const worst = rowIndexes.reduce((a, b2) => (vrows[b2]!.height > vrows[a]!.height ? b2 : a), rowIndexes[0]!);
         const vr = vrows[worst]!;
         const where = vr.src >= 0 ? `第 ${vr.src + 1} 行` : vr.kind === 'groupHeader' ? '分组头' : '分组尾';
         warnings.push(
           `${where}高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
-            `已独占一页并溢出 ${(bodyH - cap).toFixed(1)}pt` +
+            `已独占一页并溢出 ${(tallest - cap).toFixed(1)}pt` +
             (vr.cells.some((c) => !c.splittable) ? '（含 renderFormatter 单元格，无法按行拆分）' : ''),
         );
       }
 
-      // 补行数：按「本页剩余高度 / 标准行高」，并受 maxRows 约束
+      /**
+       * 补行数（autoCompletion）：按「本页剩余高度 / 标准行高」，受 maxRows 约束。
+       * 多组时剩余高度按**最高那一列**算，补出来的空行每列各铺一份。
+       */
       const rowUnit = Math.max(b.m.lineHeight + b.m.cellExtra, b.m.bodyRowMin);
       let padRows = 0;
       if (autoCompletion && rowUnit > 0) {
-        const remain = cap - bodyH;
+        const remain = cap - tallest;
         if (remain > 0) {
           padRows = Math.floor(remain / rowUnit + 1e-6);
           if (maxRows) padRows = Math.min(padRows, maxRows - rowIndexes.length);
           padRows = Math.max(0, padRows);
         }
       }
-
-      const parts = gridN > 1 ? splitByGroup(rowIndexes, gridN) : [rowIndexes];
-      const bodyHPerGroup = gridN > 1
-        ? Math.max(...parts.map((g) => g.reduce((sum, vi) => sum + vrows[vi]!.height, 0)))
-        : bodyH;
       const renderGroup = (idx: number[]) =>
         tableHtml(b.slots, vrows, idx, b.headerRows, {
           showHeader: withHeader,
@@ -1405,10 +1524,11 @@ export const tableElement = defineElement({
           showFooter: withFooter,
           footerExtra,
           padRows,
+          mergeClean,
         });
 
       return {
-        html: gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup)) : renderGroup(rowIndexes),
+        html: gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup), gutter) : renderGroup(rowIndexes),
         height: pt(bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH),
         warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
       };

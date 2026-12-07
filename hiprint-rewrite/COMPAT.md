@@ -19,7 +19,7 @@
 | `paperNumberFormat` | ✅ | `${paperNo}` / `${paperCount}` |
 | `paperNumberLeft` / `paperNumberTop` | ✅ | 默认 `(width-30, height-22)` |
 | `watermarkOptions` | ✅ | 面板级水印，矢量 SVG 平铺 |
-| `fontFamily` | ⚠️ | 元素级已生效；**面板级没有作为默认字体向下继承** |
+| `fontFamily` | ✅ | 元素 → 面板两级继承（元素没设时写 `inherit`） |
 | `firstPaperFooter` | ✅ | 首页页脚高度，影响首页可用高度 |
 | `oddPaperFooter` | ✅ | 奇数页页脚（旧引擎按全局页索引 `%2==0`） |
 | `evenPaperFooter` | ✅ | 偶数页页脚 |
@@ -51,6 +51,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `hideTitle` | ✅ | — | ✅ | — | — | ✅ | ✅ | 有值时隐藏标题前缀 |
 | `fixed` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 绝对定位（不参与流） |
 | `fontSize` | ✅ | — | ✅ | ✅ | — | — | — | 字号 |
+| `fontFamily` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 元素没设时写 `inherit`，继承面板 `fontFamily` |
 | `fontWeight` | ✅ | — | ✅ | ⚠️ | — | — | — | 表格只作用于正文，表头写死 700 |
 | `letterSpacing` | ✅ | — | ✅ | — | — | — | — | 字间距（pt），测量与输出用同一个值 |
 | `color` | ✅ | — | ✅ | ⚠️ | — | ⚠️ | ⚠️ | 表格只用于正文 |
@@ -98,7 +99,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `tableBodyRowHeight` | ✅ | 正文行高（最小高度） |
 | `rowStyler` / `footerFormatter` | ✅ | 行样式 / 表格脚函数 |
 | `rowsColumnsMerge` | ✅ | 合并函数 |
-| `rowsColumnsMergeClean` | ❌ | 跨页合并是否清除（true/false） |
+| `rowsColumnsMergeClean` | ✅ | 跨页续接的合并格是否清空文字（默认保留） |
 | `groupFields`（在 `printElementType` 上） | ✅ | 分组字段 |
 | `groupFieldsFormatter` / `groupFormatter` / `groupFooterFormatter` | ✅ | 分组函数 |
 | `groupSequenceContinue` | ✅ | 序号跨组连续 |
@@ -111,9 +112,9 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `tableHeaderFontSize` / `tableHeaderFontWeight` | ✅ | 表头字号/字重，默认继承正文 + 700 |
 | `autoCompletion` | ✅ | 自动补全：行数不足时补空行撑满可用高度，受 `maxRows` 约束 |
 | `maxRows` | ✅ | 每页最大行数：分页上限 + 补行上限 |
-| `gridColumns` | ✅ | 一行多组 2/3/4：每组独立小表并排，数据按「行×组数+组号」分配；有合并时退化为单组并告警 |
-| `gridColumnsGutter` | ❌ | 多组之间的间距（当前靠边框分隔，未单独支持） |
-| `gridColumnsDirection` | ❌ | 多组排列方向 |
+| `gridColumns` | ✅ | 一行多组 2/3/4：每组独立小表并排；有合并时退化为单组并告警 |
+| `gridColumnsGutter` | ✅ | 多组之间的间距（组间 2×gutter） |
+| `gridColumnsDirection` | ✅ | 空=顺序填充（先填满一列），horizontal=横排 |
 | `gridColumnsFooterFormatter` | ❌ | 多组的脚函数 |
 | `lHeight` | ❌ | 最低高度 |
 | `coordinate` / `widthHeight` / `optionsGroup` | 🎨 | 设计器控件（坐标/宽高输入、选项分组） |
@@ -153,7 +154,9 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | ~~`lHeight`~~ | ✅ longText 已实现 |
 | ~~`autoCompletion`~~ | ✅ 已实现 |
 | ~~`maxRows`~~ | ✅ 已实现 |
-| ~~`gridColumns`~~ | ✅ 已实现（`gridColumnsGutter` / `gridColumnsDirection` 仍缺） |
+| ~~`gridColumns`~~ | ✅ 已实现 |
+| ~~`gridColumnsGutter`~~ | ✅ 已实现（组间 2×gutter，最外侧负 margin 抵消） |
+| ~~`gridColumnsDirection`~~ | ✅ 已实现（默认「顺序填充」，`horizontal` 为横排） |
 
 ### B 级 — 影响视觉，不影响结构
 
@@ -163,7 +166,7 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 
 表格：~~`tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` / `tableBodyCellBorder` /
 `tableFooterBorder` / `tableFooterCellBorder` / `tableHeaderBackground` / `tableHeaderFontSize` /
-`tableHeaderFontWeight`~~ —— 以上均已实现；剩余：`rowsColumnsMergeClean`
+`tableHeaderFontWeight`~~、~~`rowsColumnsMergeClean`~~ —— 以上均已实现
 
 ### C 级 — 设计器专用（M2 再做）
 
@@ -182,5 +185,6 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 | `tableBorder` 是死属性 | 只有控件类，没有 `css()` 实现，渲染路径不引用 |
 | `barAutoWidth` 撑宽不足 | JsBarcode 输出的 svg viewBox 宽 101（条码自然宽度就是 101pt），旧引擎却按 `px.toPt(101*1.05)` 算成 79.5 → 只撑到 80pt，条码仍被压缩 21%。新引擎按 pt 撑到 101pt |
 | `barWidth` 只放大条宽 | bwip 的 `scale` 会同时放大宽高，直接透传会让 `barWidth: 2` 的条码高度也翻倍。新引擎按 scale 反算 height，只放大条宽 |
+| 预览不带 `extendCss` | 旧引擎只在打印/导出时通过 `styleHandler` 注入模板 CSS，屏幕预览不带 —— template4 的 `.products{display:flex}` 预览时失效，卡片塌成一行行。新引擎始终注入，预览=打印 |
 | `includetext` 的明文贴条线 | bwip 的文本紧贴条码底部（间隙 0.3pt），缩放到元素框后数字顶部会顶到条线上。新引擎自己往 SVG 插 `<text>`，条码本体高度不变、文本另占一行 |
 | `text` 元素的 `lineHeight` 曾被当倍数 | 我们早期的 bug（非旧引擎）：旧引擎单位是 pt（下拉框 6~36pt），`lineHeight: 18` 一度被渲染成 18 倍行高 |

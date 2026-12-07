@@ -4,10 +4,13 @@ import {
   distributeHeights,
   layoutTemplate,
   paginateLines,
+  stripStyleTag,
+  TextHtmlMeasurer,
   wrapLines,
   type LegacyTemplate,
 } from '@hp/core';
 import '@hp/elements';
+import { BASE_CSS, renderTemplate } from '@hp/render-html';
 
 const measurer = new ApproxMeasurer();
 
@@ -273,5 +276,211 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     const tx = res.pages[0]!.elements.find((e) => e.type === 'text')!;
     // 两个 longText 各 13pt，声明各 100 → 累计 -174
     expect(tx.y).toBeCloseTo(400 - 174, 1); // 226
+  });
+});
+
+describe('字体：元素 → 面板 的两级继承', () => {
+  /**
+   * 旧引擎 `fontFamily.css()` 在元素没设字体时**刻意写 `font-family:inherit`**，
+   * 源码注释是「从父元素继承字体, 否则模板字体无效」。
+   * 也就是说面板字体不是"覆盖"，而是靠 inherit 流下去的 —— 页容器必须真的带上它。
+   */
+  const build = async (panelFont: string | undefined, elFont?: string) => {
+    const res = await renderTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            ...(panelFont ? { fontFamily: panelFont } : {}),
+            printElements: [
+              {
+                options: { left: 20, top: 20, width: 200, height: 20, field: 'v', ...(elFont ? { fontFamily: elFont } : {}) },
+                printElementType: { type: 'text' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { v: '甲' },
+    );
+    return res.html;
+  };
+
+  it('面板字体落在页容器上', async () => {
+    expect(await build('Microsoft YaHei')).toContain('font-family:Microsoft YaHei');
+  });
+
+  it('元素没设字体时写 inherit（才能继承面板）', async () => {
+    const html = await build('Microsoft YaHei');
+    const el = html.match(/class="hp-el[^"]*" style="([^"]*)"/)![1]!;
+    expect(el).toContain('font-family:inherit');
+  });
+
+  it('元素自己设了就用元素值，面板不再影响它', async () => {
+    const html = await build('Microsoft YaHei', 'SimSun');
+    const el = html.match(/class="hp-el[^"]*" style="([^"]*)"/)![1]!;
+    expect(el).toContain('font-family:SimSun');
+    expect(el).not.toContain('inherit');
+  });
+
+  it('都没设时仍然写 inherit（不是写死某个字体）', async () => {
+    const html = await build(undefined);
+    expect(html).not.toContain('font-family:SimSun');
+    expect(html).toContain('font-family:inherit');
+  });
+
+  it('longText 也遵守继承，不再写死 SimSun', async () => {
+    const res = await renderTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            fontFamily: 'Microsoft YaHei',
+            printElements: [
+              {
+                options: { left: 20, top: 20, width: 200, height: 60, field: 'v' },
+                printElementType: { type: 'longText' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { v: '一二三' },
+    );
+    expect(res.html).toContain('font-family:inherit');
+    expect(res.html).not.toContain('SimSun');
+  });
+});
+
+describe('HTML 高度估算（Node 侧兜底）', () => {
+  /**
+   * `renderFormatter` 返回任意 HTML，只有真实 DOM 能算准。
+   * Node 里没有 DOM，早期版本一律按「一行」算，整张表分页全偏；
+   * 现在剥出文本按宽度折行估算，纯文本流足够准。
+   */
+  const m = new TextHtmlMeasurer(new ApproxMeasurer());
+
+  it('空 HTML 高度为 0', () => {
+    expect(m.height('', 200, 10)).toBe(0);
+    expect(m.height('<div></div>', 200, 10)).toBe(0);
+  });
+
+  it('块级标签算作换行', () => {
+    const one = m.height('<div>甲</div>', 200, 10)!;
+    const two = m.height('<div>甲</div><div>乙</div>', 200, 10)!;
+    expect(two).toBeGreaterThan(one);
+    expect(two).toBeCloseTo(one * 2, 1);
+  });
+
+  it('源码里的缩进和换行被折叠，不会当成几十个空行', () => {
+    // 旧模板的 renderFormatter 常写多行模板字符串
+    const tidy = m.height('<div>甲</div>', 200, 10)!;
+    const messy = m.height(`
+      <div>
+        甲
+      </div>
+    `, 200, 10)!;
+    expect(messy).toBeCloseTo(tidy, 1);
+  });
+
+  it('窄容器下长文本折行，高度变大', () => {
+    const wide = m.height('<div>一二三四五六七八九十</div>', 500, 10)!;
+    const narrow = m.height('<div>一二三四五六七八九十</div>', 30, 10)!;
+    expect(narrow).toBeGreaterThan(wide);
+  });
+
+  it('layout 默认就带上估算器（不传 htmlMeasurer 也不退化成单行）', async () => {
+    const res = await layoutTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            printElements: [
+              {
+                options: {
+                  left: 20,
+                  top: 20,
+                  width: 400,
+                  field: 'rows',
+                  fontSize: 12,
+                  columns: [
+                    [
+                      {
+                        title: '内容',
+                        field: 'a',
+                        width: 400,
+                        checked: true,
+                        renderFormatter: 'function(v){ return "<div>一</div><div>二</div><div>三</div><div>四</div>" }',
+                      },
+                    ],
+                  ],
+                },
+                printElementType: { type: 'table' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { rows: [{ a: 'x' }] },
+    );
+    // 4 行内容应该明显高于单行
+    const h = res.pages[0]!.elements[0]!.h as number;
+    expect(h).toBeGreaterThan(4 * 12 * 1.3);
+  });
+});
+
+describe('模板自带 extendCss', () => {
+  /**
+   * 旧引擎**不在核心里处理** extendCss：demo 层把它挂到 `link[media=print]`，
+   * 打印/导出时再通过 `styleHandler` 注入。结果是屏幕预览不带自定义样式、
+   * 打印才带 —— 预览和输出不一致。
+   * 我们收进 API：始终拼进输出 CSS，量测环境也注入。
+   */
+  const tpl = {
+    panels: [
+      {
+        index: 0,
+        width: 210,
+        height: 297,
+        paperHeader: 0,
+        paperFooter: 780,
+        printElements: [
+          { options: { left: 20, top: 20, width: 100, height: 20, field: 'v' }, printElementType: { type: 'text' } },
+        ],
+      },
+    ],
+  } as LegacyTemplate;
+
+  it('extendCss 拼进输出 CSS', async () => {
+    const res = await renderTemplate(tpl, { v: 'x' }, { extendCss: '<style>.foo{color:red}</style>' });
+    expect(res.css).toContain('.foo{color:red}');
+  });
+
+  it('外层 <style> 被剥掉（否则嵌套非法，整段失效）', async () => {
+    const res = await renderTemplate(tpl, { v: 'x' }, { extendCss: '<style>.foo{color:red}</style>' });
+    expect(res.css).not.toContain('<style>');
+    expect(res.css).not.toContain('</style>');
+  });
+
+  it('不传时就是 BASE_CSS 本身', async () => {
+    const res = await renderTemplate(tpl, { v: 'x' });
+    expect(res.css).toBe(BASE_CSS);
+  });
+
+  it('stripStyleTag 只剥最外层', async () => {
+    expect(stripStyleTag('<style media="print">.a{}</style>')).toBe('.a{}');
+    expect(stripStyleTag('.a{}')).toBe('.a{}');
   });
 });

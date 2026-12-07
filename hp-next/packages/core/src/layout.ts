@@ -17,7 +17,7 @@ import {
   type RenderContext,
 } from './element.js';
 import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
-import { ApproxMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
+import { ApproxMeasurer, TextHtmlMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
 import { boxStyleOf, formatPageNumber, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
 export interface PlacedElement {
@@ -53,6 +53,14 @@ export interface LayoutPage {
   warnings: string[];
   /** 水印图层 HTML（面板级 watermarkOptions 生成），没有则不输出 */
   watermark?: string;
+  /**
+   * 面板级字体（旧引擎 `panel.fontFamily`）。
+   *
+   * 元素自己没设 `fontFamily` 时会写 `font-family:inherit`，靠这个值生效 ——
+   * 旧引擎的 `fontFamily.css()` 在无值时刻意写 `inherit` 并留了注释
+   * 「从父元素继承字体, 否则模板字体无效」，所以面板字体必须真的落在页容器上。
+   */
+  fontFamily?: string;
 }
 
 export interface LayoutOptions {
@@ -85,7 +93,12 @@ export async function layoutTemplate(
   const registry = opts.registry ?? defaultRegistry;
   const runner = opts.runner ?? new InlineRunner();
   const measurer = opts.measurer ?? new ApproxMeasurer();
-  const htmlMeasurer = opts.htmlMeasurer;
+  /**
+   * 没有 DOM 时（Node / 打印服务端）也要给一个量 HTML 的兜底，
+   * 否则 `renderFormatter` 返回的自定义 HTML 一律按一行算，整张表的分页全偏。
+   * 调用方显式传 `DomHtmlMeasurer` 时以传入的为准。
+   */
+  const htmlMeasurer = opts.htmlMeasurer ?? new TextHtmlMeasurer(measurer);
 
   const warnings: string[] = [];
   const codeErrors: LayoutResult['codeErrors'] = [];
@@ -128,6 +141,8 @@ export async function layoutTemplate(
     formatted,
     styleByKey,
     compile: (src: string) => fnBySource.get(src),
+    /** 当前面板的字体（元素未设 fontFamily 时，测量要用它而不是通用 sans-serif） */
+    panelFontFamily: undefined as string | undefined,
   };
 
   for (const site of sites) {
@@ -187,6 +202,13 @@ export async function layoutTemplate(
 
     // 水印是面板级属性：整个面板的每一页共用同一份图层
     const panelWatermark = watermarkHtml((panel as { watermarkOptions?: WatermarkOptions }).watermarkOptions);
+
+    // 面板级字体：元素没设 fontFamily 时靠它生效（元素侧写 font-family:inherit）
+    const panelFontFamily =
+      typeof (panel as { fontFamily?: unknown }).fontFamily === 'string'
+        ? String((panel as { fontFamily?: unknown }).fontFamily).trim() || undefined
+        : undefined;
+    env.panelFontFamily = panelFontFamily;
 
     const els = panel.printElements ?? [];
     const segments = new Map<string, ElementSegment[]>();
@@ -386,6 +408,7 @@ export async function layoutTemplate(
         elements: [] as PlacedElement[],
         warnings: [] as string[],
         watermark: panelWatermark,
+        ...(panelFontFamily ? { fontFamily: panelFontFamily } : {}),
       } satisfies LayoutPage;
 
       for (let ei = 0; ei < els.length; ei++) {
@@ -531,10 +554,19 @@ function extraBoxOf(
   options: Record<string, unknown>,
   type: string,
 ): { boxStyle?: string; wrap?: string } {
-  const boxStyle = boxStyleOf(options, type);
+  /**
+   * 字体写在**元素外框**上，而不是元素内部的根节点。
+   *
+   * 旧引擎的 `fontFamily.css()` 无值时写 `inherit`（注释：「从父元素继承字体,
+   * 否则模板字体无效」），有值时写元素自己的字体。放在外框上的好处是元素内部的
+   * 表格 td / 长文本行 / 条码明文全都自动继承，不用每个元素各自拼一遍。
+   */
+  const own = typeof options.fontFamily === 'string' ? options.fontFamily.trim() : '';
+  const font = `font-family:${own || 'inherit'}`;
+  const boxStyle = [boxStyleOf(options, type), font].filter(Boolean).join(';');
   const wrap = typeof options.textContentWrap === 'string' ? options.textContentWrap : '';
   return {
-    ...(boxStyle ? { boxStyle } : {}),
+    boxStyle,
     ...(wrap ? { wrap } : {}),
   };
 }
@@ -550,21 +582,35 @@ function buildCtx(
     formatted: Map<string, unknown>;
     styleByKey: Map<string, string>;
     compile: (src: string) => ((...args: unknown[]) => unknown) | undefined;
+    panelFontFamily?: string;
   },
 ): RenderContext {
+  const ownFont = typeof el.options.fontFamily === 'string' ? el.options.fontFamily.trim() : '';
+  /**
+   * 字体沿用旧引擎的两级规则：
+   *   元素设了 → 用它
+   *   元素没设 → `inherit`，实际生效的是面板字体（页容器上的 font-family）
+   *
+   * 渲染与测量必须用同一个值：测量拿不到 `inherit`（Canvas 的 font 属性不接受），
+   * 所以 ctx.fontFamily 给的是**解析后的具体字体名**，只用于量宽；
+   * 内联样式里写的仍是 inherit / 元素值。
+   */
+  const baseStyle = env.styleByKey.get(key) ?? '';
   return {
     value: env.formatted.has(key) ? env.formatted.get(key) : getField(env.data, el.options.field as string | undefined),
     data: env.data,
     options: { ...(def.defaultOptions ?? {}), ...el.options },
     width: pt(numOr(el.options.width, 100)),
     height: pt(numOr(el.options.height, 20)),
-    style: env.styleByKey.get(key) ?? '',
+    style: baseStyle,
+    fontFamily: ownFont || env.panelFontFamily || undefined,
     typeOptions: el.printElementType,
     measurer: env.measurer,
     compile: env.compile,
     measureHtml: env.htmlMeasurer
       ? (html: string, width: number, fontSize?: number) => {
-          const h = env.htmlMeasurer!.height(html, width, fontSize);
+          // 带上解析后的字体：字体不同 → 折行不同 → 高度不同
+          const h = env.htmlMeasurer!.height(html, width, fontSize, ownFont || env.panelFontFamily);
           return h === undefined ? undefined : (h as number);
         }
       : undefined,
