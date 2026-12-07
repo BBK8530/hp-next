@@ -2,7 +2,7 @@
 
 > 决策前提：主诉求是 **"自定义组件必须是一等公民"**，而非像素级复刻 hiprint。
 > 因此本设计把 **元素插件契约** 当作第一性架构，内置 11 种元素**全部作为插件实现**，用它们反过来验证契约。
-> 兼容性目标：旧模板 JSON 可导入、`electron-hiprint` 客户端协议不变。
+> 兼容性目标：旧模板 JSON 可导入、模板存储格式不变（不改动 `electron-hiprint` 客户端所需的 JSON）。
 
 ---
 
@@ -35,8 +35,8 @@
                                               │ PageModel[]
                     ┌─────────────┬───────────┼───────────┬─────────────┐
                     ▼             ▼           ▼           ▼             ▼
-              render-html    render-pdf   print(iframe)  socket 静默   render-image
-              (字符串)        (矢量PDF)     (浏览器)      (客户端HTML)   (PNG)
+              render-html    render-pdf   print(iframe)
+              (字符串)        (光栅PDF)     (浏览器)
 ```
 
 关键约定：
@@ -297,15 +297,18 @@ for each panel（按 index 顺序）:
 
 ---
 
-## 5. 三个输出通道
+## 5. 两个输出通道
 
 | 通道 | 实现 | 要点 |
 |---|---|---|
 | **浏览器打印** | `pages[] → 单个 HTML（含 `@page{size:...;margin:0}` + `page-break-after`）→ iframe.srcdoc → print()` | 不再依赖页面里挂 `print-lock.css`；CSS 由库自带并内联 |
-| **静默打印** | `pages[] → HTML 字符串 → socket.emit('news', { html, templateId, printer, ...opts })` | **协议与旧版完全一致**，`electron-hiprint` / `node-hiprint-transit` 不用改；>1MB HTML 走分片 |
-| **PDF（矢量）** | `pages[] → pdf-lib 直绘`（文本/线/矩形/图片/矢量条码） | 不再用 `dom-to-image` 光栅化；文字可选中、可搜索、体积小 |
+| **PDF（光栅，已实现）** | `pages[] → html2canvas → JPEG → jsPDF`，逐页光栅化 | 与屏幕像素一致；文字不可选中。已做画布上限防护与大文档自动降采样 |
 
-> PDF 的降级策略：遇到插件产出的是 `custom` HTML（无法矢量化的 DOM），该块退化为 `html-to-image` 嵌入。**保证"能出"优先于"矢量"**。
+> **socket 静默打印（`electron-hiprint`）不做** —— 当前项目没有用到这条链路。
+> 如果将来需要，实现方式是 `pages[] → HTML 字符串 → socket.emit('news', { html, templateId, printer })`，
+> 协议与旧版一致、客户端不用改；`pages[]` 里已经是自包含 HTML，不需要为此改动引擎。
+
+> PDF 矢量输出（pdf-lib 直绘）暂缓：需要元素契约新增 `drawToPdf` 能力，属于增强项，不阻塞使用。
 
 ---
 
@@ -357,7 +360,7 @@ packages/
   render-html/          # PageModel[] → HTML + print CSS
   render-pdf/           # PageModel[] → 矢量 PDF（pdf-lib）
   render-image/         # PageModel[] → PNG（可选）
-  transport/            # browser-print / socket-print / ipp
+  transport/            # browser-print（socket-print 不做，见 §5）
   designer/             # 设计器内核（框架无关 DOM）+ 命令栈 + 属性面板渲染器
   adapter-vue3/         # <HpDesigner> <HpPreview> useHiprint()
   adapter-vue2/         # 同上（如需兼容存量项目）
@@ -410,7 +413,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 });
 ```
 
-注册后：左侧面板自动出现「自定义 / 印章」、可拖入画布、可缩放旋转、属性面板自动渲染 4 个字段、打印 / PDF / 静默打印全部可用。**没有改一行库代码，没有 eval，没有控件类。**
+注册后：左侧面板自动出现「自定义 / 印章」、可拖入画布、可缩放旋转、属性面板自动渲染 4 个字段、打印 / PDF 全部可用。**没有改一行库代码，没有 eval，没有控件类。**
 
 ---
 
@@ -473,7 +476,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | **M0** 1 周 | monorepo + `core` 契约 + `defineElement` + 单个 `text` 元素 + `render-html` 跑通 | `data → HTML` 端到端可打印 |
 | **M1** 2 周 | 布局引擎 + 分页（文本跨页、按行分页、表头重复、页码、多面板） | 纯函数级单测覆盖分页；黄金样本 HTML 结构 diff 通过率 > 90% |
 | **M2** 3 周 | 设计器最小闭环：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）端到端可用**——这是本项目的验收锚点 |
-| **M3** 2 周 | 三个输出通道：iframe 打印、socket 静默打印（协议不变）、矢量 PDF（含 HTML 降级） | 与 `electron-hiprint` 实测打印成功；PDF 文字可选中 |
+| **M3** 1 周 | 输出通道：iframe 打印 + 光栅 PDF（socket 静默打印不做，见 §5） | 浏览器打印成功；PDF 页数与页面数严格一致 |
 | **M4** 3 周 | 内置元素补齐：table 高级（合并/分组/小计/一行多组）、图片、条码、二维码、线/形、HTML、水印 | 旧模板样本 100% 可渲染 |
 | **M5** 2 周 | 迁移与灰度：legacy adapter、双跑对比、埋点与告警、文档与插件开发指南 | 存量模板抽样 50 个无阻断问题 |
 
@@ -502,10 +505,10 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | `tpl.design('#el', {grid:true})` | `mountDesigner(el, { template, showGrid: true })` |
 | `tpl.getHtml(data, opts)` | `renderHTML(template, data, opts)` |
 | `tpl.print(data)` | `printViaBrowser(pages)` |
-| `tpl.print2(data, {printer})` | `printSilently(pages, { printer, client })` |
+| `tpl.print2(data, {printer})` | **不实现**（socket 静默打印不做，见 §5） |
 | `tpl.toPdf(data)` | `renderPDF(pages)` |
 | `tpl.getJson()` | `JSON.stringify(doc)`（文档模型就是旧 JSON，无需转换） |
-| `tpl.on('printSuccess')` | `printSilently()` 返回 Promise / 订阅实例级事件 |
+| `tpl.on('printSuccess')` | `printViaBrowser()` 返回 Promise |
 | `hiprint.PrintElementTypeManager.buildByHtml($('.x'))` | 不需要，组件库自动生成 |
 | `window.hiprint / hiwebSocket` | `engine` 实例（可多实例并存） |
 
