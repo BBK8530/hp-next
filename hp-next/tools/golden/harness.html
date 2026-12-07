@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>old engine harness</title>
+  <link rel="stylesheet" media="print" href="/vendor/print-lock.css" />
+  <style>
+    html, body { margin: 0; padding: 0; background: #fff; }
+    #stage { position: relative; width: max-content; padding: 0; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <script src="/vendor/hiprint.config.js"></script>
+  <script src="/vendor/hiprint.legacy.js"></script>
+  <script>
+    (function () {
+      var hiprint = HiprintLib.hiprint;
+      window.hiprint = hiprint;
+      window.autoConnect = false;
+      hiprint.init({ providers: [new HiprintLib.defaultElementTypeProvider()] });
+      window.__hpCssRules = (function () {
+        try { return document.styleSheets.length; } catch (e) { return -1; }
+      })();
+
+      window.__hp = {
+        ready: true,
+        version: hiprint.version || 'unknown',
+
+        /** 复现 old engine 的渲染结果：模板 + 数据 -> HTML 字符串 */
+        snapshot: function (fixture) {
+          try {
+            var tpl = new hiprint.PrintTemplate({ template: fixture.json });
+            var out = tpl.getHtml(fixture.printData);
+            // getHtml -> getSimpleHtml，返回 jQuery 对象，需要取 outerHTML
+            var html;
+            if (typeof out === 'string') html = out;
+            else if (out && out[0] && out[0].outerHTML) html = out[0].outerHTML;
+            else if (out && out.outerHTML) html = out.outerHTML;
+            else html = String(out);
+            return { ok: true, html: html, htmlType: Object.prototype.toString.call(out), papers: null };
+          } catch (e) {
+            return { ok: false, error: String((e && e.stack) || e) };
+          }
+        },
+
+        mount: function (html) {
+          var stage = document.getElementById('stage');
+          stage.innerHTML = html;
+          var imgs = Array.prototype.map.call(stage.querySelectorAll('img'), function (img) {
+            return img.complete
+              ? Promise.resolve()
+              : new Promise(function (r) { img.onload = img.onerror = r; });
+          });
+          return Promise.all([(document.fonts ? document.fonts.ready : Promise.resolve())].concat(imgs)).then(function () {
+            var r = stage.getBoundingClientRect();
+            return { width: Math.ceil(r.width), height: Math.ceil(r.height) };
+          });
+        },
+      };
+    })();
+  </script>
+</body>
+</html>

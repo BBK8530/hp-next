@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.tmp-esm/
+
+# 派生产物：由 `npm run golden:snapshot` 生成，可重建
+hp-next/tools/golden/vendor/
+hp-next/fixtures/golden/**/*.png
+hp-next/fixtures/golden/_console.log
+
+# 第三方参考源码：自己 clone 得到（LGPL），不入库
+hiprint-src/
+
+# 智能体工程数据（含绝对路径的项目 id）
+.workbuddy/
+
+# 杂项
+.DS_Store
+*.log
+npm-debug.log*

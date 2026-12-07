@@ -1,0 +1,133 @@
+/**
+ * 元素插件契约 —— 整个重构的价值就在这里。
+ *
+ * 旧引擎加一个自定义元素要：继承内部类 + 实现 css/createTarget/getValue/setValue/destroy
+ * + 手写属性面板控件类 + registerItems 塞进 HIPRINT_CONFIG，全程无文档、无类型、无 hook。
+ *
+ * 新契约只有四样东西：一个对象、一个 render 纯函数、一个 schema 数组，
+ * 以及可选的 paginate（需要跨页时）。render 返回 HTML 字符串
+ * （不返回活 DOM、不碰全局），所以它能在 Node 里跑、能 diff、能直接塞给打印客户端。
+ */
+import type { Pt } from './units.js';
+import type { PrintData } from './model.js';
+import type { TextMeasurer } from './measure.js';
+
+export type SchemaNode =
+  | { kind: 'group'; title: string; children: SchemaNode[] }
+  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean }
+  | { kind: 'custom'; key: string; label?: string; component: unknown };
+
+export type Control =
+  | { type: 'text'; placeholder?: string; maxLength?: number }
+  | { type: 'textarea' }
+  | { type: 'number'; min?: number; max?: number; step?: number; suffix?: 'pt' | 'mm' | '%' | 'deg' }
+  | { type: 'select'; options: Array<{ label: string; value: string | number }> }
+  | { type: 'color' }
+  | { type: 'switch' }
+  | { type: 'font' }
+  | { type: 'field-picker' }
+  | { type: 'code'; lang: 'js'; signature: string }
+  | { type: 'columns-editor' };
+
+export interface RenderContext {
+  /** 已解析的字段值（若配置了 formatter，这里已经是格式化后的结果） */
+  value: unknown;
+  /** 整个打印数据，供元素内部再取值 */
+  data: PrintData;
+  /** 元素的全部 options（已合并元素类型默认值） */
+  options: Record<string, unknown>;
+  /** 元素外框尺寸，pt */
+  width: Pt;
+  height: Pt;
+  /** 由 styler 计算出的内联样式，元素应原样拼到根节点上 */
+  style: string;
+  /** 文本测量器：需要折行的元素（长文本/表格）用它，而不是直接碰 DOM */
+  measurer: TextMeasurer;
+  /** 当前页页码，从 1 开始；仅在 repeat='each' 的元素上保证有值 */
+  pageNumber?: number;
+  totalPages?: number;
+  /**
+   * 取用「预取阶段已批量编译好」的函数（同步）。
+   *
+   * 这是元素内部代码（表格列级 renderFormatter、rowsColumnsMerge 等）的唯一入口：
+   * core 负责批量编译一次，参数由元素自己决定，新增代码型属性不必改 core。
+   * 限制：仅在 InlineRunner 隔离下成立；worker/wasm 下元素内部无法同步执行代码，
+   * 需改走异步 plan/resolve（M4 预留）。
+   */
+  compile?: (source: string) => ((...args: unknown[]) => unknown) | undefined;
+  /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
+  measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
+}
+
+export interface RenderResult {
+  /** 元素内部 HTML（不含外层定位容器） */
+  html: string;
+  /** 元素自身报告的高度，用于分页推算；不填则用 options.height */
+  height?: Pt;
+  /** 是否允许跨页切分 */
+  breakable?: boolean;
+}
+
+/** 分页片段：一个元素在一页上的呈现 */
+export interface ElementSegment {
+  html: string;
+  /** 该片段占用的高度，pt */
+  height: Pt;
+  /**
+   * 该页的告警（如「单行高于整页，已溢出」）。
+   * 元素自己最清楚哪一行排不下，由它报出来，core 只负责汇总到 layout 结果里，
+   * 这样既不用 core 理解表格语义，也不会出现「静默溢出」。
+   */
+  warnings?: string[];
+}
+
+export interface ElementDefinition {
+  /** 与旧模板 printElementType.type 对齐 */
+  type: string;
+  name: string;
+  group?: string;
+  defaultOptions?: Record<string, unknown>;
+  schema?: SchemaNode[];
+  render: (ctx: RenderContext) => RenderResult | Promise<RenderResult>;
+  /**
+   * 分段渲染：返回每页一个片段。不实现 = 不可分页（整块只在第一页出现）。
+   * 实现它的元素由引擎按页拼接，元素内部不需要知道总页数。
+   */
+  paginate?: (ctx: RenderContext, opts: { usableHeight: Pt }) => ElementSegment[] | Promise<ElementSegment[]>;
+  /** 'each' = 每页都出现（页码、水印）；默认 'first' */
+  repeat?: 'first' | 'each';
+}
+
+export class ElementRegistry {
+  private map = new Map<string, ElementDefinition>();
+
+  register(def: ElementDefinition): this {
+    if (!def.type) throw new Error('defineElement: 缺少 type');
+    if (typeof def.render !== 'function') throw new Error(`defineElement(${def.type}): render 必须是函数`);
+    if (this.map.has(def.type)) {
+      console.warn(`defineElement: 覆盖已注册的元素类型 "${def.type}"`);
+    }
+    this.map.set(def.type, def);
+    return this;
+  }
+
+  get(type: string): ElementDefinition | undefined {
+    return this.map.get(type);
+  }
+
+  has(type: string): boolean {
+    return this.map.has(type);
+  }
+
+  list(): ElementDefinition[] {
+    return [...this.map.values()];
+  }
+}
+
+/** 全局默认注册表：`defineElement(...)` 即插即用 */
+export const defaultRegistry = new ElementRegistry();
+
+export function defineElement(def: ElementDefinition): ElementDefinition {
+  defaultRegistry.register(def);
+  return def;
+}

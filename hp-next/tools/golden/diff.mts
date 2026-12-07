@@ -1,0 +1,280 @@
+/**
+ * golden:diff — 把新引擎的布局结果和旧引擎的黄金 HTML 做几何比对。
+ *
+ * 为什么先做几何比对而不是像素比对：
+ *   - 像素比对依赖字体渲染，跨机器不可复现；
+ *   - 几何（left/top/width/height）才是「单位换算 / 流式补偿 / 分页」有没有错的直接证据，
+ *     也正好是 M0 验收里「坐标误差 < 0.5pt」那句话的度量方式。
+ *
+ * 两类偏差严格分开：
+ *   1. 坐标误差 —— 新引擎自己的问题，必须为 0；
+ *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter / rowsColumnsMerge…），
+ *                  高度本来就不可能对齐，单列出来，不计入一致率，但也不隐藏。
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import '@hp/elements';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const TPL_DIR = path.join(ROOT, 'fixtures/templates');
+const GOLD_DIR = path.join(ROOT, 'fixtures/golden');
+
+/** 新引擎已实现、可与旧引擎逐元素比对的类型（几何由声明值决定） */
+const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval']);
+/** 已实现但高度是算出来的，暂不参与几何比对 */
+const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
+
+/**
+ * 仍然阻塞自动高度的代码型属性。
+ * 注意 rowsColumnsMerge 已实现，不再列入；renderFormatter 也已实现，
+ * 但它的行高来自任意 HTML，Node 环境没有 DOM 量不准 —— 所以仍标阻塞，
+ * 只是阻塞理由从「未实现」变成「需要浏览器侧量测」。
+ */
+const BLOCKING_KEYS = [
+  'renderFormatter',
+  'footerFormatter',
+  'groupFormatter',
+  'groupFooterFormatter',
+  'groupFieldsFormatter',
+  'tableSummaryFormatter',
+];
+
+interface Box {
+  type: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number | null;
+}
+
+function findBlocking(template: LegacyTemplate): string[] {
+  const hit = new Set<string>();
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (BLOCKING_KEYS.includes(k) && typeof v === 'string' && v.trim()) hit.add(k);
+      else walk(v);
+    }
+  };
+  walk(template);
+  return [...hit];
+}
+
+/** 从旧引擎的 full.html 里抽第一页的元素几何 */
+function parseOld(html: string): Box[] {
+  const marker = 'class="hiprint-printPaper"';
+  const start = html.indexOf(marker);
+  const next = start >= 0 ? html.indexOf(marker, start + marker.length) : -1;
+  const scope = start >= 0 ? html.slice(start, next > 0 ? next : undefined) : html;
+
+  const out: Box[] = [];
+  const re = /class="hiprint-printElement hiprint-printElement-([\w-]+)"([^>]*)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(scope))) {
+    const type = m[1]!;
+    const styleMatch = /style="([^"]*)"/.exec(m[2] ?? '');
+    const style = styleMatch?.[1] ?? '';
+    const get = (k: string) => {
+      const r = new RegExp(`(?:^|;)\\s*${k}:\\s*(-?[\\d.]+)pt`).exec(style);
+      return r ? parseFloat(r[1]!) : null;
+    };
+    const w = get('width');
+    const h = get('height');
+    const x = get('left');
+    const y = get('top');
+    if (w === null || x === null || y === null) continue;
+    out.push({ type, x, y, w, h });
+  }
+  return out;
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+async function main() {
+  const files = (await fs.readdir(TPL_DIR)).filter((f) => f.endsWith('.json') && !f.startsWith('_'));
+  const rows: Array<Record<string, unknown>> = [];
+  const detail: Record<string, unknown> = {};
+
+  for (const file of files.sort()) {
+    const id = file.replace(/\.json$/, '');
+    const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, file), 'utf8')) as {
+      json: LegacyTemplate;
+      printData: Record<string, unknown>;
+    };
+    let old: Box[];
+    try {
+      old = parseOld(await fs.readFile(path.join(GOLD_DIR, id, 'full.html'), 'utf8'));
+    } catch {
+      console.warn(`[skip] ${id}: 缺少 golden/full.html`);
+      continue;
+    }
+
+    const blocking = findBlocking(fixture.json);
+    const res = await layoutTemplate(fixture.json, fixture.printData);
+    const neu: Box[] = (res.pages[0]?.elements ?? []).map((e) => ({
+      type: e.type,
+      x: round(e.x as number),
+      y: round(e.y as number),
+      w: round(e.w as number),
+      h: round(e.h as number),
+    }));
+
+    const oldByType = groupBy(old.filter((b) => COMPARABLE.has(b.type)), (b) => b.type);
+    const newByType = groupBy(neu, (b) => b.type);
+    const unsupported = old.filter((b) => !COMPARABLE.has(b.type) && !AUTO_HEIGHT.has(b.type)).length;
+    const autoHeight = old.filter((b) => AUTO_HEIGHT.has(b.type)).length;
+
+    const { pairs, missing, extra } = pairByNearest(oldByType, newByType);
+
+    let coordErrors = 0;
+    let blockedDev = 0;
+    let maxDelta = 0;
+    const diffs: Array<Record<string, unknown>> = [];
+
+    for (const { a, b } of pairs) {
+      const dx = Math.abs(a.x - b.x);
+      const dy = Math.abs(a.y - b.y);
+      const dw = Math.abs(a.w - b.w);
+      const dh = a.h === null ? 0 : Math.abs(a.h - b.h!);
+      const d = Math.max(dx, dy, dw, dh);
+      if (d <= 0.5) continue;
+      if (blocking.length) blockedDev++;
+      else coordErrors++;
+      maxDelta = Math.max(maxDelta, d);
+      diffs.push({
+        type: a.type,
+        old: a,
+        new: b,
+        dx: round(dx),
+        dy: round(dy),
+        dw: round(dw),
+        dh: round(dh),
+        blocked: blocking.length > 0,
+      });
+    }
+
+    const denom = pairs.length;
+    const accuracy = denom ? (denom - coordErrors) / denom : 0;
+
+    rows.push({
+      id,
+      oldTotal: old.length,
+      comparable: denom,
+      mismatch: coordErrors,
+      blockedDev,
+      accuracy: `${(accuracy * 100).toFixed(1)}%`,
+      maxDelta: round(maxDelta),
+      missing,
+      extra,
+      autoHeight,
+      unsupported,
+      blocked: blocking.length ? blocking.join(',') : '-',
+      newPages: res.pages.length,
+    });
+    if (diffs.length) detail[id] = diffs.slice(0, 10);
+  }
+
+  console.log('\n=== 几何一致率（新引擎 vs 旧引擎）===\n');
+  const header = ['样本', '旧元素', '可比较', '坐标误差', '阻塞偏差', '一致率', '最大偏差', '旧缺', '新多', '自动高', '未实现', '新页', '阻塞特性'];
+  console.log(header.join(' | '));
+  for (const r of rows) {
+    console.log(
+      [
+        r.id, r.oldTotal, r.comparable, r.mismatch, r.blockedDev, r.accuracy,
+        r.maxDelta, r.missing, r.extra, r.autoHeight, r.unsupported, r.newPages, r.blocked,
+      ].join(' | '),
+    );
+  }
+
+  const testable = rows.filter((r) => r.blocked === '-');
+  const totalComparable = testable.reduce((s, r) => s + (r.comparable as number), 0);
+  const totalErr = testable.reduce((s, r) => s + (r.mismatch as number), 0);
+  const overall = totalComparable ? ((totalComparable - totalErr) / totalComparable) * 100 : 0;
+  const blockedTotal = rows.reduce((s, r) => s + (r.blockedDev as number), 0);
+  const blockedCount = rows.filter((r) => r.blocked !== '-').length;
+
+  console.log(
+    `\n可测样本一致率：${overall.toFixed(1)}%（可比 ${totalComparable} 个元素，坐标误差 ${totalErr} 个）`,
+  );
+  console.log(
+    `另：${blockedCount} 个样本用到未实现的代码型属性，共 ${blockedTotal} 个元素高度不可比，已单列不计入。`,
+  );
+
+  const failing = Object.entries(detail).filter(([id]) => rows.find((r) => r.id === id)?.blocked === '-');
+  if (failing.length) {
+    console.log('\n=== 坐标误差明细 ===');
+    for (const [id, list] of failing) {
+      console.log(`\n[${id}]`);
+      for (const d of (list as Array<Record<string, any>>).slice(0, 3)) {
+        console.log(
+          `  ${d.type}  Δx=${d.dx} Δy=${d.dy} Δw=${d.dw} Δh=${d.dh}  old=(${d.old.x},${d.old.y},${d.old.w},${d.old.h}) new=(${d.new.x},${d.new.y},${d.new.w},${d.new.h})`,
+        );
+      }
+    }
+  }
+
+  const blockedDetail = Object.entries(detail).filter(([id]) => rows.find((r) => r.id === id)?.blocked !== '-');
+  if (blockedDetail.length) {
+    console.log('\n=== 阻塞偏差（已知，等对应特性实现后再校验）===');
+    for (const [id, list] of blockedDetail) {
+      const row = rows.find((r) => r.id === id)!;
+      console.log(`\n[${id}] 阻塞于 ${row.blocked}`);
+      for (const d of (list as Array<Record<string, any>>).slice(0, 2)) {
+        console.log(`  ${d.type}  Δx=${d.dx} Δy=${d.dy} Δw=${d.dw} Δh=${d.dh}`);
+      }
+    }
+  }
+
+  await fs.writeFile(
+    path.join(GOLD_DIR, '_diff.json'),
+    JSON.stringify(
+      { generatedAt: new Date().toISOString(), testableAccuracy: `${overall.toFixed(1)}%`, rows, detail },
+      null,
+      2,
+    ),
+  );
+  console.log('\n报告已写入 fixtures/golden/_diff.json');
+}
+
+function pairByNearest(oldByType: Record<string, Box[]>, newByType: Record<string, Box[]>) {
+  const pairs: Array<{ a: Box; b: Box }> = [];
+  let missing = 0;
+  let extra = 0;
+  for (const [, olds] of Object.entries(oldByType)) {
+    const news = newByType[olds[0]!.type] ?? [];
+    const cand: Array<{ a: Box; b: Box; d: number }> = [];
+    for (const a of olds) {
+      for (const b of news) {
+        cand.push({ a, b, d: Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) });
+      }
+    }
+    cand.sort((p, q) => p.d - q.d);
+    const usedA = new Set<Box>();
+    const usedB = new Set<Box>();
+    for (const c of cand) {
+      if (usedA.has(c.a) || usedB.has(c.b)) continue;
+      usedA.add(c.a);
+      usedB.add(c.b);
+      pairs.push({ a: c.a, b: c.b });
+    }
+    missing += olds.filter((a) => !usedA.has(a)).length;
+    extra += news.filter((b) => !usedB.has(b)).length;
+  }
+  return { pairs, missing, extra };
+}
+
+function groupBy<T>(arr: T[], key: (t: T) => string): Record<string, T[]> {
+  const out: Record<string, T[]> = {};
+  for (const item of arr) {
+    const k = key(item);
+    (out[k] ??= []).push(item);
+  }
+  return out;
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

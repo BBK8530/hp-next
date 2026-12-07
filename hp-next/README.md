@@ -1,0 +1,120 @@
+# hp-next
+
+hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）已完成**。
+
+## 快速开始
+
+```bash
+cd hp-next
+npm install
+
+npm run fixtures         # 官方 demo 模板 -> fixtures/templates/
+npm run golden:snapshot  # 旧引擎出黄金快照 -> fixtures/golden/
+npm run golden:diff      # 新引擎 vs 旧引擎几何一致率
+npm test                 # 27 个单测（纯 Node 环境）
+npm run dev              # http://localhost:5178 playground
+```
+
+## 目录
+
+```
+packages/
+  core/         单位 · 模板模型 · defineElement · CodeRunner · measure · paginate · layout
+  elements/     text / seal / longText / table / pageNumber / image / line / rect / oval / html
+  render-html/  pages -> HTML · iframe 打印
+  playground/   切 fixture / 渲染 / 打印 / 注入印章组件
+fixtures/
+  templates/    9 份输入（8 个官方 + all-elements）
+  golden/       旧引擎产出：full.html + screenshot.png + meta.json + _diff.json
+tools/
+  extract-fixtures.mjs / golden/snapshot.mjs / golden/diff.mts / verify*.mjs
+```
+
+## 几何一致率（`npm run golden:diff`）
+
+偏差分两类严格统计：**坐标误差**（新引擎自己的问题，必须为 0）与 **阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）。
+
+| 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 阻塞特性 |
+|---|---|---|---|---|---|
+| all-elements | 8 | 0 | 0 | **100%** | — |
+| template1 | 20 | 0 | 0 | **100%** | — |
+| template5 | 3 | 0 | 0 | **100%** | — |
+| template4 | 4 | 0 | 2 | 100%（高度阻塞） | `renderFormatter` |
+| template2/3/7 | 0 | 0 | 0 | n/a（全为表格） | `renderFormatter`/`rowsColumnsMerge` |
+| template6/8 | 0 | 0 | 0 | n/a（全为长文本） | — |
+
+**可测样本一致率 100.0%**（可比 31 个元素，坐标误差 **0**）。`fixed: true` 的元素几何误差完全为 0，说明 mm/pt 换算精确。
+
+## M0 / M1 已达成
+
+| 验收项 | 结果 |
+|---|---|
+| `defineElement` 契约 | ✅ 印章 = 1 对象 + 1 render + 6 schema 字段，零继承 |
+| 渲染可在 Node 跑 | ✅ 27 个单测全在 node 环境，无 DOM |
+| 单位 | ✅ A4 297mm = 841.89pt，往返无误差 |
+| 代码型属性 | ✅ `new Function` + 源码级缓存；错误定位到 `元素key.prop`，不静默 |
+| 文本跨页 | ✅ 折行交给 measurer，切页为纯函数 `paginateLines` |
+| 表格分页 | ✅ 两阶段（测量 → `distributeHeights`），表头按页重复，行不丢 |
+| 自动高度补偿 | ✅ 非 fixed 元素按 JSON 顺序累加「实际-声明」高度差，3 个单测覆盖 |
+| 表格行高对齐 | ✅ 显式 `line-height` + 亚像素余量，实测「声明 722pt / 实际 721.99pt」，末行不再出血 |
+| 自动序号列 | ✅ **仅第一列**且无 `field` 时填行号，跨页连续（template3 的「备注」列同样无 field，旧引擎留空 —— 已按实测对齐） |
+| 多行表头 | ✅ 二维 `columns` 渲染多行 `thead`，支持 colspan/rowspan，数据列取最后一行 |
+| `renderFormatter` | ✅ 列级自定义 HTML，走 `ctx.compile`（预取阶段已编译），高度用 `DomHtmlMeasurer` 量 |
+| `rowsColumnsMerge` | ✅ `(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]`，0 = 被合并 |
+| 合并块分页 | ✅ 块原子不拆页；块高于一页时降级按行切，并在页边界截断 rowspan + 补续接单元格 |
+| 旧模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
+| 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
+| 打印 | ✅ iframe 独立文档 |
+| 元素覆盖 | 10/13（缺 barcode、qrcode；table 无合并/分组） |
+
+## 反推出的旧引擎行为（已实测确认）
+
+1. **`fixed: true` = 绝对定位**；否则元素参与纵向「自动高度补偿」：
+   `y = 声明 top + Σ(前序自动高度元素的 实际-声明 高度差)`。
+   template4 的偏差就是这个量（+342.75），all-elements 加 `fixed` 后一致率变 100%。
+2. **表格列宽可能是 0 或缺失**（多行表头的合并列尤其常见），此时必须均分，
+   否则按比例缩放会把所有文字挤成竖排 —— 这个 bug 直接把 300 行表格从 7 页顶到 28 页。
+3. `PrintTemplate.getHtml()` 返回 **jQuery 对象**，取 `[0].outerHTML` 才是字符串。
+4. **template5 的 4 个 formatter 直接操作 `document`**（动态加载 datamatrix/bwip-js），
+   所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。
+
+## 已知差距（都是代码型属性的锅，全部在 M4）
+
+| 差距 | 证据 | 归属 |
+|---|---|---|
+| `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
+| 行高模型与旧引擎不同 | template7：我们 7 页（45 行/页、15.6pt/行），旧引擎 16 页（约 19 行/页、约 37pt/行）。旧引擎未设 `tableBodyRowHeight` 时的默认行高来源尚未定位；template3 设了 30，我们已对齐 | 待定（需要更多样本反推） |
+| barcode / qrcode 未实现 | 含 `textType: 'barcode'` 的 text 元素也走不到条码分支 | M4（D3） |
+| 未做像素 diff | 只能证明几何一致，不能证明观感一致；需等表格行高模型对齐后再上 | M1 之后 |
+
+## 超高行的处理策略
+
+由 `rowOverflow` 控制，默认 `split`。
+
+| 情形 | 行为 |
+|---|---|
+| 行高于**当前页剩余空间**，但装得下整页 | 整行移到下一页，上一页留白。不拆行 |
+| 行高于**整页可用高度** | `split`：按单元格文本行拆成多段，跨页续排，**内容零丢失**，不加续接标记 |
+| 同上但含 `renderFormatter` 单元格 | 无法按行切，自动退化为 `warn`：整行独占一页、溢出并告警 |
+| 合并块高于整页 | 退化按行切，页边界截断 `rowspan` 并补续接单元格 |
+
+拆分算法：`maxLines = floor((可用高度 - 单元格上下内边距与边框) / 行高)`，每段取每格的前 `maxLines` 行，
+段高必然 ≤ 可用高度，因此**不会有一行被裁**。
+
+实测（`tools/tall-verify.mjs`，3750 字备注）：
+
+```
+page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt（续接 1127 字 + 正常行 D）
+2623 + 1127 = 3750  ← 与原文完全一致，clippedByPage 全部为 false
+```
+
+> 续接段只保留「本身还有内容」的列（序号、名称为空）。这是“不加标记”的最小语义；
+> 若业务上需要每段都重复关键列（如名称），加一个 `repeatKeyColumns` 选项即可，默认关闭。
+
+## 怎么验证渲染没出血
+
+`node tools/final-check.mjs` 会量三件事：页数、末行底边与纸张底边的间距、跨页序号是否连续。
+当前 template7 的结果：7 页、末行底边 779.75pt / 纸高 841.89pt（留白 62.13pt）、第 2 页序号从 46 开始。
+
+`node tools/rowdiag.mjs` 逐单元格检查「行数 / 宽度 / 是否被裁剪」，用于排查文字被挤成竖排一类的问题。
+

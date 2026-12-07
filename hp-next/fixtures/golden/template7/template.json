@@ -1,0 +1,117 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "height": 297,
+      "width": 210,
+      "paperHeader": 49.5,
+      "paperFooter": 780,
+      "printElements": [
+        {
+          "options": {
+            "left": 15,
+            "top": 57.5,
+            "height": 36,
+            "width": 550,
+            "coordinateSync": false,
+            "widthHeightSync": false,
+            "field": "tableData",
+            "rowsColumnsMerge": "(\n              row,\n              col,\n              colIndex,\n              rowIndex,\n              tableData,\n              printData\n            ) => {\n              // 定义合并列需要判断的字段\n              const keyValueMap = {\n                classTime: [\"classTime\"],\n                classType: [\"classTime\", \"classType\"], // 意味着 课程类型(classType) 需要根据 开课时间(classTime) 和 课程类型(classType) 判断是否需要合并\n                name: [\"classTime\", \"classType\", \"name\", \"sex\"],\n                sex: [\"classTime\", \"classType\", \"name\", \"sex\"],\n              };\n              // 判断当前列是否存在于合并列中，是否存在 spanValues\n              if (keyValueMap[col.field] && printData?.spanValues) {\n                // 如果是第一行或者上一行的值和当前行的值不一样，那么就需要获取 spanValues 中的值\n                if (\n                  rowIndex === 0 ||\n                  keyValueMap[col.field]\n                    .map((key) => tableData[rowIndex - 1][key])\n                    .join(\"_\") !==\n                    keyValueMap[col.field].map((key) => row[key]).join(\"_\")\n                ) {\n                  return [\n                    printData.spanValues[\n                      keyValueMap[col.field].map((key) => row[key]).join(\"_\")\n                    ],\n                    1,\n                  ];\n                }\n                // 如果上一行的值和当前行的值一样，那么就不需要合并\n                else {\n                  return [0, 1];\n                }\n              }\n              // 不是合并列字段或者没有 spanValues 的情况下，不需要合并\n              else {\n                return [1, 1];\n              }\n            }",
+            "right": 564.49609375,
+            "bottom": 93.75,
+            "vCenter": 289.49609375,
+            "hCenter": 75.75,
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "checked": true,
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "tableTextType": "sequence",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "开课时间",
+                  "field": "classTime",
+                  "checked": true,
+                  "columnId": "classTime",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1
+                },
+                {
+                  "title": "课程类型",
+                  "field": "classType",
+                  "checked": true,
+                  "columnId": "classType",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1
+                },
+                {
+                  "title": "姓名",
+                  "field": "name",
+                  "checked": true,
+                  "columnId": "name",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1
+                },
+                {
+                  "title": "性别",
+                  "field": "sex",
+                  "checked": true,
+                  "columnId": "sex",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1
+                },
+                {
+                  "title": "学分",
+                  "field": "scoped",
+                  "checked": true,
+                  "columnId": "scoped",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1
+                }
+              ]
+            ]
+          },
+          "printElementType": {
+            "title": "表格",
+            "type": "table",
+            "editable": true,
+            "columnDisplayEditable": true,
+            "columnDisplayIndexEditable": true,
+            "columnTitleEditable": true,
+            "columnResizable": true,
+            "columnAlignEditable": true,
+            "isEnableEditField": true,
+            "isEnableContextMenu": true,
+            "isEnableInsertRow": true,
+            "isEnableDeleteRow": true,
+            "isEnableInsertColumn": true,
+            "isEnableDeleteColumn": true,
+            "isEnableMergeCell": true
+          }
+        }
+      ],
+      "paperNumberLeft": 565.5,
+      "paperNumberTop": 819,
+      "paperNumberContinue": true,
+      "watermarkOptions": {
+        "content": "vue-plugin-hiprint",
+        "rotate": 25,
+        "timestamp": true,
+        "format": "YYYY-MM-DD HH:mm"
+      },
+      "panelLayoutOptions": {}
+    }
+  ]
+}

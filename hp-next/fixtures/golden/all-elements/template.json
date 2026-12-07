@@ -1,0 +1,277 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "width": 210,
+      "height": 297,
+      "paperHeader": 0,
+      "paperFooter": 780,
+      "paperNumberLeft": 0,
+      "paperNumberTop": 0,
+      "printElements": [
+        {
+          "options": {
+            "left": 30,
+            "top": 30,
+            "width": 250,
+            "height": 24,
+            "title": "1 text 文本",
+            "fontSize": 14,
+            "fontWeight": "700",
+            "textAlign": "left",
+            "field": "name",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "文本",
+            "type": "text"
+          }
+        },
+        {
+          "options": {
+            "left": 300,
+            "top": 30,
+            "width": 260,
+            "height": 110,
+            "title": "2 longText 长文本",
+            "fontSize": 9,
+            "lineHeight": 13,
+            "field": "longText",
+            "textAlign": "left",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "长文本",
+            "type": "longText"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 70,
+            "width": 100,
+            "height": 100,
+            "title": "3 image 图片",
+            "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iMTYwIiB2aWV3Qm94PSIwIDAgMTYwIDE2MCI+PHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjE1OCIgaGVpZ2h0PSIxNTgiIGZpbGw9IiNlZWYzZmYiIHN0cm9rZT0iIzJiNWZkOSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGNpcmNsZSBjeD0iODAiIGN5PSI2NCIgcj0iMzQiIGZpbGw9IiNkOTRiNGIiLz48cmVjdCB4PSIzMCIgeT0iMTEyIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjE2IiBmaWxsPSIjMmI1ZmQ5Ii8+PHRleHQgeD0iODAiIHk9IjEyNiIgZm9udC1zaXplPSIxMiIgZmlsbD0iI2ZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPkxPR088L3RleHQ+PC9zdmc+",
+            "fit": "contain",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "图片",
+            "type": "image"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 190,
+            "width": 520,
+            "height": 150,
+            "title": "4 table 表格",
+            "field": "table",
+            "tableFooterRepeat": "",
+            "fields": [
+              {
+                "text": "id",
+                "field": "id"
+              },
+              {
+                "text": "姓名",
+                "field": "name"
+              },
+              {
+                "text": "性别",
+                "field": "gender"
+              },
+              {
+                "text": "数量",
+                "field": "count"
+              }
+            ],
+            "columns": [
+              [
+                {
+                  "title": "id",
+                  "field": "id",
+                  "width": 130,
+                  "colspan": 1,
+                  "rowspan": 1,
+                  "checked": true
+                },
+                {
+                  "title": "姓名",
+                  "field": "name",
+                  "width": 130,
+                  "colspan": 1,
+                  "rowspan": 1,
+                  "checked": true
+                },
+                {
+                  "title": "性别",
+                  "field": "gender",
+                  "width": 130,
+                  "colspan": 1,
+                  "rowspan": 1,
+                  "checked": true
+                },
+                {
+                  "title": "数量",
+                  "field": "count",
+                  "width": 130,
+                  "colspan": 1,
+                  "rowspan": 1,
+                  "checked": true
+                }
+              ]
+            ],
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "表格",
+            "type": "table"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 360,
+            "width": 160,
+            "height": 40,
+            "title": "5 barcode 条形码",
+            "field": "code",
+            "barcodeType": "code128",
+            "hideTitle": true,
+            "textAlign": "center",
+            "textContentVerticalAlign": "middle",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "条形码",
+            "type": "barcode"
+          }
+        },
+        {
+          "options": {
+            "left": 210,
+            "top": 360,
+            "width": 70,
+            "height": 70,
+            "title": "6 qrcode 二维码",
+            "field": "url",
+            "qrcodeType": "qrcode",
+            "hideTitle": true,
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "二维码",
+            "type": "qrcode"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 450,
+            "width": 200,
+            "height": 9,
+            "borderStyle": "solid",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "横线",
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 250,
+            "top": 445,
+            "width": 9,
+            "height": 60,
+            "borderStyle": "solid",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "竖线",
+            "type": "vline"
+          }
+        },
+        {
+          "options": {
+            "left": 300,
+            "top": 450,
+            "width": 100,
+            "height": 40,
+            "borderWidth": 1,
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "矩形",
+            "type": "rect"
+          }
+        },
+        {
+          "options": {
+            "left": 420,
+            "top": 445,
+            "width": 60,
+            "height": 60,
+            "borderWidth": 1,
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "椭圆",
+            "type": "oval"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 510,
+            "width": 260,
+            "height": 50,
+            "formatter": "function(value, options, data){ return '<div style=\"padding:6px;border:1px dashed #999;font-size:11pt\">11 html 元素<br/>由 formatter 返回字符串</div>' }",
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "html",
+            "type": "html"
+          }
+        },
+        {
+          "options": {
+            "left": 320,
+            "top": 510,
+            "width": 240,
+            "height": 24,
+            "title": "12 text + formatter",
+            "field": "count",
+            "formatter": "function(value, options, data){ return '数量合计：' + (Number((data && data.count) || value || 0) * 2) }",
+            "fontSize": 11,
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "文本",
+            "type": "text"
+          }
+        },
+        {
+          "options": {
+            "left": 320,
+            "top": 540,
+            "width": 240,
+            "height": 24,
+            "title": "13 text + styler",
+            "field": "name",
+            "styler": "function(value, options, el, data){ return { color: '#c00', fontWeight: 'bold', textDecoration: 'underline' } }",
+            "fontSize": 11,
+            "fixed": true
+          },
+          "printElementType": {
+            "title": "文本",
+            "type": "text"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "hp-next",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "fixtures": "node tools/extract-fixtures.mjs",
+    "golden:snapshot": "node tools/golden/snapshot.mjs",
+    "golden:diff": "vite-node tools/golden/diff.mts",
+    "dev": "npm --workspace @hp/playground run dev",
+    "test": "vitest run",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jquery": "^4.1.0",
+    "lodash": "^4.17.21",
+    "puppeteer-core": "^23.11.1",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "vue-plugin-hiprint": "^0.0.62"
+  }
+}

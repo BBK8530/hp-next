@@ -1,0 +1,109 @@
+[
+  {
+    "id": "template1",
+    "name": "默认模板",
+    "panels": 1,
+    "elements": 33,
+    "types": [
+      "text",
+      "vline",
+      "image",
+      "hline",
+      "table",
+      "longText",
+      "rect",
+      "html"
+    ],
+    "codeOptions": {}
+  },
+  {
+    "id": "template2",
+    "name": "一行多组",
+    "panels": 1,
+    "elements": 1,
+    "types": [
+      "table"
+    ],
+    "codeOptions": {
+      "renderFormatter": 1
+    }
+  },
+  {
+    "id": "template3",
+    "name": "合并示例",
+    "panels": 1,
+    "elements": 1,
+    "types": [
+      "table"
+    ],
+    "codeOptions": {
+      "rowsColumnsMerge": 1
+    }
+  },
+  {
+    "id": "template4",
+    "name": "自定义渲染表格",
+    "panels": 1,
+    "elements": 13,
+    "types": [
+      "text",
+      "hline",
+      "table",
+      "rect"
+    ],
+    "codeOptions": {
+      "renderFormatter": 1
+    }
+  },
+  {
+    "id": "template5",
+    "name": "DM码实现",
+    "panels": 1,
+    "elements": 7,
+    "types": [
+      "html",
+      "text"
+    ],
+    "codeOptions": {
+      "formatter": 4
+    }
+  },
+  {
+    "id": "template6",
+    "name": "Echarts实现",
+    "panels": 1,
+    "elements": 6,
+    "types": [
+      "html",
+      "longText"
+    ],
+    "codeOptions": {
+      "formatter": 4
+    }
+  },
+  {
+    "id": "template7",
+    "name": "多列行合并示例",
+    "panels": 1,
+    "elements": 1,
+    "types": [
+      "table"
+    ],
+    "codeOptions": {
+      "rowsColumnsMerge": 1
+    }
+  },
+  {
+    "id": "template8",
+    "name": "自定义表格",
+    "panels": 1,
+    "elements": 3,
+    "types": [
+      "html",
+      "longText"
+    ],
+    "codeOptions": {
+      "formatter": 1
+    }
+  }
+]

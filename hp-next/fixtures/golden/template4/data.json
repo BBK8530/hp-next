@@ -1,0 +1,76 @@
+{
+  "title": "XXXX有限公司",
+  "orderId": "XY202304001",
+  "workId": "GLSW2023001",
+  "work_info": [
+    {
+      "workId": "GLSW2023001",
+      "order_date": "2023-06-03",
+      "customer": "广州戈蓝生物科技有限公司",
+      "quality": "做工精细注意细节",
+      "delivery_date": "2023-06-31"
+    }
+  ],
+  "printDate": "2023/06/03 12:00:00",
+  "creater": "张三",
+  "checker": "李四",
+  "product_info": [
+    {
+      "product_type": "精装盒",
+      "product_name": "Benggre臻护凝时皮肤管理套",
+      "product_size": "380*280*45",
+      "product_quantity": 1000,
+      "product_packing": "纸包",
+      "workmanship": "手工、粘、啤",
+      "yinshuase": "四色",
+      "wenjian": "新",
+      "yangpin": "有",
+      "remark": "不明白请及时问清楚",
+      "material": [
+        {
+          "type_name": "面纸",
+          "name": "350克冰白珠光纸",
+          "quantity": 1400,
+          "size": "787*880（各拼一个）",
+          "warkmanship": "哑胶、浮雕烫金、烫金、击凸、单面印"
+        },
+        {
+          "type_name": "内盒卡纸",
+          "name": "350克单铜",
+          "quantity": 2300,
+          "size": "787*880（各拼一个）",
+          "warkmanship": ""
+        }
+      ]
+    },
+    {
+      "product_type": "精装盒",
+      "product_name": "Benggre肌肤水润嫩滑肌套",
+      "product_size": "380*280*45",
+      "product_quantity": 1000,
+      "product_packing": "纸包",
+      "workmanship": "哑胶、浮雕烫金、烫金、击凸、手工、粘、啤、单面印",
+      "yinshuase": "四色",
+      "wenjian": "新",
+      "yangpin": "有",
+      "remark": "不明白请及时问清楚",
+      "material": [
+        {
+          "type_name": "面纸",
+          "name": "350克冰白珠光纸",
+          "quantity": 1400,
+          "size": "787*880（各拼一个）",
+          "warkmanship": "哑胶、浮雕烫金、烫金、击凸、单面印"
+        },
+        {
+          "type_name": "内盒卡纸",
+          "name": "350克单铜",
+          "quantity": 2300,
+          "size": "787*880（各拼一个）",
+          "warkmanship": ""
+        }
+      ]
+    }
+  ],
+  "order_remark": "Benggre臻护凝时皮肤管理套 （尺寸：380*280*45数量1000个）2、Benggre肌肤水润嫩滑肌套 （尺寸：380*280*45数量1000个）3、Benggre光感焕肤套 （尺寸：340*260*45数量1000个）4、Benggre三纹鱼舒缓倍护能量套 （尺寸：380*280*45数量1000个）：350克冰白珠光纸四色印刷，工艺烫金、佛雕烫金、激凸，内盒350克单铜过哑膜啤折盒，内有吸塑要放吸塑进去注意质量不要开胶烫金不清晰磨花等情况。跟进一下客户的纸箱"
+}

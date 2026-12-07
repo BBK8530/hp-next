@@ -1,0 +1,52 @@
+/**
+ * 模板数据模型。
+ *
+ * M0 阶段直接沿用旧模板 JSON 的形状作为「输入」，而不是先发明一套新模型再写转换层——
+ * 这样 8 个官方 fixture 可以一个字不改地喂进来，兼容性风险立即归零。
+ * 新模型（TemplateModel）随 M1/M4 逐步收敛，转换只需要改这一个文件。
+ */
+
+export type ElementType = string;
+
+export interface LegacyElementOptions {
+  left?: number;
+  top?: number;
+  width?: number;
+  height?: number;
+  title?: string;
+  field?: string;
+  [key: string]: unknown;
+}
+
+export interface LegacyPrintElement {
+  options: LegacyElementOptions;
+  printElementType: { type: ElementType; title?: string; [key: string]: unknown };
+}
+
+export interface LegacyPanel {
+  index?: number;
+  /** mm */
+  width: number;
+  /** mm */
+  height: number;
+  /** pt，纸张上边距（可打印区域起点） */
+  paperHeader?: number;
+  /** pt，纸张下边距（可打印区域终点） */
+  paperFooter?: number;
+  paperNumberLeft?: number;
+  paperNumberTop?: number;
+  printElements?: LegacyPrintElement[];
+}
+
+export interface LegacyTemplate {
+  panels: LegacyPanel[];
+}
+
+export type PrintData = Record<string, unknown>;
+
+/** 按 'a.b.c' 取值，与旧引擎 `field.split('.').reduce(...)` 的行为保持一致 */
+export function getField(data: PrintData | undefined, field?: string): unknown {
+  if (!data || !field) return undefined;
+  if (field.indexOf('.') === -1) return data[field];
+  return field.split('.').reduce<any>((acc, key) => (acc == null ? undefined : acc[key]), data);
+}

@@ -1,0 +1,58 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "height": 297,
+      "width": 210,
+      "paperHeader": 0,
+      "paperFooter": 842,
+      "printElements": [
+        {
+          "options": {
+            "left": 12,
+            "top": 12,
+            "height": 430,
+            "width": 566,
+            "formatter": "function(t, e, d) {\nvar html =  `<style>\n.font0\n\t{color:#000000;\n\tfont-size:11.0pt;\n\tfont-family:宋体;\n\tfont-weight:400;\n\tfont-style:normal;\n\ttext-decoration:none;}\n.font1\n\t{color:#000000;\n\tfont-size:20.0pt;\n\tfont-family:宋体;\n\tfont-weight:400;\n\tfont-style:normal;\n\ttext-decoration:none;}\nbr\n\t{mso-data-placement:same-cell;}\ntd\n\t{padding-top:1px;\n\tpadding-left:1px;\n\tpadding-right:1px;\n\tmso-ignore:padding;\n\tcolor:#000000;\n\tfont-size:11.0pt;\n\tfont-weight:400;\n\tfont-style:normal;\n\ttext-decoration:none;\n\tmso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tmso-number-format:General;\n\tborder:none;\n\tmso-background-source:auto;\n\tmso-pattern:auto;\n\ttext-align:general;\n\tvertical-align:middle;\n\tmso-rotate:0;\n\tmso-protection:locked visible;\n    line-break: anywhere;\n    width: 120px;}\n.et2\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\ttext-align:center;}\n.et3\n\t{font-size:20.0pt;\n\tmso-generic-font-family:auto;\n\tmso-font-charset:134;\n\ttext-align:center;}\n.et5\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\ttext-align:left;}\n.et6\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder:.5pt solid #000000;\n\ttext-align:center;}\n.et7\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder:.5pt solid #000000;\n\ttext-align:left;}\n.et8\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:.5pt solid #000000;\n\tborder-right:.5pt solid #000000;\n\tborder-bottom:none;\n\tborder-left:.5pt solid #000000;\n\ttext-align:center;}\n.et9\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:none;\n\tborder-right:.5pt solid #000000;\n\tborder-bottom:none;\n\tborder-left:.5pt solid #000000;\n\ttext-align:center;}\n.et10\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:none;\n\tborder-right:.5pt solid #000000;\n\tborder-bottom:.5pt solid #000000;\n\tborder-left:.5pt solid #000000;\n\ttext-align:center;}\n.et11\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:.5pt solid #000000;\n\tborder-right:none;\n\tborder-bottom:.5pt solid #000000;\n\tborder-left:.5pt solid #000000;\n\ttext-align:left;}\n.et12\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:.5pt solid #000000;\n\tborder-right:none;\n\tborder-bottom:.5pt solid #000000;\n\tborder-left:none;\n\ttext-align:left;}\n.et13\n\t{mso-generic-font-family:auto;\n\tmso-font-charset:134;\n\tborder-top:.5pt solid #000000;\n\tborder-right:.5pt solid #000000;\n\tborder-bottom:.5pt solid #000000;\n\tborder-left:none;\n\ttext-align:left;}\n</style>\n</head>\n<body>\n<table border=0 cellpadding=0 cellspacing=0 style='border-collapse:collapse;width:100%;'>\n <col width=161 style='width:80.50pt;'>\n <col width=161 style='width:80.50pt;'>\n <col width=161 style='width:80.50pt;'>\n <col width=161 style='width:80.50pt;'>\n <col width=161 style='width:80.50pt;'>\n <col width=161 style='width:80.50pt;' span=2>\n <tr height=100 style='height:50.00pt;'>\n  <td colspan=7 class=et3 height=100 width=1127 x:str style='height:50.00pt;width:563.50pt;'>入职信息登记表</td>\n </tr>\n <tr height=40 style='height:20.00pt;'>\n  <td colspan=7 class=et5 height=40 x:str style='height:20.00pt;'>入职部门：\\${d.department}<span style='mso-spacerun:yes'></span>入职岗位：\\${d.position}<span style='mso-spacerun:yes'></span>填表时间：\\${d.form_date}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>姓名</td>\n  <td class=et7 x:str>\\${d.pInfo.name}</td>\n  <td class=et6 x:str>性别</td>\n  <td class=et7 x:str>\\${d.pInfo.gender}</td>\n  <td class=et6 x:str>出生年月</td>\n  <td class=et7 x:str>\\${d.pInfo.birth_date}</td>\n  <td rowspan=4 class=et8 x:str style='border-bottom:.5pt solid #000000;'>贴照片处</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>籍贯</td>\n  <td class=et7 x:str>\\${d.pInfo.place_of_birth}</td>\n  <td class=et6 x:str>民族</td>\n  <td class=et7 x:str>\\${d.pInfo.ethnicity}</td>\n  <td class=et6 x:str>政治面貌</td>\n  <td class=et7 x:str>\\${d.pInfo.political_affiliation}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>文化程度</td>\n  <td class=et7 x:str>\\${d.pInfo.education_level}</td>\n  <td class=et6 x:str>专业</td>\n  <td class=et7 x:str>\\${d.pInfo.major}</td>\n  <td class=et6 x:str>毕业时间</td>\n  <td class=et7 x:str>\\${d.pInfo.graduation_year}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>身高</td>\n  <td class=et7 x:str>\\${d.pInfo.height}</td>\n  <td class=et6 x:str>体重</td>\n  <td class=et7 x:str>\\${d.pInfo.weight}</td>\n  <td class=et6 x:str>血型</td>\n  <td class=et7 x:str>\\${d.pInfo.blood_type}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>家庭住址</td>\n  <td colspan=6 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.address}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>联系电话</td>\n  <td colspan=2 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.phone}</td>\n  <td class=et6 x:str>电子邮箱</td>\n  <td colspan=3 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.email}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 height=48 x:str style='height:24.00pt;'>期望薪资</td>\n  <td colspan=2 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.expected_salary}</td>\n  <td class=et6 x:str>到岗时间</td>\n  <td colspan=3 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.availability}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td rowspan=2 class=et6 height=96 x:str style='height:48.00pt;'>语言能力</td>\n  <td class=et6 x:str>普通话</td>\n  <td colspan=2 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.mandarin_level}</td>\n  <td class=et6 x:str>外语</td>\n  <td colspan=2 class=et11 x:str style='border-right:.5pt solid #000000;'>\\${d.pInfo.foreign_language_level}</td>\n </tr>\n <tr height=48 style='height:24.00pt;'>\n  <td class=et6 x:str>其他</td>\n  <td colspan=5 class=et11 style='border-right:.5pt solid #000000;'></td>\n </tr>\n</table>`\n\n// ! 这里的处理很关键\nif (d) {\n    return html.replace(/\\${(\\S+)}/g, (match, key) => {\n        return eval(key);\n    });\n} else {\n    return html;\n}\n// ! 这里的处理很关键\n            }"
+          },
+          "printElementType": {
+            "title": "html",
+            "type": "html"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 460,
+            "height": 45,
+            "width": 566,
+            "title": "说明：此处模版使用 HTML 元素生成动态表格，方便实现自定义表格，减少拖拽生成表格的繁琐操作，你可以使用 www.lingdaima.com/table 对 EXCEL 进行转换，转换前既可在 excel 中预填字段 ${prop}，模板 EXCEL: https://docs.qq.com/document/DUlFUYVh5aWVHVWZX"
+          },
+          "printElementType": {
+            "title": "说明",
+            "type": "longText"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 505,
+            "height": 24,
+            "width": 566,
+            "color": "#FF0000",
+            "title": "注意：www.lingdaima.com/table 提供的转换服务会一直转圈，但你仍可从 f12 网络面板中获取到转换后的 html 代码，你需要对转换后的 td 样式进行修改，并且需要转义 模版字符串 \\\\\\${} 否知你将无法实现该 demo 效果！"
+          },
+          "printElementType": {
+            "title": "注意",
+            "type": "longText"
+          }
+        }
+      ],
+      "paperNumberLeft": 565.5,
+      "paperNumberTop": 819,
+      "paperNumberContinue": true,
+      "watermarkOptions": {}
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "department": "技术部",
+  "position": "前端开发工程师",
+  "form_date": "2024-08-13",
+  "pInfo": {
+    "name": "张伟",
+    "gender": "男",
+    "place_of_birth": "江苏省南京市",
+    "ethnicity": "汉族",
+    "education_level": "本科",
+    "major": "计算机科学与技术",
+    "height": "178cm",
+    "weight": "70kg",
+    "birth_date": "1992-08-15",
+    "political_affiliation": "中共党员",
+    "graduation_year": "2015",
+    "blood_type": "O型",
+    "address": "北京市海淀区中关村东路10号",
+    "email": "zhangwei@example.com",
+    "phone": "138-1234-5678",
+    "expected_salary": "20,000元/月",
+    "availability": "2024-09-01",
+    "mandarin_level": "一级甲等",
+    "foreign_language_level": "英语六级"
+  }
+}

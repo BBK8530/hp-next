@@ -1,0 +1,2329 @@
+{
+  "id": "template7",
+  "name": "多列行合并示例",
+  "desc": "动态数据多列行合并示例",
+  "extendCss": "",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "name": 1,
+        "height": 297,
+        "width": 210,
+        "paperHeader": 49.5,
+        "paperFooter": 780,
+        "printElements": [
+          {
+            "options": {
+              "left": 15,
+              "top": 57.5,
+              "height": 36,
+              "width": 550,
+              "coordinateSync": false,
+              "widthHeightSync": false,
+              "field": "tableData",
+              "rowsColumnsMerge": "(\n              row,\n              col,\n              colIndex,\n              rowIndex,\n              tableData,\n              printData\n            ) => {\n              // 定义合并列需要判断的字段\n              const keyValueMap = {\n                classTime: [\"classTime\"],\n                classType: [\"classTime\", \"classType\"], // 意味着 课程类型(classType) 需要根据 开课时间(classTime) 和 课程类型(classType) 判断是否需要合并\n                name: [\"classTime\", \"classType\", \"name\", \"sex\"],\n                sex: [\"classTime\", \"classType\", \"name\", \"sex\"],\n              };\n              // 判断当前列是否存在于合并列中，是否存在 spanValues\n              if (keyValueMap[col.field] && printData?.spanValues) {\n                // 如果是第一行或者上一行的值和当前行的值不一样，那么就需要获取 spanValues 中的值\n                if (\n                  rowIndex === 0 ||\n                  keyValueMap[col.field]\n                    .map((key) => tableData[rowIndex - 1][key])\n                    .join(\"_\") !==\n                    keyValueMap[col.field].map((key) => row[key]).join(\"_\")\n                ) {\n                  return [\n                    printData.spanValues[\n                      keyValueMap[col.field].map((key) => row[key]).join(\"_\")\n                    ],\n                    1,\n                  ];\n                }\n                // 如果上一行的值和当前行的值一样，那么就不需要合并\n                else {\n                  return [0, 1];\n                }\n              }\n              // 不是合并列字段或者没有 spanValues 的情况下，不需要合并\n              else {\n                return [1, 1];\n              }\n            }",
+              "right": 564.49609375,
+              "bottom": 93.75,
+              "vCenter": 289.49609375,
+              "hCenter": 75.75,
+              "columns": [
+                [
+                  {
+                    "title": "序号",
+                    "checked": true,
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1,
+                    "tableTextType": "sequence",
+                    "tableQRCodeLevel": 0,
+                    "tableSummaryTitle": true,
+                    "tableSummary": ""
+                  },
+                  {
+                    "title": "开课时间",
+                    "field": "classTime",
+                    "checked": true,
+                    "columnId": "classTime",
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1
+                  },
+                  {
+                    "title": "课程类型",
+                    "field": "classType",
+                    "checked": true,
+                    "columnId": "classType",
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1
+                  },
+                  {
+                    "title": "姓名",
+                    "field": "name",
+                    "checked": true,
+                    "columnId": "name",
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1
+                  },
+                  {
+                    "title": "性别",
+                    "field": "sex",
+                    "checked": true,
+                    "columnId": "sex",
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1
+                  },
+                  {
+                    "title": "学分",
+                    "field": "scoped",
+                    "checked": true,
+                    "columnId": "scoped",
+                    "fixed": false,
+                    "rowspan": 1,
+                    "colspan": 1
+                  }
+                ]
+              ]
+            },
+            "printElementType": {
+              "title": "表格",
+              "type": "table",
+              "editable": true,
+              "columnDisplayEditable": true,
+              "columnDisplayIndexEditable": true,
+              "columnTitleEditable": true,
+              "columnResizable": true,
+              "columnAlignEditable": true,
+              "isEnableEditField": true,
+              "isEnableContextMenu": true,
+              "isEnableInsertRow": true,
+              "isEnableDeleteRow": true,
+              "isEnableInsertColumn": true,
+              "isEnableDeleteColumn": true,
+              "isEnableMergeCell": true
+            }
+          }
+        ],
+        "paperNumberLeft": 565.5,
+        "paperNumberTop": 819,
+        "paperNumberContinue": true,
+        "watermarkOptions": {
+          "content": "vue-plugin-hiprint",
+          "rotate": 25,
+          "timestamp": true,
+          "format": "YYYY-MM-DD HH:mm"
+        },
+        "panelLayoutOptions": {}
+      }
+    ]
+  },
+  "printData": {
+    "tableData": [
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 71
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 75
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 97
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 76
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 100
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 95
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 86
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 99
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 90
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 95
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 91
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 86
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 79
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 70
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 70
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 92
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 76
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 70
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 91
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 95
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 74
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 81
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 91
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 72
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 73
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 76
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 85
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 86
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 73
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 76
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 88
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 73
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 76
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 93
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 71
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 74
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 87
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 90
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 79
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "23年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 87
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 88
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 95
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 76
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 87
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 98
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 95
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 70
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 79
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 83
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 73
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 70
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年春季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 88
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 73
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 100
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 95
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 95
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 98
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 93
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 96
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 87
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "选修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "女",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 86
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 83
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "吴九",
+        "sex": "男",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 99
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "周八",
+        "sex": "男",
+        "scoped": 70
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 90
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 79
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "女",
+        "scoped": 80
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 88
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "孙七",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 70
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 72
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "张三",
+        "sex": "男",
+        "scoped": 75
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 94
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "女",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 97
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "李四",
+        "sex": "男",
+        "scoped": 98
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 78
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 74
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "王五",
+        "sex": "男",
+        "scoped": 81
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 82
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 91
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "赵六",
+        "sex": "男",
+        "scoped": 85
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 89
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 83
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 84
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 92
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "女",
+        "scoped": 71
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 77
+      },
+      {
+        "classTime": "24年秋季",
+        "classType": "必修课",
+        "name": "郑十",
+        "sex": "男",
+        "scoped": 91
+      }
+    ],
+    "spanValues": {
+      "23年秋季": 104,
+      "24年春季": 94,
+      "24年秋季": 102,
+      "23年秋季_选修课": 48,
+      "23年秋季_选修课_吴九_女": 6,
+      "23年秋季_选修课_吴九_男": 3,
+      "23年秋季_选修课_周八_女": 5,
+      "23年秋季_选修课_周八_男": 5,
+      "23年秋季_选修课_孙七_女": 2,
+      "23年秋季_选修课_孙七_男": 6,
+      "23年秋季_选修课_张三_女": 1,
+      "23年秋季_选修课_张三_男": 1,
+      "23年秋季_选修课_李四_女": 3,
+      "23年秋季_选修课_李四_男": 3,
+      "23年秋季_选修课_王五_女": 3,
+      "23年秋季_选修课_王五_男": 4,
+      "23年秋季_选修课_赵六_女": 1,
+      "23年秋季_选修课_赵六_男": 2,
+      "23年秋季_选修课_郑十_女": 2,
+      "23年秋季_选修课_郑十_男": 1,
+      "23年秋季_必修课": 56,
+      "23年秋季_必修课_吴九_女": 4,
+      "23年秋季_必修课_吴九_男": 4,
+      "23年秋季_必修课_周八_女": 4,
+      "23年秋季_必修课_周八_男": 4,
+      "23年秋季_必修课_孙七_女": 5,
+      "23年秋季_必修课_孙七_男": 2,
+      "23年秋季_必修课_张三_女": 1,
+      "23年秋季_必修课_张三_男": 6,
+      "23年秋季_必修课_李四_女": 5,
+      "23年秋季_必修课_李四_男": 1,
+      "23年秋季_必修课_王五_女": 3,
+      "23年秋季_必修课_王五_男": 1,
+      "23年秋季_必修课_赵六_女": 5,
+      "23年秋季_必修课_赵六_男": 5,
+      "23年秋季_必修课_郑十_女": 4,
+      "23年秋季_必修课_郑十_男": 2,
+      "24年春季_选修课": 51,
+      "24年春季_选修课_吴九_女": 2,
+      "24年春季_选修课_吴九_男": 3,
+      "24年春季_选修课_周八_女": 1,
+      "24年春季_选修课_周八_男": 1,
+      "24年春季_选修课_孙七_女": 2,
+      "24年春季_选修课_孙七_男": 2,
+      "24年春季_选修课_张三_女": 6,
+      "24年春季_选修课_张三_男": 4,
+      "24年春季_选修课_李四_女": 2,
+      "24年春季_选修课_李四_男": 4,
+      "24年春季_选修课_王五_女": 4,
+      "24年春季_选修课_王五_男": 1,
+      "24年春季_选修课_赵六_女": 2,
+      "24年春季_选修课_赵六_男": 8,
+      "24年春季_选修课_郑十_女": 6,
+      "24年春季_选修课_郑十_男": 3,
+      "24年春季_必修课": 43,
+      "24年春季_必修课_吴九_女": 2,
+      "24年春季_必修课_周八_女": 5,
+      "24年春季_必修课_周八_男": 4,
+      "24年春季_必修课_孙七_女": 4,
+      "24年春季_必修课_孙七_男": 7,
+      "24年春季_必修课_张三_女": 2,
+      "24年春季_必修课_张三_男": 2,
+      "24年春季_必修课_李四_女": 3,
+      "24年春季_必修课_王五_女": 5,
+      "24年春季_必修课_赵六_女": 2,
+      "24年春季_必修课_赵六_男": 4,
+      "24年春季_必修课_郑十_女": 1,
+      "24年春季_必修课_郑十_男": 2,
+      "24年秋季_选修课": 48,
+      "24年秋季_选修课_吴九_女": 4,
+      "24年秋季_选修课_吴九_男": 1,
+      "24年秋季_选修课_周八_女": 3,
+      "24年秋季_选修课_周八_男": 3,
+      "24年秋季_选修课_孙七_女": 5,
+      "24年秋季_选修课_孙七_男": 6,
+      "24年秋季_选修课_张三_女": 3,
+      "24年秋季_选修课_张三_男": 2,
+      "24年秋季_选修课_李四_女": 2,
+      "24年秋季_选修课_李四_男": 3,
+      "24年秋季_选修课_王五_男": 3,
+      "24年秋季_选修课_赵六_男": 3,
+      "24年秋季_选修课_郑十_女": 5,
+      "24年秋季_选修课_郑十_男": 5,
+      "24年秋季_必修课": 54,
+      "24年秋季_必修课_吴九_女": 1,
+      "24年秋季_必修课_吴九_男": 3,
+      "24年秋季_必修课_周八_女": 1,
+      "24年秋季_必修课_周八_男": 4,
+      "24年秋季_必修课_孙七_女": 6,
+      "24年秋季_必修课_孙七_男": 3,
+      "24年秋季_必修课_张三_女": 5,
+      "24年秋季_必修课_张三_男": 3,
+      "24年秋季_必修课_李四_女": 3,
+      "24年秋季_必修课_李四_男": 3,
+      "24年秋季_必修课_王五_女": 1,
+      "24年秋季_必修课_王五_男": 7,
+      "24年秋季_必修课_赵六_女": 2,
+      "24年秋季_必修课_赵六_男": 3,
+      "24年秋季_必修课_郑十_女": 7,
+      "24年秋季_必修课_郑十_男": 2
+    }
+  }
+}

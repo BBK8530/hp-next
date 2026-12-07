@@ -1,0 +1,13 @@
+{
+  "id": "all-elements",
+  "name": "全元素覆盖",
+  "generatedAt": "2026-12-07T07:01:39.316Z",
+  "ok": true,
+  "htmlBytes": 10772,
+  "elements": 49,
+  "papers": 2,
+  "size": {
+    "width": 794,
+    "height": 1119
+  }
+}

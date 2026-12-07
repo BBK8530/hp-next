@@ -1,0 +1,75 @@
+{
+  "generatedAt": "2026-12-07T07:01:45.675Z",
+  "report": [
+    {
+      "id": "all-elements",
+      "ok": true,
+      "bytes": 10772,
+      "elements": 49,
+      "papers": 2
+    },
+    {
+      "id": "tall-row",
+      "ok": true,
+      "bytes": 2191,
+      "elements": 15,
+      "papers": 2
+    },
+    {
+      "id": "template1",
+      "ok": true,
+      "bytes": 50242,
+      "elements": 282,
+      "papers": 6
+    },
+    {
+      "id": "template2",
+      "ok": true,
+      "bytes": 117012,
+      "elements": 86,
+      "papers": 2
+    },
+    {
+      "id": "template3",
+      "ok": true,
+      "bytes": 17546,
+      "elements": 33,
+      "papers": 2
+    },
+    {
+      "id": "template4",
+      "ok": true,
+      "bytes": 24596,
+      "elements": 58,
+      "papers": 2
+    },
+    {
+      "id": "template5",
+      "ok": true,
+      "bytes": 3215,
+      "elements": 24,
+      "papers": 2
+    },
+    {
+      "id": "template6",
+      "ok": true,
+      "bytes": 3052,
+      "elements": 20,
+      "papers": 2
+    },
+    {
+      "id": "template7",
+      "ok": true,
+      "bytes": 252952,
+      "elements": 656,
+      "papers": 16
+    },
+    {
+      "id": "template8",
+      "ok": true,
+      "bytes": 8297,
+      "elements": 11,
+      "papers": 2
+    }
+  ]
+}

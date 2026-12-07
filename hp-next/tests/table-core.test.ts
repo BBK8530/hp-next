@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import { collectCodeSources, layoutTemplate, type LegacyTemplate } from '@hp/core';
+import '@hp/elements';
+
+const panel = (els: LegacyTemplate['panels'][0]['printElements'], footer = 780) =>
+  ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as LegacyTemplate;
+
+const tableEl = (options: Record<string, unknown>) => ({
+  options: { left: 20, top: 20, width: 500, field: 'rows', fontSize: 8, ...options },
+  printElementType: { type: 'table' },
+});
+
+describe('元素内部代码通道', () => {
+  it('collectCodeSources 递归找到列级 renderFormatter', () => {
+    const src = collectCodeSources({
+      columns: [[{ title: 'A', field: 'a', renderFormatter: 'function(v){return v}' }]],
+      rowsColumnsMerge: 'function(){return [1,1]}',
+      formatter: 'function(){}',
+    });
+    expect(src.size).toBe(3);
+  });
+
+  it('renderFormatter 被执行，输出原样进单元格', async () => {
+    const t = panel([
+      tableEl({
+        columns: [
+          [
+            { title: '名称', field: 'name', width: 300, checked: true },
+            {
+              title: '金额',
+              field: 'amount',
+              width: 200,
+              checked: true,
+              renderFormatter: 'function(value, row, index, options){ return "<b>" + value + "|" + row.name + "|" + index + "</b>" }',
+            },
+          ],
+        ],
+      }),
+    ]);
+    const res = await layoutTemplate(t, { rows: [{ name: '甲', amount: 10 }, { name: '乙', amount: 20 }] });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<b>10|甲|0</b>');
+    expect(html).toContain('<b>20|乙|1</b>');
+  });
+
+  it('renderFormatter 抛错时降级为纯文本，不中断整张表', async () => {
+    const t = panel([
+      tableEl({
+        columns: [[{ title: '值', field: 'v', width: 200, checked: true, renderFormatter: 'function(){ throw new Error("x") }' }]],
+      }),
+    ]);
+    const res = await layoutTemplate(t, { rows: [{ v: 'fallback' }] });
+    expect(res.pages[0]!.elements[0]!.html).toContain('fallback');
+  });
+});
+
+describe('rowsColumnsMerge（0 = 被合并）', () => {
+  const merge3 = `function(row, col, colIndex, rowIndex){
+    if (colIndex !== 0) return [1, 1];
+    if (rowIndex % 3 === 0) return [3, 1];
+    return [0, 1];
+  }`;
+
+  const mkTable = (extra: Record<string, unknown> = {}, rows = 6, footer = 780) => {
+    const tpl = panel([
+      tableEl({
+        columns: [
+          [
+            { title: '组', field: 'g', width: 200, checked: true },
+            { title: '值', field: 'v', width: 300, checked: true },
+          ],
+        ],
+        rowsColumnsMerge: merge3,
+        ...extra,
+      }),
+    ], footer);
+    const data = { rows: Array.from({ length: rows }, (_, i) => ({ g: `G${Math.floor(i / 3)}`, v: i })) };
+    return { tpl, data };
+  };
+
+  it('被合并掉的单元格不再输出 td，起点的 rowspan 正确', async () => {
+    const { tpl, data } = mkTable();
+    const res = await layoutTemplate(tpl, data);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('rowspan="3"');
+    // 6 行 × 2 列 = 12 个 td；第 0 列每 3 行合并 → 只剩 2 个起点 td，共 2 + 6 = 8
+    const tds = (html.match(/<td/g) ?? []).length;
+    expect(tds).toBe(8);
+  });
+
+  it('合并块不会被分页拆开（块是原子的）', async () => {
+    // 页高很小（可用约 40pt），只够 1~2 行；3 行合并块必须整体出现在同一页
+    const { tpl, data } = mkTable({}, 6, 60);
+    const res = await layoutTemplate(tpl, data, {});
+    const pages = res.pages;
+    expect(pages.length).toBeGreaterThan(1);
+    // 每一页里的 rowspan 必须是完整的 3，不能出现被截断的 rowspan=2
+    for (const p of pages) {
+      const html = p.elements[0]!.html;
+      const spans = [...html.matchAll(/rowspan="(\d+)"/g)].map((m) => Number(m[1]));
+      for (const s of spans) expect(s).toBe(3);
+    }
+  });
+});
+
+describe('多行表头', () => {
+  it('二维 columns 渲染出多行 thead，并按最后一行取数据列', async () => {
+    const t = panel([
+      tableEl({
+        columns: [
+          [
+            { title: '信息', colspan: 2, checked: true },
+            { title: '数量', checked: true },
+          ],
+          [
+            { title: '名称', field: 'name', width: 150, checked: true },
+            { title: '规格', field: 'spec', width: 150, checked: true },
+            { title: '件数', field: 'qty', width: 100, checked: true },
+          ],
+        ],
+      }),
+    ]);
+    const res = await layoutTemplate(t, { rows: [{ name: 'A', spec: 'S', qty: 3 }] });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect((html.match(/<tr>/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('colspan="2"');
+    expect(html).toContain('>S<');
+    expect(html).toContain('>3<');
+  });
+});
+
+describe('超高行的处理策略', () => {
+  const mkRows = (footer: number, extra: Record<string, unknown> = {}) =>
+    panel(
+      [
+        tableEl({
+          columns: [
+            [
+              { title: '序号', width: 50, checked: true },
+              { title: '内容', field: 'v', width: 450, checked: true },
+            ],
+          ],
+          ...extra,
+        }),
+      ],
+      footer,
+    );
+
+  /** 造一段带唯一标记的长文本，便于验证「一个字都没少」 */
+  const longText = (n: number) => Array.from({ length: n }, (_, i) => `块${String(i).padStart(3, '0')}`).join('');
+
+  it('默认 split：超高行按行拆到多页，内容不丢、不告警', async () => {
+    const text = longText(400);
+    const rows = [{ v: '短' }, { v: text }, { v: '短2' }];
+    const res = await layoutTemplate(mkRows(200), { rows });
+
+    expect(res.pages.length).toBeGreaterThan(2);
+    // 每一页都不得溢出可用高度
+    for (const p of res.pages) {
+      const el = p.elements[0]!;
+      // el.h = 表头 + 正文，可用高度是 footer(200) - top(20) = 180
+      expect(el.h as number).toBeLessThanOrEqual(180.01);
+    }
+    // 400 个标记必须全部出现且各出现一次
+    const all = res.pages.map((p) => p.elements[0]!.html).join('');
+    for (let i = 0; i < 400; i++) {
+      const tag = `块${String(i).padStart(3, '0')}`;
+      expect(all.split(tag).length - 1).toBe(1);
+    }
+    expect(res.warnings).toHaveLength(0);
+  });
+
+  it('rowOverflow: warn：整行保留、独占一页并告警', async () => {
+    const res = await layoutTemplate(mkRows(200, { rowOverflow: 'warn' }), {
+      rows: [{ v: '短' }, { v: longText(400) }, { v: '短2' }],
+    });
+    expect(res.pages.length).toBe(3);
+    expect(res.warnings.some((w) => /超过整页可用高度/.test(w))).toBe(true);
+  });
+
+  it('行高于剩余空间但装得下一页：换页，不拆行', async () => {
+    const rows = [{ v: '短' }, { v: '中等'.repeat(385) }, { v: '短2' }];
+    const res = await layoutTemplate(mkRows(200), { rows });
+    expect(res.pages.length).toBe(3);
+    for (const p of res.pages) {
+      expect((p.elements[0]!.html.match(/<tr>/g) ?? []).length - 1).toBe(1);
+    }
+    expect(res.warnings).toHaveLength(0);
+  });
+
+  it('含 renderFormatter 的超高行无法拆，自动退化为告警', async () => {
+    const res = await layoutTemplate(
+      panel(
+        [
+          {
+            options: {
+              left: 20,
+              top: 20,
+              width: 500,
+              field: 'rows',
+              fontSize: 8,
+              columns: [
+                [
+                  { title: '序号', width: 50, checked: true },
+                  {
+                    title: 'HTML',
+                    field: 'v',
+                    width: 450,
+                    checked: true,
+                    renderFormatter: 'function(v){ return "<div>" + v + "</div>" }',
+                  },
+                ],
+              ],
+            },
+            printElementType: { type: 'table' },
+          },
+        ],
+        200,
+      ),
+      { rows: [{ v: '短' }, { v: longText(600) }, { v: '短2' }] },
+      {
+        // Node 里没有 DOM，用「按文字量估算高度」的假量测器模拟浏览器行为
+        htmlMeasurer: {
+          kind: 'test',
+          height: (html: string, width: number, fontSize = 8) => {
+            const chars = html.replace(/<[^>]+>/g, '').length;
+            const perLine = Math.max(1, Math.floor(width / fontSize));
+            return Math.ceil(chars / perLine) * fontSize * 1.35;
+          },
+        },
+      },
+    );
+    expect(res.warnings.some((w) => /renderFormatter/.test(w))).toBe(true);
+  });
+});
