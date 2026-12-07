@@ -355,3 +355,92 @@ describe('条码 / 二维码元素', () => {
     expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
   });
 });
+
+describe('表格汇总行（tfoot）', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ name: `N${i}`, num: (i + 1) * 10, empty: '' }));
+  const mk = (columns: unknown[], extra: Record<string, unknown> = {}, footer = 780) =>
+    layoutTemplate(
+      panel([tableEl({ columns: [columns], ...extra })], footer),
+      { rows },
+    );
+
+  it('count 数非空值、sum/avg/min/max 先数值化再算，默认两位小数', async () => {
+    const res = await mk([
+      { title: '名', field: 'name', width: 100, checked: true, tableSummary: 'count' },
+      { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum' },
+      { title: '均值', field: 'num', width: 100, checked: true, tableSummary: 'avg' },
+      { title: '最小', field: 'num', width: 100, checked: true, tableSummary: 'min' },
+      { title: '最大', field: 'num', width: 100, checked: true, tableSummary: 'max' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<tfoot>');
+    expect(html).toContain('计数:10');
+    expect(html).toContain('合计:550.00'); // 10+20+...+100
+    expect(html).toContain('平均值:55.00');
+    expect(html).toContain('最小值:10.00');
+    expect(html).toContain('最大值:100.00');
+  });
+
+  it('tableSummaryTitle: false 隐藏标题', async () => {
+    const res = await mk([
+      { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryTitle: false },
+    ]);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(res.pages[0]!.elements[0]!.html)?.[0] ?? '';
+    expect(tfoot).toContain('550.00');
+    expect(tfoot).not.toContain('合计');
+  });
+
+  it('tableSummaryFormatter 整格接管', async () => {
+    const res = await mk([
+      {
+        title: '值',
+        field: 'num',
+        width: 100,
+        checked: true,
+        tableSummary: 'sum',
+        tableSummaryFormatter: 'function(col, values){ return "共" + values.length + "条" }',
+      },
+    ]);
+    expect(res.pages[0]!.elements[0]!.html).toContain('共10条');
+  });
+
+  it('scope=page：每页各出一行小计，各页之和等于总量', async () => {
+    const big = Array.from({ length: 120 }, (_, i) => ({ name: `N${i}`, num: 1 }));
+    const res = await layoutTemplate(
+      panel([
+        tableEl({
+          columns: [[
+            { title: '名', field: 'name', width: 200, checked: true },
+            { title: '值', field: 'num', width: 200, checked: true, tableSummary: 'sum' },
+          ]],
+        }),
+      ], 200),
+      { rows: big },
+    );
+    expect(res.pages.length).toBeGreaterThan(1);
+    const sums = res.pages.map((p) => Number(/合计:([\d.]+)/.exec(p.elements[0]!.html)?.[1] ?? 0));
+    expect(sums.reduce((a, b) => a + b, 0)).toBe(120);
+    // 每页都带 tfoot
+    for (const p of res.pages) expect(p.elements[0]!.html).toContain('<tfoot>');
+  });
+
+  it('scope=all：只有末页一行总计', async () => {
+    const big = Array.from({ length: 120 }, (_, i) => ({ name: `N${i}`, num: 1 }));
+    const res = await layoutTemplate(
+      panel([
+        tableEl({
+          columns: [[
+            { title: '名', field: 'name', width: 200, checked: true },
+            { title: '值', field: 'num', width: 200, checked: true, tableSummary: 'sum' },
+          ]],
+          tableSummaryScope: 'all',
+        }),
+      ], 200),
+      { rows: big },
+    );
+    const withFooter = res.pages.filter((p) => p.elements[0]!.html.includes('<tfoot>'));
+    expect(withFooter).toHaveLength(1);
+    expect(withFooter[0]).toBe(res.pages[res.pages.length - 1]);
+    expect(/合计:120\.00/.test(withFooter[0]!.elements[0]!.html)).toBe(true);
+  });
+});

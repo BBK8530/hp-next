@@ -56,6 +56,17 @@ interface ColDef {
   scale?: number;
   /** 旧引擎的列高，条码列用它撑高 */
   tableColumnHeight?: number;
+  /** 汇总方式：count / sum / avg / min / max / text */
+  tableSummary?: string;
+  /** 汇总标题；undefined/true 用默认（计数:/合计:），字符串按自定义，false 隐藏 */
+  tableSummaryTitle?: string | boolean;
+  tableSummaryAlign?: string;
+  tableSummaryColspan?: number;
+  /** 小数位，默认 2 */
+  tableSummaryNumFormat?: number;
+  /** 自定义汇总单元格（返回 HTML） */
+  tableSummaryFormatter?: string;
+  tableSummaryText?: string;
 }
 
 /** 展开 colspan 之后的一个「数据列」 */
@@ -409,6 +420,108 @@ function rowBlocks(spansOf: Span[][]): number[][] {
   return [...groups.values()].sort((a, b) => a[0]! - b[0]!);
 }
 
+interface SummaryCell {
+  html: string;
+  colspan: number;
+  align: string;
+}
+
+/**
+ * 汇总行（tfoot）。
+ *
+ * 对齐旧引擎语义：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
+ * 数字按 tableSummaryNumFormat（默认 2）位小数，默认标题「计数:」「合计:」等，
+ * tableSummaryFormatter(column, values, rows, index) 可整格接管。
+ */
+function buildSummary(
+  rows: Record<string, unknown>[],
+  slots: Slot[],
+  ctx: RenderContext,
+  m: Metrics,
+): { cells: SummaryCell[]; height: number } | null {
+  const withSummary = slots.some((sl) => !!sl.def?.tableSummary || !!sl.def?.tableSummaryFormatter);
+  if (!withSummary) return null;
+
+  const cells: SummaryCell[] = [];
+  for (const slot of slots) {
+    const def = slot.def;
+    if (!def) {
+      cells.push({ html: '', colspan: 1, align: 'center' });
+      continue;
+    }
+    const raw = rows.map((r) => (def.field ? r[def.field] : undefined));
+    const nonEmpty = raw.filter((v) => v !== undefined && v !== null && String(v).trim() !== '');
+    const nums = nonEmpty.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+    const digits = num(def.tableSummaryNumFormat, 2);
+    const fmt = (n: number) => n.toFixed(digits);
+
+    const titleOf = (fallback: string) => {
+      if (def.tableSummaryTitle === false) return '';
+      if (typeof def.tableSummaryTitle === 'string') return def.tableSummaryTitle;
+      return fallback;
+    };
+
+    let html = '';
+    const custom = def.tableSummaryFormatter ? ctx.compile?.(def.tableSummaryFormatter) : undefined;
+    if (custom) {
+      try {
+        const out = custom(def, raw, rows, 0);
+        html = out === undefined || out === null ? '' : String(out);
+      } catch {
+        html = '';
+      }
+    } else {
+      switch (def.tableSummary) {
+        case 'count':
+          html = `${titleOf('计数:')}${nonEmpty.length}`;
+          break;
+        case 'sum':
+          html = `${titleOf('合计:')}${fmt(nums.reduce((a, b) => a + b, 0))}`;
+          break;
+        case 'avg':
+          html = `${titleOf('平均值:')}${fmt(nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0)}`;
+          break;
+        case 'min':
+          html = `${titleOf('最小值:')}${fmt(nums.length ? Math.min(...nums) : 0)}`;
+          break;
+        case 'max':
+          html = `${titleOf('最大值:')}${fmt(nums.length ? Math.max(...nums) : 0)}`;
+          break;
+        case 'text':
+          html = escapeHtml(def.tableSummaryText ?? '');
+          break;
+        default:
+          html = '';
+      }
+    }
+
+    cells.push({
+      html,
+      colspan: Math.max(1, Math.round(num(def.tableSummaryColspan, 1))),
+      align: String(def.tableSummaryAlign ?? 'center'),
+    });
+  }
+
+  return { cells, height: m.lineHeight + m.cellExtra };
+}
+
+function tfootHtml(
+  summary: { cells: SummaryCell[] },
+  m: Metrics,
+  fontSize: number,
+  pad: number,
+  border: string,
+): string {
+  const base = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700`;
+  const tds = summary.cells
+    .map(
+      (c) =>
+        `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`,
+    )
+    .join('');
+  return `<tfoot><tr>${tds}</tr></tfoot>`;
+}
+
 function theadHtml(
   headerRows: ColDef[][],
   m: Metrics,
@@ -446,7 +559,16 @@ function tableHtml(
   vrows: VRow[],
   rowIndexes: number[],
   headerRows: ColDef[][],
-  opts: { showHeader: boolean; fontSize: number; pad: number; border: string; m: Metrics; headerStyles?: string[] },
+  opts: {
+    showHeader: boolean;
+    fontSize: number;
+    pad: number;
+    border: string;
+    m: Metrics;
+    headerStyles?: string[];
+    summary?: { cells: SummaryCell[] } | null | undefined;
+    showFooter?: boolean;
+  },
 ): string {
   const { fontSize, pad, border, m } = opts;
   const tdStyle = (align: string) =>
@@ -491,7 +613,7 @@ function tableHtml(
 
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
     opts.showHeader ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles) : ''
-  }<tbody>${body}</tbody></table>`;
+  }<tbody>${body}</tbody>${opts.showFooter && opts.summary ? tfootHtml(opts.summary, m, fontSize, pad, border) : ''}</table>`;
 }
 
 /** 一次把「列 / 合并 / 行高 / 折行」算出来，render 与 paginate 复用 */
@@ -570,6 +692,7 @@ function build(ctx: RenderContext) {
   }
 
   const warnings: string[] = [];
+  const summaryFor = (subset: Record<string, unknown>[]) => buildSummary(subset, slots, ctx, m);
 
   return {
     rows,
@@ -584,6 +707,8 @@ function build(ctx: RenderContext) {
     border: String(o.borderColor ?? '#000'),
     headerStyles,
     warnings,
+    summaryFor,
+    hasSummary: slots.some((sl) => !!sl.def?.tableSummary || !!sl.def?.tableSummaryFormatter),
   };
 }
 
@@ -645,6 +770,8 @@ export const tableElement = defineElement({
         border: b.border,
         m: b.m,
         headerStyles: b.headerStyles,
+        summary: b.hasSummary ? b.summaryFor(b.rows) : null,
+        showFooter: b.hasSummary,
       }),
       breakable: true,
     };
@@ -675,6 +802,17 @@ export const tableElement = defineElement({
     const blocks = rowBlocks(vrows.map((v) => v.spans));
 
     /**
+     * 汇总行作用域（旧引擎实测：它是**按页小计**，不是总计）：
+     *   - 'page'（默认）：每页各出一行，值只统计当页的行 —— 与旧引擎一致；
+     *     证据：template1 旧输出「9300.00」+「6760.00」= 16060，恰为全量合计。
+     *   - 'all'：只在最后一页出总计；tableFooterRepeat='true' 时每页都带总计。
+     */
+    const scope = String(ctx.options.tableSummaryScope ?? 'page');
+    const repeatFooter = String(ctx.options.tableFooterRepeat ?? '') === 'true';
+    const footerEveryPage = b.hasSummary && (scope === 'page' || repeatFooter);
+    const footerH = footerEveryPage ? b.m.lineHeight + b.m.cellExtra : 0;
+
+    /**
      * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
      * 截断 rowspan 并补续接单元格。
      */
@@ -703,12 +841,29 @@ export const tableElement = defineElement({
         }
       }
     }
+    // 先把最后一批行落页，再判断「末页还装不装得下汇总行」——
+    // 顺序反了会把倒数第二页当成末页判断，凭空多出一页（已踩过）。
     flush();
+
+    if (b.hasSummary && !footerEveryPage) {
+      const lastBody = (pages[pages.length - 1] ?? []).reduce((sum, vi) => sum + vrows[vi]!.height, 0);
+      if (lastBody + b.m.lineHeight + b.m.cellExtra > usable + 1e-6) pages.push([]);
+    }
+
     const groups = pages.length ? pages : [[]];
 
     return groups.map((rowIndexes, gi) => {
       const bodyH = rowIndexes.reduce((s, vi) => s + vrows[vi]!.height, 0);
       const withHeader = gi === 0 || repeatHeader;
+      const withFooter = b.hasSummary && (footerEveryPage || gi === groups.length - 1);
+      const withFooterH = withFooter ? b.m.lineHeight + b.m.cellExtra : 0;
+      // 按页小计：只统计本页出现的源数据行（同一行被拆成多段时只计一次）
+      const srcRows = [...new Set(rowIndexes.map((vi) => vrows[vi]!.src))].map((ri) => b.rows[ri]!);
+      const pageSummary = withFooter
+        ? scope === 'page'
+          ? b.summaryFor(srcRows)
+          : b.summaryFor(b.rows)
+        : null;
 
       const warnings: string[] = [];
       if (bodyH > usable + 1e-6) {
@@ -729,8 +884,10 @@ export const tableElement = defineElement({
           border: b.border,
           m: b.m,
           headerStyles: b.headerStyles,
+          summary: pageSummary,
+          showFooter: !!pageSummary,
         }),
-        height: pt(bodyH + (withHeader ? b.m.headerHeight : 0)),
+        height: pt(bodyH + (withHeader ? b.m.headerHeight : 0) + withFooterH),
         warnings: [...(gi === 0 ? b.warnings : []), ...warnings],
       };
     });

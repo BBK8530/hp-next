@@ -78,6 +78,7 @@ tools/
 | 合并块分页 | ✅ 块原子不拆页；块高于一页时降级按行切，并在页边界截断 rowspan + 补续接单元格 |
 | 旧模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
 | 列级代码属性 | ✅ `formatter2`（改值）、`styler2`（单元格样式）、`stylerHeader`（表头样式）、`rowStyler`（行样式） |
+| 表格汇总行 | ✅ `tableSummary`（count/sum/avg/min/max/text）、`tableSummaryTitle`、`tableSummaryNumFormat`、`tableSummaryFormatter`、`tableSummaryScope` |
 | 列内容类型 | ✅ `tableTextType`：`sequence`（行号）、`text`、`image`、`barcode`、`qrcode` |
 | 条码 / 二维码 | ✅ 独立元素 `barcode` / `qrcode`，以及 text 元素的 `textType`；统一输出**矢量 SVG**（bwip-js，Node 可跑） |
 | 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
@@ -128,6 +129,20 @@ page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt�
 
 > 续接段只保留「本身还有内容」的列（序号、名称为空）。这是“不加标记”的最小语义；
 > 若业务上需要每段都重复关键列（如名称），加一个 `repeatKeyColumns` 选项即可，默认关闭。
+
+## 表格汇总行（tfoot）
+
+默认 `tableSummaryScope: 'page'` —— **按页小计**，与旧引擎一致。依据：template1 旧输出
+「合计:9300.00」+「合计:6760.00」= 16060，恰为全量合计，「计数:25」+「计数:18」= 43，恰为总行数。
+
+```ts
+columns: [[
+  { title: '姓名', field: 'name', width: 120, tableSummary: 'count' },
+  { title: '数量', field: 'count', width: 120, tableSummary: 'sum', tableSummaryNumFormat: 2 },
+]]
+// 想要整份文档只出一个总计：
+options: { tableSummaryScope: 'all' }
+```
 
 ## PDF 输出
 
