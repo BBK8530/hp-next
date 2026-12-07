@@ -102,6 +102,7 @@ tools/
 | `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
 | 行高模型与旧引擎不同 | template7：我们 7 页（45 行/页、15.6pt/行），旧引擎 16 页（约 19 行/页、约 37pt/行）。旧引擎未设 `tableBodyRowHeight` 时的默认行高来源尚未定位；template3 设了 30，我们已对齐 | 待定（需要更多样本反推） |
 | ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
+| PDF 矢量输出 | 当前是光栅：文字不可选中/搜索，放大发虚。矢量方案需要元素契约新增 `drawToPdf` 能力，作为增强项排期 | 增强 |
 | 未做像素 diff | 只能证明几何一致，不能证明观感一致；需等表格行高模型对齐后再上 | M1 之后 |
 
 ## 超高行的处理策略
@@ -127,6 +128,19 @@ page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt�
 
 > 续接段只保留「本身还有内容」的列（序号、名称为空）。这是“不加标记”的最小语义；
 > 若业务上需要每段都重复关键列（如名称），加一个 `repeatKeyColumns` 选项即可，默认关闭。
+
+## PDF 输出
+
+```ts
+import { renderPdf, downloadPdf } from '@hp/render-html';
+
+await downloadPdf(html, { widthPt: 595.28, heightPt: 841.89 }, { filename: 'a.pdf', scale: 2 });
+```
+
+- **默认实现是光栅**：每页 html2canvas → JPEG → jsPDF，和屏幕像素一致，但文字不可选中。
+- `scale`：2 ≈ 192dpi（约 200KB/页），3 ≈ 288dpi（约 400KB/页）。
+- 矢量 PDF 作为增强项：需要元素契约新增 `drawToPdf`，尚未排期。
+- 验证：`node tools/pdf-check.mjs`（拦截下载，校验 `%PDF` 文件头与页数）。
 
 ## 怎么验证渲染没出血
 

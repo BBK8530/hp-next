@@ -91,3 +91,6 @@ ${opts.css ?? ''}
   win.print();
   setTimeout(() => iframe.remove(), 1500);
 }
+
+export { renderPdf, downloadPdf } from './pdf.js';
+export type { PdfOptions, PdfPageSize } from './pdf.js';

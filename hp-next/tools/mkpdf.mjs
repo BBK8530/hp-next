@@ -1,0 +1,16 @@
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs/promises';
+const DL = '/tmp/hp-pdf2';
+await fs.rm(DL, { recursive: true, force: true }); await fs.mkdir(DL, { recursive: true });
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const p = await b.newPage();
+const c = await p.createCDPSession();
+await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL });
+await p.goto('http://localhost:5178/', { waitUntil: 'networkidle0' });
+await p.waitForSelector('.hp-page');
+await p.select('#fixture', 'all-elements');
+await new Promise(r => setTimeout(r, 1300));
+await p.click('#pdf');
+await p.waitForFunction('!document.querySelector("#status").textContent.includes("正在生成")', { timeout: 120000 });
+await new Promise(r => setTimeout(r, 2000));
+await b.close();

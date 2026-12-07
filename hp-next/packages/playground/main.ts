@@ -1,6 +1,6 @@
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, defaultRegistry, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
-import { BASE_CSS, printViaBrowser, renderTemplate } from '@hp/render-html';
+import { BASE_CSS, downloadPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
   string,
@@ -96,6 +96,14 @@ $('#render').addEventListener('click', () => void draw());
 $('#seal').addEventListener('click', () => {
   injected = !injected;
   void draw();
+});
+
+$('#pdf').addEventListener('click', () => {
+  if (!lastHtml) return;
+  setStatus('正在生成 PDF（光栅）…');
+  void downloadPdf(lastHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf` })
+    .then((r) => setStatus(`PDF 已生成：${r.pages} 页 / ${(r.bytes / 1024).toFixed(0)} KB`))
+    .catch((e) => setStatus(`<span class="err">PDF 失败：${String(e.message ?? e)}</span>`));
 });
 
 $('#print').addEventListener('click', () => {
