@@ -1,0 +1,168 @@
+{
+  "id": "box-demo",
+  "name": "盒样式（背景/边框/内边距/圆角/换行）",
+  "desc": "自造样本：验证 backgroundColor / 四边边框 / contentPadding / borderRadius / textContentWrap / textDecoration / zIndex / longTextIndent",
+  "extendCss": "",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "width": 210,
+        "height": 297,
+        "paperHeader": 0,
+        "paperFooter": 780,
+        "paperNumberDisabled": true,
+        "printElements": [
+          {
+            "options": {
+              "left": 40,
+              "top": 20,
+              "width": 200,
+              "height": 24,
+              "title": "背景色 + 内边距",
+              "fontSize": 12,
+              "backgroundColor": "#fff3cd",
+              "contentPaddingLeft": 6,
+              "contentPaddingTop": 4
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 60,
+              "width": 200,
+              "height": 24,
+              "title": "四边实线边框",
+              "fontSize": 12,
+              "borderLeft": "solid",
+              "borderTop": "solid",
+              "borderRight": "solid",
+              "borderBottom": "solid",
+              "borderWidth": 1.5,
+              "borderColor": "#c0392b",
+              "contentPaddingLeft": 6
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 100,
+              "width": 200,
+              "height": 24,
+              "title": "只有下边框 + 虚线",
+              "fontSize": 12,
+              "borderBottom": "dashed",
+              "borderWidth": 0.75,
+              "borderColor": "#2980b9"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 140,
+              "width": 200,
+              "height": 24,
+              "title": "下划线 underline",
+              "fontSize": 12,
+              "textDecoration": "underline"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 175,
+              "width": 200,
+              "height": 24,
+              "title": "删除线 line-through",
+              "fontSize": 12,
+              "textDecoration": "line-through"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 215,
+              "width": 200,
+              "height": 24,
+              "title": "超长文本会被省略号截断ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789（ellipsis）",
+              "fontSize": 12,
+              "textContentWrap": "ellipsis",
+              "borderBottom": "solid",
+              "borderWidth": 0.75
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 255,
+              "width": 200,
+              "height": 24,
+              "title": "超长文本会被省略号截断ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789（clip）",
+              "fontSize": 12,
+              "textContentWrap": "clip",
+              "borderBottom": "solid",
+              "borderWidth": 0.75
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 300,
+              "top": 20,
+              "width": 90,
+              "height": 90,
+              "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5MCIgaGVpZ2h0PSI5MCI+PHJlY3Qgd2lkdGg9IjkwIiBoZWlnaHQ9IjkwIiBmaWxsPSIjMmI1ZmQ5Ii8+PC9zdmc+",
+              "fit": "cover",
+              "borderRadius": 12
+            },
+            "printElementType": {
+              "type": "image"
+            }
+          },
+          {
+            "options": {
+              "left": 40,
+              "top": 310,
+              "width": 350,
+              "height": 120,
+              "field": "txt",
+              "fontSize": 11,
+              "lineHeight": 16,
+              "longTextIndent": 12,
+              "borderLeft": "solid",
+              "borderWidth": 0.75,
+              "borderColor": "#888",
+              "contentPaddingLeft": 4
+            },
+            "printElementType": {
+              "type": "longText"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "printData": {
+    "txt": "每行缩进 12pt 的长文本，用来验证 longTextIndent。\n第二段内容，同样有缩进。\n第三段。"
+  }
+}

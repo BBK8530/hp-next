@@ -113,3 +113,57 @@ export function watermarkHtml(opts: WatermarkOptions | undefined, now: Date = ne
     `background-image:url('${uri}');-webkit-print-color-adjust:exact;print-color-adjust:exact"></div>`
   );
 }
+
+/**
+ * 元素通用盒样式：背景、四边边框、四向内边距、层级、文本修饰。
+ *
+ * 这些属性在旧引擎里由「选项 → jQuery css()」逐条写进元素外壳，与元素类型无关。
+ * 我们统一在外壳层生成，各元素不用重复实现 —— 但 `hline/vline/rect/oval` 要排除边框，
+ * 因为它们自己用 `borderWidth` 当**线宽**画线，语义不同。
+ */
+const BORDERLESS_TYPES = new Set(['hline', 'vline', 'rect', 'oval']);
+
+export function boxStyleOf(o: Record<string, unknown>, type: string): string {
+  const css: string[] = [];
+  const num = (v: unknown, d: number) => {
+    const n = typeof v === 'string' ? parseFloat(v) : (v as number);
+    return Number.isFinite(n) ? n : d;
+  };
+
+  if (o.backgroundColor) css.push(`background-color:${String(o.backgroundColor)}`);
+
+  if (!BORDERLESS_TYPES.has(type)) {
+    // borderWidth 默认 0.75pt（= 旧引擎的 1px），颜色默认黑
+    const w = num(o.borderWidth, 0.75);
+    const color = String(o.borderColor ?? '#000000');
+    for (const [key, side] of [
+      ['borderLeft', 'left'],
+      ['borderTop', 'top'],
+      ['borderRight', 'right'],
+      ['borderBottom', 'bottom'],
+    ] as const) {
+      const style = o[key];
+      // 值就是 CSS 边框样式（solid / dashed / dotted），空表示这一边没有边框
+      if (typeof style !== 'string' || !style.trim()) continue;
+      css.push(`border-${side}:${w}pt ${style.trim()} ${color}`);
+    }
+  }
+
+  for (const [key, side] of [
+    ['contentPaddingTop', 'top'],
+    ['contentPaddingRight', 'right'],
+    ['contentPaddingBottom', 'bottom'],
+    ['contentPaddingLeft', 'left'],
+  ] as const) {
+    const v = o[key];
+    if (v === undefined || v === null || v === '') continue;
+    css.push(`padding-${side}:${num(v, 0)}pt`);
+  }
+
+  if (o.zIndex !== undefined && o.zIndex !== null && o.zIndex !== '') {
+    css.push(`z-index:${num(o.zIndex, 0)}`);
+  }
+  if (o.textDecoration) css.push(`text-decoration:${String(o.textDecoration)}`);
+
+  return css.join(';');
+}

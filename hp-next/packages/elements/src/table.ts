@@ -1036,7 +1036,7 @@ export const tableElement = defineElement({
       breakable: true,
     };
   },
-  paginate(ctx: RenderContext, { usableHeight, continuationHeight }): ElementSegment[] {
+  paginate(ctx: RenderContext, { usableHeight, continuationHeight, continuationHeightAt }): ElementSegment[] {
     const b = build(ctx);
     const repeatHeader = String(ctx.options.tableHeaderRepeat ?? 'true') !== 'false';
     const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
@@ -1068,7 +1068,13 @@ export const tableElement = defineElement({
      * 到下一页会留一大片空白）。
      */
     const capAt = (i: number) => {
-      const total = i === 0 ? (usableHeight as number) : contH;
+      // 续页容量可能逐页不同（面板配了 first/odd/evenPaperFooter）
+      const total =
+        i === 0
+          ? (usableHeight as number)
+          : continuationHeightAt
+            ? (continuationHeightAt(i - 1) as number)
+            : contH;
       const withHeader = i === 0 || repeatHeader;
       return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
     };

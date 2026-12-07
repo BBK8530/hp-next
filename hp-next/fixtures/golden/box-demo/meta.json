@@ -1,0 +1,13 @@
+{
+  "id": "box-demo",
+  "name": "盒样式（背景/边框/内边距/圆角/换行）",
+  "generatedAt": "2026-12-07T12:08:14.093Z",
+  "ok": true,
+  "htmlBytes": 4998,
+  "elements": 35,
+  "papers": 2,
+  "size": {
+    "width": 794,
+    "height": 1119
+  }
+}

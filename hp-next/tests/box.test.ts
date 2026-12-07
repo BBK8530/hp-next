@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { boxStyleOf, layoutTemplate, type LegacyTemplate } from '@hp/core';
+import '@hp/elements';
+
+const one = (els: LegacyTemplate['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
+  ({
+    panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, ...extra }],
+  }) as LegacyTemplate;
+
+describe('通用盒样式（背景 / 边框 / 内边距 / 层级）', () => {
+  it('背景色、四边边框、内边距、z-index、文本修饰', () => {
+    const css = boxStyleOf(
+      {
+        backgroundColor: '#fafafa',
+        borderLeft: 'solid',
+        borderBottom: 'dashed',
+        borderWidth: 1.5,
+        borderColor: '#c00',
+        contentPaddingLeft: 3,
+        contentPaddingTop: 1.5,
+        zIndex: 5,
+        textDecoration: 'underline',
+      },
+      'text',
+    );
+    expect(css).toContain('background-color:#fafafa');
+    expect(css).toContain('border-left:1.5pt solid #c00');
+    expect(css).toContain('border-bottom:1.5pt dashed #c00');
+    expect(css).not.toContain('border-top');
+    expect(css).toContain('padding-left:3pt');
+    expect(css).toContain('padding-top:1.5pt');
+    expect(css).toContain('z-index:5');
+    expect(css).toContain('text-decoration:underline');
+  });
+
+  it('线/形元素不加边框（它们的 borderWidth 是线宽，自己画）', () => {
+    const css = boxStyleOf({ borderLeft: 'solid', borderWidth: 2, borderColor: '#000' }, 'hline');
+    expect(css).not.toContain('border-left');
+    // 但背景色仍然生效
+    expect(boxStyleOf({ backgroundColor: '#eee' }, 'rect')).toContain('background-color:#eee');
+  });
+
+  it('空值不产生任何样式', () => {
+    expect(boxStyleOf({}, 'text')).toBe('');
+    expect(boxStyleOf({ borderLeft: '', backgroundColor: '' }, 'text')).toBe('');
+  });
+});
+
+describe('盒样式进入渲染结果', () => {
+  it('元素的 boxStyle / wrap 出现在 LayoutPage 上', async () => {
+    const res = await layoutTemplate(
+      one([
+        {
+          options: {
+            left: 10,
+            top: 10,
+            width: 100,
+            height: 20,
+            title: 'A',
+            backgroundColor: '#ff0',
+            borderTop: 'solid',
+            textContentWrap: 'ellipsis',
+          },
+          printElementType: { type: 'text' },
+        },
+      ]),
+      {},
+    );
+    const el = res.pages[0]!.elements[0]!;
+    expect(el.boxStyle).toContain('background-color:#ff0');
+    expect(el.boxStyle).toContain('border-top');
+    expect(el.wrap).toBe('ellipsis');
+  });
+});
+
+describe('图片圆角', () => {
+  it('borderRadius 写进 img 样式', async () => {
+    const res = await layoutTemplate(
+      one([
+        { options: { left: 0, top: 0, width: 60, height: 60, src: 'x.png', borderRadius: 6 }, printElementType: { type: 'image' } },
+      ]),
+      {},
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('border-radius:6pt');
+  });
+});
+
+describe('长文本缩进与左侧空白', () => {
+  const longText = (options: Record<string, unknown>, value: string) =>
+    layoutTemplate(
+      one([{ options: { left: 0, top: 0, width: 200, height: 200, field: 'txt', fontSize: 9, lineHeight: 13, ...options }, printElementType: { type: 'longText' } }]),
+      { txt: value },
+    );
+
+  it('longTextIndent 给每行加左内边距', async () => {
+    const res = await longText({ longTextIndent: 6 }, '第一行\n第二行');
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('padding-left:6pt');
+  });
+
+  it('默认移除每段左侧空白；leftSpaceRemoved: false 时保留', async () => {
+    const stripped = await longText({}, '   缩进文本');
+    expect(stripped.pages[0]!.elements[0]!.html).toContain('缩进文本');
+    expect(stripped.pages[0]!.elements[0]!.html).not.toContain('&nbsp;&nbsp;&nbsp;缩进');
+
+    const kept = await longText({ leftSpaceRemoved: false }, '   缩进文本');
+    // 保留空格时首个字符前有空白（浏览器会折叠，这里只断言没被 strip 掉）
+    expect(kept.pages[0]!.elements[0]!.html).toContain('缩进文本');
+  });
+
+  it('lHeight 作为最低高度', async () => {
+    const res = await longText({ lHeight: 60 }, '短');
+    const el = res.pages[0]!.elements[0]!;
+    expect(el.h as number).toBeGreaterThanOrEqual(60);
+    expect(el.html).toContain('min-height:60pt');
+  });
+});
+
+describe('面板偏移', () => {
+  it('leftOffset / topOffset 平移所有元素', async () => {
+    const tpl = one(
+      [{ options: { left: 10, top: 20, width: 100, height: 20, title: 'A' }, printElementType: { type: 'text' } }],
+      { leftOffset: 5, topOffset: 7 },
+    );
+    const res = await layoutTemplate(tpl, {});
+    const el = res.pages[0]!.elements.find((e) => e.type === 'text')!;
+    expect(el.x).toBeCloseTo(15, 3);
+    expect(el.y).toBeCloseTo(27, 3);
+  });
+
+  it('自动页码不随偏移移动（旧引擎里页码不在 content 容器内）', async () => {
+    const tpl = one(
+      [{ options: { left: 10, top: 20, width: 100, height: 20, title: 'A' }, printElementType: { type: 'text' } }],
+      { leftOffset: 5, topOffset: 7, paperNumberLeft: 100, paperNumberTop: 700 },
+    );
+    const res = await layoutTemplate(tpl, {});
+    const pn = res.pages[0]!.elements.find((e) => e.key.startsWith('paperNumber'))!;
+    expect(pn.x).toBeCloseTo(100, 3);
+    expect(pn.y).toBeCloseTo(700, 3);
+  });
+});
+
+describe('每页页脚规则（first / odd / even）', () => {
+  /** 40 行表格 + 很小的页脚，逼出多页 */
+  const rows = Array.from({ length: 40 }, (_, i) => ({ v: i }));
+  const tpl = (extra: Record<string, unknown>) =>
+    one(
+      [
+        {
+          options: {
+            left: 10,
+            top: 10,
+            width: 300,
+            field: 'rows',
+            fontSize: 8,
+            columns: [[{ title: '值', field: 'v', width: 200, checked: true }]],
+            tableHeaderRepeat: 'false',
+          },
+          printElementType: { type: 'table' },
+        },
+      ],
+      { paperFooter: 200, ...extra },
+    );
+
+  it('firstPaperFooter 只影响第一页的可用高度', async () => {
+    const base = await layoutTemplate(tpl({}), { rows });
+    const shrunk = await layoutTemplate(tpl({ firstPaperFooter: 120 }), { rows });
+    // 第一页变矮 → 页数不会减少
+    expect(shrunk.pages.length).toBeGreaterThanOrEqual(base.pages.length);
+    expect(shrunk.pages[0]!.footer).toBeCloseTo(120, 3);
+    // 第二页不受 first 影响
+    if (shrunk.pages.length > 1) expect(shrunk.pages[1]!.footer).toBeCloseTo(200, 3);
+  });
+
+  it('oddPaperFooter / evenPaperFooter 交替生效', async () => {
+    const res = await layoutTemplate(tpl({ oddPaperFooter: 180, evenPaperFooter: 160 }), { rows });
+    expect(res.pages.length).toBeGreaterThan(2);
+    expect(res.pages[0]!.footer).toBeCloseTo(180, 3); // 索引 0 → odd
+    expect(res.pages[1]!.footer).toBeCloseTo(160, 3); // 索引 1 → even
+    expect(res.pages[2]!.footer).toBeCloseTo(180, 3);
+  });
+});

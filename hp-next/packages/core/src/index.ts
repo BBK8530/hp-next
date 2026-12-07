@@ -6,6 +6,7 @@ export * from './measure.js';
 export * from './paginate.js';
 export * from './layout.js';
 export {
+  boxStyleOf,
   formatPageNumber,
   watermarkHtml,
   timeFormat,

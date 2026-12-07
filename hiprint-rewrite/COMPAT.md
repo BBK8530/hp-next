@@ -1,0 +1,178 @@
+# 旧引擎属性核对表
+
+> 来源：`hiprint-src/src/hiprint/hiprint.config.js`（124 个 option，权威清单）
+> ＋ `hiprint.bundle.js` 里的实际调用点（语义）
+> ＋ `hiprint-src/apiDoc.md`、`README.md`（用法说明）
+>
+> 官网 `hiprint.io` 在当前离线环境抓不到，但仓库里就是文档的源文件，比网页更全。
+>
+> 状态标记：✅ 已实现 ／ ⚠️ 部分实现 ／ ❌ 未实现 ／ 🎨 设计器专用（渲染无关）
+
+---
+
+## 一、面板级（15 项）
+
+| 属性 | 状态 | 说明 |
+|---|---|---|
+| `paperNumberDisabled` | ✅ | 关闭自动页码 |
+| `paperNumberContinue` | ✅ | 多面板跨面板续编（默认 true） |
+| `paperNumberFormat` | ✅ | `${paperNo}` / `${paperCount}` |
+| `paperNumberLeft` / `paperNumberTop` | ✅ | 默认 `(width-30, height-22)` |
+| `watermarkOptions` | ✅ | 面板级水印，矢量 SVG 平铺 |
+| `fontFamily` | ⚠️ | 元素级已生效；**面板级没有作为默认字体向下继承** |
+| `firstPaperFooter` | ✅ | 首页页脚高度，影响首页可用高度 |
+| `oddPaperFooter` | ✅ | 奇数页页脚（旧引擎按全局页索引 `%2==0`） |
+| `evenPaperFooter` | ✅ | 偶数页页脚 |
+| `lastPaperFooter` | 🎨 | 旧引擎 `getPaperFooter()` 里**从未被使用**（死属性），不用实现 |
+| `leftOffset` / `topOffset` | ✅ | 整体偏移；页码不随之偏移（与旧引擎结构一致） |
+| `orient` | 🎨 | 纸张方向，设计器切换 paperType 时用 |
+| `panelPaperRule` / `panelPageRule` | 🎨 | 面板纸张/分页规则，设计器用 |
+| `panelLayoutOptions` | 🎨 | 多面板排列方式，设计器用 |
+
+**旧引擎页脚规则**（`getPaperFooter`，`e = 面板索引 + 页内索引`）：
+
+```
+e === 0      → firstPaperFooter ?? oddPaperFooter ?? paperFooter
+e % 2 === 0  → oddPaperFooter   ?? paperFooter        // 全局第 1/3/5… 页
+e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… 页
+```
+
+命名反直觉但逻辑自洽：索引 0 是第 1 页，索引偶数 = 奇数页。
+
+---
+
+## 二、元素通用属性
+
+| 属性 | text | image | longText | table | 线/形 | barcode | qrcode | 说明 |
+|---|---|---|---|---|---|---|---|---|
+| `title` | ✅ | — | ✅ | — | — | ✅ | ✅ | 标题 |
+| `field` | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ | 绑定字段 |
+| `testData` | ✅ | — | — | — | — | ✅ | ✅ | 无 field 时的取值回落 |
+| `hideTitle` | ✅ | — | ✅ | — | — | ✅ | ✅ | 有值时隐藏标题前缀 |
+| `fixed` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 绝对定位（不参与流） |
+| `fontSize` | ✅ | — | ✅ | ✅ | — | — | — | 字号 |
+| `fontWeight` | ✅ | — | ✅ | ⚠️ | — | — | — | 表格只作用于正文，表头写死 700 |
+| `letterSpacing` | ⚠️ | — | ⚠️ | — | — | — | — | 测量里算了，输出未写 `letter-spacing` |
+| `color` | ✅ | — | ✅ | ⚠️ | — | ⚠️ | ⚠️ | 表格只用于正文 |
+| `backgroundColor` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 元素背景色 |
+| `textDecoration` | ✅ | — | ✅ | — | — | — | — | underline / overline / line-through |
+| `textAlign` | ✅ | — | ✅ | — | — | ✅ | ✅ | 水平对齐 |
+| `textContentVerticalAlign` | ✅ | — | — | — | — | — | — | 垂直对齐 |
+| `textContentWrap` | ✅ | — | — | — | — | — | — | nowrap / clip / ellipsis |
+| `lineHeight` | ✅ | — | ✅ | — | — | — | — | 行高 |
+| `lHeight` | — | — | ✅ | ⚠️ | — | — | — | 最低高度（longText 已支持；表格待补） |
+| `transform` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 旋转 |
+| `zIndex` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 层级（默认按 JSON 顺序叠放） |
+| `borderLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四边独立边框（值为 solid/dashed/dotted） |
+| `borderWidth` / `borderColor` | ✅ | ✅ | ✅ | — | ✅ | ✅ | ✅ | 边框宽/色（0.75/1.5/2.25/3/3.75） |
+| `contentPaddingLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四向内边距 |
+| `borderRadius` | — | ✅ | — | — | — | — | — | 图片圆角 |
+| `textType` | ✅ | — | — | — | — | — | — | text 元素画条码/二维码 |
+| `barcodeMode` / `barTextMode` | ❌ | — | — | — | — | ❌ | — | 条码模式 / 明文位置 |
+| `barWidth` / `barAutoWidth` | ❌ | — | — | — | — | ❌ | — | 条宽 / 自动条宽 |
+| `barColor` | ❌ | — | — | — | — | ❌ | ❌ | 条码/二维码颜色 |
+| `qrCodeLevel` | ❌ | — | — | — | — | — | ❌ | 纠错等级 L/M/Q/H |
+| `upperCase` | ❌ | — | — | — | — | — | — | 转大写 |
+| `longTextIndent` | — | — | ✅ | — | — | — | — | 每行缩进（按「宽度−缩进」折行，不溢出） |
+| `leftSpaceRemoved` | — | — | ✅ | — | — | — | — | 默认移除段首空白，显式 false 才保留 |
+| `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式 |
+| `formatter` / `styler` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 代码型属性 |
+| `axis` | — | — | — | — | 🎨 | — | — | 线的方向，由元素类型决定 |
+| `pageBreak` | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 设计器里的强制分页标记 |
+| `showInPage` / `unShowInPage` | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 只在指定页显示，设计器用 |
+| `dataType` | 🎨 | — | — | — | — | — | — | 数据类型，设计器提示用 |
+
+---
+
+## 三、表格专属（39 项）
+
+| 属性 | 状态 | 说明 |
+|---|---|---|
+| `columns` | ✅ | 二维列定义（多行表头） |
+| `tableHeaderRepeat` | ✅ | 每页重复表头 |
+| `tableFooterRepeat` | ✅ | `'no'` / `'last'` / 默认（每页小计） |
+| `tableHeaderRowHeight` | ✅ | 表头行高（最小高度） |
+| `tableBodyRowHeight` | ✅ | 正文行高（最小高度） |
+| `rowStyler` / `footerFormatter` | ✅ | 行样式 / 表格脚函数 |
+| `rowsColumnsMerge` | ✅ | 合并函数 |
+| `rowsColumnsMergeClean` | ❌ | 跨页合并是否清除（true/false） |
+| `groupFields`（在 `printElementType` 上） | ✅ | 分组字段 |
+| `groupFieldsFormatter` / `groupFormatter` / `groupFooterFormatter` | ✅ | 分组函数 |
+| `groupSequenceContinue` | ✅ | 序号跨组连续 |
+| `tableSummary` 系列（6 个） | ✅ | 汇总行 |
+| `tableBodyRowBorder` / `tableBodyCellBorder` | ❌ | **细粒度边框**（我们只有统一 `borderColor`） |
+| `tableHeaderBorder` / `tableHeaderCellBorder` | ❌ | 同上 |
+| `tableFooterBorder` / `tableFooterCellBorder` | ❌ | 同上 |
+| `tableBorder` | ❌ | 表格外框颜色 |
+| `tableHeaderBackground` | ❌ | 表头背景（我们写死 `#f5f5f5`） |
+| `tableHeaderFontSize` / `tableHeaderFontWeight` | ❌ | 表头字号/字重（写死继承正文 + 700） |
+| `autoCompletion` | ❌ | **自动补全**：行数不足时补空行填满整页 |
+| `maxRows` | ❌ | **每页最大行数** |
+| `gridColumns` | ❌ | **一行多组**：2/3/4 列并排（数据横向铺开） |
+| `gridColumnsGutter` | ❌ | 多组之间的间距 |
+| `gridColumnsDirection` | ❌ | 多组排列方向 |
+| `gridColumnsFooterFormatter` | ❌ | 多组的脚函数 |
+| `lHeight` | ❌ | 最低高度 |
+| `coordinate` / `widthHeight` / `optionsGroup` | 🎨 | 设计器控件（坐标/宽高输入、选项分组） |
+
+---
+
+## 四、表格列级（tableColumn）
+
+| 属性 | 状态 | 说明 |
+|---|---|---|
+| `title` / `field` / `width` / `checked` | ✅ | 基础 |
+| `colspan` / `rowspan` | ✅ | 多行表头合并 |
+| `align` | ✅ | 水平对齐 |
+| `halign` / `vAlign` | ❌ | 表头对齐 / 垂直对齐 |
+| `tableTextType` | ✅ | sequence / text / image / barcode / qrcode |
+| `tableColumnHeight` | ✅ | 条码列撑高 |
+| `tableBarcodeMode` / `tableQRCodeLevel` | ❌ | 列级条码模式 / 纠错等级 |
+| `showCodeTitle` | ❌ | 条码下显示明文 |
+| `paddingLeft` / `paddingRight` | ❌ | 列级左右内边距 |
+| `borderStyle` | ❌ | 列级边框样式 |
+| `tableSummary` 系列（6 个） | ✅ | 汇总 |
+| `renderFormatter` / `formatter2` / `styler2` / `stylerHeader` | ✅ | 列级代码属性 |
+| `barcodeType` / `qrcodeType` | ✅ | 码制 |
+| `barColor` | ❌ | 条码颜色 |
+| `upperCase` | ❌ | 转大写 |
+
+---
+
+## 五、分级与建议
+
+### A 级 — 影响分页/布局正确性（优先补）
+
+| 属性 | 影响 |
+|---|---|
+| ~~`firstPaperFooter` / `oddPaperFooter` / `evenPaperFooter`~~ | ✅ 已实现（分页契约新增 `continuationHeightAt`） |
+| ~~`leftOffset` / `topOffset`~~ | ✅ 已实现 |
+| ~~`lHeight`~~ | ✅ longText 已实现 |
+| `autoCompletion` | 表格是否补空行填满整页（影响页数与观感） |
+| `maxRows` | 每页最大行数（硬上限） |
+| `gridColumns` | 数据横向铺开成 2/3/4 组，版面结构完全不同 |
+
+### B 级 — 影响视觉，不影响结构
+
+元素：~~`backgroundColor`~~、~~`textDecoration`~~、~~`textContentWrap`~~、~~四边 `border*`~~、~~`contentPadding*`~~、
+~~`borderRadius`~~、~~`longTextIndent`~~、~~`leftSpaceRemoved`~~、~~`zIndex`~~ —— 以上均已实现；
+剩余：`barColor`、`barWidth`、`barAutoWidth`、`barTextMode`、`barcodeMode`、`qrCodeLevel`、`upperCase`、`letterSpacing`
+
+表格：`tableBorder` / `tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` /
+`tableBodyCellBorder` / `tableFooterBorder` / `tableFooterCellBorder`、`tableHeaderBackground`、
+`tableHeaderFontSize`、`tableHeaderFontWeight`、`rowsColumnsMergeClean`
+
+### C 级 — 设计器专用（M2 再做）
+
+`coordinate`、`widthHeight`、`optionsGroup`、`pageBreak`、`showInPage`、`unShowInPage`、
+`axis`、`dataType`、`orient`、`panelPaperRule`、`panelPageRule`、`panelLayoutOptions`
+
+---
+
+## 六、已知不复刻的旧引擎缺陷
+
+| 缺陷 | 证据 |
+|---|---|
+| 组头/组尾 `td` 没有 `colspan` | 文字被挤进第一列宽度 |
+| 多页表格丢行 | template2 数据 40 行只输出 20 行；`tall-row` 超高行整行丢弃 |
+| `lastPaperFooter` 是死属性 | `getPaperFooter()` 从未引用 |

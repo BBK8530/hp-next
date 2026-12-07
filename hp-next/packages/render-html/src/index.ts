@@ -13,6 +13,12 @@ export const BASE_CSS = `
 }
 .hp-el { position: absolute; box-sizing: border-box; }
 .hp-text > span { display: inline-block; }
+/* 文本换行模式（旧引擎 textContentWrap）：nowrap 不换行、clip 裁掉、ellipsis 加省略号 */
+.hp-el[data-wrap="nowrap"] .hp-text > span { white-space: nowrap; }
+.hp-el[data-wrap="clip"] .hp-text { overflow: hidden; }
+.hp-el[data-wrap="clip"] .hp-text > span { white-space: nowrap; }
+.hp-el[data-wrap="ellipsis"] .hp-text { overflow: hidden; }
+.hp-el[data-wrap="ellipsis"] .hp-text > span { white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis; }
 @media print {
   .hp-page { box-shadow: none; break-after: page; }
   .hp-page:last-child { break-after: auto; }
@@ -24,7 +30,10 @@ export function renderPage(page: LayoutPage): string {
     .map((el) => {
       // 旋转是 CSS transform（旧引擎同样如此）：只影响绘制，不影响布局盒与分页
       const rotate = el.rotate ? `;transform:rotate(${el.rotate}deg)` : '';
-      return `<div class="hp-el hp-el-${el.type}" style="left:${el.x}pt;top:${el.y}pt;width:${el.w}pt;height:${el.h}pt${rotate}">${el.html}</div>`;
+      // 通用盒样式（背景 / 边框 / 内边距 / z-index / 文本修饰），由 core 算好
+      const box = el.boxStyle ? `;${el.boxStyle}` : '';
+      const wrap = el.wrap ? ` data-wrap="${el.wrap}"` : '';
+      return `<div class="hp-el hp-el-${el.type}"${wrap} style="left:${el.x}pt;top:${el.y}pt;width:${el.w}pt;height:${el.h}pt${box}${rotate}">${el.html}</div>`;
     })
     .join('');
   // 水印层放在最前面，保证元素都压在它上面

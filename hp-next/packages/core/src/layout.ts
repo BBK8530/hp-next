@@ -18,7 +18,7 @@ import {
 } from './element.js';
 import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
 import { ApproxMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
-import { formatPageNumber, watermarkHtml, type WatermarkOptions } from './decorations.js';
+import { boxStyleOf, formatPageNumber, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
 export interface PlacedElement {
   key: string;
@@ -33,6 +33,10 @@ export interface PlacedElement {
    * 所以它只影响绘制、不影响分页与坐标。
    */
   rotate?: number;
+  /** 通用盒样式（背景 / 四边边框 / 内边距 / z-index / 文本修饰） */
+  boxStyle?: string;
+  /** 文本换行模式：nowrap / clip / ellipsis */
+  wrap?: string;
 }
 
 export interface LayoutPage {
@@ -146,6 +150,8 @@ export async function layoutTemplate(
     el: { options: Record<string, unknown>; printElementType?: Record<string, unknown> };
     def: NonNullable<ReturnType<ElementRegistry['get']>>;
     key: string;
+    offsetX: number;
+    offsetY: number;
   }> = [];
 
   for (let pi = 0; pi < panels.length; pi++) {
@@ -154,6 +160,30 @@ export async function layoutTemplate(
     const height = mmToPt(panel.height ?? 297);
     const header = pt(numOr(panel.paperHeader, 0));
     const footer = pt(numOr(panel.paperFooter, height as number));
+
+    /**
+     * 每页页脚（旧引擎 `getPaperFooter`，用**全局页索引**）：
+     *   索引 0      → firstPaperFooter ?? oddPaperFooter ?? paperFooter
+     *   索引偶数    → oddPaperFooter   ?? paperFooter    // 全局第 1/3/5… 页
+     *   索引奇数    → evenPaperFooter  ?? paperFooter    // 全局第 2/4/6… 页
+     * 命名反直觉但自洽：索引 0 是第 1 页，索引偶数 = 奇数页。
+     * `lastPaperFooter` 在旧引擎里从未被引用，是死属性，不实现。
+     */
+    const pAny = panel as {
+      firstPaperFooter?: number;
+      oddPaperFooter?: number;
+      evenPaperFooter?: number;
+    };
+    const globalStart = pages.length;
+    const footerAt = (globalPageIndex: number): number => {
+      const base = footer as number;
+      if (globalPageIndex === 0) return numOr(pAny.firstPaperFooter, numOr(pAny.oddPaperFooter, base));
+      return globalPageIndex % 2 === 0 ? numOr(pAny.oddPaperFooter, base) : numOr(pAny.evenPaperFooter, base);
+    };
+
+    // 面板级整体偏移（旧引擎把 .hiprint-printPaper-content 整体 left/top，等效于所有元素平移）
+    const offsetX = numOr((panel as { leftOffset?: number }).leftOffset, 0);
+    const offsetY = numOr((panel as { topOffset?: number }).topOffset, 0);
 
     // 水印是面板级属性：整个面板的每一页共用同一份图层
     const panelWatermark = watermarkHtml((panel as { watermarkOptions?: WatermarkOptions }).watermarkOptions);
@@ -257,9 +287,11 @@ export async function layoutTemplate(
             y = declaredTop + delta;
           }
 
+          const pageBase = globalStart + cursorPage;
           const segs = await def.paginate(ctx, {
-            usableHeight: pt(Math.max(0, bodyBottom - y)),
+            usableHeight: pt(Math.max(0, footerAt(pageBase) - y)),
             continuationHeight: pt(fullBody),
+            continuationHeightAt: (i) => pt(Math.max(0, footerAt(pageBase + 1 + i) - (header as number))),
           });
           if (!segs.length) segs.push({ html: '', height: pt(0) });
 
@@ -340,7 +372,7 @@ export async function layoutTemplate(
         width,
         height,
         header,
-        footer,
+        footer: pt(footerAt(globalStart + p)),
         pageNumber: p + 1,
         totalPages: pageCount,
         elements: [] as PlacedElement[],
@@ -378,12 +410,13 @@ export async function layoutTemplate(
         page.elements.push({
           key,
           type: el.printElementType?.type ?? 'unknown',
-          x: pt(numOr(el.options.left, 0)),
-          y: pt(y),
+          x: pt(numOr(el.options.left, 0) + offsetX),
+          y: pt(y + offsetY),
           w: pt(numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
           ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
+          ...extraBoxOf(el.options, String(el.printElementType?.type ?? 'unknown')),
         });
       }
 
@@ -392,7 +425,7 @@ export async function layoutTemplate(
         if (zones[ei] !== 'each') continue;
         const def = registry.get(els[ei]!.printElementType?.type ?? 'unknown');
         if (!def) continue;
-        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}` });
+        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}`, offsetX, offsetY });
       }
 
       if (page.warnings.length) warnings.push(...page.warnings.map((w) => `panel[${pi}] ${w}`));
@@ -440,12 +473,13 @@ export async function layoutTemplate(
       d.page.elements.push({
         key: d.key,
         type: d.def.type,
-        x: pt(numOr(el.options.left, 0)),
-        y: pt(numOr(el.options.top, 0)),
+        x: pt(numOr(el.options.left, 0) + d.offsetX),
+        y: pt(numOr(el.options.top, 0) + d.offsetY),
         w: pt(numOr(el.options.width, 100)),
         h: res.height ?? ctx.height,
         html: res.html,
         ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
+        ...extraBoxOf(el.options, String(el.printElementType?.type ?? 'unknown')),
       });
     } catch (e) {
       warnings.push(`元素 "${d.def.type}"（${d.key}）渲染失败：${(e as Error).message}`);
@@ -479,6 +513,19 @@ export async function layoutTemplate(
   }
 
   return { pages, warnings, codeErrors };
+}
+
+/** 盒样式与换行模式（空值不写，避免污染 DOM） */
+function extraBoxOf(
+  options: Record<string, unknown>,
+  type: string,
+): { boxStyle?: string; wrap?: string } {
+  const boxStyle = boxStyleOf(options, type);
+  const wrap = typeof options.textContentWrap === 'string' ? options.textContentWrap : '';
+  return {
+    ...(boxStyle ? { boxStyle } : {}),
+    ...(wrap ? { wrap } : {}),
+  };
 }
 
 function buildCtx(

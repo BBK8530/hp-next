@@ -108,7 +108,17 @@ export interface ElementDefinition {
    */
   paginate?: (
     ctx: RenderContext,
-    opts: { usableHeight: Pt; continuationHeight?: Pt },
+    opts: {
+      usableHeight: Pt;
+      continuationHeight?: Pt;
+      /**
+       * 按「续页序号」取可用高度（0 = 第 2 页）。
+       * 用于面板设置了 `firstPaperFooter` / `oddPaperFooter` / `evenPaperFooter`
+       * 的场景 —— 旧引擎每页页脚可以不同，可用高度也就逐页不同。
+       * 给了它就优先于 `continuationHeight`。
+       */
+      continuationHeightAt?: (continuationIndex: number) => Pt;
+    },
   ) => ElementSegment[] | Promise<ElementSegment[]>;
   /** 'each' = 每页都出现（页码、水印）；默认 'first' */
   repeat?: 'first' | 'each';

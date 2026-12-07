@@ -1,11 +1,18 @@
 {
-  "generatedAt": "2026-12-07T11:28:23.299Z",
+  "generatedAt": "2026-12-07T12:08:20.454Z",
   "report": [
     {
       "id": "all-elements",
       "ok": true,
       "bytes": 10772,
       "elements": 49,
+      "papers": 2
+    },
+    {
+      "id": "box-demo",
+      "ok": true,
+      "bytes": 4998,
+      "elements": 35,
       "papers": 2
     },
     {
@@ -74,7 +81,7 @@
     {
       "id": "template7",
       "ok": true,
-      "bytes": 252824,
+      "bytes": 254200,
       "elements": 656,
       "papers": 16
     },

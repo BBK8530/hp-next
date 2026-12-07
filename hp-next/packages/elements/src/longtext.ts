@@ -19,14 +19,40 @@ function styleOf(ctx: RenderContext): TextStyle & { lineHeight: number; color: s
   };
 }
 
-function linesHtml(lines: string[], st: ReturnType<typeof styleOf>): string {
-  return lines
-    .map((l) => `<div style="height:${st.lineHeight}pt;line-height:${st.lineHeight}pt">${escapeHtml(l) || '&nbsp;'}</div>`)
-    .join('');
+function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0): string {
+  // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效
+  const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt`;
+  const style = indent > 0 ? `${base};padding-left:${indent}pt` : base;
+  return lines.map((l) => `<div style="${style}">${escapeHtml(l) || '&nbsp;'}</div>`).join('');
 }
 
-function shell(ctx: RenderContext, st: ReturnType<typeof styleOf>, inner: string): string {
-  return `<div style="width:100%;height:100%;overflow:hidden;font-size:${st.fontSize}pt;font-family:${st.fontFamily};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
+/**
+ * 取文本。旧引擎默认会移除每段左侧空白（`0 != leftSpaceRemoved` 就 strip），
+ * 只有显式 `false` / `'false'` / `0` 才保留。
+ */
+function textOf(ctx: RenderContext): string {
+  const raw = ctx.value == null ? '' : String(ctx.value);
+  const keep = ctx.options.leftSpaceRemoved === false || ctx.options.leftSpaceRemoved === 'false' || ctx.options.leftSpaceRemoved === 0;
+  if (keep) return raw;
+  return raw
+    .split(/\r|\n/)
+    .map((l) => l.replace(/^\s+/, ''))
+    .join('\n');
+}
+
+/** 每行缩进（pt） */
+function indentOf(ctx: RenderContext): number {
+  return Math.max(0, num(ctx.options.longTextIndent, 0));
+}
+
+function shell(
+  ctx: RenderContext,
+  st: ReturnType<typeof styleOf>,
+  inner: string,
+  minHeight = 0,
+): string {
+  const h = minHeight > 0 ? `min-height:${minHeight}pt;` : '';
+  return `<div style="width:100%;height:100%;${h}overflow:hidden;font-size:${st.fontSize}pt;font-family:${st.fontFamily};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
 }
 
 /**
@@ -48,15 +74,26 @@ export const longTextElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const st = styleOf(ctx);
-    const text = ctx.value == null ? '' : String(ctx.value);
-    const lines = wrapLines(text, st, ctx.width as number, ctx.measurer);
+    const text = textOf(ctx);
+    const indent = indentOf(ctx);
+    // 缩进占宽度：按「宽度 − 缩进」折行，保证不溢出
+    const lines = wrapLines(text, st, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
     const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
-    return { html: shell(ctx, st, linesHtml(lines.slice(0, maxLines), st)), breakable: true };
+    const shown = lines.slice(0, maxLines);
+    const contentH = shown.length * st.lineHeight;
+    // 旧引擎 lHeight：内容过短或为空时的最低高度
+    const minH = Math.max(contentH, num(ctx.options.lHeight, 0));
+    return {
+      html: shell(ctx, st, linesHtml(shown, st, indent), minH),
+      height: pt(minH),
+      breakable: true,
+    };
   },
-  paginate(ctx: RenderContext, { usableHeight, continuationHeight }) {
+  paginate(ctx: RenderContext, { usableHeight, continuationHeight, continuationHeightAt }) {
     const st = styleOf(ctx);
-    const text = ctx.value == null ? '' : String(ctx.value);
-    const lines = wrapLines(text, st, ctx.width as number, ctx.measurer);
+    const text = textOf(ctx);
+    const indent = indentOf(ctx);
+    const lines = wrapLines(text, st, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
 
     // 首页和续页的可用高度不同：续页从 paperHeader 开始，能多排几行。
     const perPage = (h: number) => Math.max(1, Math.floor(h / st.lineHeight + 1e-6));
@@ -68,13 +105,21 @@ export const longTextElement = defineElement({
     const pages: string[][] = [];
     let i = 0;
     while (i < lines.length) {
-      const cap = pages.length === 0 ? firstPer : contPer;
+      // 续页容量可能逐页不同（面板配了 first/odd/evenPaperFooter）
+      const cap =
+        pages.length === 0
+          ? firstPer
+          : continuationHeightAt
+            ? perPage(continuationHeightAt(pages.length - 1) as number)
+            : contPer;
       pages.push(lines.slice(i, i + cap));
       i += cap;
     }
+    const minH = num(ctx.options.lHeight, 0);
     return pages.map((p) => ({
-      html: shell(ctx, st, linesHtml(p, st)),
-      height: pt(p.length * st.lineHeight),
+      html: shell(ctx, st, linesHtml(p, st, indent), pages.length === 1 ? minH : 0),
+      // lHeight 只在「单页」时有意义：多页说明内容已经超过它了
+      height: pt(pages.length === 1 ? Math.max(p.length * st.lineHeight, minH) : p.length * st.lineHeight),
     }));
   },
 });

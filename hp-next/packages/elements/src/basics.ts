@@ -12,6 +12,7 @@ export const imageElement = defineElement({
   defaultOptions: { fit: 'contain' },
   schema: [
     { kind: 'field', key: 'src', label: '图片地址', control: { type: 'text', placeholder: 'https:// 或 base64' } },
+    { kind: 'field', key: 'borderRadius', label: '圆角', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
     {
       kind: 'field',
       key: 'fit',
@@ -32,8 +33,11 @@ export const imageElement = defineElement({
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
     const fit = String(ctx.options.fit ?? 'contain');
+    // 旧引擎 borderRadius 是图片圆角（pt）
+    const radius = n(ctx.options.borderRadius, 0);
+    const round = radius > 0 ? `border-radius:${radius}pt;` : '';
     return {
-      html: `<img src="${escapeHtml(src)}" style="width:100%;height:100%;object-fit:${fit};${ctx.style}" alt="" />`,
+      html: `<img src="${escapeHtml(src)}" style="width:100%;height:100%;object-fit:${fit};${round}${ctx.style}" alt="" />`,
     };
   },
 });
