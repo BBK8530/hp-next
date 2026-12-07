@@ -44,7 +44,7 @@
 | 编号 | 任务 | 关键内容 | 人日 | 阶段 |
 |---|---|---|---|---|
 | A1 | 工程骨架 | pnpm workspace、tsconfig（strict）、vitest；五包：`core` / `elements` / `render-html` / `designer` / `compat-legacy` | 1.5 | M0 |
-| A2 | 类型与单位层 | `TemplateModel` / `ElementType` / `LayoutResult`；**mm 与 pt 用 branded type 区分**；`1mm = 2.8346pt`、A4 = 297mm = 841.89pt；换算单测 | 1.5 | M0 |
+| A2 | 类型与单位层 | `LegacyTemplate`（旧 JSON 即模型，见 ARCHITECTURE §9）/ `ElementType` / `LayoutResult`；**mm 与 pt 用 branded type 区分**；`1mm = 2.8346pt`、A4 = 297mm = 841.89pt；换算单测 | 1.5 | M0 |
 | A3 | `defineElement` + 渲染契约 | `render(ctx) → { html, height, breakable }`；注册表；`text` / `seal` 两个示例 | 1.0 | M0 |
 | A4 | `render-html`（单页） | 元素绝对定位拼装、内联样式、统一 `pt` 输出 | 1.0 | M0 |
 | A5 | 测量层 | `measureText`（Canvas `measureText` + 字号缓存）、`measureRows`；**不依赖 DOM，可在 Node 跑** | 2.0 | M1 |
@@ -61,7 +61,7 @@
 | B3 | 选择与对齐 | 单选 / 多选 / 框选 / 多选拖动、对齐与等距分布 | 2.0 | B2 |
 | B4 | 属性面板 | schema 渲染器 + 10 个控件（含 `code`） | 3.0 | A2 |
 | B5 | 撤销重做 | 命令模式（`MoveElements` / `ResizeElement` / `SetOption`）+ `merge()` 合并连续输入 | 2.0 | B4 |
-| B6 | JSON 读写 | `toLegacy` / `fromLegacy`；读入旧模板后画布正常显示 | 1.5 | A2 |
+| ~~B6~~ | ~~JSON 读写~~ | **已裁掉**：旧模板 JSON 直接作为文档模型，不存在新旧之分，无需转换层（见 ARCHITECTURE §9）。仅当设计器改用非旧 JSON 的模型时才需要补 | ~~1.5~~ | — |
 | B7 | 组件库面板 | 按 group 分组、搜索、自定义组件自动出现 | 0.5 | A3 |
 
 ### Track C — 代码执行与输出（C1~C8，17 人日）

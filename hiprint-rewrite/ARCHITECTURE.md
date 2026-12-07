@@ -24,7 +24,7 @@
 ## 1. 分层与数据流
 
 ```
-模板 JSON ──[legacy adapter]──> TemplateModel ──┐
+旧模板 JSON（直接就是文档模型，零转换）─────────┐
                                               │
 数据 data ────────────────────────────────────>┤
                                               ▼
@@ -239,7 +239,7 @@ const pages = layoutAndRender(template, data, resolveFrom(results));
 
 ```ts
 interface LayoutInput {
-  template: TemplateModel;
+  template: LegacyTemplate;   // 旧模板 JSON 的形状，就是文档模型（见 §9）
   data: Record<string, unknown>;
   mode: 'design' | 'print';
 }
@@ -316,8 +316,8 @@ for each panel（按 index 顺序）:
 ```ts
 interface Command {
   label: string;
-  do(model: TemplateModel): void;
-  undo(model: TemplateModel): void;
+  do(doc: LegacyTemplate): void;
+  undo(doc: LegacyTemplate): void;
   /** 连续拖动时合并为一条历史（500ms 内同类命令） */
   merge?(next: Command): Command | null;
 }
@@ -346,7 +346,7 @@ interface Command {
 ```
 packages/
   core/                 # 零依赖：模型、布局、分页、注册表、schema、命令栈
-    src/model/          # TemplateModel / PanelModel / ElementModel / 单位换算
+    src/model.ts        # LegacyTemplate / LegacyPanel / LegacyPrintElement + getField（不做转换，见 §9）
     src/layout/         # LayoutEngine, measure, distribute
     src/registry/       # defineElement(), registry
     src/schema/         # SchemaNode 类型 + 校验
@@ -414,21 +414,54 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 
 ---
 
-## 9. 兼容层：旧模板 JSON 双向转换
+## 9. 兼容层：**不做转换**，旧模板 JSON 就是文档模型
 
-| 旧字段 | 新模型 | 处理 |
+> 这一章原本设计的是「旧 JSON ↔ 新 `TemplateModel` 双向适配器」。**实现时没有采用**，
+> 实际做法是把旧 JSON 的形状直接作为输入类型（`packages/core/src/model.ts` 的
+> `LegacyTemplate` / `LegacyPanel` / `LegacyPrintElement`），因此**不存在新旧 JSON 之分**，
+> 也没有 `toLegacy` / `fromLegacy`。
+
+### 为什么不做转换
+
+| 方案 | 代价 | 收益 |
 |---|---|---|
-| `panels[].width/height`（mm） | `panel.paper` | 统一转 pt 存储，输出旧格式时转回 mm |
-| `printElements[].options.left/top/...` | `element.geometry` | 直接映射（同为 pt） |
-| `printElementType.type` | `element.type` | `longText`→`long-text`；`hline/vline/rect/oval`→`line/shape` 需判别 |
-| `printElementType.columns`（二维数组） | `element.options.columns`（树） | 读时扁平化，写时还原 |
-| `options.formatter: "function(d){...}"` | 原样保留（字符串） | 存储不变；执行走 `CodeRunner`（§3.1），按 source 缓存编译结果 |
-| `options.paperNumberFormat` | `panel.pageNumberFormat` | 这**不是函数**，是 `` eval("`"+fmt+"`") ``；可零成本换成占位符插值（支持 `{{paperNo}}` / `{{paperCount}}`，其余原样保留） |
-| `dataMode: 1 / 其他` | 不需要 | 新模型始终保留完整 type 信息 |
+| 引入新模型 + 双向适配器 | 每个字段两处定义、两处校验；转换层本身是 bug 温床（漏字段、默认值不一致）；**两套真相** | 内部模型更干净 |
+| **直接用旧 JSON（实际采用）** | 模型里带着历史字段（`dataMode`、`printElementType.title` 等） | 8 个官方模板**一字不改**即可渲染；兼容性风险立即归零；字段映射错了会立刻在 golden 里暴露 |
 
-**兼容策略分级**：
-1. 只读兼容（必须做）：能打开、能打印所有存量模板。
-2. 写回兼容（可选）：编辑后仍能输出旧 JSON，便于灰度期双跑。
+判定依据很直接：**渲染器是唯一的消费者，而它本来就要理解旧字段的语义**（`fixed`、`paperHeader`、
+`tableFooterRepeat`、`groupFields` 挂在 `printElementType` 上……）。中间再加一层模型，
+只是把「理解旧字段」这件事做两遍。
+
+### 各字段的实际处理
+
+| 旧字段 | 处理 | 位置 |
+|---|---|---|
+| `panels[].width/height`（**mm**） | 读入时 `mmToPt` 转 pt，**不改写原值** | `layout.ts` |
+| `panels[].paperHeader/paperFooter`（pt） | 原样使用 | `layout.ts` |
+| `printElements[].options.*`（pt） | 原样使用 | 各元素 `render` |
+| `printElementType.type` | 原样作为注册表的 key，**不做重命名** | `registry.get(type)` |
+| `printElementType.columns`（二维数组） | 原样读，多行表头直接由二维结构驱动 | `table.ts` |
+| `printElementType.groupFields` | **从这里读**（旧引擎就是这么写的，放 `options` 不生效） | `table.ts` |
+| `options.formatter` 等代码型属性 | 字符串原样保留，执行走 `CodeRunner`（§3.1） | `code.ts` |
+| `options.paperNumberFormat` | 占位符字符串 `${paperNo}` / `${paperCount}`，**不 eval** | `decorations.ts` |
+| `options.transform`（旋转角度） | 原样使用，输出 `transform: rotate(Ndeg)` | `render-html` |
+| `dataMode` | 不处理（对渲染无影响） | — |
+
+### 什么情况下才需要转换层
+
+只有一种：**设计器的文档模型不是旧 JSON**。那时才需要 `toLegacy(model)` 把编辑结果写回旧格式。
+
+设计器还没做（M2），所以这是一个**待定决策**，而不是待办任务。建议：
+
+- **推荐**：设计器直接以旧 JSON 为文档模型（属性面板由 `defineElement.schema` 驱动，改动写回 `options`）。
+  零转换、零信息丢失，保存即 `JSON.stringify(doc)`。
+- 备选：若将来确实要引入干净模型（例如要支持旧格式表达不了的特性），再补双向适配，
+  并且必须用「读入 → 写出 → 再读入」的往返一致性测试兜住。
+
+### 兼容策略分级（保留）
+
+1. 只读兼容（已完成）：能打开、能打印所有存量模板。
+2. 写回兼容（**暂不需要**）：只有引入新模型时才有意义。
 3. 完全等价（不做）：不追求与旧引擎像素一致，允许 0.5~1pt 差异，以黄金样本 + 人工抽检兜底。
 
 ---
@@ -465,13 +498,13 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | 旧 | 新 |
 |---|---|
 | `hiprint.init({providers:[new P()]})` | `registry.register(...)` 或 `createEngine({ elements })` |
-| `new hiprint.PrintTemplate({template})` | `createTemplate(json)` / `fromLegacy(json)` |
+| `new hiprint.PrintTemplate({template})` | `layoutTemplate(json, data)` / `renderTemplate(json, data)` |
 | `tpl.design('#el', {grid:true})` | `mountDesigner(el, { template, showGrid: true })` |
 | `tpl.getHtml(data, opts)` | `renderHTML(template, data, opts)` |
 | `tpl.print(data)` | `printViaBrowser(pages)` |
 | `tpl.print2(data, {printer})` | `printSilently(pages, { printer, client })` |
 | `tpl.toPdf(data)` | `renderPDF(pages)` |
-| `tpl.getJson()` | `toLegacy(model)` / `model`（推荐直接用新模型） |
+| `tpl.getJson()` | `JSON.stringify(doc)`（文档模型就是旧 JSON，无需转换） |
 | `tpl.on('printSuccess')` | `printSilently()` 返回 Promise / 订阅实例级事件 |
 | `hiprint.PrintElementTypeManager.buildByHtml($('.x'))` | 不需要，组件库自动生成 |
 | `window.hiprint / hiwebSocket` | `engine` 实例（可多实例并存） |
