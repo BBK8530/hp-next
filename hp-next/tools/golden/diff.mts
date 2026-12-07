@@ -16,6 +16,9 @@ import path from 'node:path';
 import { layoutTemplate, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
 
+/** --strict：CI / 提交前用，坐标误差 > 0 或缺少黄金快照就非零退出 */
+const STRICT = process.argv.includes('--strict');
+
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const TPL_DIR = path.join(ROOT, 'fixtures/templates');
 const GOLD_DIR = path.join(ROOT, 'fixtures/golden');
@@ -96,6 +99,7 @@ async function main() {
   const files = (await fs.readdir(TPL_DIR)).filter((f) => f.endsWith('.json') && !f.startsWith('_'));
   const rows: Array<Record<string, unknown>> = [];
   const detail: Record<string, unknown> = {};
+  const skipped: string[] = [];
 
   for (const file of files.sort()) {
     const id = file.replace(/\.json$/, '');
@@ -108,6 +112,7 @@ async function main() {
       old = parseOld(await fs.readFile(path.join(GOLD_DIR, id, 'full.html'), 'utf8'));
     } catch {
       console.warn(`[skip] ${id}: 缺少 golden/full.html`);
+      skipped.push(id);
       continue;
     }
 
@@ -236,6 +241,18 @@ async function main() {
     ),
   );
   console.log('\n报告已写入 fixtures/golden/_diff.json');
+
+  if (STRICT) {
+    const problems: string[] = [];
+    if (totalErr > 0) problems.push(`坐标误差 ${totalErr} 个（阈值 0）`);
+    if (skipped.length) problems.push(`缺少黄金快照：${skipped.join(', ')}`);
+    if (problems.length) {
+      console.error(`\n✗ golden:check 未通过：${problems.join('；')}`);
+      console.error('  修复方式：修正代码，或确认变更合理后跑 `npm run golden:snapshot` 并一并提交。');
+      process.exit(1);
+    }
+    console.log('\n✓ golden:check 通过（坐标误差 0，黄金快照齐全）');
+  }
 }
 
 function pairByNearest(oldByType: Record<string, Box[]>, newByType: Record<string, Box[]>) {

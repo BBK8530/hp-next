@@ -11,7 +11,9 @@
     "golden:diff": "vite-node tools/golden/diff.mts",
     "dev": "npm --workspace @hp/playground run dev",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "golden:check": "vite-node tools/golden/diff.mts --strict",
+    "verify": "npm run typecheck && npm test && npm run golden:check"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

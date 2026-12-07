@@ -2,6 +2,20 @@
 
 hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）已完成**。
 
+## 提交前必跑
+
+```bash
+npm run verify     # = typecheck + 全部单测 + golden:check
+```
+
+`golden:check` 是硬闸门：**坐标误差必须为 0，且黄金快照齐全**，否则退出码 1。
+接 CI 或 pre-commit 都可以直接用。
+
+> 约定：`fixtures/golden/**/full.html` 是一致率的唯一判据。
+> 不要顺手 `git add -A` 更新它；只有确认「旧引擎行为确实如此、我的变更合理」时，
+> 才跑 `npm run golden:snapshot`，并把 fixture 改动与新的 golden **放在同一次提交**里。
+> 否则 diff 会变成「自己和自己比」，一致率永远 100%，也就失去意义。
+
 ## 快速开始
 
 ```bash
