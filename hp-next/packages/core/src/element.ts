@@ -93,7 +93,17 @@ export interface ElementDefinition {
    * 分段渲染：返回每页一个片段。不实现 = 不可分页（整块只在第一页出现）。
    * 实现它的元素由引擎按页拼接，元素内部不需要知道总页数。
    */
-  paginate?: (ctx: RenderContext, opts: { usableHeight: Pt }) => ElementSegment[] | Promise<ElementSegment[]>;
+  /**
+   * 跨页分段。两档容量必须分开给：
+   *   usableHeight        首页可用高度（= 页脚 − 元素起点）
+   *   continuationHeight  续页可用高度（= 页脚 − 页眉）。旧引擎的续页从 paperHeader 开始，
+   *                       实测 template1 的 table 第 2 页 top=49.5，而不是声明值 285。
+   * 不给 continuationHeight 时退化为与首页相同。
+   */
+  paginate?: (
+    ctx: RenderContext,
+    opts: { usableHeight: Pt; continuationHeight?: Pt },
+  ) => ElementSegment[] | Promise<ElementSegment[]>;
   /** 'each' = 每页都出现（页码、水印）；默认 'first' */
   repeat?: 'first' | 'each';
 }

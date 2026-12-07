@@ -776,12 +776,36 @@ export const tableElement = defineElement({
       breakable: true,
     };
   },
-  paginate(ctx: RenderContext, { usableHeight }): ElementSegment[] {
+  paginate(ctx: RenderContext, { usableHeight, continuationHeight }): ElementSegment[] {
     const b = build(ctx);
     const repeatHeader = String(ctx.options.tableHeaderRepeat ?? 'true') !== 'false';
-    const usable = Math.max(0, (usableHeight as number) - b.m.headerHeight);
+    const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
+
+    /**
+     * 汇总行作用域（旧引擎实测：它是**按页小计**，不是总计）：
+     *   - 'page'（默认）：每页各出一行，值只统计当页的行 —— 与旧引擎一致；
+     *     证据：template1 旧输出「9300.00」+「6760.00」= 16060，恰为全量合计。
+     *   - 'all'：只在最后一页出总计；tableFooterRepeat='true' 时每页都带总计。
+     */
+    const scope = String(ctx.options.tableSummaryScope ?? 'page');
+    const repeatFooter = String(ctx.options.tableFooterRepeat ?? '') === 'true';
+    const footerEveryPage = b.hasSummary && (scope === 'page' || repeatFooter);
+    /** 每页都要放汇总行时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt） */
+    const footReserve = footerEveryPage ? b.m.lineHeight + b.m.cellExtra : 0;
+
+    /**
+     * 首页与续页容量分开算：续页从 paperHeader 开始，比首页（从元素 top 开始）高得多。
+     * 超高行的拆分按「续页容量」做，这样每一页都装得下（否则按首页拆出来的段
+     * 到下一页会留一大片空白）。
+     */
+    const capAt = (i: number) => {
+      const total = i === 0 ? (usableHeight as number) : contH;
+      const withHeader = i === 0 || repeatHeader;
+      return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
+    };
+    const splitCap = Math.max(0, contH - b.m.headerHeight - footReserve);
     const policy = String(ctx.options.rowOverflow ?? 'split');
-    const vrows = buildVRows(b, policy === 'warn' ? undefined : usable);
+    const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap);
 
     if (!vrows.length) {
       return [
@@ -802,40 +826,31 @@ export const tableElement = defineElement({
     const blocks = rowBlocks(vrows.map((v) => v.spans));
 
     /**
-     * 汇总行作用域（旧引擎实测：它是**按页小计**，不是总计）：
-     *   - 'page'（默认）：每页各出一行，值只统计当页的行 —— 与旧引擎一致；
-     *     证据：template1 旧输出「9300.00」+「6760.00」= 16060，恰为全量合计。
-     *   - 'all'：只在最后一页出总计；tableFooterRepeat='true' 时每页都带总计。
-     */
-    const scope = String(ctx.options.tableSummaryScope ?? 'page');
-    const repeatFooter = String(ctx.options.tableFooterRepeat ?? '') === 'true';
-    const footerEveryPage = b.hasSummary && (scope === 'page' || repeatFooter);
-    const footerH = footerEveryPage ? b.m.lineHeight + b.m.cellExtra : 0;
-
-    /**
      * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
      * 截断 rowspan 并补续接单元格。
      */
     const pages: number[][] = [];
     let cur: number[] = [];
     let used = 0;
+    let pageIdx = 0;
     const flush = () => {
       if (cur.length) {
         pages.push(cur);
         cur = [];
         used = 0;
+        pageIdx++;
       }
     };
     for (const block of blocks) {
       const blockH = block.reduce((sum, vi) => sum + vrows[vi]!.height, 0);
-      if (blockH <= usable + 1e-6) {
-        if (cur.length && used + blockH > usable + 1e-6) flush();
+      if (blockH <= capAt(pageIdx) + 1e-6) {
+        if (cur.length && used + blockH > capAt(pageIdx) + 1e-6) flush();
         cur.push(...block);
         used += blockH;
       } else {
         for (const vi of block) {
           const rh = vrows[vi]!.height;
-          if (cur.length && used + rh > usable + 1e-6) flush();
+          if (cur.length && used + rh > capAt(pageIdx) + 1e-6) flush();
           cur.push(vi);
           used += rh;
         }
@@ -847,7 +862,7 @@ export const tableElement = defineElement({
 
     if (b.hasSummary && !footerEveryPage) {
       const lastBody = (pages[pages.length - 1] ?? []).reduce((sum, vi) => sum + vrows[vi]!.height, 0);
-      if (lastBody + b.m.lineHeight + b.m.cellExtra > usable + 1e-6) pages.push([]);
+      if (lastBody + b.m.lineHeight + b.m.cellExtra > capAt(pages.length - 1) + 1e-6) pages.push([]);
     }
 
     const groups = pages.length ? pages : [[]];
@@ -866,12 +881,13 @@ export const tableElement = defineElement({
         : null;
 
       const warnings: string[] = [];
-      if (bodyH > usable + 1e-6) {
+      const cap = capAt(gi);
+      if (bodyH > cap + 1e-6) {
         const worst = rowIndexes.reduce((a, b2) => (vrows[b2]!.height > vrows[a]!.height ? b2 : a), rowIndexes[0]!);
         const vr = vrows[worst]!;
         warnings.push(
-          `第 ${vr.src + 1} 行高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${usable.toFixed(1)}pt，` +
-            `已独占一页并溢出 ${(bodyH - usable).toFixed(1)}pt` +
+          `第 ${vr.src + 1} 行高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
+            `已独占一页并溢出 ${(bodyH - cap).toFixed(1)}pt` +
             (vr.cells.some((c) => !c.splittable) ? '（含 renderFormatter 单元格，无法按行拆分）' : ''),
         );
       }

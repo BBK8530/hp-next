@@ -53,11 +53,25 @@ export const longTextElement = defineElement({
     const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
     return { html: shell(ctx, st, linesHtml(lines.slice(0, maxLines), st)), breakable: true };
   },
-  paginate(ctx: RenderContext, { usableHeight }) {
+  paginate(ctx: RenderContext, { usableHeight, continuationHeight }) {
     const st = styleOf(ctx);
     const text = ctx.value == null ? '' : String(ctx.value);
     const lines = wrapLines(text, st, ctx.width as number, ctx.measurer);
-    const pages = paginateLines(lines, st.lineHeight, usableHeight as number);
+
+    // 首页和续页的可用高度不同：续页从 paperHeader 开始，能多排几行。
+    const perPage = (h: number) => Math.max(1, Math.floor(h / st.lineHeight + 1e-6));
+    const firstPer = perPage(usableHeight as number);
+    const contPer = perPage((continuationHeight as number | undefined) ?? (usableHeight as number));
+
+    if (!lines.length) return [{ html: shell(ctx, st, linesHtml([], st)), height: pt(0) }];
+
+    const pages: string[][] = [];
+    let i = 0;
+    while (i < lines.length) {
+      const cap = pages.length === 0 ? firstPer : contPer;
+      pages.push(lines.slice(i, i + cap));
+      i += cap;
+    }
     return pages.map((p) => ({
       html: shell(ctx, st, linesHtml(p, st)),
       height: pt(p.length * st.lineHeight),

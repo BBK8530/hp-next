@@ -14,7 +14,14 @@ for (const f of files) {
   };
   const res = await layoutTemplate(fx.json, fx.printData);
   const report: string[] = [];
+  const overflow: string[] = [];
   res.pages.forEach((p) => {
+    // 越界：元素底边超出页脚（页脚带元素本身就声明在页脚之下，跳过）
+    for (const e of p.elements) {
+      if ((e.y as number) >= (p.footer as number) - 0.5) continue;
+      const over = (e.y as number) + (e.h as number) - (p.footer as number);
+      if (over > 0.5) overflow.push(`p${p.pageNumber} ${e.type}(${e.key}) 超出页脚 ${over.toFixed(1)}pt → ${((e.y as number) + (e.h as number)).toFixed(1)}`);
+    }
     const els = p.elements.filter((e) => e.type !== 'pageNumber');
     for (let i = 0; i < els.length; i++) {
       for (let j = i + 1; j < els.length; j++) {
@@ -28,6 +35,9 @@ for (const f of files) {
       }
     }
   });
-  console.log(`${f.replace('.json', '').padEnd(14)} 页数=${String(res.pages.length).padStart(2)}  重叠=${report.length ? report.length : 0}`);
+  console.log(
+    `${f.replace('.json', '').padEnd(14)} 页数=${String(res.pages.length).padStart(2)}  重叠=${String(report.length).padStart(2)}  越界=${String(overflow.length).padStart(2)}`,
+  );
+  overflow.slice(0, 8).forEach((r) => console.log('  ! ', r));
   report.slice(0, 8).forEach((r) => console.log('    ', r));
 }

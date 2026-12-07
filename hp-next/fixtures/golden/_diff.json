@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T10:14:16.970Z",
+  "generatedAt": "2026-12-07T10:27:07.941Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -30,17 +30,17 @@
       "autoHeight": 1,
       "unsupported": 0,
       "blocked": "-",
-      "newPages": 3
+      "newPages": 1
     },
     {
       "id": "template1",
       "oldTotal": 22,
-      "comparable": 16,
+      "comparable": 20,
       "mismatch": 0,
       "blockedDev": 0,
       "accuracy": "100.0%",
       "maxDelta": 0,
-      "missing": 4,
+      "missing": 0,
       "extra": 0,
       "autoHeight": 2,
       "unsupported": 0,

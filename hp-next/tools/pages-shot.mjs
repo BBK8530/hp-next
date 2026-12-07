@@ -1,0 +1,21 @@
+import puppeteer from 'puppeteer-core';
+const fx = process.argv[2] ?? 'template1';
+const keep = Number(process.argv[3] ?? 3);
+const out = process.argv[4] ?? `_pages-${fx}.png`;
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const p = await b.newPage();
+await p.setViewport({ width: 860, height: 1300 });
+await p.goto('http://localhost:5178/', { waitUntil: 'networkidle0' });
+await p.waitForSelector('.hp-page');
+await p.select('#fixture', fx);
+await new Promise(r => setTimeout(r, 1400));
+const info = await p.evaluate((k) => {
+  const pages = [...document.querySelectorAll('.hp-page')];
+  const info = pages.map((pg, i) => ({ page: i + 1, els: pg.querySelectorAll('.hp-el, [class*="hp-el-"]').length }));
+  pages.slice(k).forEach(el => el.remove());
+  return { total: pages.length, info, status: document.querySelector('#status')?.textContent };
+}, keep);
+console.log(JSON.stringify(info));
+await new Promise(r => setTimeout(r, 250));
+await p.screenshot({ path: `fixtures/golden/${out}`, fullPage: true });
+await b.close();

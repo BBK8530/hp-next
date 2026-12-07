@@ -140,159 +140,178 @@ export async function layoutTemplate(
 
     const els = panel.printElements ?? [];
     const segments = new Map<string, ElementSegment[]>();
-    const yByKey = new Map<string, number>();
-    const eachEls: Array<{ ei: number; def: NonNullable<ReturnType<ElementRegistry['get']>> }> = [];
+    /** 首段所在页（0-based），只有正文流元素才有 */
+    const startPageOf = new Map<string, number>();
+    /** 首段 y（续页统一从 paperHeader 开始，所以只记首段） */
+    const firstYOf = new Map<string, number>();
     let pageCount = 1;
 
     /**
-     * 自动高度补偿（旧引擎实测行为）：
-     * 非 fixed 元素按 JSON 顺序串成一条纵向流，某个元素「实际高度 ≠ 声明高度」时，
-     * 这个差值会累加到它后面所有元素的 top 上。
-     * template4 的第二张表声明 126pt、实际渲染 468.75pt，就是这么把后面元素下推 342.75 的。
+     * 元素分区 —— 规则是从旧引擎的 3 页输出里逐元素反推出来的（template1）：
+     *
+     *   header  页眉带（top + height ≤ paperHeader）→ 每页在声明位置重复
+     *   footer  页脚带（top ≥ paperFooter）        → 每页在声明位置重复
+     *   fixed   显式 fixed                        → 每页在声明位置重复
+     *   each    repeat='each'（页码）              → 每页单独渲染，页码由引擎回填
+     *   body    其余                              → 串成一条纵向流
+     *
+     * 证据：旧引擎第 2/3 页只重复了 top=10.5/27（10.5+27、27+13 都 ≤ paperHeader 49.5）、
+     * fixed 的 vline(57) 与 text(346.5)、以及 784.5/786/790.5/810 这几个 ≥ paperFooter(780) 的页脚带；
+     * 而从 61.5 起的图片、标题、表格都只在正文流里出现一次。
+     */
+    type Zone = 'header' | 'footer' | 'fixed' | 'each' | 'body';
+    const zones: Zone[] = els.map((el) => {
+      const def = registry.get(el.printElementType?.type ?? 'unknown');
+      if (def?.repeat === 'each') return 'each';
+      if (el.options.fixed === true) return 'fixed';
+      const top = numOr(el.options.top, 0);
+      const h = numOr(el.options.height, 0);
+      if ((header as number) > 0 && top + Math.max(h, 1) <= (header as number) + 0.5) return 'header';
+      if (top >= (footer as number) - 0.5) return 'footer';
+      return 'body';
+    });
+
+    const bodyOrder = zones.map((z, idx) => (z === 'body' ? idx : -1)).filter((idx) => idx >= 0);
+
+    const bodyTop = header as number;
+    const bodyBottom = footer as number;
+    const fullBody = Math.max(1, bodyBottom - bodyTop);
+
+    let cursorPage = 0;
+    /**
+     * 整块平移量（旧引擎实测行为，两种情形共用一个变量）：
+     *   - 静态元素：delta += 实际高度 − 声明高度，差值传给后面所有元素。
+     *     template4 的表格声明 126pt、实际 468.75pt，后续元素整体 +342.75 就是这么来的。
+     *     注意**不做重叠避让** —— 旧引擎允许作者把文字叠在图片上（template1 就是这样），
+     *     强行避让会把本来就该重叠的元素推开（踩过：模板里 3 个元素被推开 45~69pt）。
+     *   - 跨页元素：它的高度取决于分页结果，声明高度没有意义，所以改为把后续整块
+     *     锚定到它末页的下沿。template1 实测 +69.25 = 表格末页下沿 424.25 − 后续块最小 top 355。
      */
     let delta = 0;
 
-    for (let ei = 0; ei < els.length; ei++) {
+    /** 从第 k 个（含）正文元素起，最小的声明 top；用于跨页元素之后的整块锚定 */
+    const minDeclaredTopFrom = (k: number): number => {
+      let m = Number.POSITIVE_INFINITY;
+      for (let t = k; t < bodyOrder.length; t++) m = Math.min(m, numOr(els[bodyOrder[t]!]!.options.top, 0));
+      return m;
+    };
+
+    for (let bi = 0; bi < bodyOrder.length; bi++) {
+      const ei = bodyOrder[bi]!;
       const el = els[ei]!;
       const key = `${pi}:${ei}`;
       const type = el.printElementType?.type ?? 'unknown';
       const def = registry.get(type);
-      const isFixed = el.options.fixed === true;
       const declaredTop = numOr(el.options.top, 0);
       const declaredH = numOr(el.options.height, 0);
-      const y = isFixed ? declaredTop : declaredTop + delta;
-      yByKey.set(key, y);
+
+      /** 掉页：整块挪到下一页顶部，本元素成为新的锚点 */
+      const breakPage = () => {
+        cursorPage += 1;
+        delta = bodyTop - declaredTop;
+      };
 
       if (!def) {
-        const h = numOr(el.options.height, 20);
+        const h = Math.max(declaredH, 1);
+        let y = declaredTop + delta;
+        if (y + h > bodyBottom + 0.5 && y > bodyTop + 0.5) {
+          breakPage();
+          y = declaredTop + delta;
+        }
         segments.set(key, [{ html: placeholderHtml(type), height: pt(h) }]);
+        startPageOf.set(key, cursorPage);
+        firstYOf.set(key, y);
+        delta += h - declaredH;
         warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
-        if (!isFixed) delta += h - declaredH;
-        continue;
-      }
-      if (def.repeat === 'each') {
-        eachEls.push({ ei, def });
-        yByKey.set(key, declaredTop);
         continue;
       }
 
       const ctx = buildCtx(el, key, def, env);
-      const usable = pt(Math.max(0, (footer as number) - y));
       try {
         if (def.paginate) {
-          const segs = await def.paginate(ctx, { usableHeight: usable });
-          if (!segs.length) segs.push({ html: '', height: pt(0) });
-          segments.set(key, segs);
-          pageCount = Math.max(pageCount, segs.length);
-          /**
-           * 自动高度补偿只对「单页装得下」的元素累加。
-           *
-           * 跨页元素不能用它的段高去推后续元素：元素被推低 → 可用高度变小 → 分页变多
-           * → 段高再变 → 正反馈，实测页数会从 3 页涨到 7 页。
-           * 跨页元素下方的元素现在由「落页归属」保证排在它的最后一页，
-           * 残余的十几~几十 pt 重叠来自行高模型与旧引擎不同（作者是按旧高度画的），
-           * 等行高模型对齐后自然消失 —— 已记录在 README 的已知差距里。
-           */
-          if (!isFixed && segs.length === 1) {
-            delta += (segs[0]!.height as number) - declaredH;
+          let y = declaredTop + delta;
+          // 首页剩余空间太小（不足正文区两成）就直接换页，否则会排出
+          // 「一页只放一行表头」这种残页。已经贴在正文区顶部时无处可退，只能照排。
+          if (y > bodyTop + 0.5 && bodyBottom - y < Math.max(24, fullBody * 0.2)) {
+            breakPage();
+            y = declaredTop + delta;
           }
+
+          const segs = await def.paginate(ctx, {
+            usableHeight: pt(Math.max(0, bodyBottom - y)),
+            continuationHeight: pt(fullBody),
+          });
+          if (!segs.length) segs.push({ html: '', height: pt(0) });
+
+          const lastH = segs[segs.length - 1]!.height as number;
+          // 续页从 paperHeader 开始（旧引擎实测：template1 的 table 第 2 页 top=49.5）
+          const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
+
+          if (segs.length === 1) {
+            delta += lastH - declaredH;
+          } else {
+            const rest = minDeclaredTopFrom(bi + 1);
+            if (Number.isFinite(rest)) delta = segBottom - rest;
+          }
+
+          segments.set(key, segs);
+          startPageOf.set(key, cursorPage);
+          firstYOf.set(key, y);
+          cursorPage += segs.length - 1;
+          pageCount = Math.max(pageCount, cursorPage + 1);
         } else {
           const res = await def.render(ctx);
           const h = (res.height ?? ctx.height) as number;
+          let y = declaredTop + delta;
+          if (y + h > bodyBottom + 0.5 && y > bodyTop + 0.5) {
+            breakPage();
+            y = declaredTop + delta;
+          }
+          if (y + h > bodyBottom + 0.5) {
+            warnings.push(
+              `panel[${pi}] 元素 "${type}"（${key}）高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
+            );
+          }
           segments.set(key, [{ html: res.html, height: pt(h) }]);
-          if (!isFixed) delta += h - declaredH;
+          startPageOf.set(key, cursorPage);
+          firstYOf.set(key, y);
+          delta += h - declaredH;
         }
+      } catch (e) {
+        warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
+        segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
+        startPageOf.set(key, cursorPage);
+        firstYOf.set(key, declaredTop + delta);
+      }
+    }
+
+    /**
+     * 页眉带 / 页脚带 / fixed：与正文流无关，只渲染一次，然后在每页的声明位置重复。
+     * （第一版重写时漏了这一段，导致这三类元素整块消失 —— 已补。）
+     */
+    for (let ei = 0; ei < els.length; ei++) {
+      const zone = zones[ei]!;
+      if (zone === 'body' || zone === 'each') continue;
+      const el = els[ei]!;
+      const key = `${pi}:${ei}`;
+      const type = el.printElementType?.type ?? 'unknown';
+      const def = registry.get(type);
+      if (!def) {
+        segments.set(key, [{ html: placeholderHtml(type), height: pt(Math.max(numOr(el.options.height, 1), 1)) }]);
+        warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
+        continue;
+      }
+      const ctx = buildCtx(el, key, def, env);
+      try {
+        const res = await def.render(ctx);
+        segments.set(key, [{ html: res.html, height: res.height ?? ctx.height }]);
       } catch (e) {
         warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
       }
     }
 
-    /**
-     * pass 1.4：流内纵向避让（整体平移）。
-     *
-     * 为什么整体平移而不是逐个下推：逐个推会破坏作者设计的相对布局，
-     * 还可能把上面的元素推进下方长文本的位置，制造新的重叠（踩过）。
-     * 整体平移保持相对关系，只把「跨页元素下方那一整段」一起挪下去。
-     *
-     * 位置是分段之后才修的，因此不会回头影响分页，不会出现
-     * 「推低 → 可用高度变小 → 段变多 → 再推低」的正反馈（3 页涨到 7 页那个坑）。
-     */
-    {
-      const first = firstMultiPass(segments, `${pi}`);
-      if (first >= 0) {
-        const flowSegs = segments.get(`${pi}:${first}`)!;
-        const flowEl = els[first]!;
-        const flowY = yByKey.get(`${pi}:${first}`) ?? numOr(flowEl.options.top, 0);
-        const flowBottom = flowY + (flowSegs[flowSegs.length - 1]!.height as number);
-
-        const trailing: Array<{ key: string; y: number; h: number }> = [];
-        for (let ei = first + 1; ei < els.length; ei++) {
-          const key = `${pi}:${ei}`;
-          const segs = segments.get(key);
-          if (!segs?.length) continue;
-          trailing.push({
-            key,
-            y: yByKey.get(key) ?? numOr(els[ei]!.options.top, 0),
-            h: segs.length === 1 ? (segs[0]!.height as number) : (segs[segs.length - 1]!.height as number),
-          });
-        }
-
-        if (trailing.length) {
-          const minTop = Math.min(...trailing.map((t) => t.y));
-          const maxBottom = Math.max(...trailing.map((t) => t.y + t.h));
-          const wanted = Math.max(0, flowBottom + 2 - minTop);
-          const capacity = Math.max(0, (footer as number) - maxBottom - 2);
-          const shift = Math.min(wanted, capacity);
-          if (shift > 0.5) for (const t of trailing) yByKey.set(t.key, t.y + shift);
-          if (wanted > capacity + 0.5) {
-            warnings.push(
-              `panel[${pi}] 表格下方内容需要下移 ${wanted.toFixed(1)}pt 才能避开表格，` +
-                `但页脚只容得下 ${capacity.toFixed(1)}pt，已按可用空间平移 ${shift.toFixed(1)}pt`,
-            );
-          }
-        }
-      }
-    }
-
-    /**
-     * pass 1.5：决定每个元素落哪几页。
-     *
-     * 旧引擎的行为（实测 template1）：表格上方的标题/页眉线在每页重复，
-     * 表格下方的备注只跟在表格**最后**一页上。之前我们让所有元素在每页重复，
-     * 结果是「多页表格之后的元素压在表格上」——这是这次要修的缺陷。
-     *
-     * 规则：
-     *   1) 第一个跨页元素之前的元素 → 每页重复（页眉/标题）
-     *   2) 从它开始按顺序串成一条流：跨 N 页就占 N 页，后面的元素接在它最后一页
-     */
-    const firstMulti = els.findIndex((_, i) => (segments.get(`${pi}:${i}`)?.length ?? 1) > 1);
-
-    interface Placement {
-      from: number;
-      to: number;
-      /** true = 每页都出现（页眉类），忽略 from/to */
-      repeat: boolean;
-    }
-    const placement = new Map<string, Placement>();
-    let cursor = 0;
-    for (let ei = 0; ei < els.length; ei++) {
-      const key = `${pi}:${ei}`;
-      const segs = segments.get(key);
-      if (!segs) continue;
-      if (firstMulti >= 0 && ei < firstMulti) {
-        placement.set(key, { from: 0, to: 0, repeat: true });
-        continue;
-      }
-      const from = cursor;
-      const to = from + segs.length - 1;
-      placement.set(key, { from, to, repeat: false });
-      cursor = to;
-    }
-    {
-      const flowEnd = [...placement.values()].filter((v) => !v.repeat).reduce((m, v) => Math.max(m, v.to), -1);
-      pageCount = Math.max(1, flowEnd + 1);
-    }
+    pageCount = Math.max(pageCount, cursorPage + 1);
 
     for (let p = 0; p < pageCount; p++) {
       const page = {
@@ -310,14 +329,25 @@ export async function layoutTemplate(
       for (let ei = 0; ei < els.length; ei++) {
         const el = els[ei]!;
         const key = `${pi}:${ei}`;
+        const zone = zones[ei]!;
+        if (zone === 'each') continue;
         const segs = segments.get(key);
-        const place = placement.get(key);
-        if (!segs || !place) continue;
-        if (!place.repeat && (p < place.from || p > place.to)) continue;
+        if (!segs?.length) continue;
 
-        const segIdx = place.repeat ? Math.min(p, segs.length - 1) : Math.min(p - place.from, segs.length - 1);
-        const seg = segs[segIdx];
+        let seg: ElementSegment | undefined;
+        let y = numOr(el.options.top, 0);
+        if (zone === 'body') {
+          // 正文流：第 idx 段落在 startPage + idx 页；续页从 paperHeader 开始
+          const idx = p - (startPageOf.get(key) ?? 0);
+          if (idx < 0 || idx >= segs.length) continue;
+          seg = segs[idx];
+          y = idx === 0 ? (firstYOf.get(key) ?? y) : (header as number);
+        } else {
+          // 页眉带 / 页脚带 / fixed：每页都在声明位置重复，只取首段
+          seg = segs[0];
+        }
         if (!seg) continue;
+
         if (seg.warnings?.length) {
           const elType = el.printElementType?.type ?? 'unknown';
           page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
@@ -327,7 +357,7 @@ export async function layoutTemplate(
           key,
           type: el.printElementType?.type ?? 'unknown',
           x: pt(numOr(el.options.left, 0)),
-          y: pt(yByKey.get(key) ?? numOr(el.options.top, 0)),
+          y: pt(y),
           w: pt(numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
@@ -335,8 +365,11 @@ export async function layoutTemplate(
       }
 
       // repeat='each' 的元素：此时总页数已知，逐页渲染
-      for (const { ei, def } of eachEls) {
+      for (let ei = 0; ei < els.length; ei++) {
+        if (zones[ei] !== 'each') continue;
         const el = els[ei]!;
+        const def = registry.get(el.printElementType?.type ?? 'unknown');
+        if (!def) continue;
         const key = `${pi}:${ei}`;
         const ctx = buildCtx(el, key, def, env);
         ctx.pageNumber = p + 1;
@@ -363,15 +396,6 @@ export async function layoutTemplate(
   }
 
   return { pages, warnings, codeErrors };
-}
-
-/** 第一个「跨页元素」的下标；-1 表示没有 */
-function firstMultiPass(segments: Map<string, ElementSegment[]>, panelKey: string): number {
-  for (let i = 0; ; i++) {
-    const segs = segments.get(`${panelKey}:${i}`);
-    if (!segs) return -1;
-    if (segs.length > 1) return i;
-  }
 }
 
 function buildCtx(

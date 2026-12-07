@@ -88,18 +88,32 @@ describe('rowsColumnsMerge（0 = 被合并）', () => {
     expect(tds).toBe(8);
   });
 
-  it('合并块不会被分页拆开（块是原子的）', async () => {
-    // 页高很小（可用约 40pt），只够 1~2 行；3 行合并块必须整体出现在同一页
+  it('合并块装得下时保持完整（rowspan 不被截断）', async () => {
+    const { tpl, data } = mkTable({}, 6, 780);
+    const res = await layoutTemplate(tpl, data, {});
+    expect(res.pages).toHaveLength(1);
+    const html = res.pages[0]!.elements[0]!.html;
+    const spans = [...html.matchAll(/rowspan="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(spans).toEqual([3, 3]);
+  });
+
+  it('合并块比整页还高时降级按行切：rowspan 截断到页边界，但一行都不丢', async () => {
+    // 页高 60pt、元素 top=20、表头 20pt → 首页只剩 20pt，续页 40pt；
+    // 3 行 × 15.6pt = 46.8pt 的合并块任何一页都装不下，必须降级。
     const { tpl, data } = mkTable({}, 6, 60);
     const res = await layoutTemplate(tpl, data, {});
-    const pages = res.pages;
-    expect(pages.length).toBeGreaterThan(1);
-    // 每一页里的 rowspan 必须是完整的 3，不能出现被截断的 rowspan=2
-    for (const p of pages) {
+    expect(res.pages.length).toBeGreaterThan(1);
+
+    let totalRows = 0;
+    for (const p of res.pages) {
       const html = p.elements[0]!.html;
+      const rows = (html.match(/<tr>/g) ?? []).length - 1; // 减表头
+      totalRows += rows;
       const spans = [...html.matchAll(/rowspan="(\d+)"/g)].map((m) => Number(m[1]));
-      for (const s of spans) expect(s).toBe(3);
+      // 截断只能在页边界发生：任何 rowspan 都不能超过本页行数
+      for (const span of spans) expect(span).toBeLessThanOrEqual(rows);
     }
+    expect(totalRows).toBe(6); // 6 行数据一行不少
   });
 });
 
@@ -156,10 +170,11 @@ describe('超高行的处理策略', () => {
 
     expect(res.pages.length).toBeGreaterThan(2);
     // 每一页都不得溢出可用高度
-    for (const p of res.pages) {
+    for (const [i, p] of res.pages.entries()) {
       const el = p.elements[0]!;
-      // el.h = 表头 + 正文，可用高度是 footer(200) - top(20) = 180
-      expect(el.h as number).toBeLessThanOrEqual(180.01);
+      // 首页可用 = footer(200) − top(20) = 180；续页从 paperHeader(0) 开始，可用 = 200
+      const cap = i === 0 ? 180 : 200;
+      expect(el.h as number).toBeLessThanOrEqual(cap + 0.01);
     }
     // 400 个标记必须全部出现且各出现一次
     const all = res.pages.map((p) => p.elements[0]!.html).join('');
@@ -181,10 +196,14 @@ describe('超高行的处理策略', () => {
   it('行高于剩余空间但装得下一页：换页，不拆行', async () => {
     const rows = [{ v: '短' }, { v: '中等'.repeat(385) }, { v: '短2' }];
     const res = await layoutTemplate(mkRows(200), { rows });
-    expect(res.pages.length).toBe(3);
-    for (const p of res.pages) {
-      expect((p.elements[0]!.html.match(/<tr>/g) ?? []).length - 1).toBe(1);
-    }
+    expect(res.pages.length).toBeGreaterThan(1);
+
+    // 三行数据一行不拆、一行不丢：每页的行数之和 = 3，且每行内容都是完整的
+    const perPage = res.pages.map((p) => (p.elements[0]!.html.match(/<tr>/g) ?? []).length - 1);
+    expect(perPage.reduce((a, b) => a + b, 0)).toBe(3);
+    const all = res.pages.map((p) => p.elements[0]!.html).join('');
+    expect(all).toContain('短');
+    expect(all).toContain('中等');
     expect(res.warnings).toHaveLength(0);
   });
 
