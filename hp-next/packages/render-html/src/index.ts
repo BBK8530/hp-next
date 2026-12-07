@@ -93,4 +93,4 @@ ${opts.css ?? ''}
 }
 
 export { renderPdf, downloadPdf } from './pdf.js';
-export type { PdfOptions, PdfPageSize } from './pdf.js';
+export type { PdfOptions, PdfPageSize, PdfResult } from './pdf.js';

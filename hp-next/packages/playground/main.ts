@@ -18,6 +18,23 @@ const stage = $<HTMLDivElement>('#stage');
 const statusEl = $<HTMLSpanElement>('#status');
 
 let current = list[0]!;
+
+/** ?rows=N 压力测试：把模板里第一个「对象数组」字段替换成 N 行生成数据 */
+function stressData(fixture: { printData: Record<string, unknown> }, n: number): Record<string, unknown> {
+  const data = { ...fixture.printData };
+  const key = Object.keys(data).find((k) => Array.isArray(data[k]) && typeof (data[k] as unknown[])[0] === 'object');
+  if (!key) return data;
+  const sample = (data[key] as Record<string, unknown>[])[0] ?? {};
+  const fields = Object.keys(sample);
+  data[key] = Array.from({ length: n }, (_, i) => {
+    const row: Record<string, unknown> = {};
+    for (const f of fields) row[f] = typeof sample[f] === 'number' ? (i + 1) * 3 : `${sample[f] ?? ''}${i + 1}`;
+    return row;
+  });
+  return data;
+}
+
+const STRESS_ROWS = Number(new URLSearchParams(location.search).get('rows') ?? 0) || 0;
 let injected = false;
 let lastHtml = '';
 let lastW = 595.28;
@@ -43,7 +60,8 @@ function setStatus(html: string) {
 async function draw() {
   const tpl = injected ? withSeal(current.json) : current.json;
   const t0 = performance.now();
-  const res = await renderTemplate(tpl, current.printData, { runner, measurer, htmlMeasurer });
+  const data = STRESS_ROWS ? stressData(current, STRESS_ROWS) : current.printData;
+  const res = await renderTemplate(tpl, data, { runner, measurer, htmlMeasurer });
   const ms = (performance.now() - t0).toFixed(1);
 
   stage.innerHTML = `<style>${BASE_CSS}</style>` + res.html;
@@ -101,8 +119,15 @@ $('#seal').addEventListener('click', () => {
 $('#pdf').addEventListener('click', () => {
   if (!lastHtml) return;
   setStatus('正在生成 PDF（光栅）…');
-  void downloadPdf(lastHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf` })
-    .then((r) => setStatus(`PDF 已生成：${r.pages} 页 / ${(r.bytes / 1024).toFixed(0)} KB`))
+  void downloadPdf(lastHtml, { widthPt: lastW, heightPt: lastH }, {
+    filename: `${current.id}.pdf`,
+    onProgress: (i, total) => setStatus(`正在生成 PDF… ${i}/${total} 页`),
+  })
+    .then((r) => {
+      const clamp = r.clampedPages.length ? `（${r.clampedPages.length} 页因超画布上限已自动降采样）` : '';
+      const note = r.notes.length ? ` · ${r.notes.join('；')}` : '';
+      setStatus(`PDF 已生成：${r.pages} 页 / ${(r.bytes / 1024 / 1024).toFixed(1)} MB${clamp}${note}`);
+    })
     .catch((e) => setStatus(`<span class="err">PDF 失败：${String(e.message ?? e)}</span>`));
 });
 
