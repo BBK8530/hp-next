@@ -40,6 +40,13 @@ interface ColDef {
   width?: number;
   checked?: boolean;
   align?: string;
+  /** 表头水平对齐，优先于 align（旧引擎 `t.halign || t.align`） */
+  halign?: string;
+  /** 垂直对齐，表头与正文都生效（旧引擎 `t.vAlign && css("vertical-align")`） */
+  vAlign?: string;
+  /** 列级左右内边距（pt），覆盖全局 cellPadding */
+  paddingLeft?: number;
+  paddingRight?: number;
   colspan?: number;
   rowspan?: number;
   renderFormatter?: string;
@@ -85,6 +92,13 @@ interface Slot {
   field?: string;
   width: number;
   align: string;
+  /** 表头水平对齐（halign ?? align ?? center） */
+  halign: string;
+  /** 垂直对齐，默认 middle */
+  vAlign: string;
+  /** 列级左右内边距，未设时回落全局 cellPadding */
+  padLeft?: number;
+  padRight?: number;
   renderFormatter?: string;
   textType: string;
   formatter2?: string;
@@ -143,6 +157,10 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number): Slot[] {
         field: k === 0 ? c.field : undefined,
         width: num(c.width, 0),
         align: String(c.align ?? 'left'),
+        halign: String(c.halign ?? c.align ?? 'center'),
+        vAlign: String(c.vAlign ?? 'middle'),
+        ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
+        ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
         renderFormatter: k === 0 ? c.renderFormatter : undefined,
         // 旧引擎的序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
         // template3 的「备注」列同样无 field，但它是 'text'，旧引擎留空。
@@ -776,6 +794,47 @@ function footerHtmlOf(
   }
 }
 
+/**
+ * 多组脚函数。旧引擎签名（getGridColumnsFooterFormatter 的调用点）：
+ *   gridColumnsFooterFormatter(options, rows, printData, pageRows) -> HTML
+ * 没有 pageIndex；每页调用一次，第 4 个参数是**本页实际放进去的数据行**。
+ * 输出挂在一行多组容器的后面（`.hiprint-gridColumnsFooter`），不是 tfoot。
+ */
+function gridFooterHtmlOf(
+  fn: ((...args: unknown[]) => unknown) | undefined,
+  o: Record<string, unknown>,
+  rows: Record<string, unknown>[],
+  data: Record<string, unknown>,
+  pageRows: Record<string, unknown>[],
+): string {
+  if (!fn) return '';
+  try {
+    const out = fn(o, rows, data, pageRows);
+    return out === undefined || out === null ? '' : String(out);
+  } catch {
+    return '';
+  }
+}
+
+/** 旧引擎 print-lock.css：text-align:left; clear:both */
+function withGridFooter(main: string, footer: string): string {
+  return footer
+    ? `${main}<div class="hiprint-gridColumnsFooter" style="text-align:left;clear:both">${footer}</div>`
+    : main;
+}
+
+function gridFooterHeightOf(
+  html: string,
+  ctx: RenderContext,
+  m: Metrics,
+  width: number,
+  fontSize: number,
+): number {
+  if (!html) return 0;
+  const measured = ctx.measureHtml?.(html, width, fontSize);
+  return Math.max(m.lineHeight + m.cellExtra, measured !== undefined ? measured + m.cellExtra : 0);
+}
+
 function tfootHtml(
   summary: { cells: SummaryCell[] } | null | undefined,
   m: Metrics,
@@ -817,9 +876,24 @@ function theadHtml(
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
   const hfw = opts.headerFontWeight ?? '700';
   const bg = opts.background ?? '#f5f5f5';
-  const thBase =
-    `padding:${pad}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;` +
-    `font-weight:${hfw};text-align:center;background:${bg};${cellBorderCss(opts.cellBorder, border)}`;
+  /**
+   * 表头单元格样式。
+   *
+   * 旧引擎表头是 `(c.align || c.halign) && css("text-align", c.halign || c.align)`
+   * —— **halign 优先**，都没有时才回到默认的居中。垂直对齐用同一个 `vAlign`。
+   * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
+   */
+  const thBaseOf = (c: ColDef) => {
+    const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, pad) : pad;
+    const pr = c.paddingRight !== undefined ? num(c.paddingRight, pad) : pad;
+    const align = String(c.halign ?? c.align ?? 'center');
+    const va = String(c.vAlign ?? 'middle');
+    return (
+      `padding:${pad}pt ${pr}pt ${pad}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
+      `box-sizing:border-box;font-weight:${hfw};text-align:${align};vertical-align:${va};` +
+      `background:${bg};${cellBorderCss(opts.cellBorder, border)}`
+    );
+  };
   const trStyle = rowBorderCss(opts.rowBorder, border);
   let colCursor = 0;
   const rows = headerRows
@@ -834,7 +908,7 @@ function theadHtml(
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
           const extra = headerStyles[colCursor] ?? '';
           colCursor += cs;
-          return `<th${attrs} style="${thBase}${extra ? `;${extra}` : ''}">${title}</th>`;
+          return `<th${attrs} style="${thBaseOf(c)}${extra ? `;${extra}` : ''}">${title}</th>`;
         })
         .join('');
       return `<tr${trStyle ? ` style="${trStyle}"` : ''}>${cells}</tr>`;
@@ -874,8 +948,21 @@ function tableHtml(
   // 竖线归单元格、横线归行（见 rowBorderCss 的说明）
   const cellBorder = cellBorderCss(opts.borderOpts?.body.cellBorder, border);
   const rowBorder = rowBorderCss(opts.borderOpts?.body.rowBorder, border);
-  const tdStyle = (align: string) =>
-    `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:middle`;
+  /**
+   * 正文单元格样式。
+   *
+   * `slot` 传 null 表示「跨全部列的整行」（分组头/组尾、补行），此时用全局
+   * cellPadding 和 middle。列级 padding / vAlign 只在有 slot 时生效。
+   */
+  const tdStyle = (align: string, slot?: Slot) => {
+    const pl = slot?.padLeft !== undefined ? slot.padLeft : pad;
+    const pr = slot?.padRight !== undefined ? slot.padRight : pad;
+    const va = slot?.vAlign ?? 'middle';
+    return (
+      `padding:${pad}pt ${pr}pt ${pad}pt ${pl}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;` +
+      `${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:${va}`
+    );
+  };
 
   const colgroup = `<colgroup>${slots.map((s) => `<col style="width:${s.width}pt">`).join('')}</colgroup>`;
   const pageStart = rowIndexes[0] ?? 0;
@@ -900,7 +987,7 @@ function tableHtml(
           const rowSpan = Math.min(vi + span.rowSpan - 1, pageEnd) - vi + 1;
           const attrs = `${span.colSpan > 1 ? ` colspan="${span.colSpan}"` : ''}${rowSpan > 1 ? ` rowspan="${rowSpan}"` : ''}`;
           cells.push(
-            `<td${attrs} style="${tdStyle(slots[ci]!.align)};height:${vr.height}pt;${vr.cells[ci]!.style}">${vr.cells[ci]!.html}</td>`,
+            `<td${attrs} style="${tdStyle(slots[ci]!.align, slots[ci])};height:${vr.height}pt;${vr.cells[ci]!.style}">${vr.cells[ci]!.html}</td>`,
           );
           if (span.colSpan > 1) skipUntil = ci + span.colSpan - 1;
           continue;
@@ -918,7 +1005,7 @@ function tableHtml(
          * 使用者会以为是漏行，所以默认保持重复，需要干净的排版才显式打开。
          */
         const carryHtml = opts.mergeClean ? '' : originVr.cells[o.c]!.html;
-        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)};${originVr.cells[o.c]!.style}">${carryHtml}</td>`);
+        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align, slots[o.c])};${originVr.cells[o.c]!.style}">${carryHtml}</td>`);
         if (originSpan.colSpan > 1) skipUntil = ci + originSpan.colSpan - 1;
       }
       return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${cells.join('')}</tr>`;
@@ -930,7 +1017,7 @@ function tableHtml(
   const padHtml = padCount
     ? Array.from({ length: padCount }, () => {
         const tds = slots
-          .map((sl) => `<td style="${tdStyle(sl.align)};height:${m.lineHeight + m.cellExtra}pt">&nbsp;</td>`)
+          .map((sl) => `<td style="${tdStyle(sl.align, sl)};height:${m.lineHeight + m.cellExtra}pt">&nbsp;</td>`)
           .join('');
         return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${tds}</tr>`;
       }).join('')
@@ -1110,6 +1197,23 @@ function build(ctx: RenderContext) {
     }
   }
 
+  /** 多组脚函数（含单组）：先按全量数据量一次，用作分页容量预留 */
+  const gridFooterFn =
+    typeof o.gridColumnsFooterFormatter === 'string' ? ctx.compile?.(o.gridColumnsFooterFormatter) : undefined;
+  let gridFooterExtraH = 0;
+  if (gridFooterFn) {
+    try {
+      const html = String(gridFooterFn(o, rows, ctx.data, rows) ?? '');
+      gridFooterExtraH = gridFooterHeightOf(html, ctx, m, ctx.width as number, fontSize);
+    } catch {
+      gridFooterExtraH = m.lineHeight + m.cellExtra;
+    }
+  }
+
+  /** 表格 lHeight：末页的 printLine 不小于它（旧引擎 getPaperHtmlResult） */
+  const lHeight =
+    o.lHeight === undefined || o.lHeight === null ? undefined : Math.max(0, num(o.lHeight, 0));
+
   /**
    * 细分边框与表头样式（旧引擎的 10 个属性）。
    * 默认值刻意保持与旧版一致：全都有边框、表头 #f5f5f5 + 700，
@@ -1151,6 +1255,11 @@ function build(ctx: RenderContext) {
     hasSummary: slots.some((sl) => !!sl.def?.tableSummary || !!sl.def?.tableSummaryFormatter),
     footerFn,
     footerExtraH,
+    gridFooterFn,
+    gridFooterExtraH,
+    lHeight,
+    /** build 合并了 typeOptions，脚函数要拿到同样的 options */
+    options: o,
     width: ctx.width as number,
     measureHtml: ctx.measureHtml,
     groups,
@@ -1242,19 +1351,29 @@ export const tableElement = defineElement({
   render(ctx: RenderContext) {
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
+    const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
+      showHeader: true,
+      fontSize: b.fontSize,
+      pad: b.pad,
+      border: b.border,
+      m: b.m,
+      headerStyles: b.headerStyles,
+      borderOpts: b.borderOpts,
+      summary: b.hasSummary ? b.summaryFor(b.rows) : null,
+      showFooter: b.hasSummary || !!b.footerFn,
+      footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
+    });
+    const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, b.rows);
+    const baseH =
+      vrows.reduce((s, v) => s + v.height, 0) +
+      b.m.headerHeight +
+      (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) +
+      b.footerExtraH +
+      (gridFooter ? b.gridFooterExtraH : 0);
     return {
-      html: tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
-        showHeader: true,
-        fontSize: b.fontSize,
-        pad: b.pad,
-        border: b.border,
-        m: b.m,
-        headerStyles: b.headerStyles,
-        borderOpts: b.borderOpts,
-        summary: b.hasSummary ? b.summaryFor(b.rows) : null,
-        showFooter: b.hasSummary || !!b.footerFn,
-        footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
-      }),
+      html: withGridFooter(table, gridFooter),
+      // 只在显式设了 lHeight 时覆盖高度，保持默认输出不变
+      ...(b.lHeight !== undefined ? { height: pt(Math.max(baseH, b.lHeight)) } : {}),
       breakable: true,
     };
   },
@@ -1279,10 +1398,13 @@ export const tableElement = defineElement({
       footerRepeat === 'no' ? 'no' : footerRepeat === 'last' || scopeOpt === 'all' ? 'last' : 'page';
     const hasFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
     const footerEveryPage = hasFooter && footerMode === 'page';
-    /** 每页都要放表尾时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt） */
-    const footReserve = footerEveryPage
-      ? (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) + b.footerExtraH
-      : 0;
+    /**
+     * 每页都要放表尾时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt）。
+     * 多组脚函数同样每页都出，也要预留（旧引擎量的是 append 后的 outerHeight）。
+     */
+    const footReserve =
+      (footerEveryPage ? (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) + b.footerExtraH : 0) +
+      b.gridFooterExtraH;
 
     /**
      * 首页与续页容量分开算：续页从 paperHeader 开始，比首页（从元素 top 开始）高得多。
@@ -1527,9 +1649,17 @@ export const tableElement = defineElement({
           mergeClean,
         });
 
+      /** 多组脚函数：每页一次，第 4 个参数是本页数据（不是全量） */
+      const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, srcRows);
+      const gridFooterH = gridFooter ? gridFooterHeightOf(gridFooter, ctx, b.m, ctx.width as number, b.fontSize) : 0;
+      const mainHtml = gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup), gutter) : renderGroup(rowIndexes);
+      const measuredH =
+        bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH + gridFooterH;
+      const height = b.lHeight !== undefined && isLast ? Math.max(measuredH, b.lHeight) : measuredH;
+
       return {
-        html: gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup), gutter) : renderGroup(rowIndexes),
-        height: pt(bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH),
+        html: withGridFooter(mainHtml, gridFooter),
+        height: pt(height),
         warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
       };
     });

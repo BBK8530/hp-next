@@ -52,20 +52,21 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `fixed` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 绝对定位（不参与流） |
 | `fontSize` | ✅ | — | ✅ | ✅ | — | — | — | 字号 |
 | `fontFamily` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 元素没设时写 `inherit`，继承面板 `fontFamily` |
-| `fontWeight` | ✅ | — | ✅ | ⚠️ | — | — | — | 表格只作用于正文，表头写死 700 |
+| `fontWeight` | ✅ | — | ✅ | ✅ | — | — | — | 表格正文用元素值，表头走 `tableHeaderFontWeight`（默认 700） |
 | `letterSpacing` | ✅ | — | ✅ | — | — | — | — | 字间距（pt），测量与输出用同一个值 |
-| `color` | ✅ | — | ✅ | ⚠️ | — | ⚠️ | ⚠️ | 表格只用于正文 |
+| `color` | ✅ | — | ✅ | ⚠️ | — | ✅ | ✅ | 表格只用于正文（表头颜色旧引擎无对应属性） |
 | `backgroundColor` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 元素背景色 |
 | `textDecoration` | ✅ | — | ✅ | — | — | — | — | underline / overline / line-through |
 | `textAlign` | ✅ | — | ✅ | — | — | ✅ | ✅ | 水平对齐 |
 | `textContentVerticalAlign` | ✅ | — | — | — | — | — | — | 垂直对齐 |
 | `textContentWrap` | ✅ | — | — | — | — | — | — | nowrap / clip / ellipsis |
 | `lineHeight` | ✅ | — | ✅ | — | — | — | — | 行高 |
-| `lHeight` | — | — | ✅ | ⚠️ | — | — | — | 最低高度（longText 已支持；表格待补） |
+| `lHeight` | — | — | ✅ | ✅ | — | — | — | 最低高度：longText 写 `min-height`；表格作用于末页的占用高度 |
 | `transform` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 旋转 |
 | `zIndex` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 层级（默认按 JSON 顺序叠放） |
 | `borderLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四边独立边框（值为 solid/dashed/dotted） |
 | `borderWidth` / `borderColor` | ✅ | ✅ | ✅ | — | ✅ | ✅ | ✅ | 边框宽/色（0.75/1.5/2.25/3/3.75） |
+| `borderStyle` | — | — | — | — | ✅ | — | — | 线/形元素的线型；旧引擎只在 hline/vline/rect/oval 上提供 |
 | `contentPaddingLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四向内边距 |
 | `borderRadius` | — | ✅ | — | — | — | — | — | 图片圆角 |
 | `textType` | ✅ | — | — | — | — | — | — | text 元素画条码/二维码 |
@@ -115,8 +116,8 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `gridColumns` | ✅ | 一行多组 2/3/4：每组独立小表并排；有合并时退化为单组并告警 |
 | `gridColumnsGutter` | ✅ | 多组之间的间距（组间 2×gutter） |
 | `gridColumnsDirection` | ✅ | 空=顺序填充（先填满一列），horizontal=横排 |
-| `gridColumnsFooterFormatter` | ❌ | 多组的脚函数 |
-| `lHeight` | ❌ | 最低高度 |
+| `gridColumnsFooterFormatter` | ✅ | 每页调用一次 `(options, rows, printData, pageRows)`，输出挂在多组容器后（单组也会挂） |
+| `lHeight` | ✅ | 末页表格的占用高度不低于该值 |
 | `coordinate` / `widthHeight` / `optionsGroup` | 🎨 | 设计器控件（坐标/宽高输入、选项分组） |
 
 ---
@@ -128,13 +129,13 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `title` / `field` / `width` / `checked` | ✅ | 基础 |
 | `colspan` / `rowspan` | ✅ | 多行表头合并 |
 | `align` | ✅ | 水平对齐 |
-| `halign` / `vAlign` | ❌ | 表头对齐 / 垂直对齐 |
+| `halign` / `vAlign` | ✅ | `halign` 优先于 `align` 且只作用于表头；`vAlign` 表头与正文都生效 |
 | `tableTextType` | ✅ | sequence / text / image / barcode / qrcode |
 | `tableColumnHeight` | ✅ | 条码列撑高 |
-| `tableBarcodeMode` / `tableQRCodeLevel` | ❌ | 列级条码模式 / 纠错等级 |
+| `tableBarcodeMode` / `tableQRCodeLevel` | ✅ | 列级码制 / 纠错等级（默认 CODE128A，映射到 bwip 自动子集） |
 | `showCodeTitle` | ✅ | 条码/二维码下方显示码值（走独立 div，不是画进符号） |
-| `paddingLeft` / `paddingRight` | ❌ | 列级左右内边距 |
-| `borderStyle` | ❌ | 列级边框样式 |
+| `paddingLeft` / `paddingRight` | ✅ | 覆盖全局 `cellPadding`，表头与正文都生效 |
+| `borderStyle`（列名核对） | 🎨 | 旧引擎只在 hline/vline/rect/oval 上提供，**不是列级属性**；线/形元素已实现 |
 | `tableSummary` 系列（6 个） | ✅ | 汇总 |
 | `renderFormatter` / `formatter2` / `styler2` / `stylerHeader` | ✅ | 列级代码属性 |
 | `barcodeType` / `qrcodeType` | ✅ | 码制 |
@@ -166,7 +167,10 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 
 表格：~~`tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` / `tableBodyCellBorder` /
 `tableFooterBorder` / `tableFooterCellBorder` / `tableHeaderBackground` / `tableHeaderFontSize` /
-`tableHeaderFontWeight`~~、~~`rowsColumnsMergeClean`~~ —— 以上均已实现
+`tableHeaderFontWeight`~~、~~`rowsColumnsMergeClean`~~、~~列级 `halign` / `vAlign` / `paddingLeft` / `paddingRight`~~、
+~~`gridColumnsFooterFormatter`~~、~~`lHeight`~~ —— 渲染层属性已全部实现。
+
+（`borderStyle` 经源码核对是线/形控件属性，不是列级属性；线/形元素早已实现，见第二节。）
 
 ### C 级 — 设计器专用（M2 再做）
 

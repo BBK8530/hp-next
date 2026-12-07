@@ -850,3 +850,104 @@ describe('跨页续接的合并单元格（rowsColumnsMergeClean）', () => {
     expect(res.pages[1]!.elements[0]!.html).not.toContain('合并组');
   });
 });
+
+describe('列级对齐与内边距（halign / vAlign / paddingLeft / paddingRight）', () => {
+  const htmlOf = async (columns: unknown[]) =>
+    (await layoutTemplate(panel([tableEl({ columns: [columns], cellPadding: 2 })]), { rows: [{ a: 'A0' }] }))
+      .pages[0]!.elements[0]!.html;
+  const styleOf = (html: string, tag: 'th' | 'td') =>
+    new RegExp(`<${tag}[^>]*style="([^"]*)"`).exec(html)?.[1] ?? '';
+
+  it('halign 优先于 align，且只作用于表头', async () => {
+    const html = await htmlOf([
+      { title: '名', field: 'a', width: 200, checked: true, align: 'left', halign: 'right' },
+    ]);
+    expect(styleOf(html, 'th')).toContain('text-align:right');
+    expect(styleOf(html, 'td')).toContain('text-align:left');
+  });
+
+  it('vAlign 同时作用于表头与正文', async () => {
+    const html = await htmlOf([{ title: '名', field: 'a', width: 200, checked: true, vAlign: 'top' }]);
+    expect(styleOf(html, 'th')).toContain('vertical-align:top');
+    expect(styleOf(html, 'td')).toContain('vertical-align:top');
+  });
+
+  it('paddingLeft / paddingRight 覆盖全局 cellPadding，表头正文都生效', async () => {
+    const html = await htmlOf([
+      { title: '名', field: 'a', width: 200, checked: true, paddingLeft: 9, paddingRight: 5 },
+    ]);
+    // 简写顺序 top / right / bottom / left
+    expect(styleOf(html, 'th')).toContain('padding:2pt 5pt 2pt 9pt');
+    expect(styleOf(html, 'td')).toContain('padding:2pt 5pt 2pt 9pt');
+  });
+
+  it('未设置时保持旧引擎默认：表头居中、正文左对齐、垂直居中', async () => {
+    const html = await htmlOf([{ title: '名', field: 'a', width: 200, checked: true }]);
+    expect(styleOf(html, 'th')).toContain('text-align:center');
+    expect(styleOf(html, 'th')).toContain('vertical-align:middle');
+    expect(styleOf(html, 'td')).toContain('text-align:left');
+    expect(styleOf(html, 'td')).toContain('vertical-align:middle');
+  });
+});
+
+describe('gridColumnsFooterFormatter（多组脚函数）', () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ a: `R${i}` }));
+  const mk = (extra: Record<string, unknown> = {}) =>
+    layoutTemplate(
+      panel(
+        [
+          tableEl({
+            columns: [[{ title: '列', field: 'a', width: 120, checked: true }]],
+            gridColumns: 2,
+            // 第 4 个参数是本页数据（旧引擎的 pageData）
+            gridColumnsFooterFormatter:
+              'function(o, allRows, data, pageRows){ return "<div>P" + pageRows.length + "/" + allRows.length + "</div>" }',
+            ...extra,
+          }),
+        ],
+        150,
+      ),
+      { rows },
+    );
+
+  it('每页输出一次页脚，第四参数是本页数据', async () => {
+    const res = await mk();
+    expect(res.pages.length).toBeGreaterThan(1);
+    const all = res.pages.map((p) => p.elements[0]!.html).join('');
+    expect(all).toContain('hiprint-gridColumnsFooter');
+    expect(all).toContain('clear:both');
+    // 各页本页行数之和 = 总行数
+    const counts = [...all.matchAll(/P(\d+)\/20/g)].map((m) => Number(m[1]));
+    expect(counts.length).toBe(res.pages.length);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(20);
+  });
+
+  it('单组也会输出（旧引擎 createGridColumnsStructure 无条件挂容器）', async () => {
+    const res = await mk({ gridColumns: 1 });
+    expect(res.pages[0]!.elements[0]!.html).toContain('hiprint-gridColumnsFooter');
+  });
+});
+
+describe('表格 lHeight（末页最低高度）', () => {
+  const columns = [[{ title: '列', field: 'a', width: 200, checked: true }]];
+  const mk = (extra: Record<string, unknown> = {}, footer = 780, n = 1) =>
+    layoutTemplate(
+      panel([tableEl({ columns, ...extra })], footer),
+      { rows: Array.from({ length: n }, (_, i) => ({ a: `A${i}` })) },
+    );
+
+  it('单行表格也撑到 lHeight', async () => {
+    const base = await mk();
+    const withMin = await mk({ lHeight: 120 });
+    expect((base.pages[0]!.elements[0]!.h as number)).toBeLessThan(120);
+    expect(withMin.pages[0]!.elements[0]!.h).toBeGreaterThanOrEqual(120);
+  });
+
+  it('多页时只作用于最后一页', async () => {
+    const first = await mk({}, 120, 40);
+    const withMin = await mk({ lHeight: 300 }, 120, 40);
+    expect(withMin.pages.length).toBeGreaterThan(1);
+    expect(withMin.pages[0]!.elements[0]!.h).toBeCloseTo(first.pages[0]!.elements[0]!.h as number, 3);
+    expect(withMin.pages[withMin.pages.length - 1]!.elements[0]!.h).toBeGreaterThanOrEqual(300);
+  });
+});

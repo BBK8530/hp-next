@@ -85,6 +85,61 @@ describe('图片圆角', () => {
   });
 });
 
+describe('线/形元素的 borderStyle（旧引擎只在这类控件上提供）', () => {
+  const htmlOf = async (type: string, extra: Record<string, unknown> = {}) =>
+    (await layoutTemplate(
+      one([
+        {
+          options: {
+            left: 10,
+            top: 10,
+            width: 100,
+            height: 20,
+            borderStyle: 'dashed',
+            borderWidth: 2,
+            borderColor: '#369',
+            ...extra,
+          },
+          printElementType: { type },
+        },
+      ]),
+      {},
+    )).pages[0]!.elements[0]!.html;
+
+  it('横线用 border-top 的线型', async () => {
+    expect(await htmlOf('hline')).toContain('border-top:2pt dashed #369');
+  });
+
+  it('竖线用 border-left 的线型', async () => {
+    expect(await htmlOf('vline')).toContain('border-left:2pt dashed #369');
+  });
+
+  it('矩形/椭圆用整圈边框', async () => {
+    expect(await htmlOf('rect')).toContain('border:2pt dashed #369');
+    expect(await htmlOf('oval')).toContain('border-radius:50%');
+  });
+
+  it('不是列级属性：表格列上写 borderStyle 不应改变表头/正文边框', async () => {
+    const res = await layoutTemplate(
+      one([
+        {
+          options: {
+            left: 10,
+            top: 10,
+            width: 200,
+            field: 'rows',
+            columns: [[{ title: '列', field: 'a', width: 200, checked: true, borderStyle: 'dotted' }]],
+          },
+          printElementType: { type: 'table' },
+        },
+      ]),
+      { rows: [{ a: 'A' }] },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('border-style:dotted');
+  });
+});
+
 describe('长文本缩进与左侧空白', () => {
   const longText = (options: Record<string, unknown>, value: string) =>
     layoutTemplate(

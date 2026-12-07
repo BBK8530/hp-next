@@ -74,11 +74,12 @@ export class InlineRunner implements CodeRunner {
   }
 }
 
-/** 模板里所有「代码型属性」的 key，与旧引擎 13 个 option key 对齐 */
+/** 模板里所有「代码型属性」的 key（含旧引擎 13 个 + 多组脚函数） */
 export const CODE_OPTION_KEYS = [
   'formatter',
   'styler',
   'footerFormatter',
+  'gridColumnsFooterFormatter',
   'groupFormatter',
   'groupFooterFormatter',
   'groupFieldsFormatter',
