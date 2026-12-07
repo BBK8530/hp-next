@@ -14,6 +14,8 @@ import type { TextMeasurer } from './measure.js';
 
 export type SchemaNode =
   | { kind: 'group'; title: string; children: SchemaNode[] }
+  /** Tab 分页（对齐旧设计器 基础/样式/列/高级）；children 为每个 Tab 的内容 */
+  | { kind: 'tabs'; children: Array<{ title: string; children: SchemaNode[] }> }
   | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean }
   | { kind: 'custom'; key: string; label?: string; component: unknown };
 
@@ -27,7 +29,10 @@ export type Control =
   | { type: 'font' }
   | { type: 'field-picker' }
   | { type: 'code'; lang: 'js'; signature: string }
-  | { type: 'columns-editor' };
+  /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性（旧引擎 columns 控件） */
+  | { type: 'columns-editor' }
+  /** 列属性：编辑当前选中列的 23 个列级属性（旧引擎 tableColumn 选项集） */
+  | { type: 'column-props' };
 
 export interface RenderContext {
   /** 已解析的字段值（若配置了 formatter，这里已经是格式化后的结果） */

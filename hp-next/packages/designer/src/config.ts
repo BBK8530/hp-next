@@ -34,6 +34,13 @@ export function applySchemaOverride(
         const children = walk(node.children);
         return children.length ? [{ ...node, children }] : [];
       }
+      if (node.kind === 'tabs') {
+        // Tab 容器：逐 Tab 递归，空 Tab 丢弃
+        const tabs = node.children
+          .map((t) => ({ ...t, children: walk(t.children) }))
+          .filter((t) => t.children.length);
+        return tabs.length ? [{ ...node, children: tabs }] : [];
+      }
       if (node.kind === 'custom') return hide.has(node.key) ? [] : [node];
       if (hide.has(node.key)) return [];
       const rep = replace[node.key];

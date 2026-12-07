@@ -89,8 +89,11 @@
 | 功能点 | 原版出处 | 状态 | 新实现 / 说明 |
 |---|---|---|---|
 | schema 驱动字段 | config `hiprint.config.js` 各 `options` 段 | ✅ | 由 `defineElement.schema` 生成，13 种元素全覆盖（见 `designer-elements.mjs`） |
-| 10 种控件类型 | config 各类 option 类 | ✅ | text/textarea/code/number/select/color/switch/font/field-picker/columns-editor |
-| 位置尺寸组 | config 通用项 | ✅ | 公共布局组（左/上/宽/高/旋转） |
+| 12 种控件类型 | config 各类 option 类 | ✅ | text/textarea/code/number/select/color/switch/font/field-picker/columns-editor/column-props |
+| Tab 分页（基础/样式/列/高级） | bundle `10407` `prop-tabs`，table.tabs | ✅ | `SchemaNode {kind:'tabs'}`；表格按旧配置 4 Tab 布局，布局字段并入基础 Tab |
+| 列编辑器（复选/排序/删列） | bundle `4513` `columns` 控件（checkbox list + hidraggable） | ✅ | `columns-editor` 控件：勾选显示、拖拽排序、点列名进列属性；嵌套表头写回叶子行 |
+| 列属性面板（23 项） | bundle `6093` 点 thead td → `customOptionsInput` | ✅ | 点画布表头 `th[data-col]` 或列列表 → 列 Tab 显示 `COLUMN_PROPS_SCHEMA` 23 项，含 `title#field` 语法 |
+| 位置尺寸组 | config 通用项 | ✅ | 公共布局字段（左/上/宽/高/旋转），有 Tab 时并入基础 Tab（对齐旧引擎 coordinate/widthHeight） |
 | 条件显示 `when` | config `hidden` 逻辑 | ✅ | `SchemaNode.when` 支持 |
 | 代码属性校验（保存时） | bundle `232` 记载的 eval 静默降级缺陷 | ✅ | `compileSync` 校验，错误定位到字段，不合法不写回（针对原版缺陷的改进） |
 | 分组折叠 | config `groups` | ✅ | group 标题 `▾/▸` 点击展开/收起 |

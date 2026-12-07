@@ -47,7 +47,9 @@ export {
   CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
+  SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
+export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { snapRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';
@@ -223,6 +225,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     props.show(all.length > 1 ? all : handle);
   };
   canvas.onSelectionChange = syncSelection;
+  // 点画布表头 → 属性面板切到该列的列属性（对齐旧引擎）
+  canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
 
   // 属性面板删除按钮 -> 画布删除（复用画布的选中态处理）
   props.onDelete = () => canvas.deleteSelected();

@@ -18,6 +18,60 @@ export interface Command {
 /** 写值的目标：options 或 typeOptions（printElementType） */
 export type OptionTarget = 'options' | 'typeOptions';
 
+/**
+ * 表格列属性写入：目标是列对象（`options.columns` 里的一个 ColDef，或嵌套表头的叶子列）。
+ * 命令持有**列对象引用**而不是下标 —— 与其它命令同原则，列数组增删后不漂移。
+ */
+export class SetColumnOptionCommand implements Command {
+  readonly label = '修改列属性';
+  private to: unknown;
+  constructor(
+    private doc: DesignerDocument,
+    private element: LegacyPrintElement,
+    private col: Record<string, unknown>,
+    private key: string,
+    private from: unknown,
+    to: unknown,
+  ) {
+    this.to = to;
+  }
+
+  do(): void {
+    this.col[this.key] = this.to;
+  }
+
+  undo(): void {
+    if (this.from === undefined) delete this.col[this.key];
+    else this.col[this.key] = this.from;
+  }
+
+  merge(next: Command): boolean {
+    if (!(next instanceof SetColumnOptionCommand)) return false;
+    if (next.col !== this.col || next.key !== this.key) return false;
+    this.to = next.to;
+    return true;
+  }
+}
+
+/** 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原 */
+export class SetColumnsCommand implements Command {
+  readonly label = '修改表格列';
+  constructor(
+    private doc: DesignerDocument,
+    private element: LegacyPrintElement,
+    private from: unknown,
+    private to: unknown,
+  ) {}
+
+  do(): void {
+    (this.element.options as Record<string, unknown>).columns = this.to;
+  }
+
+  undo(): void {
+    (this.element.options as Record<string, unknown>).columns = this.from;
+  }
+}
+
 export class AddElementCommand implements Command {
   readonly label = '新增元素';
   private index = -1;

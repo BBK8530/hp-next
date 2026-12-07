@@ -127,9 +127,11 @@ function metricsOf(
   pad: number,
   declaredHeader: unknown,
   headerRowCount: number,
-  opt?: { bodyRowHeight?: unknown; headerRowHeight?: unknown },
+  opt?: { bodyRowHeight?: unknown; headerRowHeight?: unknown; lineHeight?: unknown },
 ): Metrics {
-  const lineHeight = Math.max(1, fontSize * 1.35);
+  // lineHeight 是显式声明的行高（旧引擎 lineHeight css，单位 pt）；未设时按字号 ×1.35
+  const declaredLine = num(opt?.lineHeight, 0);
+  const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * 1.35);
   const cellExtra = pad * 2 + CELL_BORDER + SUBPIXEL_GUARD;
   // 旧引擎表头没有显式高度，实际约 18.4pt（= 12pt 字号的自然高度）。不设默认值，交给自然高度。
   const perRow = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0), lineHeight + cellExtra);
@@ -146,7 +148,7 @@ function headerRowsOf(raw: unknown): ColDef[][] {
   return Array.isArray((raw as unknown[])[0]) ? (raw as ColDef[][]) : [raw as ColDef[]];
 }
 
-function slotsOf(headerRows: ColDef[][], totalWidth: number): Slot[] {
+function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'left'): Slot[] {
   const last = (headerRows[headerRows.length - 1] ?? []).filter((c) => c && c.checked !== false);
   const slots: Slot[] = [];
   for (const c of last) {
@@ -156,7 +158,8 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number): Slot[] {
         def: k === 0 ? c : undefined,
         field: k === 0 ? c.field : undefined,
         width: num(c.width, 0),
-        align: String(c.align ?? 'left'),
+        // 列 align 优先；未设时用表格级 textAlign（旧引擎 textAlign css 兜底）
+        align: String(c.align ?? defaultAlign),
         halign: String(c.halign ?? c.align ?? 'center'),
         vAlign: String(c.vAlign ?? 'middle'),
         ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
@@ -896,15 +899,20 @@ function theadHtml(
   };
   const trStyle = rowBorderCss(opts.rowBorder, border);
   let colCursor = 0;
+  const lastRowIdx = headerRows.length - 1;
   const rows = headerRows
-    .map((row) => {
+    .map((row, rowIdx) => {
       colCursor = 0;
       const cells = row
-        .filter((c) => c && c.checked !== false)
-        .map((c) => {
+        .map((c, rawIdx) => ({ c, rawIdx }))
+        .filter(({ c }) => c && c.checked !== false)
+        .map(({ c, rawIdx }) => {
           const cs = Math.max(1, Math.round(num(c.colspan, 1)));
           const rs = Math.max(1, Math.round(num(c.rowspan, 1)));
-          const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}`;
+          // data-col：设计器点表头选列用（旧引擎是 column-id 属性）。
+          // 只有叶子行（最后一行表头）的下标才对应列属性面板的列下标。
+          const colAttr = rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
+          const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${colAttr}`;
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
           const extra = headerStyles[colCursor] ?? '';
           colCursor += cs;
@@ -1051,12 +1059,15 @@ function build(ctx: RenderContext) {
    */
   const pad = num(o.cellPadding, 0.75);
   const fontSize = num(o.fontSize, 12);
+  // 表格级默认对齐（旧引擎 textAlign css）：列没设 align 时兜底
+  const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
-  let slots = slotsOf(headerRows, ctx.width as number);
+  let slots = slotsOf(headerRows, ctx.width as number, textAlign);
   const m = metricsOf(fontSize, pad, o.headerHeight, headerRows.length, {
     bodyRowHeight: o.tableBodyRowHeight,
     headerRowHeight: o.tableHeaderRowHeight,
+    lineHeight: o.lineHeight,
   });
 
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
@@ -1078,7 +1089,7 @@ function build(ctx: RenderContext) {
       gridWarnings.push(`gridColumns=${wantGrid} 与合并单元格不能同时生效，已退化为单组`);
     } else {
       gridN = wantGrid;
-      slots = slotsOf(headerRows, (ctx.width as number) / gridN);
+      slots = slotsOf(headerRows, (ctx.width as number) / gridN, textAlign);
     }
   }
 
@@ -1285,67 +1296,189 @@ export const tableElement = defineElement({
     borderColor: '#000000',
     tableHeaderRepeat: 'true',
     rowOverflow: 'split',
+    // 新增表格自带 3 个示例列（旧引擎新增表格也有默认列），否则列面板一片空白没法编辑
+    columns: [
+      { title: '列1', field: 'col1', width: 120, checked: true },
+      { title: '列2', field: 'col2', width: 120, checked: true },
+      { title: '列3', field: 'col3', width: 120, checked: true },
+    ],
   },
   schema: [
-    { kind: 'field', key: 'field', label: '数据字段', control: { type: 'field-picker' } },
-    { kind: 'field', key: 'columns', label: '列定义', control: { type: 'columns-editor' } },
-    { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+    // 对齐旧设计器的 4 Tab 结构：基础 / 样式 / 列 / 高级（hiprint.config.js table.tabs）
     {
-      kind: 'field',
-      key: 'rowOverflow',
-      label: '超高行',
-      control: {
-        type: 'select',
-        options: [
-          { label: '拆到多页（不丢内容）', value: 'split' },
-          { label: '整行保留并告警', value: 'warn' },
-        ],
-      },
-    },
-    {
-      kind: 'field',
-      key: 'rowsColumnsMerge',
-      label: '合并函数',
-      control: {
-        type: 'code',
-        lang: 'js',
-        signature: '(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]',
-      },
-    },
-    { kind: 'field', key: 'tableHeaderRepeat', label: '每页重复表头', control: { type: 'switch' } },
-    {
-      kind: 'field',
-      key: 'gridColumns',
-      label: '一行多组',
-      control: {
-        type: 'select',
-        options: [
-          { label: '1 组', value: 1 },
-          { label: '2 组', value: 2 },
-          { label: '3 组', value: 3 },
-          { label: '4 组', value: 4 },
-        ],
-      },
-    },
-    {
-      kind: 'field',
-      key: 'gridColumnsDirection',
-      label: '多组排列',
-      control: {
-        type: 'select',
-        options: [
-          { label: '顺序填充（先填满一列）', value: '' },
-          { label: '横排填充（从左上往右）', value: 'horizontal' },
-        ],
-      },
-      when: (o) => Number(o.gridColumns ?? 1) > 1,
-    },
-    {
-      kind: 'field',
-      key: 'gridColumnsGutter',
-      label: '组间隔',
-      control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 },
-      when: (o) => Number(o.gridColumns ?? 1) > 1,
+      kind: 'tabs',
+      children: [
+        {
+          title: '基础',
+          children: [
+            { kind: 'field', key: 'field', label: '数据字段', control: { type: 'field-picker' } },
+            {
+              kind: 'field', key: 'testData', label: '测试数据',
+              control: { type: 'textarea' },
+            },
+            { kind: 'field', key: 'tableHeaderRepeat', label: '重复表头', control: { type: 'switch' } },
+            {
+              kind: 'field', key: 'tableFooterRepeat', label: '表尾重复',
+              control: {
+                type: 'select', options: [
+                  { label: '仅末页', value: '' },
+                  { label: '每页', value: 'page' },
+                  { label: '末页', value: 'last' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'autoCompletion', label: '自动补行', control: { type: 'switch' } },
+            { kind: 'field', key: 'maxRows', label: '每页最大行', control: { type: 'number', min: 0, max: 200, step: 1 } },
+            { kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' } },
+          ],
+        },
+        {
+          title: '样式',
+          children: [
+            { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            {
+              kind: 'field', key: 'lineHeight', label: '行高',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  ...[6, 6.75, 7.5, 8.25, 9, 9.75, 10.5, 11.25, 12, 12.75, 13.5, 14.25, 15, 15.75, 16.5, 17.25, 18, 18.75, 19.5, 20.25, 21, 22.5, 24].map((v) => ({ label: `${v}pt`, value: v })),
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'textAlign', label: '左右对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '居左', value: 'left' },
+                  { label: '居中', value: 'center' },
+                  { label: '居右', value: 'right' },
+                  { label: '两端对齐', value: 'justify' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'rowOverflow', label: '超高行',
+              control: {
+                type: 'select',
+                options: [
+                  { label: '拆到多页（不丢内容）', value: 'split' },
+                  { label: '整行保留并告警', value: 'warn' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'gridColumns', label: '一行多组',
+              control: {
+                type: 'select',
+                options: [
+                  { label: '1 组', value: 1 },
+                  { label: '2 组', value: 2 },
+                  { label: '3 组', value: 3 },
+                  { label: '4 组', value: 4 },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'gridColumnsDirection', label: '多组排列',
+              control: {
+                type: 'select',
+                options: [
+                  { label: '顺序填充（先填满一列）', value: '' },
+                  { label: '横排填充（从左上往右）', value: 'horizontal' },
+                ],
+              },
+              when: (o) => Number(o.gridColumns ?? 1) > 1,
+            },
+            {
+              kind: 'field', key: 'gridColumnsGutter', label: '组间隔',
+              control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 },
+              when: (o) => Number(o.gridColumns ?? 1) > 1,
+            },
+            {
+              kind: 'field', key: 'tableBorder', label: '表格边框',
+              control: {
+                type: 'select', options: [
+                  { label: '默认(全边框)', value: '' },
+                  { label: '全边框', value: 'border' },
+                  { label: '无边框', value: 'no-border' },
+                  { label: '仅横向', value: 'hborder' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'tableHeaderBorder', label: '表头行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableHeaderCellBorder', label: '表头单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableHeaderRowHeight', label: '表头行高', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'tableHeaderBackground', label: '表头背景', control: { type: 'color' } },
+            { kind: 'field', key: 'tableHeaderFontSize', label: '表头字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            {
+              kind: 'field', key: 'tableHeaderFontWeight', label: '表头字重',
+              control: {
+                type: 'select', options: [
+                  { label: '默认(粗)', value: '' },
+                  { label: '常规', value: 'normal' },
+                  { label: '粗体', value: 'bold' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'tableBodyRowHeight', label: '正文行高', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'tableBodyRowBorder', label: '正文行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableBodyCellBorder', label: '正文单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableFooterBorder', label: '表尾行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableFooterCellBorder', label: '表尾单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
+          ],
+        },
+        {
+          title: '列',
+          children: [
+            { kind: 'field', key: '__columnProps', label: '', control: { type: 'column-props' } },
+          ],
+        },
+        {
+          title: '高级',
+          children: [
+            {
+              kind: 'field', key: 'rowsColumnsMerge', label: '合并函数',
+              control: {
+                type: 'code', lang: 'js',
+                signature: '(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]',
+              },
+            },
+            { kind: 'field', key: 'rowsColumnsMergeClean', label: '合并后清空', control: { type: 'switch' } },
+            { kind: 'field', key: 'groupSequenceContinue', label: '跨页序号续接', control: { type: 'switch' } },
+            {
+              kind: 'field', key: 'groupFieldsFormatter', label: '分组字段函数',
+              control: { type: 'code', lang: 'js', signature: '(options, data) => string[]' },
+            },
+            {
+              kind: 'field', key: 'groupFormatter', label: '组头函数',
+              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+            },
+            {
+              kind: 'field', key: 'groupFooterFormatter', label: '组尾函数',
+              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+            },
+            {
+              kind: 'field', key: 'footerFormatter', label: '表尾函数',
+              control: { type: 'code', lang: 'js', signature: '(options, rows, data, pageRows, pageIndex) => HTML' },
+            },
+            {
+              kind: 'field', key: 'gridColumnsFooterFormatter', label: '多组表尾函数',
+              control: { type: 'code', lang: 'js', signature: '(options, rows, printData, pageRows) => HTML' },
+            },
+            {
+              kind: 'field', key: 'styler', label: '行样式函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, index, data) => CSS' },
+            },
+            {
+              kind: 'field', key: 'rowStyler', label: '行样式函数(行)',
+              control: { type: 'code', lang: 'js', signature: '(row, index, options) => CSS' },
+            },
+          ],
+        },
+      ],
     },
   ],
   render(ctx: RenderContext) {

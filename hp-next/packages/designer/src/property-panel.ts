@@ -10,8 +10,15 @@ import {
   type ElementRegistry,
   type SchemaNode,
 } from '@hp/core';
-import { SetOptionCommand, type CommandStack, type OptionTarget } from './commands.js';
+import {
+  SetOptionCommand,
+  SetColumnOptionCommand,
+  SetColumnsCommand,
+  type CommandStack,
+  type OptionTarget,
+} from './commands.js';
 import { applySchemaOverride, type SchemaOverrides } from './config.js';
+import { COLUMN_PROPS_SCHEMA } from './column-props.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 
 /** 少数旧属性实际写在 printElementType 上（如分组函数），面板按 key 决定写入位置 */
@@ -42,6 +49,10 @@ export class PropertyPanel {
   private current: ElementHandle | null = null;
   private currentAll: ElementHandle[] = [];
   private fontListSeq = 0;
+  /** 当前选中的表格列下标（列属性面板编辑目标） */
+  private selectedCol = -1;
+  /** 当前激活的 Tab 序号（schema 里有 tabs 时用） */
+  private activeTab = 0;
 
   constructor(
     private doc: DesignerDocument,
@@ -60,6 +71,16 @@ export class PropertyPanel {
       this.current = handle;
       this.currentAll = handle ? [handle] : [];
     }
+    this.selectedCol = -1; // 换元素就清列选中，避免张冠李戴
+    this.activeTab = 0;
+    this.render();
+  }
+
+  /** 选中表格某列（点画布表头 / 点列列表）时调用，面板切到列属性 */
+  selectColumn(index: number): void {
+    this.selectedCol = index;
+    // 有 tabs 时自动切到含列属性的 Tab（对齐旧引擎"点表头→列属性"）
+    this.activeTab = -1; // render 里按含 column-props 的 Tab 落位
     this.render();
   }
 
@@ -88,25 +109,65 @@ export class PropertyPanel {
     this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
       <div class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</div>`;
 
-    // 布局组：所有元素共用，位置/尺寸即可视拖动之外的精确输入
-    const layout: SchemaNode = {
-      kind: 'group', title: '位置与尺寸', children: [
-        { kind: 'field', key: 'left', label: 'X', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-        { kind: 'field', key: 'top', label: 'Y', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-        { kind: 'field', key: 'width', label: '宽', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-        { kind: 'field', key: 'height', label: '高', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-        { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
-      ],
-    };
-    this.el.appendChild(this.groupNode(layout, handle));
+    // 布局字段：所有元素共用，位置/尺寸即可视拖动之外的精确输入。
+    // 旧引擎把 coordinate/widthHeight 放在「基础」Tab 内，有 tabs 时并入第一个 Tab。
+    const layoutFields: SchemaNode[] = [
+      { kind: 'field', key: 'left', label: 'X', control: { type: 'number', suffix: 'pt', step: 0.5 } },
+      { kind: 'field', key: 'top', label: 'Y', control: { type: 'number', suffix: 'pt', step: 0.5 } },
+      { kind: 'field', key: 'width', label: '宽', control: { type: 'number', suffix: 'pt', step: 0.5 } },
+      { kind: 'field', key: 'height', label: '高', control: { type: 'number', suffix: 'pt', step: 0.5 } },
+      { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+    ];
 
     const schema = applySchemaOverride(
       String(handle.element.printElementType?.type ?? ''),
       def?.schema ?? [],
       this.opts.schemaOverrides,
     );
-    for (const node of schema) {
-      this.el.appendChild(this.groupNode(node, handle));
+
+    const tabsNode = schema.find((n) => n.kind === 'tabs') as
+      | Extract<SchemaNode, { kind: 'tabs' }>
+      | undefined;
+
+    if (tabsNode) {
+      // 激活 Tab：-1 表示"跳到含列属性的 Tab"（selectColumn 触发）
+      let active = this.activeTab;
+      if (active < 0) {
+        const hit = tabsNode.children.findIndex((t) =>
+          t.children.some((c) => c.kind === 'field' && c.control?.type === 'column-props'),
+        );
+        active = hit >= 0 ? hit : 0;
+      }
+      active = Math.min(Math.max(active, 0), tabsNode.children.length - 1);
+      this.activeTab = active;
+
+      const bar = document.createElement('div');
+      bar.className = 'hp-designer-tabs';
+      tabsNode.children.forEach((tab, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'hp-designer-tab' + (i === active ? ' is-active' : '');
+        b.textContent = tab.title;
+        b.addEventListener('click', () => {
+          this.activeTab = i;
+          this.render();
+        });
+        bar.appendChild(b);
+      });
+      this.el.appendChild(bar);
+
+      const body = document.createElement('div');
+      body.className = 'hp-designer-tab-body';
+      // 布局字段并入第一个 Tab（旧引擎基础 Tab 含 coordinate/widthHeight）
+      const tab = tabsNode.children[active]!;
+      const children = active === 0 ? [...layoutFields, ...tab.children] : tab.children;
+      for (const node of children) body.appendChild(this.groupNode(node, handle));
+      this.el.appendChild(body);
+    } else {
+      this.el.appendChild(this.groupNode({ kind: 'group', title: '位置与尺寸', children: layoutFields }, handle));
+      for (const node of schema) {
+        this.el.appendChild(this.groupNode(node, handle));
+      }
     }
 
     const del = document.createElement('button');
@@ -194,6 +255,15 @@ export class PropertyPanel {
       tip.className = 'hp-designer-code-tip';
       tip.textContent = '自定义控件（设计器暂不编辑）';
       box.appendChild(tip);
+      return box;
+    }
+    if (node.kind === 'tabs') {
+      // 嵌在 group 里的 tabs：按普通分组渲染全部子项（顶层 tabs 已在 render() 里分页）
+      const box = document.createElement('div');
+      box.className = 'hp-designer-field-group';
+      for (const tab of node.children) {
+        for (const child of tab.children) box.appendChild(this.groupNode(child, handle));
+      }
       return box;
     }
 
@@ -388,21 +458,229 @@ export class PropertyPanel {
         return input;
       }
       case 'columns-editor': {
-        // 第一版用 JSON 文本编辑，够用且零依赖；后续可换成表格化编辑器
+        // 对齐旧引擎 columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
+        return this.columnsEditorOf(handle, value);
+      }
+      case 'column-props': {
+        // 对齐旧引擎"点表头→列属性"：渲染当前选中列的 23 项属性
+        return this.columnPropsOf(handle);
+      }
+    }
+  }
+
+  /** 列列表：复选（checked）+ 拖拽排序 + 点击行选中该列 */
+  private columnsEditorOf(handle: ElementHandle, value: unknown): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'hp-designer-cols';
+    const cols = leafColumnsOf(value);
+    if (!cols.length) {
+      wrap.innerHTML = '<div class="hp-designer-code-tip">暂无列定义</div>';
+      return wrap;
+    }
+
+    const list = document.createElement('ul');
+    list.className = 'hp-designer-col-list';
+    let dragFrom = -1;
+
+    cols.forEach((col, i) => {
+      const li = document.createElement('li');
+      li.className = 'hp-designer-col-item' + (i === this.selectedCol ? ' is-active' : '');
+      li.draggable = true;
+      li.dataset.idx = String(i);
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = col.checked !== false; // 旧引擎 checked 默认 true
+      cb.addEventListener('change', () => {
+        const next = cols.map((c, j) => (j === i ? { ...c, checked: cb.checked } : c));
+        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
+        this.render();
+      });
+
+      const title = document.createElement('span');
+      title.className = 'hp-designer-col-title';
+      title.textContent = String(col.title ?? col.field ?? `列${i + 1}`);
+      title.title = '点击编辑该列属性';
+      title.addEventListener('click', () => this.selectColumn(i));
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'hp-designer-col-del';
+      del.textContent = '×';
+      del.title = '删除该列';
+      del.addEventListener('click', () => {
+        const next = cols.slice();
+        next.splice(i, 1);
+        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
+        if (this.selectedCol === i) this.selectedCol = -1;
+        this.render();
+      });
+
+      li.append(cb, title, del);
+
+      li.addEventListener('dragstart', () => {
+        dragFrom = i;
+        li.classList.add('is-dragging');
+      });
+      li.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        li.classList.add('is-drop-target');
+      });
+      li.addEventListener('dragleave', () => li.classList.remove('is-drop-target'));
+      li.addEventListener('drop', (e) => {
+        e.preventDefault();
+        li.classList.remove('is-drop-target');
+        if (dragFrom < 0 || dragFrom === i) return;
+        const next = cols.slice();
+        const [moved] = next.splice(dragFrom, 1);
+        next.splice(i, 0, moved!);
+        dragFrom = -1;
+        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
+        if (this.selectedCol >= 0) this.selectedCol = i;
+        this.render();
+      });
+      li.addEventListener('dragend', () => {
+        dragFrom = -1;
+        li.classList.remove('is-dragging');
+        list.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
+      });
+
+      list.appendChild(li);
+    });
+
+    wrap.appendChild(list);
+    const tip = document.createElement('div');
+    tip.className = 'hp-designer-code-tip';
+    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性';
+    wrap.appendChild(tip);
+    return wrap;
+  }
+
+  /** 列属性：把 COLUMN_PROPS_SCHEMA 渲染成表单，写回 options.columns[selectedCol] */
+  private columnPropsOf(handle: ElementHandle): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'hp-designer-col-props';
+    const colsValue = (handle.element.options as Record<string, unknown>).columns;
+    const arr = leafColumnsOf(colsValue);
+    const idx = this.selectedCol;
+
+    if (idx < 0 || idx >= arr.length) {
+      wrap.innerHTML = '<div class="hp-designer-code-tip">点击上方列表或画布表头选择一列，编辑该列的属性</div>';
+      return wrap;
+    }
+
+    const col = arr[idx]!;
+    const head = document.createElement('div');
+    head.className = 'hp-designer-col-props-head';
+    head.textContent = `${String(col.title ?? col.field ?? `列${idx + 1}`)} - 列属性`;
+    wrap.appendChild(head);
+
+    for (const node of COLUMN_PROPS_SCHEMA) {
+      if (node.kind !== 'field') continue;
+      // 条件字段（条码/二维码专有项）按列当前值判定
+      if (node.when && !node.when(col)) continue;
+
+      const row = document.createElement('div');
+      row.className = 'hp-designer-field';
+      const lab = document.createElement('label');
+      lab.textContent = node.label;
+      row.appendChild(lab);
+
+      const commit = (v: unknown) => {
+        // title 支持 列名#字段 语法（旧引擎约定）：一次写回 title + field/columnId
+        if (node.key === 'title' && typeof v === 'string' && v.includes('#') && !v.trim().startsWith('#') && !v.trim().endsWith('#')) {
+          const [t, f] = v.split('#');
+          const nextCols = arr.map((c, i) =>
+            i === idx ? { ...c, title: t, field: f, columnId: f } : c,
+          );
+          this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsValue, withLeafColumns(colsValue, nextCols)));
+          this.render();
+          return;
+        }
+        this.opts.stack.execute(new SetColumnOptionCommand(this.doc, handle.element, col, node.key, col[node.key], v));
+        col[node.key] = v;
+      };
+
+      row.appendChild(this.columnControlOf(node.control, col[node.key], commit));
+      wrap.appendChild(row);
+    }
+    return wrap;
+  }
+
+  /** 列属性用的控件（复用 controlOf 的视觉，但 commit 走 SetColumnOptionCommand） */
+  private columnControlOf(control: Control, value: unknown, commit: (v: unknown) => void): HTMLElement {
+    switch (control.type) {
+      case 'text': {
+        const input = document.createElement('input');
+        input.type = 'text';
+        if (control.placeholder) input.placeholder = control.placeholder;
+        input.value = value === undefined || value === null ? '' : String(value);
+        input.addEventListener('change', () => commit(input.value));
+        return input;
+      }
+      case 'number': {
+        const input = document.createElement('input');
+        input.type = 'number';
+        if (control.min !== undefined) input.min = String(control.min);
+        if (control.max !== undefined) input.max = String(control.max);
+        if (control.step !== undefined) input.step = String(control.step);
+        input.value = value === undefined || value === null ? '' : String(value);
+        const wrap = document.createElement('div');
+        wrap.className = 'hp-designer-num';
+        wrap.appendChild(input);
+        if (control.suffix) {
+          const s = document.createElement('span');
+          s.textContent = control.suffix;
+          wrap.appendChild(s);
+        }
+        input.addEventListener('change', () => {
+          const n = Number(input.value);
+          if (input.value === '' || !Number.isFinite(n)) return;
+          commit(n);
+        });
+        return wrap;
+      }
+      case 'select': {
+        const sel = document.createElement('select');
+        for (const opt of control.options) {
+          const o = document.createElement('option');
+          o.value = String(opt.value);
+          o.textContent = opt.label;
+          sel.appendChild(o);
+        }
+        sel.value = value === undefined || value === null ? '' : String(value);
+        sel.addEventListener('change', () => {
+          const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;
+          commit(raw === '' ? undefined : raw);
+        });
+        return sel;
+      }
+      case 'code': {
         const ta = document.createElement('textarea');
         ta.className = 'hp-designer-code';
-        ta.rows = 8;
-        ta.value = value === undefined ? '' : JSON.stringify(value, null, 2);
+        ta.rows = 4;
         ta.spellcheck = false;
+        ta.placeholder = control.signature;
+        ta.value = value === undefined || value === null ? '' : String(value);
         ta.addEventListener('change', () => {
-          try {
-            commit(JSON.parse(ta.value));
-            ta.classList.remove('is-error');
-          } catch {
+          const check = compileSync(ta.value);
+          if (check.error) {
             ta.classList.add('is-error');
+            ta.title = check.error;
+            return;
           }
+          ta.classList.remove('is-error');
+          ta.title = control.signature;
+          commit(ta.value);
         });
         return ta;
+      }
+      default: {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = value === undefined || value === null ? '' : String(value);
+        input.addEventListener('change', () => commit(input.value));
+        return input;
       }
     }
   }
@@ -410,6 +688,27 @@ export class PropertyPanel {
 
 function escapeText(s: string): string {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * 取「叶子列」数组：单层 columns 就是它本身；嵌套表头（ColDef[][]）取最后一行。
+ * 列编辑器/列属性编辑的都是叶子列（真正出数据的列）。
+ */
+function leafColumnsOf(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  const arr = value as unknown[];
+  if (!arr.length) return [];
+  return Array.isArray(arr[0]) ? ((arr[arr.length - 1] as unknown[]) as Record<string, unknown>[]) : (arr as Record<string, unknown>[]);
+}
+
+/** 把新的叶子列数组写回 columns 结构（保持嵌套形状） */
+function withLeafColumns(value: unknown, leaf: Record<string, unknown>[]): unknown[] {
+  if (Array.isArray(value) && value.length && Array.isArray(value[0])) {
+    const rows = (value as unknown[][]).slice();
+    rows[rows.length - 1] = leaf;
+    return rows;
+  }
+  return leaf;
 }
 
 export const PROPS_CSS = `
@@ -439,4 +738,24 @@ export const PROPS_CSS = `
 .hp-designer-props-delete { width: 100%; margin-top: 16px; padding: 7px; border: 1px solid #e5484d; color: #e5484d;
   background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }
 .hp-designer-props-delete:hover { background: #e5484d; color: #fff; }
+/* Tab 分页（对齐旧设计器 基础/样式/列/高级） */
+.hp-designer-tabs { display: flex; gap: 2px; margin: 8px 0 0; border-bottom: 1px solid #e3e6ea; }
+.hp-designer-tab { flex: 1; padding: 6px 4px; border: none; background: none; cursor: pointer; font: inherit;
+  color: #6b7280; border-bottom: 2px solid transparent; }
+.hp-designer-tab.is-active { color: #1f6feb; border-bottom-color: #1f6feb; font-weight: 600; }
+.hp-designer-tab-body { padding-top: 4px; }
+/* 列编辑器 */
+.hp-designer-cols { margin: 6px 0; }
+.hp-designer-col-list { list-style: none; margin: 0 0 6px; padding: 0; border: 1px solid #e3e6ea; border-radius: 6px; max-height: 180px; overflow: auto; }
+.hp-designer-col-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #f3f4f6; cursor: grab; }
+.hp-designer-col-item:last-child { border-bottom: none; }
+.hp-designer-col-item.is-active { background: #e8f0fe; }
+.hp-designer-col-item.is-dragging { opacity: .5; }
+.hp-designer-col-item.is-drop-target { border-top: 2px solid #1f6feb; }
+.hp-designer-col-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.hp-designer-col-del { border: none; background: none; color: #e5484d; cursor: pointer; font-size: 14px; padding: 0 4px; }
+/* 列属性 */
+.hp-designer-col-props { margin: 6px 0; }
+.hp-designer-col-props-head { font-weight: 600; color: #1f6feb; margin-bottom: 8px; padding: 4px 6px; background: #e8f0fe; border-radius: 4px; }
+.hp-designer-col-props .hp-designer-field > label { flex: 0 0 72px; }
 `;

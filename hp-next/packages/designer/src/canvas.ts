@@ -167,9 +167,11 @@ export class DesignerCanvas {
     if (!panel) return;
     const def = this.opts.registry.get(type);
     const size = def?.defaultSize ?? FALLBACK_SIZE[type] ?? { width: 120, height: 40 };
+    // defaultOptions 深拷贝：columns 这类数组不能被多个元素共享，否则改一个全变
+    const base = def?.defaultOptions ? JSON.parse(JSON.stringify(def.defaultOptions)) as Record<string, unknown> : {};
     const element: LegacyPrintElement = {
       options: {
-        ...(def?.defaultOptions ?? {}),
+        ...base,
         left: snapHalf(Math.max(0, x - size.width / 2)),
         top: snapHalf(Math.max(0, y - size.height / 2)),
         width: size.width,
@@ -220,6 +222,9 @@ export class DesignerCanvas {
 
   /** 选中变化回调，由外层接属性面板（多选时显示批量面板） */
   onSelectionChange?: (handle: ElementHandle | null) => void;
+
+  /** 点表格表头选中某列（对齐旧引擎点 thead td → 列属性） */
+  onColumnSelect?: (colIndex: number) => void;
 
   selectAll(): void {
     const panel = this.doc.panelAt(this.panelIndex);
@@ -344,6 +349,12 @@ export class DesignerCanvas {
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
       this.select(handle, additive);
+      // 点表头单元格 → 选中该列（列属性面板联动，对齐旧引擎）
+      const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
+      if (th && target.contains(th)) {
+        const idx = Number(th.dataset.col);
+        if (Number.isFinite(idx)) this.onColumnSelect?.(idx);
+      }
       const o = handle.element.options;
       const from: Rect = {
         left: num(o.left, 0), top: num(o.top, 0),

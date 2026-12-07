@@ -25,6 +25,9 @@ import {
   SetPaperCommand,
   RotatePaperCommand,
   RotateCommand,
+  SetColumnOptionCommand,
+  SetColumnsCommand,
+  COLUMN_PROPS_SCHEMA,
   boundsOf,
   alignRects,
   distributeRects,
@@ -34,6 +37,7 @@ import {
   pxToPt,
   ptToPx,
 } from '@hp/designer';
+import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
 
 const emptyTpl = (): LegacyTemplate => ({
@@ -437,5 +441,124 @@ describe('O9 setConfig 运行时 schema 改写', () => {
     applySchemaOverride('text', schema, { text: { hide: ['a'] } });
     expect(schema).toHaveLength(2);
     expect((schema[0] as { key: string }).key).toBe('a');
+  });
+});
+
+// ============================================================================
+// 表格属性面板对齐原版：列属性命令 / 列数组替换 / Tab schema
+// ============================================================================
+
+describe('表格列属性命令', () => {
+  const mkTable = () => {
+    const { doc, stack } = makeDoc();
+    const el = {
+      options: {
+        left: 0, top: 0, width: 200, height: 100,
+        columns: [
+          { title: '名称', field: 'name', checked: true },
+          { title: '数量', field: 'qty', checked: true, align: 'right' },
+        ],
+      },
+      printElementType: { type: 'table' },
+    };
+    doc.panelAt(0)!.printElements = [el];
+    return { doc, stack, el };
+  };
+
+  it('SetColumnOptionCommand 写列属性并整体撤销', () => {
+    const { doc, stack, el } = mkTable();
+    const cols = el.options.columns as Record<string, unknown>[];
+    stack.execute(new SetColumnOptionCommand(doc, el, cols[1]!, 'halign', undefined, 'center'));
+    expect(cols[1]!.halign).toBe('center');
+    stack.undo();
+    expect(cols[1]!.halign).toBeUndefined();
+  });
+
+  it('SetColumnOptionCommand 连续改同一列同名属性会合并', () => {
+    const { doc, stack, el } = mkTable();
+    const cols = el.options.columns as Record<string, unknown>[];
+    stack.execute(new SetColumnOptionCommand(doc, el, cols[0]!, 'align', undefined, 'left'));
+    stack.execute(new SetColumnOptionCommand(doc, el, cols[0]!, 'align', 'left', 'center'));
+    expect(cols[0]!.align).toBe('center');
+    stack.undo(); // 合并成一条，一次撤销回到初始
+    expect(cols[0]!.align).toBeUndefined();
+  });
+
+  it('不同列不同属性不合并', () => {
+    const { doc, stack, el } = mkTable();
+    const cols = el.options.columns as Record<string, unknown>[];
+    stack.execute(new SetColumnOptionCommand(doc, el, cols[0]!, 'align', undefined, 'left'));
+    stack.execute(new SetColumnOptionCommand(doc, el, cols[1]!, 'align', 'right', 'center'));
+    stack.undo();
+    expect(cols[0]!.align).toBe('left'); // 第一条不被合并，仍在
+    expect(cols[1]!.align).toBe('right'); // 第二条被撤销
+  });
+
+  it('SetColumnsCommand 复选/排序/删列可撤销', () => {
+    const { doc, stack, el } = mkTable();
+    const from = el.options.columns as Record<string, unknown>[];
+    const reordered = [from[1]!, from[0]!];
+    stack.execute(new SetColumnsCommand(doc, el, from, reordered));
+    expect((el.options.columns as unknown[])[0]).toBe(from[1]);
+    stack.undo();
+    expect((el.options.columns as unknown[])[0]).toBe(from[0]);
+    expect((el.options.columns as unknown[])).toHaveLength(2);
+  });
+
+  it('SetColumnsCommand 支持嵌套表头（ColDef[][]）的叶子列替换', () => {
+    const { doc, stack } = makeDoc();
+    const el = {
+      options: { left: 0, top: 0, width: 200, height: 100, columns: [[{ title: 'a' }, { title: 'b' }]] },
+      printElementType: { type: 'table' },
+    };
+    doc.panelAt(0)!.printElements = [el];
+    const from = el.options.columns;
+    const leaf = [{ title: 'b' }, { title: 'a' }];
+    stack.execute(new SetColumnsCommand(doc, el, from, [[{ title: 'b' }, { title: 'a' }]]));
+    expect(((el.options.columns as unknown[][])[0] as Record<string, unknown>[])[0]!.title).toBe('b');
+    stack.undo();
+    expect(el.options.columns).toBe(from);
+  });
+});
+
+describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
+  it('table schema 顶层是 tabs，含 基础/样式/列/高级', () => {
+    const tabs = (tableElement.schema as import('@hp/core').SchemaNode[]).find((n) => n.kind === 'tabs');
+    expect(tabs).toBeTruthy();
+    const titles = (tabs as { children: Array<{ title: string }> }).children.map((t) => t.title);
+    expect(titles).toEqual(['基础', '样式', '列', '高级']);
+  });
+
+  it('基础 Tab 含 field/testData/tableHeaderRepeat/autoCompletion/maxRows/columns', () => {
+    const tabs = (tableElement.schema as import('@hp/core').SchemaNode[]).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const keys = tabs.children[0]!.children
+      .filter((n) => n.kind === 'field')
+      .map((n) => (n as { key: string }).key);
+    for (const k of ['field', 'testData', 'tableHeaderRepeat', 'tableFooterRepeat', 'autoCompletion', 'maxRows', 'columns']) {
+      expect(keys).toContain(k);
+    }
+  });
+
+  it('列 Tab 含 column-props 控件', () => {
+    const tabs = (tableElement.schema as import('@hp/core').SchemaNode[]).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const colTab = tabs.children.find((t) => t.title === '列')!;
+    const has = colTab.children.some((n) => n.kind === 'field' && (n as { control: { type: string } }).control.type === 'column-props');
+    expect(has).toBe(true);
+  });
+
+  it('COLUMN_PROPS_SCHEMA 覆盖旧引擎 tableColumn 的 23 项', () => {
+    const keys = COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => (n as { key: string }).key);
+    expect(keys).toHaveLength(23);
+    for (const k of ['title', 'align', 'halign', 'vAlign', 'tableTextType', 'tableBarcodeMode',
+      'tableQRCodeLevel', 'tableColumnHeight', 'showCodeTitle', 'paddingLeft', 'paddingRight',
+      'tableSummaryTitle', 'tableSummaryText', 'tableSummaryColspan', 'tableSummary',
+      'tableSummaryAlign', 'tableSummaryNumFormat', 'tableSummaryFormatter', 'upperCase',
+      'renderFormatter', 'formatter2', 'styler2', 'stylerHeader']) {
+      expect(keys).toContain(k);
+    }
   });
 });

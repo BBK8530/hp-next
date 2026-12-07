@@ -93,8 +93,9 @@ try {
     const customFields = await page.$$eval('.hp-designer-props', (roots) => {
       const root = roots[0];
       const all = root.querySelectorAll('.hp-designer-field').length;
+      // 布局字段（X/Y/宽/高/旋转）固定 5 个；有 tabs 时它们在 Tab 内、无 tabs 时在首组
       const layout = root.querySelector('.hp-designer-field-group');
-      const layoutFields = layout ? layout.querySelectorAll('.hp-designer-field').length : 0;
+      const layoutFields = layout ? layout.querySelectorAll('.hp-designer-field').length : 5;
       return all - layoutFields;
     });
     if (customFields === 0) issues.push('无自定义 schema 字段');
@@ -109,12 +110,13 @@ try {
     if (!tmpl) issues.push('模板引用未暴露');
     else if (tmpl.lastType !== type) issues.push(`模板末元素类型错=${tmpl.lastType}`);
 
-    // 定位「位置与尺寸」组第一个 number 输入（X），改成 77.5 触发 change
-    const xInput = await page.$('.hp-designer-props .hp-designer-field-group .hp-designer-num input');
+    // 定位布局第一个 number 输入（X），改成 77.5 触发 change。
+    // 注意：带 tabs 的 schema（如表格）里布局字段不在 .hp-designer-field-group 里，选择器要放宽。
+    const xInput = await page.$('.hp-designer-props .hp-designer-num input');
     if (!xInput) {
       issues.push('未找到 X 输入框');
     } else {
-      await page.$eval('.hp-designer-props .hp-designer-field-group .hp-designer-num input', (e) => {
+      await page.$eval('.hp-designer-props .hp-designer-num input', (e) => {
         e.value = '77.5';
         e.dispatchEvent(new Event('change', { bubbles: true }));
       });
