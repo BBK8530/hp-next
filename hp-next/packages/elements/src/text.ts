@@ -25,174 +25,310 @@ export const textElement = defineElement({
     textContentVerticalAlign: 'middle',
   },
   schema: [
+    // 对齐旧设计器 4 Tab：基础 / 样式 / 边框 / 高级（hiprint.config.js text.tabs）
     {
-      kind: 'group',
-      title: '内容',
-      children: [
-        { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
-        { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-        {
-          kind: 'field',
-          key: 'formatter',
-          label: '格式化函数',
-          control: { type: 'code', lang: 'js', signature: '(value, options, data) => any' },
-        },
-        {
-          kind: 'field',
-          key: 'upperCase',
-          label: '转中文大写',
-          control: {
-            type: 'select',
-            options: [
-              { label: '小写 十点八', value: '0' },
-              { label: '小写 一十点八', value: '1' },
-              { label: '大写 拾点捌', value: '2' },
-              { label: '大写 壹拾点捌', value: '3' },
-              { label: '金额 人民币拾元捌角', value: '4' },
-              { label: '金额 人民币壹拾元捌角', value: '5' },
-              { label: '金额 人民币壹拾元捌角零分', value: '6' },
-              { label: '金额 壹拾元捌角零分', value: '7' },
-            ],
-          },
-          // 只对普通文本有意义；码值不该被转成中文
-          when: (o) => String(o.textType ?? 'text') === 'text',
-        },
-        {
-          kind: 'field',
-          key: 'textType',
-          label: '内容类型',
-          control: {
-            type: 'select',
-            options: [
-              { label: '文本', value: 'text' },
-              { label: '条形码', value: 'barcode' },
-              { label: '二维码', value: 'qrcode' },
-            ],
-          },
-        },
-      ],
-    },
-    {
-      kind: 'group',
-      title: '条码 / 二维码',
+      kind: 'tabs',
       children: [
         {
-          kind: 'field',
-          key: 'barcodeMode',
-          label: '条码格式',
-          control: {
-            type: 'select',
-            options: [
-              { label: 'Code128', value: 'code128' },
-              { label: 'Code128A', value: 'code128a' },
-              { label: 'Code128B', value: 'code128b' },
-              { label: 'Code128C', value: 'code128c' },
-              { label: 'Code39', value: 'code39' },
-              { label: 'EAN-13', value: 'ean13' },
-              { label: 'EAN-8', value: 'ean8' },
-              { label: 'EAN-5', value: 'ean5' },
-              { label: 'EAN-2', value: 'ean2' },
-              { label: 'UPC-A', value: 'upc' },
-              { label: 'ITF', value: 'itf' },
-              { label: 'ITF-14', value: 'itf14' },
-              { label: 'MSI', value: 'msi' },
-              { label: 'Pharmacode', value: 'pharmacode' },
-            ],
-          },
-          when: (o) => String(o.textType ?? 'text') === 'barcode',
+          title: '基础',
+          children: [
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            {
+              kind: 'field', key: 'hideTitle', label: '标题显示',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '显示', value: 'false' },
+                  { label: '隐藏', value: 'true' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'fixed', label: '位置固定',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '否', value: 'false' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+          ],
         },
         {
-          kind: 'field',
-          key: 'barWidth',
-          label: '条宽',
-          control: {
-            type: 'select',
-            options: [
-              { label: '1', value: 1 },
-              { label: '2', value: 2 },
-              { label: '3', value: 3 },
-              { label: '4', value: 4 },
-            ],
-          },
-          when: (o) => String(o.textType ?? 'text') === 'barcode',
+          title: '样式',
+          children: [
+            { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 200, step: 0.5 } },
+            {
+              kind: 'field', key: 'fontWeight', label: '字重',
+              control: {
+                type: 'select', options: [
+                  { label: '常规', value: '400' },
+                  { label: '中粗', value: '600' },
+                  { label: '加粗', value: '700' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
+            {
+              kind: 'field', key: 'textDecoration', label: '修饰线',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '下划线', value: 'underline' },
+                  { label: '删除线', value: 'line-through' },
+                  { label: '上划线', value: 'overline' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'textAlign', label: '左右对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '左', value: 'left' },
+                  { label: '中', value: 'center' },
+                  { label: '右', value: 'right' },
+                  { label: '两端', value: 'justify' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'textContentWrap', label: '文本换行',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '不换行', value: 'nowrap' },
+                  { label: '不换行&隐藏', value: 'clip' },
+                  { label: '不换行&省略', value: 'ellipsis' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'lineHeight', label: '行高',
+              control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 },
+            },
+            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+          ],
         },
         {
-          kind: 'field',
-          key: 'barTextMode',
-          label: '明文位置',
-          control: {
-            type: 'select',
-            options: [
-              { label: '单独文本', value: 'text' },
-              { label: '画进条码', value: 'svg' },
-            ],
-          },
-          when: (o) => String(o.textType ?? 'text') === 'barcode' && !o.hideTitle,
+          title: '边框',
+          children: [
+            {
+              kind: 'field', key: 'borderLeft', label: '左边框',
+              control: {
+                type: 'select', options: [
+                  { label: '否', value: '' },
+                  { label: '实线', value: 'solid' },
+                  { label: '虚线', value: 'dotted' },
+                  { label: '点线', value: 'dashed' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'borderTop', label: '上边框',
+              control: {
+                type: 'select', options: [
+                  { label: '否', value: '' },
+                  { label: '实线', value: 'solid' },
+                  { label: '虚线', value: 'dotted' },
+                  { label: '点线', value: 'dashed' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'borderRight', label: '右边框',
+              control: {
+                type: 'select', options: [
+                  { label: '否', value: '' },
+                  { label: '实线', value: 'solid' },
+                  { label: '虚线', value: 'dotted' },
+                  { label: '点线', value: 'dashed' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'borderBottom', label: '下边框',
+              control: {
+                type: 'select', options: [
+                  { label: '否', value: '' },
+                  { label: '实线', value: 'solid' },
+                  { label: '虚线', value: 'dotted' },
+                  { label: '点线', value: 'dashed' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'number', suffix: 'pt', min: 0, max: 10, step: 0.25 } },
+            { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'contentPaddingLeft', label: '左内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
+            { kind: 'field', key: 'contentPaddingTop', label: '上内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
+            { kind: 'field', key: 'contentPaddingRight', label: '右内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
+            { kind: 'field', key: 'contentPaddingBottom', label: '下内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
+          ],
         },
         {
-          kind: 'field',
-          key: 'barAutoWidth',
-          label: '自动增宽',
-          control: { type: 'switch' },
-          when: (o) => String(o.textType ?? 'text') === 'barcode',
+          title: '高级',
+          children: [
+            {
+              kind: 'field', key: 'textType', label: '内容类型',
+              control: {
+                type: 'select', options: [
+                  { label: '文本', value: 'text' },
+                  { label: '条形码', value: 'barcode' },
+                  { label: '二维码', value: 'qrcode' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'barcodeMode', label: '条码格式',
+              control: {
+                type: 'select', options: [
+                  { label: 'Code128', value: 'code128' },
+                  { label: 'Code128A', value: 'code128a' },
+                  { label: 'Code128B', value: 'code128b' },
+                  { label: 'Code128C', value: 'code128c' },
+                  { label: 'Code39', value: 'code39' },
+                  { label: 'EAN-13', value: 'ean13' },
+                  { label: 'EAN-8', value: 'ean8' },
+                  { label: 'EAN-5', value: 'ean5' },
+                  { label: 'EAN-2', value: 'ean2' },
+                  { label: 'UPC-A', value: 'upc' },
+                  { label: 'ITF', value: 'itf' },
+                  { label: 'ITF-14', value: 'itf14' },
+                  { label: 'MSI', value: 'msi' },
+                  { label: 'Pharmacode', value: 'pharmacode' },
+                ],
+              },
+              when: (o) => String(o.textType ?? 'text') === 'barcode',
+            },
+            {
+              kind: 'field', key: 'barWidth', label: '条宽',
+              control: {
+                type: 'select', options: [
+                  { label: '1', value: 1 },
+                  { label: '2', value: 2 },
+                  { label: '3', value: 3 },
+                  { label: '4', value: 4 },
+                ],
+              },
+              when: (o) => String(o.textType ?? 'text') === 'barcode',
+            },
+            {
+              kind: 'field', key: 'barTextMode', label: '明文位置',
+              control: {
+                type: 'select', options: [
+                  { label: '单独文本', value: 'text' },
+                  { label: '画进条码', value: 'svg' },
+                ],
+              },
+              when: (o) => String(o.textType ?? 'text') === 'barcode',
+            },
+            {
+              kind: 'field', key: 'barAutoWidth', label: '自动增宽',
+              control: { type: 'switch' },
+              when: (o) => String(o.textType ?? 'text') === 'barcode',
+            },
+            {
+              kind: 'field', key: 'qrCodeLevel', label: '容错率',
+              control: {
+                type: 'select', options: [
+                  { label: '7% L', value: 1 },
+                  { label: '15% M', value: 0 },
+                  { label: '25% Q', value: 3 },
+                  { label: '30% H', value: 2 },
+                ],
+              },
+              when: (o) => String(o.textType ?? 'text') === 'qrcode',
+            },
+            {
+              kind: 'field', key: 'barColor', label: '码颜色',
+              control: { type: 'color' },
+              when: (o) => String(o.textType ?? 'text') !== 'text',
+            },
+            {
+              kind: 'field', key: 'upperCase', label: '转中文大写',
+              control: {
+                type: 'select', options: [
+                  { label: '小写 十点八', value: '0' },
+                  { label: '小写 一十点八', value: '1' },
+                  { label: '大写 拾点捌', value: '2' },
+                  { label: '大写 壹拾点捌', value: '3' },
+                  { label: '金额 人民币拾元捌角', value: '4' },
+                  { label: '金额 人民币壹拾元捌角', value: '5' },
+                  { label: '金额 人民币壹拾元捌角零分', value: '6' },
+                  { label: '金额 壹拾元捌角零分', value: '7' },
+                ],
+              },
+              when: (o) => String(o.textType ?? 'text') === 'text',
+            },
+            {
+              kind: 'field', key: 'formatter', label: '格式化函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => any' },
+            },
+            {
+              kind: 'field', key: 'styler', label: '样式函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' },
+            },
+            {
+              kind: 'field', key: 'pageBreak', label: '强制分页',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'showInPage', label: '显示规则',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '始终隐藏', value: 'none' },
+                  { label: '首页', value: 'first' },
+                  { label: '奇数页', value: 'odd' },
+                  { label: '偶数页', value: 'even' },
+                  { label: '尾页', value: 'last' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'unShowInPage', label: '隐藏规则',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '首页', value: 'first' },
+                  { label: '奇数页', value: 'odd' },
+                  { label: '偶数页', value: 'even' },
+                  { label: '尾页', value: 'last' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'axis', label: '拖动方向',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '横向', value: 'h' },
+                  { label: '竖向', value: 'v' },
+                ],
+              },
+            },
+          ],
         },
-        {
-          kind: 'field',
-          key: 'qrCodeLevel',
-          label: '容错率',
-          control: {
-            type: 'select',
-            options: [
-              { label: '7% L', value: 1 },
-              { label: '15% M', value: 0 },
-              { label: '25% Q', value: 3 },
-              { label: '30% H', value: 2 },
-            ],
-          },
-          when: (o) => String(o.textType ?? 'text') === 'qrcode',
-        },
-        {
-          kind: 'field',
-          key: 'barColor',
-          label: '码颜色',
-          control: { type: 'color' },
-          when: (o) => String(o.textType ?? 'text') !== 'text',
-        },
-      ],
-    },
-    {
-      kind: 'group',
-      title: '样式',
-      children: [
-        { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 200, step: 0.5 } },
-        {
-          kind: 'field',
-          key: 'fontWeight',
-          label: '字重',
-          control: {
-            type: 'select',
-            options: [
-              { label: '常规', value: '400' },
-              { label: '中粗', value: '600' },
-              { label: '加粗', value: '700' },
-            ],
-          },
-        },
-        {
-          kind: 'field',
-          key: 'textAlign',
-          label: '水平对齐',
-          control: {
-            type: 'select',
-            options: [
-              { label: '左', value: 'left' },
-              { label: '中', value: 'center' },
-              { label: '右', value: 'right' },
-            ],
-          },
-        },
-        { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
-        { kind: 'field', key: 'styler', label: '样式函数', control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' } },
       ],
     },
   ],

@@ -191,18 +191,59 @@ describe('内置元素的设计器元数据契约', () => {
     });
   }
 
+  /** 递归收集 schema 里的 field key（穿过 group 与 tabs） */
+  const fieldKeys = (type: string): string[] => {
+    const out: string[] = [];
+    const walk = (nodes: import('@hp/core').SchemaNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === 'field') out.push(n.key);
+        else if (n.kind === 'group') walk(n.children);
+        else if (n.kind === 'tabs') for (const t of n.children) walk(t.children);
+      }
+    };
+    walk(defaultRegistry.get(type)!.schema ?? []);
+    return out;
+  };
+
   it('形状元素暴露边框属性，rect/oval 还暴露填充色', () => {
-    const keys = (type: string) =>
-      (defaultRegistry.get(type)!.schema ?? [])
-        .filter((n) => n.kind === 'field')
-        .map((n) => (n as { key: string }).key);
     for (const t of ['hline', 'vline', 'rect', 'oval']) {
-      expect(keys(t)).toContain('borderWidth');
-      expect(keys(t)).toContain('borderStyle');
-      expect(keys(t)).toContain('borderColor');
+      expect(fieldKeys(t)).toContain('borderWidth');
+      expect(fieldKeys(t)).toContain('borderStyle');
+      expect(fieldKeys(t)).toContain('borderColor');
     }
     for (const t of ['rect', 'oval']) {
-      expect(keys(t), `${t} 缺少填充色属性`).toContain('backgroundColor');
+      expect(fieldKeys(t), `${t} 缺少填充色属性`).toContain('backgroundColor');
+    }
+  });
+
+  it('全部元素的 schema 顶层是 Tab 分页（对齐旧设计器 prop-tabs）', () => {
+    for (const type of TYPES) {
+      const schema = defaultRegistry.get(type)!.schema ?? [];
+      const tabs = schema.find((n) => n.kind === 'tabs');
+      expect(tabs, `${type} 顶层 schema 未用 tabs 结构`).toBeTruthy();
+      const titles = (tabs as { children: Array<{ title: string }> }).children.map((t) => t.title);
+      expect(titles.length, `${type} Tab 数为空`).toBeGreaterThan(0);
+    }
+  });
+
+  it('旧版对齐的 Tab 命名：text=基础/样式/边框/高级，表格=基础/样式/列/高级', () => {
+    const titlesOf = (type: string) => {
+      const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
+        children: Array<{ title: string }>;
+      };
+      return tabs.children.map((t) => t.title);
+    };
+    expect(titlesOf('text')).toEqual(['基础', '样式', '边框', '高级']);
+    expect(titlesOf('table')).toEqual(['基础', '样式', '列', '高级']);
+    for (const t of ['image', 'longText', 'hline', 'vline', 'rect', 'oval', 'html', 'barcode', 'qrcode']) {
+      expect(titlesOf(t), `${t} Tab 命名不符`).toEqual(['基础', '样式', '高级']);
+    }
+  });
+
+  it('text 高级 Tab 含条码属性与显示规则（对齐旧引擎 text.tabs）', () => {
+    const keys = fieldKeys('text');
+    for (const k of ['textType', 'barcodeMode', 'barWidth', 'barAutoWidth', 'qrCodeLevel', 'upperCase', 'formatter', 'styler', 'pageBreak', 'showInPage', 'axis']) {
+      expect(keys, `text 缺少 ${k}`).toContain(k);
     }
   });
 });

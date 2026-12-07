@@ -17,16 +17,40 @@ export const pageNumberElement = defineElement({
     color: '#000000',
   },
   schema: [
+    // 与其它元素统一的 Tab 呈现（自定义元素，无旧版对照）
     {
-      kind: 'field',
-      key: 'format',
-      label: '格式',
-      control: { type: 'text', placeholder: '第 {{pageNumber}} 页 / 共 {{totalPages}} 页' },
+      kind: 'tabs',
+      children: [
+        {
+          title: '基础',
+          children: [
+            {
+              kind: 'field',
+              key: 'format',
+              label: '格式',
+              control: { type: 'text', placeholder: '第 {{pageNumber}} 页 / 共 {{totalPages}} 页' },
+            },
+          ],
+        },
+        {
+          title: '样式',
+          children: [
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
+            {
+              kind: 'field', key: 'textAlign', label: '对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '左', value: 'left' },
+                  { label: '中', value: 'center' },
+                  { label: '右', value: 'right' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
     },
-    { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
-    { kind: 'field', key: 'textAlign', label: '对齐', control: { type: 'select', options: [
-      { label: '左', value: 'left' }, { label: '中', value: 'center' }, { label: '右', value: 'right' },
-    ] } },
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;

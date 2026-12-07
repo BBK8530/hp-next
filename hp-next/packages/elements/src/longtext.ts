@@ -79,12 +79,138 @@ export const longTextElement = defineElement({
   group: '基础',
   defaultOptions: { fontSize: 9, lineHeight: 13, textAlign: 'left', color: '#000000' },
   schema: [
-    { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-    { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 72, step: 0.5 } },
-    { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.5 } },
-    { kind: 'field', key: 'textAlign', label: '对齐', control: { type: 'select', options: [
-      { label: '左', value: 'left' }, { label: '中', value: 'center' }, { label: '右', value: 'right' },
-    ] } },
+    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js longText.tabs）
+    {
+      kind: 'tabs',
+      children: [
+        {
+          title: '基础',
+          children: [
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            {
+              kind: 'field', key: 'hideTitle', label: '标题显示',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '显示', value: 'false' },
+                  { label: '隐藏', value: 'true' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'fixed', label: '位置固定',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '否', value: 'false' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          title: '样式',
+          children: [
+            { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 72, step: 0.5 } },
+            {
+              kind: 'field', key: 'fontWeight', label: '字重',
+              control: {
+                type: 'select', options: [
+                  { label: '常规', value: '400' },
+                  { label: '中粗', value: '600' },
+                  { label: '加粗', value: '700' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            {
+              kind: 'field', key: 'textAlign', label: '对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '左', value: 'left' },
+                  { label: '中', value: 'center' },
+                  { label: '右', value: 'right' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
+            {
+              kind: 'field', key: 'longTextIndent', label: '首行缩进',
+              control: {
+                type: 'select', options: [
+                  { label: '默认(不缩进)', value: '' },
+                  { label: '缩进两字符', value: '2' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'leftSpaceRemoved', label: '去左侧空白',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                  { label: '否', value: 'false' },
+                ],
+              },
+            },
+            { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+          ],
+        },
+        {
+          title: '高级',
+          children: [
+            {
+              kind: 'field', key: 'pageBreak', label: '强制分页',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'showInPage', label: '显示规则',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '始终隐藏', value: 'none' },
+                  { label: '首页', value: 'first' },
+                  { label: '奇数页', value: 'odd' },
+                  { label: '偶数页', value: 'even' },
+                  { label: '尾页', value: 'last' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'unShowInPage', label: '隐藏规则',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '首页', value: 'first' },
+                  { label: '奇数页', value: 'odd' },
+                  { label: '偶数页', value: 'even' },
+                  { label: '尾页', value: 'last' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'formatter', label: '格式化函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => any' },
+            },
+            {
+              kind: 'field', key: 'styler', label: '样式函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' },
+            },
+          ],
+        },
+      ],
+    },
   ],
   render(ctx: RenderContext) {
     const st = styleOf(ctx);

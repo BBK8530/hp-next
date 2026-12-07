@@ -209,8 +209,11 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 **O11 矢量 PDF 评估不做**：当前光栅 PDF 够用，矢量 PDF 需 DOM→PDF 绘图指令翻译 + 中文字体子集嵌入，
 属渲染层独立工程，与设计器交互无关。
 
-**仍属设计器专用、渲染无关（未做）**：`pageBreak`、`showInPage`、`unShowInPage`、`axis`、
-`dataType`、`orient`、`panelPaperRule`、`panelPageRule`、`panelLayoutOptions`
+**仍属设计器专用、渲染无关**：`pageBreak`、`showInPage`、`unShowInPage`、`axis`、`fixed`、
+`testData` —— 已进各元素「基础/高级」Tab（对齐旧版 prop-tabs），值存模板 JSON；
+渲染层暂不消费（后续按需接入）。
+未暴露：`dataType`（复合控件，存量模板 0 使用）、`orient`、`panelPaperRule`、`panelPageRule`、
+`panelLayoutOptions`。
 
 ---
 

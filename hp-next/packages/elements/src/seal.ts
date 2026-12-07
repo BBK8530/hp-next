@@ -37,22 +37,26 @@ export const sealElement = defineElement({
     opacity: 0.92,
   },
   schema: [
+    // 与其它元素统一的 Tab 呈现（自定义元素，无旧版对照）
     {
-      kind: 'group',
-      title: '内容',
+      kind: 'tabs',
       children: [
-        { kind: 'field', key: 'text', label: '环形文字', control: { type: 'text', maxLength: 24 } },
-        { kind: 'field', key: 'bottomText', label: '横排文字', control: { type: 'text' } },
-        { kind: 'field', key: 'star', label: '显示五角星', control: { type: 'switch' } },
-      ],
-    },
-    {
-      kind: 'group',
-      title: '外观',
-      children: [
-        { kind: 'field', key: 'color', label: '印泥颜色', control: { type: 'color' } },
-        { kind: 'field', key: 'opacity', label: '不透明度', control: { type: 'number', min: 0, max: 1, step: 0.01 } },
-        { kind: 'field', key: 'rotation', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+        {
+          title: '基础',
+          children: [
+            { kind: 'field', key: 'text', label: '环形文字', control: { type: 'text', maxLength: 24 } },
+            { kind: 'field', key: 'bottomText', label: '横排文字', control: { type: 'text' } },
+            { kind: 'field', key: 'star', label: '显示五角星', control: { type: 'switch' } },
+          ],
+        },
+        {
+          title: '样式',
+          children: [
+            { kind: 'field', key: 'color', label: '印泥颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'opacity', label: '不透明度', control: { type: 'number', min: 0, max: 1, step: 0.01 } },
+            { kind: 'field', key: 'rotation', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+          ],
+        },
       ],
     },
   ],
