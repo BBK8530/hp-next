@@ -110,4 +110,15 @@ export class DesignerDocument {
   toJSON(): string {
     return JSON.stringify(this.template, null, 2);
   }
+
+  /** 用外部 JSON 替换整个面板数组；调用方包在 ReplaceDocumentCommand 里以可撤销 */
+  replacePanels(panels: LegacyPanel[]): void {
+    this.template.panels.splice(0, this.template.panels.length, ...panels);
+  }
+
+  /** 当前面板的纸张尺寸（pt） */
+  pageSize(index: number): { width: number; height: number } {
+    const panel = this.panelAt(index);
+    return { width: panel?.width ?? 210, height: panel?.height ?? 297 };
+  }
 }

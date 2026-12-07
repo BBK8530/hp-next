@@ -162,6 +162,240 @@ export class SetOptionCommand implements Command {
   }
 }
 
+/** 单个元素的「旧→新」几何对，批量命令 internally 持有 */
+export interface MovePair {
+  element: LegacyPrintElement;
+  from: Rect;
+  to: Rect;
+}
+
+/**
+ * 批量几何命令：对齐 / 分布 / 间距 / 多选拖动 / 键盘微调共用。
+ * 一次 do/undo 覆盖所有选中元素，连续操作按元素集合一致性合并成一条。
+ */
+export class MultiMoveCommand implements Command {
+  readonly label = '批量移动';
+  private to: Rect[];
+  constructor(
+    private doc: DesignerDocument,
+    private elements: LegacyPrintElement[],
+    private from: Rect[],
+    to: Rect[],
+  ) {
+    this.to = to;
+  }
+
+  private apply(rects: Rect[]): void {
+    this.elements.forEach((el, i) => {
+      const r = rects[i]!;
+      el.options.left = r.left;
+      el.options.top = r.top;
+    });
+  }
+
+  do(): void { this.apply(this.to); }
+  undo(): void { this.apply(this.from); }
+
+  merge(next: Command): boolean {
+    if (!(next instanceof MultiMoveCommand)) return false;
+    if (next.elements.length !== this.elements.length) return false;
+    // 元素集合必须完全一致（同引用、同顺序）才合并
+    for (let i = 0; i < this.elements.length; i++) {
+      if (this.elements[i] !== next.elements[i]) return false;
+    }
+    this.to = next.to; // 保留最早的 from，只更新 to
+    return true;
+  }
+}
+
+/** 批量属性修改：多选后统一改一个属性（表单项、字体等） */
+export class MultiSetOptionCommand implements Command {
+  readonly label = '批量修改属性';
+  private to: unknown;
+  private fromValues: unknown[];
+  constructor(
+    private doc: DesignerDocument,
+    private elements: LegacyPrintElement[],
+    private key: string,
+    from: unknown[],
+    to: unknown,
+    private target: OptionTarget = 'options',
+  ) {
+    this.fromValues = from;
+    this.to = to;
+  }
+
+  private bag(el: LegacyPrintElement): Record<string, unknown> {
+    if (this.target === 'typeOptions') return (el.printElementType ??= { type: '' }) as Record<string, unknown>;
+    return el.options as Record<string, unknown>;
+  }
+
+  do(): void {
+    this.elements.forEach((el) => { this.bag(el)[this.key] = this.to; });
+  }
+
+  undo(): void {
+    this.elements.forEach((el, i) => {
+      const bag = this.bag(el);
+      const v = this.fromValues[i];
+      if (v === undefined) delete bag[this.key];
+      else bag[this.key] = v;
+    });
+  }
+}
+
+/** 复制一批元素：深拷贝 + +10pt 错位偏移，一次撤销全部移除 */
+export class CopyElementsCommand implements Command {
+  readonly label = '粘贴元素';
+  private copied: LegacyPrintElement[] | null = null;
+  constructor(
+    private doc: DesignerDocument,
+    private panel: LegacyPanel,
+    private source: LegacyPrintElement[],
+  ) {}
+
+  do(): void {
+    if (this.copied) {
+      // redo：复用同一批对象，保证 key/撤销稳定
+      for (const el of this.copied) this.doc.elementsOf(this.panel).push(el);
+      return;
+    }
+    this.copied = this.source.map((el) => {
+      const clone = JSON.parse(JSON.stringify(el)) as LegacyPrintElement;
+      clone.options.left = (Number(clone.options.left) || 0) + 10;
+      clone.options.top = (Number(clone.options.top) || 0) + 10;
+      return clone;
+    });
+    for (const el of this.copied) this.doc.elementsOf(this.panel).push(el);
+  }
+
+  undo(): void {
+    if (!this.copied) return;
+    const arr = this.doc.elementsOf(this.panel);
+    for (const el of this.copied) {
+      const at = arr.indexOf(el);
+      if (at >= 0) arr.splice(at, 1);
+    }
+  }
+}
+
+/** 整份模板替换：导入 JSON / 清空画布。保存元素对象引用，撤销后 key 不变 */
+export class ReplaceDocumentCommand implements Command {
+  readonly label = '替换模板';
+  private fromPanels: LegacyPanel[];
+  private toPanels: LegacyPanel[];
+  constructor(private doc: DesignerDocument, toPanels: LegacyPanel[]) {
+    // 保存引用数组（不是深拷贝），撤销后元素对象与 key 都保持稳定
+    this.fromPanels = doc.template.panels.slice();
+    this.toPanels = toPanels;
+  }
+
+  do(): void {
+    const arr = this.doc.template.panels;
+    arr.splice(0, arr.length, ...this.toPanels);
+  }
+
+  undo(): void {
+    const arr = this.doc.template.panels;
+    arr.splice(0, arr.length, ...this.fromPanels);
+  }
+}
+
+/** 设置纸张宽高（mm），撤销恢复。作用于单个面板 */
+export class SetPaperCommand implements Command {
+  readonly label = '设置纸张';
+  private from: { width: number; height: number };
+  constructor(
+    private doc: DesignerDocument,
+    private panel: LegacyPanel,
+    private to: { width: number; height: number },
+  ) {
+    this.from = { width: panel.width, height: panel.height };
+  }
+
+  private apply(v: { width: number; height: number }): void {
+    this.panel.width = v.width;
+    this.panel.height = v.height;
+  }
+
+  do(): void { this.apply(this.to); }
+  undo(): void { this.apply(this.from); }
+}
+
+/**
+ * 旋转纸张 90°（顺时针）：交换宽高并按几何映射重排元素，撤销时逆时针还原。
+ * 映射在 pt 空间进行：x' = H-(y+h), y' = x, w' = h, h' = w。
+ */
+export class RotatePaperCommand implements Command {
+  readonly label = '旋转纸张';
+  private from: { width: number; height: number; rects: Rect[] };
+  private to: { width: number; height: number; rects: Rect[] };
+
+  constructor(
+    private doc: DesignerDocument,
+    private panel: LegacyPanel,
+  ) {
+    const els = panel.printElements ?? [];
+    const rects = els.map((el) => ({
+      left: Number(el.options.left) || 0,
+      top: Number(el.options.top) || 0,
+      width: Number(el.options.width) || 0,
+      height: Number(el.options.height) || 0,
+    }));
+    const W = panel.width;
+    const H = panel.height;
+    // 顺时针：新纸张 W'=H, H'=W；元素按 pt 空间旋转（mm 与 pt 同比例，直接用 mm 数值映射即可保持相对位置）
+    const toRects = rects.map((r) => ({
+      left: H - (r.top + r.height),
+      top: r.left,
+      width: r.height,
+      height: r.width,
+    }));
+    this.from = { width: W, height: H, rects };
+    this.to = { width: H, height: W, rects: toRects };
+  }
+
+  private apply(state: { width: number; height: number; rects: Rect[] }): void {
+    this.panel.width = state.width;
+    this.panel.height = state.height;
+    (this.panel.printElements ?? []).forEach((el, i) => {
+      const r = state.rects[i];
+      if (!r) return;
+      el.options.left = r.left;
+      el.options.top = r.top;
+      el.options.width = r.width;
+      el.options.height = r.height;
+    });
+  }
+
+  do(): void { this.apply(this.to); }
+  undo(): void { this.apply(this.from); }
+}
+
+/** 元素旋转：属性面板 rotate 与画布旋转手柄共用，连续操作合并 */
+export class RotateCommand implements Command {
+  readonly label = '旋转元素';
+  private to: number;
+  constructor(
+    private doc: DesignerDocument,
+    private element: LegacyPrintElement,
+    private from: number,
+    to: number,
+  ) {
+    this.to = to;
+  }
+
+  private apply(v: number): void { this.element.options.rotate = v; }
+  do(): void { this.apply(this.to); }
+  undo(): void { this.apply(this.from); }
+
+  merge(next: Command): boolean {
+    if (!(next instanceof RotateCommand) || next.element !== this.element) return false;
+    this.to = next.to;
+    return true;
+  }
+}
+
 export class CommandStack {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];

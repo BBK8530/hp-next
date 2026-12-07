@@ -12,25 +12,59 @@ import {
   defaultRegistry,
   DomHtmlMeasurer,
   type ElementRegistry,
+  type LegacyPanel,
   type LegacyTemplate,
 } from '@hp/core';
-import { CommandStack } from './commands.js';
+import {
+  CommandStack,
+  SetPaperCommand,
+  RotatePaperCommand,
+  ReplaceDocumentCommand,
+  MultiSetOptionCommand,
+} from './commands.js';
 import { DesignerCanvas } from './canvas.js';
-import { DesignerDocument, type DesignerConfig } from './document.js';
+import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS } from './property-panel.js';
+import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
+import type { AlignMode, Axis } from './align.js';
+
+export { applySchemaOverride } from './config.js';
+export type { SchemaOverride, SchemaOverrides } from './config.js';
+
+/** 纸张预设（mm），与旧引擎 demo 的 paperTypes 一致 */
+export const PAPER_PRESETS: Record<string, { width: number; height: number }> = {
+  A3: { width: 297, height: 420 },
+  A4: { width: 210, height: 297 },
+  A5: { width: 148, height: 210 },
+  B3: { width: 353, height: 500 },
+  B4: { width: 250, height: 353 },
+  B5: { width: 176, height: 250 },
+};
 
 export { DesignerDocument } from './document.js';
-export { CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand, SetOptionCommand } from './commands.js';
+export {
+  CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
+  SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
+  ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
+} from './commands.js';
 export { snapRect, ptToPx, pxToPt } from './viewport.js';
+export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';
 export type { Command, OptionTarget, Rect } from './commands.js';
+export type { AlignMode, Axis, Bounds } from './align.js';
 export type { ElementHandle } from './document.js';
 
 export interface CreateDesignerOptions extends DesignerConfig {
   /** 覆盖全局注册表（隔离测试 / 自定义元素集） */
   registry?: ElementRegistry;
   zoom?: number;
+  /** 字体候选（旧引擎 setFontList / fontList），font 控件下拉候选 */
+  fontList?: string[];
+  /** 运行时 schema 改写（旧引擎 setConfig） */
+  schemaOverrides?: SchemaOverrides;
+  /** 图片选择回调（旧引擎 onImageChooseClick）：返回 URL 写回当前图片元素的 src */
+  onImageChoose?: () => string | null | Promise<string | null>;
 }
 
 export interface Designer {
@@ -49,6 +83,38 @@ export interface Designer {
   onPreview?: () => void;
   destroy(): void;
   readonly el: HTMLElement;
+
+  // —— O1 多选 / 对齐分布 ——
+  selectAll(): void;
+  getSelected(): LegacyTemplate['panels'][number]['printElements'];
+  align(mode: AlignMode): void;
+  distribute(axis: Axis): void;
+  space(axis: Axis, gap?: number): void;
+  nudge(dx: number, dy: number): void;
+
+  // —— O2 纸张 ——
+  setPaper(widthMm: number, heightMm: number, panelIndex?: number): void;
+  applyPaperPreset(name: string, panelIndex?: number): void;
+  rotatePaper(panelIndex?: number): void;
+  setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
+
+  // —— O3 导入 / 清空 ——
+  importTemplate(json: string | LegacyTemplate): void;
+  clear(): void;
+
+  // —— O6 复制粘贴 ——
+  copy(): void;
+  paste(): void;
+
+  // —— O7 公共 API ——
+  selectByField(field: string): void;
+  updateOption(key: string, value: unknown): void;
+  /** 运行时改写某元素的属性面板 schema（旧引擎 setConfig） */
+  setConfig(type: string, override: SchemaOverride | null): void;
+  /** 运行时替换字体候选列表 */
+  setFontList(fonts: string[]): void;
+  onDataChanged?: (type: string, json: string) => void;
+  onError?: (error: unknown) => void;
 }
 
 export function createDesigner(options: CreateDesignerOptions): Designer {
@@ -64,6 +130,30 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <strong>设计器</strong>
       <button data-act="undo" title="撤销 Ctrl+Z">撤销</button>
       <button data-act="redo" title="重做 Ctrl+Shift+Z">重做</button>
+      <span class="hp-designer-sep"></span>
+      <span class="hp-designer-align" title="对齐（选中 2 个以上）">
+        <button data-act="al" title="左对齐">左</button>
+        <button data-act="ac" title="水平居中">中</button>
+        <button data-act="ar" title="右对齐">右</button>
+        <button data-act="at" title="顶对齐">上</button>
+        <button data-act="av" title="垂直居中">垂中</button>
+        <button data-act="ab" title="底对齐">下</button>
+      </span>
+      <span class="hp-designer-sep"></span>
+      <button data-act="dh" title="水平分散（3 个以上）">横分散</button>
+      <button data-act="dv" title="垂直分散（3 个以上）">纵分散</button>
+      <button data-act="sh" title="水平等间距 10pt">横等距</button>
+      <button data-act="sv" title="垂直等间距 10pt">纵等距</button>
+      <span class="hp-designer-sep"></span>
+      <select data-act="paper" title="纸张预设">
+        ${Object.keys(PAPER_PRESETS).map((n) => `<option value="${n}">${n}</option>`).join('')}
+      </select>
+      <button data-act="rotate-paper" title="旋转纸张">旋转纸张</button>
+      <label class="hp-designer-check"><input type="checkbox" data-act="grid">网格</label>
+      <label class="hp-designer-check"><input type="checkbox" data-act="ruler">标尺</label>
+      <span class="hp-designer-sep"></span>
+      <button data-act="import">导入 JSON</button>
+      <button data-act="clear">清空</button>
       <span class="hp-designer-zoom">
         <button data-act="zoom-out" title="缩小">−</button>
         <span class="hp-designer-zoom-val">${Math.round(zoom * 100)}%</span>
@@ -79,10 +169,15 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const palette = new Palette({ registry });
   // 双击组件项 -> 画布中心新增（Palette 构造时 canvas 还没创建，用闭包延迟取）
   palette.onAdd = (type) => canvas.addElementAtCenter(type);
+  // 可变的 override 对象：setConfig 原地改写后重绘面板
+  const overrides: SchemaOverrides = { ...(options.schemaOverrides ?? {}) };
   const props = new PropertyPanel(doc, {
     registry,
     stack,
     dataFields: Object.keys(doc.data),
+    fontList: options.fontList,
+    schemaOverrides: overrides,
+    onImageChoose: options.onImageChoose,
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;
@@ -112,22 +207,36 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   }
 
   // 文档变更 -> 重绘画布 + 属性面板 + 按钮态
-  doc.onChange(() => {
+  doc.onChange((tpl) => {
     canvas.render();
-    props.show(canvas.selected);
+    const all = canvas.selectedAll;
+    props.show(all.length > 1 ? all : canvas.selected);
     refreshButtons();
-    statusEl.textContent = '已修改';
+    statusEl.textContent = canvas.statusHint || '已修改';
+    canvas.statusHint = '';
+    designer.onDataChanged?.('update', JSON.stringify(tpl));
   });
 
-  // 画布选中变化 -> 属性面板
-  const originalSelect = canvas.select.bind(canvas);
-  canvas.select = (handle) => {
-    originalSelect(handle);
-    props.show(handle);
+  // 画布选中变化 -> 属性面板（多选时显示批量面板）
+  const syncSelection = (handle: ElementHandle | null) => {
+    const all = canvas.selectedAll;
+    props.show(all.length > 1 ? all : handle);
   };
+  canvas.onSelectionChange = syncSelection;
 
   // 属性面板删除按钮 -> 画布删除（复用画布的选中态处理）
   props.onDelete = () => canvas.deleteSelected();
+  // 属性面板批量改属性：多选时每个元素一条 SetOptionCommand
+  props.onBatchChange = (key, value, target) => {
+    const all = canvas.selectedAll;
+    if (all.length <= 1) return; // 单元素面板已自己处理
+    const elements = all.map((h) => h.element);
+    const from = elements.map((el) => {
+      const bag = target === 'typeOptions' ? (el.printElementType ?? {}) : el.options;
+      return (bag as Record<string, unknown>)[key];
+    });
+    stack.execute(new MultiSetOptionCommand(doc, elements, key, from, value, target));
+  };
 
   // 工具栏
   const designer: Designer = {
@@ -144,6 +253,79 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     },
     setPanel: (index) => canvas.setPanel(index),
     deleteSelected: () => canvas.deleteSelected(),
+    // O1 多选 / 对齐分布
+    selectAll: () => canvas.selectAll(),
+    getSelected: () => canvas.selectedAll.map((h) => h.element),
+    align: (mode) => canvas.align(mode),
+    distribute: (axis) => canvas.distribute(axis),
+    space: (axis, gap) => canvas.space(axis, gap),
+    nudge: (dx, dy) => canvas.nudge(dx, dy),
+    // O2 纸张
+    setPaper: (widthMm, heightMm, panelIndex = 0) => {
+      const panel = doc.panelAt(panelIndex);
+      if (!panel) return;
+      stack.execute(new SetPaperCommand(doc, panel, { width: widthMm, height: heightMm }));
+    },
+    applyPaperPreset: (name, panelIndex = 0) => {
+      const size = PAPER_PRESETS[name];
+      const panel = doc.panelAt(panelIndex);
+      if (!size || !panel) return;
+      stack.execute(new SetPaperCommand(doc, panel, size));
+    },
+    rotatePaper: (panelIndex = 0) => {
+      const panel = doc.panelAt(panelIndex);
+      if (!panel) return;
+      stack.execute(new RotatePaperCommand(doc, panel));
+    },
+    setGuides: (opts) => canvas.setGuides(opts),
+    // O3 导入 / 清空
+    importTemplate: (input) => {
+      try {
+        const tpl = typeof input === 'string' ? (JSON.parse(input) as LegacyTemplate) : input;
+        if (!tpl || !Array.isArray(tpl.panels)) throw new Error('模板缺少 panels 数组');
+        stack.execute(new ReplaceDocumentCommand(doc, tpl.panels));
+        canvas.setPanel(0);
+      } catch (e) {
+        designer.onError?.(e);
+      }
+    },
+    clear: () => {
+      const panel = doc.panelAt(0);
+      stack.execute(new ReplaceDocumentCommand(doc, [{
+        width: panel?.width ?? 210,
+        height: panel?.height ?? 297,
+        printElements: [],
+      }]));
+      canvas.setPanel(0);
+    },
+    // O6 复制粘贴
+    copy: () => canvas.copy(),
+    paste: () => canvas.paste(),
+    // O7 公共 API
+    selectByField: (field) => {
+      const panel = doc.panelAt(0);
+      const hits = (panel?.printElements ?? []).filter((el) => el.options.field === field);
+      canvas.selectElements(hits);
+    },
+    updateOption: (key, value) => {
+      const all = canvas.selectedAll;
+      if (!all.length) return;
+      const elements = all.map((h) => h.element);
+      const from = elements.map((el) => (el.options as Record<string, unknown>)[key]);
+      stack.execute(new MultiSetOptionCommand(doc, elements, key, from, value, 'options'));
+    },
+    setConfig: (type, override) => {
+      if (override === null) delete overrides[type];
+      else overrides[type] = override;
+      // 重绘当前属性面板使改写立即生效
+      const all = canvas.selectedAll;
+      props.show(all.length > 1 ? all : canvas.selected);
+    },
+    setFontList: (fonts) => {
+      props.setFontList(fonts);
+    },
+    onDataChanged: undefined,
+    onError: undefined,
     onPreview: undefined,
     destroy: () => {
       window.removeEventListener('keydown', onKey);
@@ -168,21 +350,83 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     statusEl.textContent = '已保存';
   });
 
-  // 键盘：Delete 删除、Ctrl+Z 撤销、Ctrl+Shift+Z / Ctrl+Y 重做
+  // O1 对齐 / 分布 / 间距
+  const alignButtons: Record<string, AlignMode> = {
+    al: 'left', ac: 'hcenter', ar: 'right', at: 'top', av: 'vcenter', ab: 'bottom',
+  };
+  for (const [act, mode] of Object.entries(alignButtons)) {
+    root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.addEventListener('click', () => designer.align(mode));
+  }
+  root.querySelector<HTMLButtonElement>('[data-act="dh"]')!.addEventListener('click', () => designer.distribute('h'));
+  root.querySelector<HTMLButtonElement>('[data-act="dv"]')!.addEventListener('click', () => designer.distribute('v'));
+  root.querySelector<HTMLButtonElement>('[data-act="sh"]')!.addEventListener('click', () => designer.space('h'));
+  root.querySelector<HTMLButtonElement>('[data-act="sv"]')!.addEventListener('click', () => designer.space('v'));
+
+  // O2 纸张
+  root.querySelector<HTMLSelectElement>('[data-act="paper"]')!.addEventListener('change', (e) => {
+    designer.applyPaperPreset((e.target as HTMLSelectElement).value);
+  });
+  root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper());
+  root.querySelector<HTMLInputElement>('[data-act="grid"]')!.addEventListener('change', (e) => {
+    designer.setGuides({ grid: (e.target as HTMLInputElement).checked });
+  });
+  root.querySelector<HTMLInputElement>('[data-act="ruler"]')!.addEventListener('change', (e) => {
+    designer.setGuides({ ruler: (e.target as HTMLInputElement).checked });
+  });
+
+  // O3 导入 / 清空
+  root.querySelector<HTMLButtonElement>('[data-act="import"]')!.addEventListener('click', () => {
+    const raw = window.prompt('粘贴模板 JSON：');
+    if (raw) designer.importTemplate(raw);
+  });
+  root.querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener('click', () => {
+    if (window.confirm('清空画布？可用撤销恢复。')) designer.clear();
+  });
+
+  // 键盘：Delete/Ctrl+Z/Y、方向键微调、Ctrl+A/C/V
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
-    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      || (e.target as HTMLElement)?.isContentEditable;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) stack.redo(); else stack.undo();
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+    if (mod && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       stack.redo();
       return;
     }
-    if (!typing && (e.key === 'Delete' || e.key === 'Backspace')) {
+    if (typing) return;
+    if (mod && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      designer.selectAll();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      designer.copy();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      designer.paste();
+      return;
+    }
+    // 方向键微调：默认 1.5pt，Shift 加速到 10 倍
+    const step = e.shiftKey ? 15 : 1.5;
+    const arrows: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+    };
+    const delta = arrows[e.key];
+    if (delta) {
+      e.preventDefault();
+      designer.nudge(delta[0], delta[1]);
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       canvas.deleteSelected();
     }
@@ -205,6 +449,10 @@ export const TOOLBAR_CSS = `
 .hp-designer-toolbar button:hover:not(:disabled) { border-color: #1f6feb; }
 .hp-designer-toolbar button:disabled { opacity: .45; cursor: default; }
 .hp-designer-toolbar button.hp-designer-save { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.hp-designer-toolbar select, .hp-designer-toolbar .hp-designer-align button { font: inherit; padding: 3px 6px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; }
+.hp-designer-sep { width: 1px; height: 20px; background: #e3e6ea; }
+.hp-designer-align { display: inline-flex; gap: 2px; }
+.hp-designer-check { display: inline-flex; align-items: center; gap: 3px; color: #4b5563; font-size: 12px; }
 .hp-designer-zoom { display: inline-flex; align-items: center; gap: 4px; }
 .hp-designer-zoom-val { min-width: 44px; text-align: center; color: #4b5563; }
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }

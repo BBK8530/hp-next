@@ -18,10 +18,23 @@ import {
   DesignerDocument,
   MoveCommand,
   SetOptionCommand,
+  MultiMoveCommand,
+  MultiSetOptionCommand,
+  CopyElementsCommand,
+  ReplaceDocumentCommand,
+  SetPaperCommand,
+  RotatePaperCommand,
+  RotateCommand,
+  boundsOf,
+  alignRects,
+  distributeRects,
+  spaceRects,
+  applySchemaOverride,
   snapRect,
   pxToPt,
   ptToPx,
 } from '@hp/designer';
+import type { Rect } from '@hp/designer';
 
 const emptyTpl = (): LegacyTemplate => ({
   panels: [{ width: 210, height: 297, printElements: [] }],
@@ -187,5 +200,242 @@ describe('内置元素的设计器元数据契约', () => {
     for (const t of ['rect', 'oval']) {
       expect(keys(t), `${t} 缺少填充色属性`).toContain('backgroundColor');
     }
+  });
+});
+
+// ============================================================================
+// 对照表 O1-O4：多选对齐 / 纸张 / 导入清空 / 键盘微调 的纯逻辑验证
+// ============================================================================
+
+const rect = (left: number, top: number, width = 20, height = 10): Rect =>
+  ({ left, top, width, height });
+
+describe('O1 对齐 / 分布 / 间距算法', () => {
+  const boxes = [rect(0, 0), rect(80, 40), rect(180, 100, 40, 20)];
+
+  it('包围盒取所有元素的外延', () => {
+    const b = boundsOf(boxes);
+    expect(b).toEqual({ left: 0, top: 0, right: 220, bottom: 120, width: 220, height: 120 });
+  });
+
+  it('左 / 右 / 水平居中对齐到选区边界', () => {
+    expect(alignRects(boxes, 'left').map((r) => r.left)).toEqual([0, 0, 0]);
+    expect(alignRects(boxes, 'right').map((r) => r.left)).toEqual([200, 200, 180]);
+    // hcenter: (220-20)/2=100, (220-20)/2=100, (220-40)/2=90
+    expect(alignRects(boxes, 'hcenter').map((r) => r.left)).toEqual([100, 100, 90]);
+  });
+
+  it('上 / 下 / 垂直居中对齐到选区边界', () => {
+    expect(alignRects(boxes, 'top').map((r) => r.top)).toEqual([0, 0, 0]);
+    expect(alignRects(boxes, 'bottom').map((r) => r.top)).toEqual([110, 110, 100]);
+    // vcenter: (120-10)/2=55, (120-10)/2=55, (120-20)/2=50
+    expect(alignRects(boxes, 'vcenter').map((r) => r.top)).toEqual([55, 55, 50]);
+  });
+
+  it('重叠元素保持自身横/纵坐标不被对齐轴改动', () => {
+    expect(alignRects(boxes, 'left').map((r) => r.top)).toEqual([0, 40, 100]);
+    expect(alignRects(boxes, 'top').map((r) => r.left)).toEqual([0, 80, 180]);
+  });
+
+  it('水平分散：首尾中心不动，中间等距', () => {
+    const three = [rect(0, 0), rect(10, 0), rect(100, 0)];
+    const out = distributeRects(three, 'h');
+    // 首中心 10，尾中心 110，步长 50 => 中间中心 60 => left 50
+    expect(out[0]!.left).toBe(0);
+    expect(out[2]!.left).toBe(100);
+    expect(out[1]!.left).toBe(50);
+    // 纵向坐标不动
+    expect(out.map((r) => r.top)).toEqual([0, 0, 0]);
+  });
+
+  it('少于 3 个元素分散无变化', () => {
+    const two = [rect(0, 0), rect(50, 0)];
+    expect(distributeRects(two, 'h')).toEqual([{ left: 0, top: 0 }, { left: 50, top: 0 }]);
+  });
+
+  it('垂直等间距：以最上元素为锚，gap=10', () => {
+    const col = [rect(0, 0, 20, 10), rect(0, 80, 20, 10), rect(0, 200, 20, 10)];
+    const out = spaceRects(col, 'v', 10);
+    expect(out.map((r) => r.top)).toEqual([0, 20, 40]);
+    expect(out.map((r) => r.left)).toEqual([0, 0, 0]);
+  });
+
+  it('不修改入参', () => {
+    const input = boxes.map((r) => ({ ...r }));
+    alignRects(input, 'left');
+    distributeRects(input, 'h');
+    spaceRects(input, 'h', 10);
+    expect(input).toEqual(boxes);
+  });
+});
+
+describe('O1 批量命令', () => {
+  const mkEls = () => [
+    { options: { left: 0, top: 0, width: 20, height: 10 }, printElementType: { type: 'text' } },
+    { options: { left: 80, top: 40, width: 20, height: 10 }, printElementType: { type: 'text' } },
+  ];
+
+  it('MultiMoveCommand 一次撤销回退所有元素', () => {
+    const { doc, stack } = makeDoc();
+    const els = mkEls();
+    doc.panelAt(0)!.printElements = els;
+    const from = els.map((e) => rect(Number(e.options.left), Number(e.options.top)));
+    const to = [rect(10, 10), rect(90, 50)];
+    stack.execute(new MultiMoveCommand(doc, els, from, to));
+    expect(els.map((e) => e.options.left)).toEqual([10, 90]);
+    stack.undo();
+    expect(els.map((e) => e.options.left)).toEqual([0, 80]);
+    expect(els.map((e) => e.options.top)).toEqual([0, 40]);
+  });
+
+  it('MultiMoveCommand 连续操作合并：一次撤销回到起点', () => {
+    const { doc, stack } = makeDoc();
+    const els = mkEls();
+    stack.execute(new MultiMoveCommand(doc, els, [rect(0, 0), rect(80, 40)], [rect(5, 5), rect(85, 45)]));
+    stack.execute(new MultiMoveCommand(doc, els, [rect(5, 5), rect(85, 45)], [rect(9, 9), rect(89, 49)]));
+    expect(els[0]!.options.left).toBe(9);
+    stack.undo();
+    expect(els[0]!.options.left).toBe(0);
+  });
+
+  it('MultiSetOptionCommand 批量改属性并整体撤销', () => {
+    const { doc, stack } = makeDoc();
+    const els = mkEls();
+    stack.execute(new MultiSetOptionCommand(doc, els, 'fontSize', [undefined, undefined], 14));
+    expect(els.map((e) => e.options.fontSize)).toEqual([14, 14]);
+    stack.undo();
+    expect(els[0]!.options.fontSize).toBeUndefined();
+  });
+
+  it('RotateCommand 连续旋转合并，撤销回到初始角度', () => {
+    const { doc, stack } = makeDoc();
+    const el = mkEls()[0]!;
+    el.options.rotate = 0;
+    stack.execute(new RotateCommand(doc, el, 0, 5));
+    stack.execute(new RotateCommand(doc, el, 5, 10));
+    expect(el.options.rotate).toBe(10);
+    stack.undo();
+    expect(el.options.rotate).toBe(0);
+  });
+});
+
+describe('O2 纸张命令', () => {
+  it('SetPaperCommand 改宽高，撤销恢复', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    stack.execute(new SetPaperCommand(doc, panel, { width: 297, height: 210 }));
+    expect([panel.width, panel.height]).toEqual([297, 210]);
+    stack.undo();
+    expect([panel.width, panel.height]).toEqual([210, 297]);
+  });
+
+  it('RotatePaperCommand 交换宽高并重排元素，撤销完全还原', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    const el = { options: { left: 10, top: 20, width: 100, height: 40 }, printElementType: { type: 'text' } };
+    panel.printElements = [el];
+    const before = { left: 10, top: 20, width: 100, height: 40 };
+    stack.execute(new RotatePaperCommand(doc, panel));
+    expect([panel.width, panel.height]).toEqual([297, 210]);
+    // x'=H-(y+h)=297-(20+40)=237, y'=x=10, w'=40, h'=100
+    expect(el.options.left).toBe(237);
+    expect(el.options.top).toBe(10);
+    expect(el.options.width).toBe(40);
+    expect(el.options.height).toBe(100);
+    stack.undo();
+    expect([panel.width, panel.height]).toEqual([210, 297]);
+    expect(el.options.left).toBe(before.left);
+    expect(el.options.top).toBe(before.top);
+    expect(el.options.width).toBe(before.width);
+    expect(el.options.height).toBe(before.height);
+  });
+});
+
+describe('O3 导入 / 清空命令', () => {
+  it('ReplaceDocumentCommand 整份替换 + 撤销还原（元素引用稳定）', () => {
+    const { doc, stack } = makeDoc();
+    const old = { options: { left: 1 }, printElementType: { type: 'text' } };
+    doc.panelAt(0)!.printElements = [old];
+    const imported = [{ width: 100, height: 100, printElements: [{ options: { left: 5 }, printElementType: { type: 'seal' } }] }];
+    stack.execute(new ReplaceDocumentCommand(doc, imported));
+    // 数组引用保持稳定（外部持有的引用不失效），内容被替换
+    expect(doc.panels[0]!.width).toBe(100);
+    expect(doc.panels[0]!.printElements![0]!.printElementType.type).toBe('seal');
+    stack.undo();
+    expect(doc.panels[0]!.printElements![0]).toBe(old);
+  });
+
+  it('清空画布等价于替换为空面板数组，可撤销', () => {
+    const { doc, stack } = makeDoc();
+    const el = { options: { left: 1 }, printElementType: { type: 'text' } };
+    doc.panelAt(0)!.printElements = [el];
+    stack.execute(new ReplaceDocumentCommand(doc, [{ width: 210, height: 297, printElements: [] }]));
+    expect(doc.panels[0]!.printElements).toHaveLength(0);
+    stack.undo();
+    expect(doc.panels[0]!.printElements![0]).toBe(el);
+  });
+});
+
+describe('O6 复制粘贴命令', () => {
+  it('CopyElementsCommand 深拷贝 + 偏移 10pt，撤销移除', () => {
+    const { doc, stack } = makeDoc();
+    const src = { options: { left: 10, top: 20, width: 50, height: 20 }, printElementType: { type: 'text' } };
+    const panel = doc.panelAt(0)!;
+    panel.printElements = [src];
+    stack.execute(new CopyElementsCommand(doc, panel, [src]));
+    expect(panel.printElements).toHaveLength(2);
+    const pasted = panel.printElements![1]!;
+    expect(pasted).not.toBe(src);
+    expect(pasted.options.left).toBe(20);
+    expect(pasted.options.top).toBe(30);
+    stack.undo();
+    expect(panel.printElements).toHaveLength(1);
+    stack.redo();
+    expect(panel.printElements).toHaveLength(2);
+    expect(panel.printElements![1]).toBe(pasted);
+  });
+});
+
+describe('O9 setConfig 运行时 schema 改写', () => {
+  const schema: import('@hp/core').SchemaNode[] = [
+    { kind: 'field', key: 'a', label: 'A', control: { type: 'text' } },
+    { kind: 'group', title: 'G', children: [
+      { kind: 'field', key: 'b', label: 'B', control: { type: 'text' } },
+      { kind: 'field', key: 'c', label: 'C', control: { type: 'text' } },
+    ] },
+  ];
+
+  it('无 override 时原样返回', () => {
+    expect(applySchemaOverride('text', schema, undefined)).toBe(schema);
+  });
+
+  it('隐藏字段（含 group 内的）', () => {
+    const out = applySchemaOverride('text', schema, { text: { hide: ['a', 'c'] } });
+    const keys = JSON.stringify(out);
+    expect(keys).not.toContain('"key":"a"');
+    expect(keys).not.toContain('"key":"c"');
+    expect(keys).toContain('"key":"b"');
+  });
+
+  it('替换字段 label / control', () => {
+    const out = applySchemaOverride('text', schema, {
+      text: { replace: { a: { label: '新A', control: { type: 'number', step: 1 } } } },
+    });
+    expect((out[0] as { label: string }).label).toBe('新A');
+    expect((out[0] as { control: { type: string } }).control.type).toBe('number');
+  });
+
+  it('追加新字段', () => {
+    const out = applySchemaOverride('text', schema, {
+      text: { add: [{ kind: 'field', key: 'z', label: 'Z', control: { type: 'color' } }] },
+    });
+    expect(out).toHaveLength(3);
+    expect(JSON.stringify(out[2])).toContain('"key":"z"');
+  });
+
+  it('不改入参', () => {
+    applySchemaOverride('text', schema, { text: { hide: ['a'] } });
+    expect(schema).toHaveLength(2);
+    expect((schema[0] as { key: string }).key).toBe('a');
   });
 });

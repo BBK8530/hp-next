@@ -11,6 +11,7 @@ import {
   type SchemaNode,
 } from '@hp/core';
 import { SetOptionCommand, type CommandStack, type OptionTarget } from './commands.js';
+import { applySchemaOverride, type SchemaOverrides } from './config.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 
 /** 少数旧属性实际写在 printElementType 上（如分组函数），面板按 key 决定写入位置 */
@@ -24,13 +25,23 @@ export interface PropertyPanelOptions {
   stack: CommandStack;
   /** 打印数据的顶层字段，供 field-picker 候选 */
   dataFields: string[];
+  /** 字体候选列表（旧引擎 setFontList），font 控件用 datalist 呈现 */
+  fontList?: string[];
+  /** 运行时 schema 改写（旧引擎 setConfig）：隐藏/重写/新增属性项 */
+  schemaOverrides?: SchemaOverrides;
+  /** 图片选择回调（旧引擎 onImageChooseClick）：返回图片 URL 写回 src */
+  onImageChoose?: () => string | null | Promise<string | null>;
   /** 属性面板删除按钮 -> 交给画布执行（负责选中态与相邻选中） */
   onDelete?: (handle: ElementHandle) => void;
+  /** 多选批量改属性：外层用 MultiSetOptionCommand 落盘 */
+  onBatchChange?: (key: string, value: unknown, target: OptionTarget) => void;
 }
 
 export class PropertyPanel {
   readonly el: HTMLDivElement;
   private current: ElementHandle | null = null;
+  private currentAll: ElementHandle[] = [];
+  private fontListSeq = 0;
 
   constructor(
     private doc: DesignerDocument,
@@ -40,14 +51,33 @@ export class PropertyPanel {
     this.el.className = 'hp-designer-props';
   }
 
-  /** 选中元素变化时重绘面板 */
-  show(handle: ElementHandle | null): void {
-    this.current = handle;
+  /** 选中元素变化时重绘面板；传数组表示多选批量面板 */
+  show(handle: ElementHandle | null | ElementHandle[]): void {
+    if (Array.isArray(handle)) {
+      this.currentAll = handle;
+      this.current = handle.length ? handle[handle.length - 1]! : null;
+    } else {
+      this.current = handle;
+      this.currentAll = handle ? [handle] : [];
+    }
+    this.render();
+  }
+
+  set onBatchChange(cb: PropertyPanelOptions['onBatchChange']) {
+    this.opts.onBatchChange = cb;
+  }
+
+  setFontList(fonts: string[]): void {
+    this.opts.fontList = fonts;
     this.render();
   }
 
   render(): void {
     const handle = this.current;
+    if (this.currentAll.length > 1) {
+      this.renderMulti();
+      return;
+    }
     if (!handle) {
       this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
         <div class="hp-designer-props-empty">选中画布中的元素以编辑属性</div>`;
@@ -70,7 +100,12 @@ export class PropertyPanel {
     };
     this.el.appendChild(this.groupNode(layout, handle));
 
-    for (const node of def?.schema ?? []) {
+    const schema = applySchemaOverride(
+      String(handle.element.printElementType?.type ?? ''),
+      def?.schema ?? [],
+      this.opts.schemaOverrides,
+    );
+    for (const node of schema) {
       this.el.appendChild(this.groupNode(node, handle));
     }
 
@@ -91,15 +126,60 @@ export class PropertyPanel {
     this.opts.onDelete = cb;
   }
 
+  /** 多选批量面板：只显示共有属性，改动经 onBatchChange 写回每个元素 */
+  private renderMulti(): void {
+    const n = this.currentAll.length;
+    this.el.innerHTML = `<div class="hp-designer-pane-title">属性（${n} 个元素）</div>
+      <div class="hp-designer-props-empty" style="padding:8px">批量修改会应用到全部 ${n} 个元素</div>`;
+
+    const batchFields: Array<{ key: string; label: string; control: Control }> = [
+      { key: 'fontSize', label: '字号', control: { type: 'number', step: 1, suffix: 'pt' } },
+      { key: 'color', label: '颜色', control: { type: 'color' } },
+      { key: 'fontFamily', label: '字体', control: { type: 'font' } },
+      { key: 'left', label: 'X', control: { type: 'number', step: 0.5, suffix: 'pt' } },
+      { key: 'top', label: 'Y', control: { type: 'number', step: 0.5, suffix: 'pt' } },
+    ];
+    const box = document.createElement('div');
+    box.className = 'hp-designer-field-group';
+    for (const f of batchFields) {
+      const row = document.createElement('div');
+      row.className = 'hp-designer-field';
+      const lab = document.createElement('label');
+      lab.textContent = f.label;
+      row.appendChild(lab);
+      // 批量值取第一个元素的当前值作为占位（不改变元素）
+      const first = this.currentAll[0]!.element.options as Record<string, unknown>;
+      const control = this.controlOf(f.key, f.control, first[f.key], first, this.currentAll[0]!, true);
+      row.appendChild(control);
+      box.appendChild(row);
+    }
+    this.el.appendChild(box);
+
+    const del = document.createElement('button');
+    del.className = 'hp-designer-props-delete';
+    del.textContent = `删除这 ${n} 个元素`;
+    del.addEventListener('click', () => this.opts.onDelete?.(this.currentAll[0]!));
+    this.el.appendChild(del);
+  }
+
   private groupNode(node: SchemaNode, handle: ElementHandle): HTMLElement {
     if (node.kind === 'group') {
       const box = document.createElement('div');
       box.className = 'hp-designer-field-group';
       const h = document.createElement('div');
-      h.className = 'hp-designer-field-group-title';
-      h.textContent = node.title;
+      h.className = 'hp-designer-field-group-title hp-designer-foldable';
+      h.textContent = `▾ ${node.title}`;
+      const children = document.createElement('div');
+      children.className = 'hp-designer-field-group-body';
+      for (const child of node.children) children.appendChild(this.groupNode(child, handle));
+      let folded = false;
+      h.addEventListener('click', () => {
+        folded = !folded;
+        h.textContent = `${folded ? '▸' : '▾'} ${node.title}`;
+        children.style.display = folded ? 'none' : '';
+      });
       box.appendChild(h);
-      for (const child of node.children) box.appendChild(this.groupNode(child, handle));
+      box.appendChild(children);
       return box;
     }
     if (node.kind === 'custom') {
@@ -148,9 +228,14 @@ export class PropertyPanel {
     value: unknown,
     bag: Record<string, unknown>,
     handle: ElementHandle,
+    batch = false,
   ): HTMLElement {
     const target: OptionTarget = TYPE_OPTION_KEYS.has(key) ? 'typeOptions' : 'options';
     const commit = (v: unknown) => {
+      if (batch) {
+        this.opts.onBatchChange?.(key, v, target);
+        return;
+      }
       this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, key, bag[key], v, target));
       bag[key] = v;
     };
@@ -189,6 +274,29 @@ export class PropertyPanel {
           }
           commit(v);
         });
+        // 图片 src：宿主提供 onImageChoose 时加"选择"按钮（旧引擎 onImageChooseClick）
+        if (key === 'src' && this.opts.onImageChoose) {
+          const wrap = document.createElement('div');
+          wrap.className = 'hp-designer-src-wrap';
+          wrap.appendChild(input);
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.className = 'hp-designer-pick';
+          pick.textContent = '选择…';
+          pick.addEventListener('click', async () => {
+            try {
+              const url = await this.opts.onImageChoose!();
+              if (url) {
+                (input as HTMLInputElement).value = url;
+                commit(url);
+              }
+            } catch (e) {
+              this.opts.stack && console.error('图片选择失败', e);
+            }
+          });
+          wrap.appendChild(pick);
+          return wrap;
+        }
         return input;
       }
       case 'number': {
@@ -250,6 +358,24 @@ export class PropertyPanel {
         input.type = 'text';
         input.value = value === undefined ? '' : String(value);
         input.placeholder = '如 Microsoft YaHei, sans-serif';
+        const fonts = this.opts.fontList ?? [];
+        if (fonts.length) {
+          const id = `hp-designer-fonts-${this.fontListSeq++}`;
+          input.setAttribute('list', id);
+          const dl = document.createElement('datalist');
+          dl.id = id;
+          for (const f of fonts) {
+            const o = document.createElement('option');
+            o.value = f;
+            dl.appendChild(o);
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'hp-designer-font-wrap';
+          wrap.appendChild(input);
+          wrap.appendChild(dl);
+          input.addEventListener('change', () => commit(input.value));
+          return wrap;
+        }
         input.addEventListener('change', () => commit(input.value));
         return input;
       }
@@ -293,6 +419,11 @@ export const PROPS_CSS = `
 .hp-designer-props-type { color: #6b7280; margin-bottom: 8px; }
 .hp-designer-field-group { border-top: 1px solid #eef0f2; padding: 8px 0; }
 .hp-designer-field-group-title { color: #6b7280; font-weight: 600; margin-bottom: 6px; }
+.hp-designer-field-group-title.hp-designer-foldable { cursor: pointer; user-select: none; }
+.hp-designer-font-wrap { flex: 1; display: flex; min-width: 0; }
+.hp-designer-src-wrap { flex: 1; display: flex; gap: 4px; min-width: 0; }
+.hp-designer-src-wrap input { flex: 1; min-width: 0; }
+.hp-designer-pick { padding: 3px 6px; font: inherit; border: 1px solid #d7dce3; border-radius: 4px; background: #fafbfc; cursor: pointer; white-space: nowrap; }
 .hp-designer-field { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .hp-designer-field > label { flex: 0 0 62px; color: #4b5563; }
 .hp-designer-field input[type=text], .hp-designer-field input[type=number], .hp-designer-field select,

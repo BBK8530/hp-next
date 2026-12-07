@@ -82,5 +82,6 @@ previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
 
 console.table(list.map((f) => f.id));
 
-// 调试/验收入口：暴露实时模板引用，便于自动化断言属性写回
-(window as unknown as { __designerTemplate?: LegacyTemplate }).__designerTemplate = designer.template;
+// 调试/验收入口：暴露实时模板引用与 designer 实例，便于自动化断言属性写回
+(window as unknown as { __designerTemplate?: LegacyTemplate; __designer?: typeof designer }).__designerTemplate = designer.template;
+(window as unknown as { __designer?: typeof designer }).__designer = designer;

@@ -190,8 +190,24 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
   补齐边框三件套，`rect` / `oval` 另补旧引擎的 `backgroundColor` 填充色；
   `tests/designer.test.ts` 新增元数据契约测试防回归。
 
-**第一版未做**：多选、对齐分布、标尺、右键菜单、删除整页/批量清空、多面板切换 UI、
+**对照表 O1~O10 已补齐**（详见 `DESIGNER-COMPARISON.md`）：
+- O1 多选（Ctrl/⌘ 点选 + 框选）+ 6 向对齐 + 2 向分散 + 2 向间距 + 批量属性面板：
+  `align.ts` 纯算法 + `MultiMoveCommand` 批量落盘，对齐结果钳制在纸张内。
+- O2 纸张预设 A3~B5 + 自定义宽高 + 旋转纸张（几何映射重排元素）+ 网格/标尺开关（纯 overlay）。
+- O3 模板 JSON 导入（带校验，坏 JSON 走 `onError`）+ 清空画布，均走命令栈可撤销。
+- O4 方向键微调 1.5pt / Shift 15pt + Ctrl+A/C/V。
+- O5 旋转手柄（overlay 第 9 手柄 + `RotateCommand`）；O6 复制粘贴（深拷贝 + +10pt）。
+- O7 公共 API：`getSelected` / `selectAll` / `selectByField` / `updateOption` / `onDataChanged` / `onError`。
+- O8 属性面板分组折叠 + 字体列表（`datalist`）；O9 `setConfig` schema 改写（hide/replace/add）；
+  O10 图片选择回调 `onImageChoose`。
+- 验证：236 单测全绿、`tools/designer-enhanced.mjs` 21 项端到端全绿、golden 坐标误差 0。
+- 功能点覆盖率从 23✅/60 提升到 48✅/60（详见对照表总览）。
+
+**仍未做（本轮明确不做）**：右键菜单、多面板切换 UI、i18n、逐元素 `draggable` 锁定、
+`willOutOfBounds` 开关、QT 唯一 field 模式、外部容器选择器、页眉页脚线、页码双击、水印；
 `coordinate` / `widthHeight` / `optionsGroup` 等更细的设计器专用控件。
+**O11 矢量 PDF 评估不做**：当前光栅 PDF 够用，矢量 PDF 需 DOM→PDF 绘图指令翻译 + 中文字体子集嵌入，
+属渲染层独立工程，与设计器交互无关。
 
 **仍属设计器专用、渲染无关（未做）**：`pageBreak`、`showInPage`、`unShowInPage`、`axis`、
 `dataType`、`orient`、`panelPaperRule`、`panelPageRule`、`panelLayoutOptions`
