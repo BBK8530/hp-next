@@ -1,10 +1,17 @@
 {
-  "generatedAt": "2026-12-07T07:01:45.675Z",
+  "generatedAt": "2026-12-07T11:22:14.400Z",
   "report": [
     {
       "id": "all-elements",
       "ok": true,
       "bytes": 10772,
+      "elements": 49,
+      "papers": 2
+    },
+    {
+      "id": "group-demo",
+      "ok": true,
+      "bytes": 7667,
       "elements": 49,
       "papers": 2
     },
@@ -32,14 +39,14 @@
     {
       "id": "template3",
       "ok": true,
-      "bytes": 17546,
+      "bytes": 17550,
       "elements": 33,
       "papers": 2
     },
     {
       "id": "template4",
       "ok": true,
-      "bytes": 24596,
+      "bytes": 24597,
       "elements": 58,
       "papers": 2
     },
@@ -60,7 +67,7 @@
     {
       "id": "template7",
       "ok": true,
-      "bytes": 252952,
+      "bytes": 252568,
       "elements": 656,
       "papers": 16
     },

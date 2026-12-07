@@ -55,6 +55,12 @@ export interface RenderContext {
    * 需改走异步 plan/resolve（M4 预留）。
    */
   compile?: (source: string) => ((...args: unknown[]) => unknown) | undefined;
+  /**
+   * 元素类型级配置（旧模板的 `printElementType`）。
+   * 旧引擎把 `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在**这里**，
+   * 而不是 `options` —— 实测：只写在 options 里旧引擎完全不分组，写到 printElementType 才生效。
+   */
+  typeOptions?: Record<string, unknown>;
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
 }

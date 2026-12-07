@@ -1,0 +1,76 @@
+{
+  "rows": [
+    {
+      "dept": "研发部",
+      "name": "张伟",
+      "amount": 1250,
+      "note": "含税"
+    },
+    {
+      "dept": "市场部",
+      "name": "李娜",
+      "amount": 2500,
+      "note": ""
+    },
+    {
+      "dept": "财务部",
+      "name": "王强",
+      "amount": 3750,
+      "note": ""
+    },
+    {
+      "dept": "研发部",
+      "name": "刘洋",
+      "amount": 5000,
+      "note": ""
+    },
+    {
+      "dept": "市场部",
+      "name": "陈静",
+      "amount": 6250,
+      "note": "含税"
+    },
+    {
+      "dept": "财务部",
+      "name": "杨帆",
+      "amount": 7500,
+      "note": ""
+    },
+    {
+      "dept": "研发部",
+      "name": "赵敏",
+      "amount": 8750,
+      "note": ""
+    },
+    {
+      "dept": "市场部",
+      "name": "周涛",
+      "amount": 10000,
+      "note": ""
+    },
+    {
+      "dept": "财务部",
+      "name": "吴磊",
+      "amount": 11250,
+      "note": "含税"
+    },
+    {
+      "dept": "研发部",
+      "name": "徐丽",
+      "amount": 12500,
+      "note": ""
+    },
+    {
+      "dept": "市场部",
+      "name": "孙浩",
+      "amount": 13750,
+      "note": ""
+    },
+    {
+      "dept": "财务部",
+      "name": "马超",
+      "amount": 15000,
+      "note": ""
+    }
+  ]
+}

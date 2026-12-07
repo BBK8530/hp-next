@@ -1,0 +1,89 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "width": 210,
+      "height": 297,
+      "paperHeader": 49.5,
+      "paperFooter": 780,
+      "paperNumberLeft": 0,
+      "paperNumberTop": 0,
+      "printElements": [
+        {
+          "options": {
+            "left": 40,
+            "top": 12,
+            "width": 515,
+            "height": 20,
+            "title": "按部门分组的人员费用明细",
+            "fontSize": 14,
+            "fontWeight": "700",
+            "hideTitle": true,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text"
+          }
+        },
+        {
+          "options": {
+            "left": 40,
+            "top": 60,
+            "width": 515,
+            "height": 60,
+            "field": "rows",
+            "fontSize": 9,
+            "cellPadding": 2,
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "last",
+            "tableBodyRowHeight": 22,
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "width": 50,
+                  "checked": true,
+                  "tableTextType": "sequence"
+                },
+                {
+                  "title": "部门",
+                  "field": "dept",
+                  "width": 110,
+                  "checked": true
+                },
+                {
+                  "title": "姓名",
+                  "field": "name",
+                  "width": 110,
+                  "checked": true
+                },
+                {
+                  "title": "金额",
+                  "field": "amount",
+                  "width": 130,
+                  "checked": true,
+                  "align": "right",
+                  "tableSummary": "sum"
+                },
+                {
+                  "title": "备注",
+                  "field": "note",
+                  "width": 115,
+                  "checked": true
+                }
+              ]
+            ],
+            "groupFormatter": "function(colTotal, tableData, printData, groupData){ return '<b>' + groupData.dept + '</b>（' + groupData.rows.length + ' 人）' }",
+            "groupFooterFormatter": "function(colTotal, tableData, printData, groupData){ var s = 0; groupData.rows.forEach(function(r){ s += Number(r.amount) }); return '小计：' + s.toFixed(2) }"
+          },
+          "printElementType": {
+            "type": "table",
+            "groupFields": [
+              "dept"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

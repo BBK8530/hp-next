@@ -399,7 +399,7 @@ export async function layoutTemplate(
 }
 
 function buildCtx(
-  el: { options: Record<string, unknown> },
+  el: { options: Record<string, unknown>; printElementType?: Record<string, unknown> },
   key: string,
   def: { defaultOptions?: Record<string, unknown> },
   env: {
@@ -418,6 +418,7 @@ function buildCtx(
     width: pt(numOr(el.options.width, 100)),
     height: pt(numOr(el.options.height, 20)),
     style: env.styleByKey.get(key) ?? '',
+    typeOptions: el.printElementType,
     measurer: env.measurer,
     compile: env.compile,
     measureHtml: env.htmlMeasurer

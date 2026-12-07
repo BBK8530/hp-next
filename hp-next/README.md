@@ -81,7 +81,10 @@ tools/
 | 合并块分页 | ✅ 块原子不拆页；块高于一页时降级按行切，并在页边界截断 rowspan + 补续接单元格 |
 | 旧模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
 | 列级代码属性 | ✅ `formatter2`（改值）、`styler2`（单元格样式）、`stylerHeader`（表头样式）、`rowStyler`（行样式） |
-| 表格汇总行 | ✅ `tableSummary`（count/sum/avg/min/max/text）、`tableSummaryTitle`、`tableSummaryNumFormat`、`tableSummaryFormatter`、`tableSummaryScope` |
+| 表格汇总行 | ✅ `tableSummary`（count/sum/avg/min/max/text）、`tableSummaryTitle`、`tableSummaryNumFormat`、`tableSummaryFormatter` |
+| 表尾三态 | ✅ `tableFooterRepeat`：`'no'` 不出 / `'last'` 仅末页且统计全量 / 默认每页小计 |
+| 表格脚函数 | ✅ `footerFormatter(options, rows, data, pageData, pageIndex)`，按页回调 |
+| 表格分组 | ✅ `groupFields` / `groupFieldsFormatter` / `groupFormatter` / `groupFooterFormatter` / `groupSequenceContinue` |
 | 列内容类型 | ✅ `tableTextType`：`sequence`（行号）、`text`、`image`、`barcode`、`qrcode` |
 | 条码 / 二维码 | ✅ 独立元素 `barcode` / `qrcode`，以及 text 元素的 `textType`；统一输出**矢量 SVG**（bwip-js，Node 可跑） |
 | 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
@@ -158,6 +161,36 @@ page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt�
 
 > 续接段只保留「本身还有内容」的列（序号、名称为空）。这是“不加标记”的最小语义；
 > 若业务上需要每段都重复关键列（如名称），加一个 `repeatKeyColumns` 选项即可，默认关闭。
+
+## 表格分组
+
+```ts
+// 旧引擎要求 groupFields 挂在 printElementType 上（见下方「坑」）
+printElementType: { type: 'table', groupFields: ['dept'] },
+options: {
+  groupFormatter:       'function(colTotal, tableData, printData, groupData){ return groupData.dept }',
+  groupFooterFormatter: 'function(colTotal, tableData, printData, groupData){ /* 小计 */ }',
+  groupSequenceContinue: true,   // 序号跨组连续；默认每组从 1 重新开始
+}
+```
+
+- `groupData = { ...分组字段值, rows: 组内行 }`，与旧引擎一致。
+- 分组后 **`rowsColumnsMerge` 的 `tableData` 是组内行、`rowIndex` 是组内下标**（`groupSequenceContinue` 时才是全局下标）。
+- 返回 `<tr>…</tr>` 时按整行原样输出，否则包一层 `colspan=总列数` 的 `td`。
+- 分组头与下一行绑定（`keepWithNext`），不会孤零零留在页底。
+- **与旧引擎的差异（有意）**：旧引擎的组头/组尾 `td` **没有 colspan**，文字会被挤进第一列的宽度里；
+  我们按 `colspan=总列数` 输出。这是旧引擎的缺陷，不做兼容。
+
+### 一个真实的坑：分组配置分两处
+
+实测旧引擎（`createTableRow` / `getGroupFieldsFormatter`）：
+
+| 配置 | 必须放在 | 放错位置的后果 |
+|---|---|---|
+| `groupFields` | **`printElementType`** | 只放 `options` → 完全不分组，静默按普通表格输出 |
+| `groupFormatter` / `groupFooterFormatter` | **`options`** | 只放 `printElementType` → 字符串没被编译，直接 `TypeError: xxx is not a function` |
+
+我们的实现两处都读（`typeOptions` 与 `options` 合并，`options` 优先），所以怎么写都能工作。
 
 ## 表格汇总行（tfoot）
 

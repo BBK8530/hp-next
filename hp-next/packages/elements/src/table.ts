@@ -312,9 +312,20 @@ function paintCell(
  * 拆完以后「页」和「行」不再是 1:1。把「可渲染的最小单元」显式建出来，
  * 分页与 HTML 生成都只认这个单位，逻辑就不会互相打结。
  */
+interface GroupHtml {
+  html: string;
+  /** true = 整行 HTML（<tr>…</tr>），直接输出；false = 单元格内容，需要包一层 td */
+  raw: boolean;
+}
+
 interface VRow {
-  /** 来源数据行下标 */
+  /** 来源数据行下标；分组头/组尾行为 -1 */
   src: number;
+  /** 分组头 / 分组尾（整行跨所有列） */
+  kind?: 'groupHeader' | 'groupFooter';
+  groupHtml?: GroupHtml;
+  /** 与下一行绑在一起（分组头不能孤零零留在页底） */
+  keepWithNext?: boolean;
   spans: Span[];
   cells: CellPaint[];
   height: number;
@@ -322,6 +333,109 @@ interface VRow {
   chunk?: { index: number; total: number };
   /** 超高且无法拆（如含 renderFormatter 的格）→ 独占一页并告警 */
   oversized?: boolean;
+}
+
+interface GroupPlan {
+  key: Record<string, unknown>;
+  rows: Record<string, unknown>[];
+  /**
+   * 该组在「重排后的内部行数组」里的起始下标。
+   * 注意不是源数据下标 —— 分组会把交错的源行按组重排（groupBy 语义），
+   * 所以内部顺序与源顺序不同，两者必须分开记（踩过：按源下标取，行内容串组）。
+   */
+  offset: number;
+  /** 组内每行对应的源数据下标 */
+  srcIndexes: number[];
+  headerHtml?: GroupHtml;
+  footerHtml?: GroupHtml;
+}
+
+/** 分组函数返回的可能是整行 <tr>，也可能只是单元格内容 */
+function toGroupHtml(out: unknown, colTotal: number): GroupHtml | undefined {
+  if (out === undefined || out === null || out === '') return undefined;
+  const html = String(out);
+  if (/^\s*<tr[\s>]/i.test(html)) return { html, raw: true };
+  return { html, raw: false };
+}
+
+/**
+ * 分组计划（旧引擎 createTableRow 的 groupFields 分支）。
+ *
+ *   groupFields / groupFieldsFormatter(rows, options, printData) → ['field', ...]
+ *   groupFormatter(colTotal, tableData, printData, groupData, options) → HTML
+ *   groupFooterFormatter(同上) → HTML
+ *
+ * groupData = { ...分组字段值, rows: 组内行 }，与旧引擎一致。
+ */
+function planGroups(
+  rows: Record<string, unknown>[],
+  o: Record<string, unknown>,
+  ctx: RenderContext,
+  colTotal: number,
+): GroupPlan[] | null {
+  let fields: string[] = [];
+  const fieldsFn = typeof o.groupFieldsFormatter === 'string' ? ctx.compile?.(o.groupFieldsFormatter) : undefined;
+  if (fieldsFn) {
+    try {
+      const out = fieldsFn(rows, o, ctx.data);
+      if (Array.isArray(out)) fields = out.map(String);
+    } catch {
+      /* 取字段失败就当不分组 */
+    }
+  } else if (Array.isArray(o.groupFields)) {
+    fields = (o.groupFields as unknown[]).map(String);
+  } else if (typeof o.groupFields === 'string' && o.groupFields.trim()) {
+    try {
+      const parsed = JSON.parse(o.groupFields) as unknown;
+      if (Array.isArray(parsed)) fields = parsed.map(String);
+    } catch {
+      /* 非法 JSON 忽略 */
+    }
+  }
+  if (!fields.length) return null;
+
+  const byKey = new Map<string, GroupPlan>();
+  const plans: GroupPlan[] = [];
+  rows.forEach((row, ri) => {
+    const key: Record<string, unknown> = {};
+    for (const f of fields) key[f] = row[f];
+    const k = JSON.stringify(key);
+    let g = byKey.get(k);
+    if (!g) {
+      g = { key, rows: [], offset: 0, srcIndexes: [] };
+      byKey.set(k, g);
+      plans.push(g);
+    }
+    g.rows.push(row);
+    g.srcIndexes.push(ri);
+  });
+
+  let cursor = 0;
+  for (const g of plans) {
+    g.offset = cursor;
+    cursor += g.rows.length;
+  }
+
+  const groupFn = typeof o.groupFormatter === 'string' ? ctx.compile?.(o.groupFormatter) : undefined;
+  const groupFooterFn = typeof o.groupFooterFormatter === 'string' ? ctx.compile?.(o.groupFooterFormatter) : undefined;
+  for (const g of plans) {
+    const groupData = { ...g.key, rows: g.rows };
+    if (groupFn) {
+      try {
+        g.headerHtml = toGroupHtml(groupFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+      } catch {
+        /* 格式化失败只是没有分组头 */
+      }
+    }
+    if (groupFooterFn) {
+      try {
+        g.footerHtml = toGroupHtml(groupFooterFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+      } catch {
+        /* 同上 */
+      }
+    }
+  }
+  return plans;
 }
 
 function buildVRows(
@@ -332,21 +446,42 @@ function buildVRows(
     paints: CellPaint[][];
     rowHeights: number[];
     m: Metrics;
+    width: number;
+    fontSize: number;
+    measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
   },
   usable: number | undefined,
+  groups?: GroupPlan[] | null,
 ): VRow[] {
   const { rows, slots, grid, paints, rowHeights, m } = src;
   const vrows: VRow[] = [];
   const srcToV: number[] = [];
 
-  for (let ri = 0; ri < rows.length; ri++) {
-    const spans = grid[ri]!;
-    const cells = paints[ri]!;
-    const height = rowHeights[ri]!;
-    srcToV[ri] = vrows.length;
+  /** 分组头/组尾：整行跨所有列，高度只能量（内容由用户函数返回） */
+  const pushGroupRow = (gh: GroupHtml, kind: 'groupHeader' | 'groupFooter', keepWithNext: boolean) => {
+    const measured = src.measureHtml ? src.measureHtml(gh.html, src.width, src.fontSize) : undefined;
+    vrows.push({
+      src: -1,
+      kind,
+      groupHtml: gh,
+      height: Math.max(m.lineHeight + m.cellExtra, measured ?? 0),
+      keepWithNext,
+      spans: slots.map((_, ci) =>
+        ci === 0 ? { rowSpan: 1, colSpan: slots.length, hidden: false } : { rowSpan: 0, colSpan: 0, hidden: true },
+      ),
+      cells: slots.map(() => ({ html: '', height: 0, lines: [], splittable: true, style: '' })),
+    });
+  };
 
-    const hasMerge = spans.some((s) => s.hidden || s.rowSpan > 1);
-    const allSplittable = spans.every((s, ci) => s.hidden || cells[ci]!.splittable);
+  /** @param vi 内部行下标（分组后已重排） @param srcIdx 源数据下标 */
+  const pushDataRow = (vi: number, srcIdx: number) => {
+    const spans = grid[vi]!;
+    const cells = paints[vi]!;
+    const height = rowHeights[vi]!;
+    srcToV[vi] = vrows.length;
+
+    const hasMerge = spans.some((sp) => sp.hidden || sp.rowSpan > 1);
+    const allSplittable = spans.every((sp, ci) => sp.hidden || cells[ci]!.splittable);
     const needSplit = usable !== undefined && height > usable + 1e-6;
 
     if (needSplit && !hasMerge && allSplittable) {
@@ -366,36 +501,47 @@ function buildVRows(
           };
         });
         vrows.push({
-          src: ri,
+          src: srcIdx,
           spans: slots.map(() => ({ rowSpan: 1, colSpan: 1, hidden: false })),
           cells: chunkCells,
           height: Math.max(m.lineHeight + m.cellExtra, ...chunkCells.map((c) => c.height)),
           chunk: { index: k + 1, total: chunkCount },
         });
       }
-      continue;
+      return;
     }
 
     vrows.push({
-      src: ri,
+      src: srcIdx,
       spans,
       cells,
       height,
       ...(needSplit ? { oversized: true } : {}),
     });
+  };
+
+  if (groups?.length) {
+    for (const g of groups) {
+      if (g.headerHtml) pushGroupRow(g.headerHtml, 'groupHeader', true);
+      for (let k = 0; k < g.rows.length; k++) pushDataRow(g.offset + k, g.srcIndexes[k]!);
+      if (g.footerHtml) pushGroupRow(g.footerHtml, 'groupFooter', false);
+    }
+  } else {
+    for (let ri = 0; ri < rows.length; ri++) pushDataRow(ri, ri);
   }
 
   // 合并格的 origin 是原始行下标，翻译成虚拟行下标
   for (const vr of vrows) {
-    for (const s of vr.spans) {
-      if (s.hidden && s.origin) s.origin = { r: srcToV[s.origin.r] ?? s.origin.r, c: s.origin.c };
+    for (const sp of vr.spans) {
+      if (sp.hidden && sp.origin) sp.origin = { r: srcToV[sp.origin.r] ?? sp.origin.r, c: sp.origin.c };
     }
   }
   return vrows;
 }
 
 /** 合并块：被 rowspan 串起来的行必须整块出现在同一页 */
-function rowBlocks(spansOf: Span[][]): number[][] {
+function rowBlocks(vrows: VRow[]): number[][] {
+  const spansOf = vrows.map((v) => v.spans);
   const R = spansOf.length;
   const parent = Array.from({ length: R }, (_, i) => i);
   const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x]!)));
@@ -409,6 +555,10 @@ function rowBlocks(spansOf: Span[][]): number[][] {
       if (s.hidden || s.rowSpan <= 1) continue;
       for (let r = i; r < Math.min(R, i + s.rowSpan); r++) union(i, r);
     }
+  }
+  // 分组头不能孤零零留在页底：与下一行绑成同一块
+  for (let i = 0; i < R - 1; i++) {
+    if (vrows[i]!.keepWithNext) union(i, i + 1);
   }
   const groups = new Map<number, number[]>();
   for (let i = 0; i < R; i++) {
@@ -449,9 +599,18 @@ function buildSummary(
       cells.push({ html: '', colspan: 1, align: 'center' });
       continue;
     }
-    const raw = rows.map((r) => (def.field ? r[def.field] : undefined));
-    const nonEmpty = raw.filter((v) => v !== undefined && v !== null && String(v).trim() !== '');
-    const nums = nonEmpty.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+    /**
+     * 取数与旧引擎一致（`createTableFooter`）：
+     *   fieldRows = 该字段为真的行；fieldData = 这些行转数字（非数字记 0）。
+     * 注意 count 数的是**行数**（`tSumData.filter(i => i).length`），不是字段值个数 ——
+     * 之前按「非空字段值」统计，字段有空洞时就会与旧引擎对不上。
+     */
+    const fieldRows = rows.filter((r) => r && def.field && r[def.field]);
+    const NUM_RE = /^-?(0|[1-9]\d*)(\.\d+)?/;
+    const fieldData = fieldRows.map((r) => {
+      const v = r[def.field!];
+      return NUM_RE.test(String(v)) ? Number(v) : 0;
+    });
     const digits = num(def.tableSummaryNumFormat, 2);
     const fmt = (n: number) => n.toFixed(digits);
 
@@ -465,27 +624,28 @@ function buildSummary(
     const custom = def.tableSummaryFormatter ? ctx.compile?.(def.tableSummaryFormatter) : undefined;
     if (custom) {
       try {
-        const out = custom(def, raw, rows, 0);
+        const out = custom(def, fieldData, rows, 0);
         html = out === undefined || out === null ? '' : String(out);
       } catch {
         html = '';
       }
     } else {
+      const total = fieldData.reduce((a, b) => a + b, 0);
       switch (def.tableSummary) {
         case 'count':
-          html = `${titleOf('计数:')}${nonEmpty.length}`;
+          html = `${titleOf('计数:')}${rows.filter((r) => r).length}`;
           break;
         case 'sum':
-          html = `${titleOf('合计:')}${fmt(nums.reduce((a, b) => a + b, 0))}`;
+          html = `${titleOf('合计:')}${fmt(total)}`;
           break;
         case 'avg':
-          html = `${titleOf('平均值:')}${fmt(nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0)}`;
+          html = `${titleOf('平均值:')}${fmt(total / (fieldData.length || 1))}`;
           break;
         case 'min':
-          html = `${titleOf('最小值:')}${fmt(nums.length ? Math.min(...nums) : 0)}`;
+          html = `${titleOf('最小值:')}${fmt(fieldData.length ? Math.min(...fieldData) : 0)}`;
           break;
         case 'max':
-          html = `${titleOf('最大值:')}${fmt(nums.length ? Math.max(...nums) : 0)}`;
+          html = `${titleOf('最大值:')}${fmt(fieldData.length ? Math.max(...fieldData) : 0)}`;
           break;
         case 'text':
           html = escapeHtml(def.tableSummaryText ?? '');
@@ -505,21 +665,43 @@ function buildSummary(
   return { cells, height: m.lineHeight + m.cellExtra };
 }
 
+/**
+ * 调一次 footerFormatter。旧引擎的 pageIndex 语义：
+ *   - 表尾每页显示时，传当前页（0-based）；
+ *   - 表尾只在末页显示（tableFooterRepeat='last'）时，中间页不回调（传 undefined）。
+ */
+function footerHtmlOf(
+  b: { footerFn?: (...args: unknown[]) => unknown; rows: Record<string, unknown>[] },
+  ctx: RenderContext,
+  pageData: Record<string, unknown>[],
+  pageIndex: number | undefined,
+): string {
+  if (!b.footerFn) return '';
+  try {
+    // 旧签名：footerFormatter(options, rows, data, pageData, pageIndex)
+    const out = b.footerFn(ctx.options, b.rows, ctx.data, pageData, pageIndex);
+    return out === undefined || out === null ? '' : String(out);
+  } catch {
+    return '';
+  }
+}
+
 function tfootHtml(
-  summary: { cells: SummaryCell[] },
+  summary: { cells: SummaryCell[] } | null | undefined,
   m: Metrics,
   fontSize: number,
   pad: number,
   border: string,
+  extraHtml = '',
 ): string {
   const base = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700`;
-  const tds = summary.cells
-    .map(
-      (c) =>
-        `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`,
-    )
+  const tds = (summary?.cells ?? [])
+    .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
     .join('');
-  return `<tfoot><tr>${tds}</tr></tfoot>`;
+  const row = tds ? `<tr>${tds}</tr>` : '';
+  // footerFormatter 返回的原始 HTML（通常是 <tr>…</tr>）直接追加到 tfoot
+  if (!row && !extraHtml) return '';
+  return `<tfoot>${row}${extraHtml}</tfoot>`;
 }
 
 function theadHtml(
@@ -568,6 +750,7 @@ function tableHtml(
     headerStyles?: string[];
     summary?: { cells: SummaryCell[] } | null | undefined;
     showFooter?: boolean;
+    footerExtra?: string;
   },
 ): string {
   const { fontSize, pad, border, m } = opts;
@@ -581,6 +764,11 @@ function tableHtml(
   const body = rowIndexes
     .map((vi) => {
       const vr = vrows[vi]!;
+      // 分组头/组尾：用户函数返回的整行 HTML 直接输出；否则包一层跨全部列的 td
+      if (vr.groupHtml) {
+        if (vr.groupHtml.raw) return vr.groupHtml.html;
+        return `<tr><td colspan="${slots.length}" style="${tdStyle('left')};height:${vr.height}pt">${vr.groupHtml.html}</td></tr>`;
+      }
       const cells: string[] = [];
       let skipUntil = -1;
       for (let ci = 0; ci < vr.spans.length; ci++) {
@@ -613,12 +801,13 @@ function tableHtml(
 
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
     opts.showHeader ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles) : ''
-  }<tbody>${body}</tbody>${opts.showFooter && opts.summary ? tfootHtml(opts.summary, m, fontSize, pad, border) : ''}</table>`;
+  }<tbody>${body}</tbody>${opts.showFooter ? tfootHtml(opts.summary, m, fontSize, pad, border, opts.footerExtra) : ''}</table>`;
 }
 
 /** 一次把「列 / 合并 / 行高 / 折行」算出来，render 与 paginate 复用 */
 function build(ctx: RenderContext) {
-  const o = ctx.options;
+  // 旧模板把分组配置挂在 printElementType 上，options 优先
+  const o = { ...(ctx.typeOptions ?? {}), ...ctx.options };
   const pad = num(o.cellPadding, 2);
   const fontSize = num(o.fontSize, 8);
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
@@ -630,48 +819,83 @@ function build(ctx: RenderContext) {
   });
 
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
-  const grid = computeSpans(rows, slots, mergeFn, ctx.data);
 
-  const paints: CellPaint[][] = rows.map((row, ri) =>
-    slots.map((slot, ci) => {
-      if (grid[ri]![ci]!.hidden) return { html: '', height: 0, lines: [], splittable: true, style: '' };
-      return paintCell(row, slot, ri, ctx, m, pad, fontSize, rows);
-    }),
-  );
+  /**
+   * 分组计划。分组时**每一组单独算合并与序号** —— 旧引擎 createRowTarget 拿到的是
+   * `groupData.rows` 和组内行号，所以 rowsColumnsMerge 的 tableData 是组内数据、
+   * rowIndex 是组内下标（除非 groupSequenceContinue）。
+   */
+  const groups = planGroups(rows, o, ctx, slots.length);
+  const continueSeq = o.groupSequenceContinue === true || String(o.groupSequenceContinue) === 'true';
 
-  const rowHeights = rows.map((_, ri) => {
-    let h = Math.max(m.lineHeight + m.cellExtra, m.bodyRowMin);
-    for (let ci = 0; ci < slots.length; ci++) {
-      const span = grid[ri]![ci]!;
-      if (span.hidden || span.rowSpan > 1) continue;
-      h = Math.max(h, paints[ri]![ci]!.height);
+  const grid: Span[][] = [];
+  const paints: CellPaint[][] = [];
+  const rowHeights: number[] = [];
+
+  const fillRows = (
+    slice: Record<string, unknown>[],
+    offset: number,
+    indexOf: (local: number) => number,
+    stylerFn: ((...args: unknown[]) => unknown) | undefined,
+  ) => {
+    const g = computeSpans(slice, slots, mergeFn, ctx.data);
+    // 合并格的 origin 先平移到全局行下标
+    for (const row of g) {
+      for (const sp of row) if (sp.hidden && sp.origin) sp.origin = { r: sp.origin.r + offset, c: sp.origin.c };
     }
-    return h;
-  });
-  for (let ri = 0; ri < rows.length; ri++) {
-    for (let ci = 0; ci < slots.length; ci++) {
-      const span = grid[ri]![ci]!;
-      if (span.hidden || span.rowSpan <= 1) continue;
-      const end = Math.min(rows.length, ri + span.rowSpan);
-      let sum = 0;
-      for (let r = ri; r < end; r++) sum += rowHeights[r]!;
-      const need = paints[ri]![ci]!.height;
-      if (sum < need) rowHeights[end - 1] = rowHeights[end - 1]! + (need - sum);
-    }
-  }
-
-  // rowStyler(row, index) -> CSS：旧引擎是行级样式，这里折进该行每个单元格
-  const rowStylerFn = typeof o.rowStyler === 'string' ? ctx.compile?.(o.rowStyler) : undefined;
-  if (rowStylerFn) {
-    rows.forEach((row, ri) => {
-      let css = '';
-      try {
-        css = cssToInline(rowStylerFn(row, ri));
-      } catch {
-        /* 样式失败不影响内容 */
+    for (let li = 0; li < slice.length; li++) {
+      const gi = offset + li;
+      grid[gi] = g[li]!;
+      const idx = indexOf(li);
+      paints[gi] = slots.map((slot, ci) =>
+        g[li]![ci]!.hidden
+          ? { html: '', height: 0, lines: [], splittable: true, style: '' }
+          : paintCell(slice[li]!, slot, idx, ctx, m, pad, fontSize, slice),
+      );
+      // rowStyler(row, index) -> CSS：旧引擎是行级样式，这里折进该行每个单元格
+      if (stylerFn) {
+        let css = '';
+        try {
+          css = cssToInline(stylerFn(slice[li], idx));
+        } catch {
+          /* 样式失败不影响内容 */
+        }
+        if (css) for (const c of paints[gi]!) c.style = [c.style, css].filter(Boolean).join(';');
       }
-      if (css) for (const c of paints[ri]!) c.style = [c.style, css].filter(Boolean).join(';');
-    });
+      let h = Math.max(m.lineHeight + m.cellExtra, m.bodyRowMin);
+      for (let ci = 0; ci < slots.length; ci++) {
+        const span = g[li]![ci]!;
+        if (span.hidden || span.rowSpan > 1) continue;
+        h = Math.max(h, paints[gi]![ci]!.height);
+      }
+      rowHeights[gi] = h;
+    }
+    // 组内合并行的高度补偿（只在组内累加，跨组不串）
+    for (let li = 0; li < slice.length; li++) {
+      for (let ci = 0; ci < slots.length; ci++) {
+        const span = g[li]![ci]!;
+        if (span.hidden || span.rowSpan <= 1) continue;
+        const end = Math.min(slice.length, li + span.rowSpan);
+        let sum = 0;
+        for (let r = li; r < end; r++) sum += rowHeights[offset + r]!;
+        const need = paints[offset + li]![ci]!.height;
+        if (sum < need) {
+          const last = offset + end - 1;
+          rowHeights[last] = rowHeights[last]! + (need - sum);
+        }
+      }
+    }
+  };
+
+  const rowStylerFn = typeof o.rowStyler === 'string' ? ctx.compile?.(o.rowStyler) : undefined;
+
+  if (groups?.length) {
+    // 分组后行按组重排，内部下标用 g.offset；序号默认组内重排
+    for (const g of groups) {
+      fillRows(g.rows, g.offset, (li) => (continueSeq ? g.offset + li : li), rowStylerFn);
+    }
+  } else {
+    fillRows(rows, 0, (li) => li, rowStylerFn);
   }
 
   // stylerHeader(column) -> CSS
@@ -694,6 +918,23 @@ function build(ctx: RenderContext) {
   const warnings: string[] = [];
   const summaryFor = (subset: Record<string, unknown>[]) => buildSummary(subset, slots, ctx, m);
 
+  /**
+   * 表格脚函数（旧引擎 footerFormatter）：
+   *   footerFormatter(options, rows, data, pageData, pageIndex) -> '<tr>…</tr>'
+   * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，退化为一行。
+   */
+  const footerFn = typeof o.footerFormatter === 'string' ? ctx.compile?.(o.footerFormatter) : undefined;
+  let footerExtraH = 0;
+  if (footerFn) {
+    try {
+      const html = String(footerFn(o, rows, ctx.data, rows, 0) ?? '');
+      const measured = ctx.measureHtml ? ctx.measureHtml(html, ctx.width as number, fontSize) : undefined;
+      footerExtraH = Math.max(m.lineHeight + m.cellExtra, measured ?? 0);
+    } catch {
+      footerExtraH = m.lineHeight + m.cellExtra;
+    }
+  }
+
   return {
     rows,
     headerRows,
@@ -709,6 +950,11 @@ function build(ctx: RenderContext) {
     warnings,
     summaryFor,
     hasSummary: slots.some((sl) => !!sl.def?.tableSummary || !!sl.def?.tableSummaryFormatter),
+    footerFn,
+    footerExtraH,
+    width: ctx.width as number,
+    measureHtml: ctx.measureHtml,
+    groups,
   };
 }
 
@@ -761,7 +1007,7 @@ export const tableElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const b = build(ctx);
-    const vrows = buildVRows(b, undefined); // 单页渲染不切分
+    const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
     return {
       html: tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
         showHeader: true,
@@ -771,7 +1017,8 @@ export const tableElement = defineElement({
         m: b.m,
         headerStyles: b.headerStyles,
         summary: b.hasSummary ? b.summaryFor(b.rows) : null,
-        showFooter: b.hasSummary,
+        showFooter: b.hasSummary || !!b.footerFn,
+        footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
       }),
       breakable: true,
     };
@@ -782,16 +1029,25 @@ export const tableElement = defineElement({
     const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
 
     /**
-     * 汇总行作用域（旧引擎实测：它是**按页小计**，不是总计）：
-     *   - 'page'（默认）：每页各出一行，值只统计当页的行 —— 与旧引擎一致；
-     *     证据：template1 旧输出「9300.00」+「6760.00」= 16060，恰为全量合计。
-     *   - 'all'：只在最后一页出总计；tableFooterRepeat='true' 时每页都带总计。
+     * 表尾模式 —— 对齐旧引擎 `tableFooterRepeat` 的三态（见 createTableFooter）：
+     *   'no'   → 不出表尾
+     *   'last' → 只在最后一页出，且统计**全量数据**（总计）
+     *   其它    → 每页都出，统计当页数据（小计）—— 旧引擎默认
+     * 我们自己的 `tableSummaryScope: 'all'` 作为 'last' 的等价写法保留。
+     *
+     * 证据（旧输出）：template1「9300.00」+「6760.00」= 16060 恰为全量合计，
+     * 说明默认是**按页小计**而不是总计。
      */
-    const scope = String(ctx.options.tableSummaryScope ?? 'page');
-    const repeatFooter = String(ctx.options.tableFooterRepeat ?? '') === 'true';
-    const footerEveryPage = b.hasSummary && (scope === 'page' || repeatFooter);
-    /** 每页都要放汇总行时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt） */
-    const footReserve = footerEveryPage ? b.m.lineHeight + b.m.cellExtra : 0;
+    const footerRepeat = String(ctx.options.tableFooterRepeat ?? '');
+    const scopeOpt = String(ctx.options.tableSummaryScope ?? '');
+    const footerMode: 'no' | 'page' | 'last' =
+      footerRepeat === 'no' ? 'no' : footerRepeat === 'last' || scopeOpt === 'all' ? 'last' : 'page';
+    const hasFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
+    const footerEveryPage = hasFooter && footerMode === 'page';
+    /** 每页都要放表尾时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt） */
+    const footReserve = footerEveryPage
+      ? (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) + b.footerExtraH
+      : 0;
 
     /**
      * 首页与续页容量分开算：续页从 paperHeader 开始，比首页（从元素 top 开始）高得多。
@@ -805,7 +1061,7 @@ export const tableElement = defineElement({
     };
     const splitCap = Math.max(0, contH - b.m.headerHeight - footReserve);
     const policy = String(ctx.options.rowOverflow ?? 'split');
-    const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap);
+    const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
     if (!vrows.length) {
       return [
@@ -823,7 +1079,7 @@ export const tableElement = defineElement({
       ];
     }
 
-    const blocks = rowBlocks(vrows.map((v) => v.spans));
+    const blocks = rowBlocks(vrows);
 
     /**
      * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
@@ -870,23 +1126,27 @@ export const tableElement = defineElement({
     return groups.map((rowIndexes, gi) => {
       const bodyH = rowIndexes.reduce((s, vi) => s + vrows[vi]!.height, 0);
       const withHeader = gi === 0 || repeatHeader;
-      const withFooter = b.hasSummary && (footerEveryPage || gi === groups.length - 1);
-      const withFooterH = withFooter ? b.m.lineHeight + b.m.cellExtra : 0;
-      // 按页小计：只统计本页出现的源数据行（同一行被拆成多段时只计一次）
-      const srcRows = [...new Set(rowIndexes.map((vi) => vrows[vi]!.src))].map((ri) => b.rows[ri]!);
-      const pageSummary = withFooter
-        ? scope === 'page'
-          ? b.summaryFor(srcRows)
-          : b.summaryFor(b.rows)
-        : null;
+      const isLast = gi === groups.length - 1;
+      const withFooter = hasFooter && (footerEveryPage || isLast);
+      // 本页出现的源数据行（同一行被拆成多段时只计一次；分组头/组尾行的 src 是 -1）
+      const srcRows = [...new Set(rowIndexes.map((vi) => vrows[vi]!.src))]
+        .filter((ri) => ri >= 0)
+        .map((ri) => b.rows[ri]!);
+      const sumRows = footerMode === 'last' ? b.rows : srcRows;
+      const pageSummary = withFooter && b.hasSummary ? b.summaryFor(sumRows) : null;
+      const footerExtra = withFooter ? footerHtmlOf(b, ctx, sumRows, footerMode === 'last' && !isLast ? undefined : gi) : '';
+      const withFooterH = withFooter
+        ? (pageSummary ? b.m.lineHeight + b.m.cellExtra : 0) + (footerExtra ? b.footerExtraH : 0)
+        : 0;
 
       const warnings: string[] = [];
       const cap = capAt(gi);
       if (bodyH > cap + 1e-6) {
         const worst = rowIndexes.reduce((a, b2) => (vrows[b2]!.height > vrows[a]!.height ? b2 : a), rowIndexes[0]!);
         const vr = vrows[worst]!;
+        const where = vr.src >= 0 ? `第 ${vr.src + 1} 行` : vr.kind === 'groupHeader' ? '分组头' : '分组尾';
         warnings.push(
-          `第 ${vr.src + 1} 行高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
+          `${where}高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
             `已独占一页并溢出 ${(bodyH - cap).toFixed(1)}pt` +
             (vr.cells.some((c) => !c.splittable) ? '（含 renderFormatter 单元格，无法按行拆分）' : ''),
         );
@@ -901,7 +1161,8 @@ export const tableElement = defineElement({
           m: b.m,
           headerStyles: b.headerStyles,
           summary: pageSummary,
-          showFooter: !!pageSummary,
+          showFooter: withFooter,
+          footerExtra,
         }),
         height: pt(bodyH + (withHeader ? b.m.headerHeight : 0) + withFooterH),
         warnings: [...(gi === 0 ? b.warnings : []), ...warnings],

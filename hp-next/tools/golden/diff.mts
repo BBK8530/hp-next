@@ -35,12 +35,8 @@ const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
  * 只是阻塞理由从「未实现」变成「需要浏览器侧量测」。
  */
 const BLOCKING_KEYS = [
+  // 只有它还需要 DOM 量高（Node 侧退化为单行），其余代码型属性都已实现
   'renderFormatter',
-  'footerFormatter',
-  'groupFormatter',
-  'groupFooterFormatter',
-  'groupFieldsFormatter',
-  'tableSummaryFormatter',
 ];
 
 interface Box {
