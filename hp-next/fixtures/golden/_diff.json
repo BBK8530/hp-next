@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T11:22:37.392Z",
+  "generatedAt": "2026-12-07T11:31:13.511Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -14,6 +14,21 @@
       "extra": 0,
       "autoHeight": 3,
       "unsupported": 1,
+      "blocked": "-",
+      "newPages": 1
+    },
+    {
+      "id": "deco-demo",
+      "oldTotal": 4,
+      "comparable": 4,
+      "mismatch": 0,
+      "blockedDev": 0,
+      "accuracy": "100.0%",
+      "maxDelta": 0,
+      "missing": 0,
+      "extra": 0,
+      "autoHeight": 0,
+      "unsupported": 0,
       "blocked": "-",
       "newPages": 1
     },

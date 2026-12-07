@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { formatPageNumber, layoutTemplate, timeFormat, watermarkHtml, type LegacyTemplate } from '@hp/core';
+import '@hp/elements';
+
+/** 只解码 data URI 里的 SVG，别把样式里的 `100%` 一起解码（会 URI malformed） */
+const svgOf = (html: string) => {
+  const m = /data:image\/svg\+xml;charset=utf-8,([^']+)'/.exec(html);
+  return m ? decodeURIComponent(m[1]!) : '';
+};
+
+const onePanel = (els: LegacyTemplate['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
+  ({
+    panels: [{ index: 0, width: 210, height: 297, paperHeader: 49.5, paperFooter: 780, printElements: els, ...extra }],
+  }) as LegacyTemplate;
+
+describe('页码格式（旧引擎是 eval 模板字符串）', () => {
+  it('默认是 ${paperNo}-${paperCount}', () => {
+    expect(formatPageNumber(undefined, 2, 5)).toBe('2-5');
+    expect(formatPageNumber('', 1, 1)).toBe('1-1');
+  });
+
+  it('支持 ${} 写法与裸写两种', () => {
+    expect(formatPageNumber('第 ${paperNo} 页 / 共 ${paperCount} 页', 3, 7)).toBe('第 3 页 / 共 7 页');
+    expect(formatPageNumber('paperNo of paperCount', 1, 4)).toBe('1 of 4');
+  });
+
+  it('不再执行任何代码：把表达式原样保留', () => {
+    // 旧引擎会 eval 成 4；我们只做字符串替换，所以原样输出（更安全，且不改变正常模板的结果）
+    expect(formatPageNumber('${paperNo*2}', 2, 3)).toBe('${2*2}');
+  });
+
+  it('timeFormat 支持水印时间戳的记号', () => {
+    const d = new Date(2026, 11, 7, 9, 5, 3);
+    expect(timeFormat(d, 'YYYY-MM-DD HH:mm:ss')).toBe('2026-12-07 09:05:03');
+    expect(timeFormat(d, 'YYYY-MMMM')).toBe('2026-12月');
+  });
+});
+
+describe('水印', () => {
+  it('空内容不生成图层', () => {
+    expect(watermarkHtml(undefined)).toBeUndefined();
+    expect(watermarkHtml({ content: '   ' })).toBeUndefined();
+  });
+
+  it('生成 SVG 平铺背景，尺寸与角度写进样式', () => {
+    const html = watermarkHtml({ content: '内部资料', width: 220, height: 160, rotate: 30 })!;
+    expect(html).toContain('data:image/svg+xml');
+    expect(html).toContain('background-size:220px 160px');
+    expect(html).toContain('background-repeat:repeat');
+    expect(html).toContain('print-color-adjust:exact');
+    // 旋转角度取反（canvas 里是 rotate(-R)）
+    expect(svgOf(html)).toContain('rotate(-30)');
+  });
+
+  it('rgba 拆成 fill + fill-opacity，时间戳多一行', () => {
+    const html = watermarkHtml(
+      { content: 'A', fillStyle: 'rgba(200, 60, 60, 0.25)', timestamp: true, format: 'YYYY-MM-DD' },
+      new Date(2026, 0, 2),
+    )!;
+    const svg = svgOf(html);
+    expect(svg).toContain('fill="rgb(200,60,60)"');
+    expect(svg).toContain('fill-opacity="0.25"');
+    expect(svg).toContain('2026-01-02');
+    expect((svg.match(/<text/g) ?? []).length).toBe(2);
+  });
+});
+
+describe('面板级自动页码', () => {
+  const els = [{ options: { left: 10, top: 10, width: 100, height: 20, title: 'A' }, printElementType: { type: 'text' } }];
+
+  it('默认位置在右下角，格式取 paperNumberFormat', async () => {
+    const res = await layoutTemplate(
+      onePanel(els, { paperNumberFormat: '第 ${paperNo} 页 / 共 ${paperCount} 页' }),
+      {},
+    );
+    const pn = res.pages[0]!.elements.find((e) => e.key.startsWith('paperNumber'))!;
+    expect(pn.x).toBeCloseTo(595.28 - 30, 1);
+    expect(pn.y).toBeCloseTo(841.89 - 22, 1);
+    expect(pn.html).toContain('第 1 页 / 共 1 页');
+  });
+
+  it('paperNumberDisabled 时不输出', async () => {
+    const res = await layoutTemplate(onePanel(els, { paperNumberDisabled: true }), {});
+    expect(res.pages[0]!.elements.some((e) => e.key.startsWith('paperNumber'))).toBe(false);
+  });
+
+  it('paperNumberContinue: false 时每个面板从 1 重新编号', async () => {
+    const two = {
+      panels: [
+        { index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, paperNumberContinue: false },
+        { index: 1, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, paperNumberContinue: false },
+      ],
+    } as LegacyTemplate;
+    const res = await layoutTemplate(two, {});
+    const nums = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!.html);
+    expect(nums[0]).toContain('>1-1<');
+    expect(nums[1]).toContain('>1-1<');
+  });
+
+  it('默认（continue=true）跨面板连续编号', async () => {
+    const two = {
+      panels: [
+        { index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
+        { index: 1, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
+      ],
+    } as LegacyTemplate;
+    const res = await layoutTemplate(two, {});
+    expect(res.pages).toHaveLength(2);
+    const nums = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!.html);
+    expect(nums[0]).toContain('>1-2<');
+    expect(nums[1]).toContain('>2-2<');
+  });
+});
+
+describe('元素旋转', () => {
+  it('options.transform 变成 rotate 字段，且不影响坐标与尺寸', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 40, top: 100, width: 120, height: 30, title: 'R', transform: 15 }, printElementType: { type: 'text' } },
+      ]),
+      {},
+    );
+    const el = res.pages[0]!.elements.find((e) => e.type === 'text')!;
+    expect(el.rotate).toBe(15);
+    expect(el.x).toBeCloseTo(40, 3);
+    expect(el.y).toBeCloseTo(100, 3);
+  });
+});
+
+describe('文本标题的两种角色（旧引擎实测）', () => {
+  it('有值时标题是前缀，hideTitle 可关掉', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 10, top: 10, width: 200, height: 20, title: '企业名称', field: 'name', hideTitle: true }, printElementType: { type: 'text' } },
+      ]),
+      { name: 'XXXX有限公司' },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('XXXX有限公司');
+    expect(html).not.toContain('企业名称');
+  });
+
+  it('无值时标题就是内容，hideTitle 不起作用', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 10, top: 10, width: 200, height: 20, title: '订单备注', hideTitle: true }, printElementType: { type: 'text' } },
+      ]),
+      {},
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('订单备注');
+  });
+});

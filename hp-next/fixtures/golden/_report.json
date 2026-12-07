@@ -1,11 +1,18 @@
 {
-  "generatedAt": "2026-12-07T11:22:14.400Z",
+  "generatedAt": "2026-12-07T11:28:23.299Z",
   "report": [
     {
       "id": "all-elements",
       "ok": true,
       "bytes": 10772,
       "elements": 49,
+      "papers": 2
+    },
+    {
+      "id": "deco-demo",
+      "ok": true,
+      "bytes": 11290,
+      "elements": 16,
       "papers": 2
     },
     {
@@ -67,7 +74,7 @@
     {
       "id": "template7",
       "ok": true,
-      "bytes": 252568,
+      "bytes": 252824,
       "elements": 656,
       "papers": 16
     },

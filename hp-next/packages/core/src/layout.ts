@@ -18,6 +18,7 @@ import {
 } from './element.js';
 import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
 import { ApproxMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
+import { formatPageNumber, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
 export interface PlacedElement {
   key: string;
@@ -27,10 +28,17 @@ export interface PlacedElement {
   w: Pt;
   h: Pt;
   html: string;
+  /**
+   * 旋转角度（度）。旧引擎是 `transform: rotate(Ndeg)`，**不改变布局盒**，
+   * 所以它只影响绘制、不影响分页与坐标。
+   */
+  rotate?: number;
 }
 
 export interface LayoutPage {
   index: number;
+  /** 该页属于第几个面板（多面板模板用） */
+  panelIndex: number;
   width: Pt;
   height: Pt;
   header: Pt;
@@ -39,6 +47,8 @@ export interface LayoutPage {
   totalPages: number;
   elements: PlacedElement[];
   warnings: string[];
+  /** 水印图层 HTML（面板级 watermarkOptions 生成），没有则不输出 */
+  watermark?: string;
 }
 
 export interface LayoutOptions {
@@ -130,6 +140,13 @@ export async function layoutTemplate(
 
   // ---------- pass 1 / 2：分段 -> 拼页 ----------
   const pages: LayoutPage[] = [];
+  /** repeat='each'（页码）延后渲染：需要全局总页数 */
+  const deferredEach: Array<{
+    page: LayoutPage;
+    el: { options: Record<string, unknown>; printElementType?: Record<string, unknown> };
+    def: NonNullable<ReturnType<ElementRegistry['get']>>;
+    key: string;
+  }> = [];
 
   for (let pi = 0; pi < panels.length; pi++) {
     const panel = panels[pi]!;
@@ -137,6 +154,9 @@ export async function layoutTemplate(
     const height = mmToPt(panel.height ?? 297);
     const header = pt(numOr(panel.paperHeader, 0));
     const footer = pt(numOr(panel.paperFooter, height as number));
+
+    // 水印是面板级属性：整个面板的每一页共用同一份图层
+    const panelWatermark = watermarkHtml((panel as { watermarkOptions?: WatermarkOptions }).watermarkOptions);
 
     const els = panel.printElements ?? [];
     const segments = new Map<string, ElementSegment[]>();
@@ -316,6 +336,7 @@ export async function layoutTemplate(
     for (let p = 0; p < pageCount; p++) {
       const page = {
         index: pages.length,
+        panelIndex: pi,
         width,
         height,
         header,
@@ -324,6 +345,7 @@ export async function layoutTemplate(
         totalPages: pageCount,
         elements: [] as PlacedElement[],
         warnings: [] as string[],
+        watermark: panelWatermark,
       } satisfies LayoutPage;
 
       for (let ei = 0; ei < els.length; ei++) {
@@ -361,38 +383,99 @@ export async function layoutTemplate(
           w: pt(numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
+          ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
         });
       }
 
-      // repeat='each' 的元素：此时总页数已知，逐页渲染
+      // repeat='each'（页码）只登记，等所有面板排完、总页数确定后再渲染
       for (let ei = 0; ei < els.length; ei++) {
         if (zones[ei] !== 'each') continue;
-        const el = els[ei]!;
-        const def = registry.get(el.printElementType?.type ?? 'unknown');
+        const def = registry.get(els[ei]!.printElementType?.type ?? 'unknown');
         if (!def) continue;
-        const key = `${pi}:${ei}`;
-        const ctx = buildCtx(el, key, def, env);
-        ctx.pageNumber = p + 1;
-        ctx.totalPages = pageCount;
-        try {
-          const res = await def.render(ctx);
-          page.elements.push({
-            key,
-            type: def.type,
-            x: pt(numOr(el.options.left, 0)),
-            y: pt(numOr(el.options.top, 0)),
-            w: pt(numOr(el.options.width, 100)),
-            h: res.height ?? ctx.height,
-            html: res.html,
-          });
-        } catch (e) {
-          warnings.push(`panel[${pi}] 元素 "${def.type}"（${key}）渲染失败：${(e as Error).message}`);
-        }
+        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}` });
       }
 
       if (page.warnings.length) warnings.push(...page.warnings.map((w) => `panel[${pi}] ${w}`));
       pages.push(page);
     }
+  }
+
+  // ---------- pass 3：页码 ----------
+  /**
+   * 页码必须等所有面板排完再算，两件事都依赖「全局页数」：
+   *   1) repeat='each' 的元素（模板里显式放的页码）要拿到全局总页数
+   *   2) 面板级自动页码（旧引擎每页右下角一个 span）要按 paperNumberContinue
+   *      决定是跨面板续编还是每个面板重新从 1 开始
+   */
+  const totalPages = pages.length;
+  const panelFirstPage = new Map<number, number>();
+  const panelPages = new Map<number, number>();
+  for (const pg of pages) {
+    if (!panelFirstPage.has(pg.panelIndex)) panelFirstPage.set(pg.panelIndex, pg.index);
+    panelPages.set(pg.panelIndex, (panelPages.get(pg.panelIndex) ?? 0) + 1);
+  }
+
+  for (const pg of pages) {
+    const panel = (panels[pg.panelIndex] ?? {}) as {
+      paperNumberLeft?: number;
+      paperNumberTop?: number;
+      paperNumberDisabled?: boolean;
+      paperNumberContinue?: boolean;
+      paperNumberFormat?: string;
+    };
+    // 旧引擎 PrintTemplate 的默认值是 true：多面板时页码跨面板连续
+    const cont = panel.paperNumberContinue !== false;
+    pg.pageNumber = cont ? pg.index + 1 : pg.index - (panelFirstPage.get(pg.panelIndex) ?? 0) + 1;
+    pg.totalPages = cont ? totalPages : (panelPages.get(pg.panelIndex) ?? 1);
+
+  }
+
+  for (const d of deferredEach) {
+    const el = d.el;
+    const ctx = buildCtx(el, d.key, d.def, env);
+    ctx.pageNumber = d.page.pageNumber;
+    ctx.totalPages = d.page.totalPages;
+    try {
+      const res = await d.def.render(ctx);
+      d.page.elements.push({
+        key: d.key,
+        type: d.def.type,
+        x: pt(numOr(el.options.left, 0)),
+        y: pt(numOr(el.options.top, 0)),
+        w: pt(numOr(el.options.width, 100)),
+        h: res.height ?? ctx.height,
+        html: res.html,
+        ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
+      });
+    } catch (e) {
+      warnings.push(`元素 "${d.def.type}"（${d.key}）渲染失败：${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * 面板级自动页码：旧引擎每页右下角输出一个 `<span class="hiprint-paperNumber">`，
+   * 不是模板元素。放在最后追加，这样模板里显式放的页码元素仍排在前面。
+   */
+  for (const pg of pages) {
+    const panel = (panels[pg.panelIndex] ?? {}) as {
+      paperNumberLeft?: number;
+      paperNumberTop?: number;
+      paperNumberDisabled?: boolean;
+      paperNumberFormat?: string;
+    };
+    if (panel.paperNumberDisabled) continue;
+    const left = numOr(panel.paperNumberLeft, (pg.width as number) - 30);
+    const top = numOr(panel.paperNumberTop, (pg.height as number) - 22);
+    const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
+    pg.elements.push({
+      key: `paperNumber:${pg.index}`,
+      type: 'pageNumber',
+      x: pt(left),
+      y: pt(top),
+      w: pt(80),
+      h: pt(12),
+      html: `<span style="font-size:9pt;white-space:nowrap">${escapeHtml(text)}</span>`,
+    });
   }
 
   return { pages, warnings, codeErrors };

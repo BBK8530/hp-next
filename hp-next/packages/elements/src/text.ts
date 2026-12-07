@@ -98,8 +98,20 @@ export const textElement = defineElement({
       };
     }
     void isMatrixCode;
-    const text = raw === undefined || raw === null ? '' : String(raw);
-    const showTitle = !o.hideTitle && o.title;
+    const value = raw === undefined || raw === null ? '' : String(raw);
+    const title = o.title === undefined || o.title === null ? '' : String(o.title);
+
+    /**
+     * 标题的两种角色（旧引擎实测）：
+     *   - 有值时：标题是前缀「标题：」，`hideTitle` 可关掉它
+     *     （template4「企业名称」hideTitle=true → 只输出「XXXX有限公司」）
+     *   - 无值时：标题**就是内容**，`hideTitle` 不起作用
+     *     （template4「订单备注」hideTitle=true 仍输出「订单备注」；
+     *       之前我们把它整块隐藏了，纯标题元素会变成空白）
+     */
+    const hasValue = value !== '';
+    const text = hasValue ? value : title;
+    const showTitle = hasValue && !o.hideTitle && title;
     const vAlign = String(o.textContentVerticalAlign ?? 'middle');
 
     const style = [
@@ -116,7 +128,7 @@ export const textElement = defineElement({
       .filter(Boolean)
       .join(';');
 
-    const titleHtml = showTitle ? `<span class="hp-text-title">${escapeHtml(o.title)}：</span>` : '';
+    const titleHtml = showTitle ? `<span class="hp-text-title">${escapeHtml(title)}：</span>` : '';
     return {
       html: `<div class="hp-text" style="width:100%;height:100%;overflow:hidden;${style}"><span>${titleHtml}${escapeHtml(text)}</span></div>`,
     };

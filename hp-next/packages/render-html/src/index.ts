@@ -21,12 +21,15 @@ export const BASE_CSS = `
 
 export function renderPage(page: LayoutPage): string {
   const els = page.elements
-    .map(
-      (el) =>
-        `<div class="hp-el hp-el-${el.type}" style="left:${el.x}pt;top:${el.y}pt;width:${el.w}pt;height:${el.h}pt">${el.html}</div>`,
-    )
+    .map((el) => {
+      // 旋转是 CSS transform（旧引擎同样如此）：只影响绘制，不影响布局盒与分页
+      const rotate = el.rotate ? `;transform:rotate(${el.rotate}deg)` : '';
+      return `<div class="hp-el hp-el-${el.type}" style="left:${el.x}pt;top:${el.y}pt;width:${el.w}pt;height:${el.h}pt${rotate}">${el.html}</div>`;
+    })
     .join('');
-  return `<div class="hp-page" data-page="${page.index}" style="width:${page.width}pt;height:${page.height}pt">${els}</div>`;
+  // 水印层放在最前面，保证元素都压在它上面
+  const wm = page.watermark ?? '';
+  return `<div class="hp-page" data-page="${page.index}" style="width:${page.width}pt;height:${page.height}pt">${wm}${els}</div>`;
 }
 
 export function renderHTML(pages: LayoutPage[]): string {

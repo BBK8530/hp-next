@@ -85,6 +85,10 @@ tools/
 | 表尾三态 | ✅ `tableFooterRepeat`：`'no'` 不出 / `'last'` 仅末页且统计全量 / 默认每页小计 |
 | 表格脚函数 | ✅ `footerFormatter(options, rows, data, pageData, pageIndex)`，按页回调 |
 | 表格分组 | ✅ `groupFields` / `groupFieldsFormatter` / `groupFormatter` / `groupFooterFormatter` / `groupSequenceContinue` |
+| 面板自动页码 | ✅ `paperNumberLeft/Top/Disabled/Format/Continue`，默认右下角 `(width-30, height-22)`、9pt |
+| 水印 | ✅ 面板级 `watermarkOptions`，**矢量 SVG 平铺**（不用 canvas，Node 可生成） |
+| 元素旋转 | ✅ `options.transform` → `transform: rotate(Ndeg)`，不影响布局盒与分页 |
+| 文本标题语义 | ✅ 有值时是前缀（`hideTitle` 可关）；无值时标题即内容（`hideTitle` 不生效） |
 | 列内容类型 | ✅ `tableTextType`：`sequence`（行号）、`text`、`image`、`barcode`、`qrcode` |
 | 条码 / 二维码 | ✅ 独立元素 `barcode` / `qrcode`，以及 text 元素的 `textType`；统一输出**矢量 SVG**（bwip-js，Node 可跑） |
 | 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
@@ -161,6 +165,63 @@ page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt�
 
 > 续接段只保留「本身还有内容」的列（序号、名称为空）。这是“不加标记”的最小语义；
 > 若业务上需要每段都重复关键列（如名称），加一个 `repeatKeyColumns` 选项即可，默认关闭。
+
+## 面板级装饰：页码 / 水印 / 旋转
+
+这三样在旧引擎里都不是「元素」，而是纸张（panel）的属性，所以放在 layout 的收尾阶段处理。
+
+### 自动页码
+
+```ts
+panel: {
+  paperNumberLeft: 40, paperNumberTop: 800,          // 默认 (width-30, height-22)
+  paperNumberFormat: '第 ${paperNo} 页 / 共 ${paperCount} 页',  // 默认 ${paperNo}-${paperCount}
+  paperNumberContinue: false,                        // 默认 true：多面板跨面板续编
+  paperNumberDisabled: false,
+}
+```
+
+旧引擎用 `eval("`" + fmt + "`")` 求值；我们改成**纯字符串替换**（`${paperNo}` / `${paperCount}`，也兼容裸写），
+正常模板结果完全一致，但不再执行任何代码。
+
+> 注意：这不是模板元素。模板里显式放的 `pageNumber` 元素仍然独立存在，两者可以同时用。
+
+### 水印
+
+```ts
+panel.watermarkOptions = {
+  content: '内部资料 请勿外传',
+  fillStyle: 'rgba(200, 60, 60, 0.25)',
+  fontSize: '16px', rotate: 30,
+  width: 220, height: 160,      // 平铺单元（px，与旧引擎 canvas 一致）
+  timestamp: true, format: 'YYYY-MM-DD HH:mm',
+}
+```
+
+旧引擎用 canvas 画一张图再 `background-repeat`；我们用**等价的 SVG data URI**：
+
+- 矢量：光栅 PDF 与放大打印都不虚；
+- 无 DOM 依赖：Node 里就能生成，可单测；
+- `rgba()` 拆成 `fill` + `fill-opacity`（SVG 里更稳）；
+- 旋转角度取反（与 canvas 的 `ctx.rotate(-R)` 一致）。
+
+### 元素旋转
+
+`options.transform`（度）→ 元素容器上的 `transform: rotate(Ndeg)`。**只影响绘制**，
+不改变布局盒、不影响分页与坐标（与旧引擎一致）。
+
+### 顺带修掉的一个显示缺陷
+
+`hideTitle` 之前被我们当成「无条件隐藏标题」，结果**纯标题元素整块变空白**。
+实测旧引擎的规则是：
+
+| 情形 | 标题的角色 | `hideTitle` |
+|---|---|---|
+| 有值（字段有内容） | 前缀「标题：」 | 可关掉 |
+| 无值 | **就是内容本身** | **不生效** |
+
+证据：template4「企业名称」`hideTitle=true` → 只输出「XXXX有限公司」；
+「订单备注」`hideTitle=true` 且无字段 → 仍输出「订单备注」。
 
 ## 表格分组
 

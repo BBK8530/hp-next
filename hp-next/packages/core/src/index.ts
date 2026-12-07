@@ -5,3 +5,9 @@ export * from './code.js';
 export * from './measure.js';
 export * from './paginate.js';
 export * from './layout.js';
+export {
+  formatPageNumber,
+  watermarkHtml,
+  timeFormat,
+  type WatermarkOptions,
+} from './decorations.js';
