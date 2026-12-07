@@ -233,3 +233,74 @@ describe('超高行的处理策略', () => {
     expect(res.warnings.some((w) => /renderFormatter/.test(w))).toBe(true);
   });
 });
+
+describe('列级代码属性与 textType（对齐旧引擎 column API）', () => {
+  const mk = (columns: unknown[], extra: Record<string, unknown> = {}, rows = 3) =>
+    layoutTemplate(
+      panel(
+        [
+          tableEl({
+            columns: [columns],
+            ...extra,
+          }),
+        ],
+        780,
+      ),
+      { rows: Array.from({ length: rows }, (_, i) => ({ a: `A${i}`, b: `B${i}`, c: i * 10 })) },
+    );
+
+  it('tableTextType: sequence 出行号；text 且无 field 留空', async () => {
+    const res = await mk([
+      { title: '序号', width: 50, checked: true, tableTextType: 'sequence' },
+      { title: '空列', width: 50, checked: true, tableTextType: 'text' },
+      { title: '值', field: 'a', width: 100, checked: true },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('>1<');
+    expect(html).toContain('>2<');
+    expect(html).toContain('>A0<');
+    // 「空列」不应出现行号（这是之前按「第一列无 field」判断时的错误行为）
+    expect(html.match(/>3</g)?.length).toBe(1);
+  });
+
+  it('formatter2 只改值：值变了，但仍按文本折行', async () => {
+    const res = await mk([
+      { title: '金额', field: 'c', width: 200, checked: true, formatter2: 'function(v){ return "¥" + v }' },
+    ]);
+    expect(res.pages[0]!.elements[0]!.html).toContain('¥0');
+    expect(res.pages[0]!.elements[0]!.html).toContain('¥20');
+  });
+
+  it('styler2 生效到单元格', async () => {
+    const res = await mk([
+      { title: '名', field: 'a', width: 200, checked: true, styler2: 'function(){ return { color: "#c00", fontWeight: "bold" } }' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('color:#c00');
+  });
+
+  it('stylerHeader 生效到表头', async () => {
+    const res = await mk([
+      { title: '名', field: 'a', width: 200, checked: true, stylerHeader: 'function(){ return { background: "#eee" } }' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(thead).toContain('background:#eee');
+  });
+
+  it('rowStyler 按行生效', async () => {
+    const res = await mk(
+      [{ title: '名', field: 'a', width: 200, checked: true }],
+      { rowStyler: 'function(row, i){ return i === 1 ? { background: "#fafafa" } : {} }' },
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('background:#fafafa');
+  });
+
+  it('barcode / qrcode 列明确降级为文本并告警，不静默画错', async () => {
+    const res = await mk([
+      { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode' },
+    ]);
+    expect(res.warnings.some((w) => /tableTextType=barcode 尚未实现/.test(w))).toBe(true);
+    expect(res.pages[0]!.elements[0]!.html).toContain('>A0<');
+  });
+});

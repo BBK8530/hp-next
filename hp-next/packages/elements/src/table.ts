@@ -8,6 +8,21 @@ import {
   type ElementSegment,
 } from '@hp/core';
 
+const UNITLESS = new Set(['font-weight', 'opacity', 'line-height', 'letter-spacing']);
+
+/** 旧引擎的 styler 系列返回 CSS 对象，这里转成内联样式串 */
+function cssToInline(css: unknown): string {
+  if (!css || typeof css !== 'object') return '';
+  return Object.entries(css as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => {
+      const prop = k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+      const val = typeof v === 'number' && !UNITLESS.has(prop) ? `${v}pt` : String(v);
+      return `${prop}:${val}`;
+    })
+    .join(';');
+}
+
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
   return Number.isFinite(x) ? x : d;
@@ -27,6 +42,14 @@ interface ColDef {
   colspan?: number;
   rowspan?: number;
   renderFormatter?: string;
+  /** 列内容类型：text | sequence（行号）| barcode | qrcode | image */
+  tableTextType?: string;
+  /** 单元格取值格式化（旧引擎 column.formatter2） */
+  formatter2?: string;
+  /** 单元格样式（旧引擎 column.styler2） */
+  styler2?: string;
+  /** 表头单元格样式（旧引擎 column.stylerHeader） */
+  stylerHeader?: string;
 }
 
 /** 展开 colspan 之后的一个「数据列」 */
@@ -36,8 +59,10 @@ interface Slot {
   width: number;
   align: string;
   renderFormatter?: string;
-  /** 没有绑定字段且是第一列 → 自动序号列 */
-  autoNo: boolean;
+  textType: string;
+  formatter2?: string;
+  styler2?: string;
+  stylerHeader?: string;
 }
 
 interface Span {
@@ -91,7 +116,12 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number): Slot[] {
         width: num(c.width, 0),
         align: String(c.align ?? 'left'),
         renderFormatter: k === 0 ? c.renderFormatter : undefined,
-        autoNo: slots.length === 0 && !c.field,
+        // 旧引擎的序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
+        // template3 的「备注」列同样无 field，但它是 'text'，旧引擎留空。
+        textType: String(c.tableTextType ?? 'text'),
+        formatter2: k === 0 ? c.formatter2 : undefined,
+        styler2: k === 0 ? c.styler2 : undefined,
+        stylerHeader: k === 0 ? c.stylerHeader : undefined,
       });
     }
   }
@@ -151,6 +181,8 @@ interface CellPaint {
   lines: string[];
   /** 能否按行切分（决定这一行能否跨页拆） */
   splittable: boolean;
+  /** styler2 + rowStyler 合并后的内联样式 */
+  style: string;
 }
 
 function paintCell(
@@ -163,7 +195,62 @@ function paintCell(
   fontSize: number,
   rows: Record<string, unknown>[],
 ): CellPaint {
-  const value = slot.field ? row[slot.field] : undefined;
+  const rawValue = slot.field ? row[slot.field] : undefined;
+
+  // 列级样式：styler2(value, row, index, options)，旧引擎签名一致
+  const styles: string[] = [];
+  if (slot.styler2) {
+    const fn = ctx.compile?.(slot.styler2);
+    if (fn) {
+      try {
+        const css = cssToInline(fn(rawValue, row, rowIndex, ctx.options));
+        if (css) styles.push(css);
+      } catch {
+        /* 样式失败不影响内容 */
+      }
+    }
+  }
+  const style = styles.join(';');
+  const unsupported = (what: string): CellPaint => ({
+    html: escapeHtml(`${rawValue ?? ''}`),
+    height: m.lineHeight + m.cellExtra,
+    lines: [String(rawValue ?? '')],
+    splittable: !!rawValue,
+    style,
+  });
+
+  // 列内容类型：旧引擎支持 sequence / barcode / qrcode / image
+  if (slot.textType === 'sequence') {
+    const text = String(rowIndex + 1);
+    return { html: escapeHtml(text), height: m.lineHeight + m.cellExtra, lines: [text], splittable: true, style };
+  }
+  if (slot.textType === 'image') {
+    const src = String(rawValue ?? '');
+    return {
+      html: src ? `<img src="${escapeHtml(src)}" style="max-width:100%;max-height:100%"/>` : '',
+      height: m.lineHeight + m.cellExtra,
+      lines: [],
+      splittable: false,
+      style,
+    };
+  }
+  if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
+    // 未实现：明确降级为文本，而不是静默画错（M4 待补 SVG 编码器）
+    return unsupported(slot.textType);
+  }
+
+  // formatter2(value, row, index, options)：只改值，不改渲染方式
+  let value = rawValue;
+  if (slot.formatter2) {
+    const fn = ctx.compile?.(slot.formatter2);
+    if (fn) {
+      try {
+        value = fn(rawValue, row, rowIndex, ctx.options);
+      } catch {
+        /* 保持原值 */
+      }
+    }
+  }
 
   if (slot.renderFormatter) {
     const fn = ctx.compile?.(slot.renderFormatter);
@@ -176,7 +263,7 @@ function paintCell(
               ? String((out as { outerHTML?: string }).outerHTML ?? out)
               : String(out);
           const measured = ctx.measureHtml?.(html, Math.max(1, slot.width - pad * 2), fontSize);
-          return { html, height: measured ?? m.lineHeight + m.cellExtra, lines: [], splittable: false };
+          return { html, height: measured ?? m.lineHeight + m.cellExtra, lines: [], splittable: false, style };
         }
       } catch {
         // 降级为纯文本
@@ -184,11 +271,7 @@ function paintCell(
     }
   }
 
-  const text = slot.autoNo
-    ? String(rowIndex + 1)
-    : value === undefined || value === null
-      ? ''
-      : String(value);
+  const text = value === undefined || value === null ? '' : String(value);
   const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - pad * 2), ctx.measurer);
   const lines = wrapped.length ? wrapped : [''];
   return {
@@ -196,6 +279,7 @@ function paintCell(
     height: lines.length * m.lineHeight + m.cellExtra,
     lines,
     splittable: true,
+    style,
   };
 }
 
@@ -249,13 +333,14 @@ function buildVRows(
       const perCell = slots.map((_, ci) => (spans[ci]!.hidden ? [''] : cells[ci]!.lines));
       const chunkCount = Math.max(1, ...perCell.map((l) => Math.ceil(l.length / maxLines)));
       for (let k = 0; k < chunkCount; k++) {
-        const chunkCells: CellPaint[] = perCell.map((lines) => {
+        const chunkCells: CellPaint[] = perCell.map((lines, ci) => {
           const slice = lines.slice(k * maxLines, (k + 1) * maxLines);
           return {
             html: slice.map((l) => escapeHtml(l)).join('<br/>'),
             height: slice.length * m.lineHeight + m.cellExtra,
             lines: slice,
             splittable: true,
+            style: cells[ci]!.style,
           };
         });
         vrows.push({
@@ -313,11 +398,20 @@ function rowBlocks(spansOf: Span[][]): number[][] {
   return [...groups.values()].sort((a, b) => a[0]! - b[0]!);
 }
 
-function theadHtml(headerRows: ColDef[][], m: Metrics, fontSize: number, pad: number, border: string): string {
+function theadHtml(
+  headerRows: ColDef[][],
+  m: Metrics,
+  fontSize: number,
+  pad: number,
+  border: string,
+  headerStyles: string[] = [],
+): string {
   if (!headerRows.length) return '';
-  const style = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700;text-align:center;background:#f5f5f5`;
+  const base = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700;text-align:center;background:#f5f5f5`;
+  let colCursor = 0;
   const rows = headerRows
     .map((row) => {
+      colCursor = 0;
       const cells = row
         .filter((c) => c && c.checked !== false)
         .map((c) => {
@@ -325,7 +419,9 @@ function theadHtml(headerRows: ColDef[][], m: Metrics, fontSize: number, pad: nu
           const rs = Math.max(1, Math.round(num(c.rowspan, 1)));
           const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}`;
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
-          return `<th${attrs} style="${style}">${title}</th>`;
+          const extra = headerStyles[colCursor] ?? '';
+          colCursor += cs;
+          return `<th${attrs} style="${base};${extra}">${title}</th>`;
         })
         .join('');
       return `<tr>${cells}</tr>`;
@@ -339,7 +435,7 @@ function tableHtml(
   vrows: VRow[],
   rowIndexes: number[],
   headerRows: ColDef[][],
-  opts: { showHeader: boolean; fontSize: number; pad: number; border: string; m: Metrics },
+  opts: { showHeader: boolean; fontSize: number; pad: number; border: string; m: Metrics; headerStyles?: string[] },
 ): string {
   const { fontSize, pad, border, m } = opts;
   const tdStyle = (align: string) =>
@@ -363,7 +459,7 @@ function tableHtml(
           const rowSpan = Math.min(vi + span.rowSpan - 1, pageEnd) - vi + 1;
           const attrs = `${span.colSpan > 1 ? ` colspan="${span.colSpan}"` : ''}${rowSpan > 1 ? ` rowspan="${rowSpan}"` : ''}`;
           cells.push(
-            `<td${attrs} style="${tdStyle(slots[ci]!.align)};height:${vr.height}pt">${vr.cells[ci]!.html}</td>`,
+            `<td${attrs} style="${tdStyle(slots[ci]!.align)};height:${vr.height}pt;${vr.cells[ci]!.style}">${vr.cells[ci]!.html}</td>`,
           );
           if (span.colSpan > 1) skipUntil = ci + span.colSpan - 1;
           continue;
@@ -375,7 +471,7 @@ function tableHtml(
         const originSpan = originVr.spans[o.c]!;
         const rowSpan = Math.min(o.r + originSpan.rowSpan - 1, pageEnd) - vi + 1;
         const attrs = `${originSpan.colSpan > 1 ? ` colspan="${originSpan.colSpan}"` : ''}${rowSpan > 1 ? ` rowspan="${rowSpan}"` : ''}`;
-        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)}">${originVr.cells[o.c]!.html}</td>`);
+        cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)};${originVr.cells[o.c]!.style}">${originVr.cells[o.c]!.html}</td>`);
         if (originSpan.colSpan > 1) skipUntil = ci + originSpan.colSpan - 1;
       }
       return `<tr>${cells.join('')}</tr>`;
@@ -383,7 +479,7 @@ function tableHtml(
     .join('');
 
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
-    opts.showHeader ? theadHtml(headerRows, m, fontSize, pad, border) : ''
+    opts.showHeader ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles) : ''
   }<tbody>${body}</tbody></table>`;
 }
 
@@ -405,7 +501,7 @@ function build(ctx: RenderContext) {
 
   const paints: CellPaint[][] = rows.map((row, ri) =>
     slots.map((slot, ci) => {
-      if (grid[ri]![ci]!.hidden) return { html: '', height: 0, lines: [], splittable: true };
+      if (grid[ri]![ci]!.hidden) return { html: '', height: 0, lines: [], splittable: true, style: '' };
       return paintCell(row, slot, ri, ctx, m, pad, fontSize, rows);
     }),
   );
@@ -431,6 +527,44 @@ function build(ctx: RenderContext) {
     }
   }
 
+  // rowStyler(row, index) -> CSS：旧引擎是行级样式，这里折进该行每个单元格
+  const rowStylerFn = typeof o.rowStyler === 'string' ? ctx.compile?.(o.rowStyler) : undefined;
+  if (rowStylerFn) {
+    rows.forEach((row, ri) => {
+      let css = '';
+      try {
+        css = cssToInline(rowStylerFn(row, ri));
+      } catch {
+        /* 样式失败不影响内容 */
+      }
+      if (css) for (const c of paints[ri]!) c.style = [c.style, css].filter(Boolean).join(';');
+    });
+  }
+
+  // stylerHeader(column) -> CSS
+  const headerStyles: string[] = [];
+  let lastHeaderStyle = '';
+  for (const slot of slots) {
+    if (slot.stylerHeader) {
+      const fn = ctx.compile?.(slot.stylerHeader);
+      if (fn) {
+        try {
+          lastHeaderStyle = cssToInline(fn(slot.def ?? { field: slot.field }));
+        } catch {
+          /* 忽略 */
+        }
+      }
+    }
+    headerStyles.push(lastHeaderStyle);
+  }
+
+  const warnings: string[] = [];
+  slots.forEach((slot, i) => {
+    if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
+      warnings.push(`第 ${i + 1} 列 tableTextType=${slot.textType} 尚未实现，已降级为纯文本`);
+    }
+  });
+
   return {
     rows,
     headerRows,
@@ -442,6 +576,8 @@ function build(ctx: RenderContext) {
     pad,
     fontSize,
     border: String(o.borderColor ?? '#000'),
+    headerStyles,
+    warnings,
   };
 }
 
@@ -502,6 +638,7 @@ export const tableElement = defineElement({
         pad: b.pad,
         border: b.border,
         m: b.m,
+        headerStyles: b.headerStyles,
       }),
       breakable: true,
     };
@@ -522,6 +659,7 @@ export const tableElement = defineElement({
             pad: b.pad,
             border: b.border,
             m: b.m,
+            headerStyles: b.headerStyles,
           }),
           height: pt(b.m.headerHeight),
         },
@@ -584,9 +722,10 @@ export const tableElement = defineElement({
           pad: b.pad,
           border: b.border,
           m: b.m,
+          headerStyles: b.headerStyles,
         }),
         height: pt(bodyH + (withHeader ? b.m.headerHeight : 0)),
-        warnings,
+        warnings: [...(gi === 0 ? b.warnings : []), ...warnings],
       };
     });
   },
