@@ -100,12 +100,12 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `groupFieldsFormatter` / `groupFormatter` / `groupFooterFormatter` | ✅ | 分组函数 |
 | `groupSequenceContinue` | ✅ | 序号跨组连续 |
 | `tableSummary` 系列（6 个） | ✅ | 汇总行 |
-| `tableBodyRowBorder` / `tableBodyCellBorder` | ❌ | **细粒度边框**（我们只有统一 `borderColor`） |
-| `tableHeaderBorder` / `tableHeaderCellBorder` | ❌ | 同上 |
-| `tableFooterBorder` / `tableFooterCellBorder` | ❌ | 同上 |
-| `tableBorder` | ❌ | 表格外框颜色 |
-| `tableHeaderBackground` | ❌ | 表头背景（我们写死 `#f5f5f5`） |
-| `tableHeaderFontSize` / `tableHeaderFontWeight` | ❌ | 表头字号/字重（写死继承正文 + 700） |
+| `tableBodyRowBorder` / `tableBodyCellBorder` | ✅ | 行管横线、单元格管竖线（8 种取值 / 有无） |
+| `tableHeaderBorder` / `tableHeaderCellBorder` | ✅ | 同上，独立控制 |
+| `tableFooterBorder` / `tableFooterCellBorder` | ✅ | 同上，独立控制 |
+| `tableBorder` | 🎨 | **死属性**：只有控件，`css()` 方法都没实现，渲染路径不引用 |
+| `tableHeaderBackground` | ✅ | 表头背景，默认 `#f5f5f5` |
+| `tableHeaderFontSize` / `tableHeaderFontWeight` | ✅ | 表头字号/字重，默认继承正文 + 700 |
 | `autoCompletion` | ❌ | **自动补全**：行数不足时补空行填满整页 |
 | `maxRows` | ❌ | **每页最大行数** |
 | `gridColumns` | ❌ | **一行多组**：2/3/4 列并排（数据横向铺开） |
@@ -158,9 +158,9 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 ~~`borderRadius`~~、~~`longTextIndent`~~、~~`leftSpaceRemoved`~~、~~`zIndex`~~ —— 以上均已实现；
 剩余：`barColor`、`barWidth`、`barAutoWidth`、`barTextMode`、`barcodeMode`、`qrCodeLevel`、`upperCase`、`letterSpacing`
 
-表格：`tableBorder` / `tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` /
-`tableBodyCellBorder` / `tableFooterBorder` / `tableFooterCellBorder`、`tableHeaderBackground`、
-`tableHeaderFontSize`、`tableHeaderFontWeight`、`rowsColumnsMergeClean`
+表格：~~`tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` / `tableBodyCellBorder` /
+`tableFooterBorder` / `tableFooterCellBorder` / `tableHeaderBackground` / `tableHeaderFontSize` /
+`tableHeaderFontWeight`~~ —— 以上均已实现；剩余：`rowsColumnsMergeClean`
 
 ### C 级 — 设计器专用（M2 再做）
 
@@ -176,3 +176,4 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | 组头/组尾 `td` 没有 `colspan` | 文字被挤进第一列宽度 |
 | 多页表格丢行 | template2 数据 40 行只输出 20 行；`tall-row` 超高行整行丢弃 |
 | `lastPaperFooter` 是死属性 | `getPaperFooter()` 从未引用 |
+| `tableBorder` 是死属性 | 只有控件类，没有 `css()` 实现，渲染路径不引用 |

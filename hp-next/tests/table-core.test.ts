@@ -107,7 +107,7 @@ describe('rowsColumnsMerge（0 = 被合并）', () => {
     let totalRows = 0;
     for (const p of res.pages) {
       const html = p.elements[0]!.html;
-      const rows = (html.match(/<tr>/g) ?? []).length - 1; // 减表头
+      const rows = (html.match(/<tr[ >]/g) ?? []).length - 1; // 减表头
       totalRows += rows;
       const spans = [...html.matchAll(/rowspan="(\d+)"/g)].map((m) => Number(m[1]));
       // 截断只能在页边界发生：任何 rowspan 都不能超过本页行数
@@ -136,7 +136,7 @@ describe('多行表头', () => {
     ]);
     const res = await layoutTemplate(t, { rows: [{ name: 'A', spec: 'S', qty: 3 }] });
     const html = res.pages[0]!.elements[0]!.html;
-    expect((html.match(/<tr>/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((html.match(/<tr[ >]/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(html).toContain('colspan="2"');
     expect(html).toContain('>S<');
     expect(html).toContain('>3<');
@@ -199,7 +199,7 @@ describe('超高行的处理策略', () => {
     expect(res.pages.length).toBeGreaterThan(1);
 
     // 三行数据一行不拆、一行不丢：每页的行数之和 = 3，且每行内容都是完整的
-    const perPage = res.pages.map((p) => (p.elements[0]!.html.match(/<tr>/g) ?? []).length - 1);
+    const perPage = res.pages.map((p) => (p.elements[0]!.html.match(/<tr[ >]/g) ?? []).length - 1);
     expect(perPage.reduce((a, b) => a + b, 0)).toBe(3);
     const all = res.pages.map((p) => p.elements[0]!.html).join('');
     expect(all).toContain('短');
@@ -461,5 +461,85 @@ describe('表格汇总行（tfoot）', () => {
     expect(withFooter).toHaveLength(1);
     expect(withFooter[0]).toBe(res.pages[res.pages.length - 1]);
     expect(/合计:120\.00/.test(withFooter[0]!.elements[0]!.html)).toBe(true);
+  });
+});
+
+describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () => {
+  const rows = Array.from({ length: 3 }, (_, i) => ({ a: `A${i}` }));
+  const mk = (extra: Record<string, unknown> = {}) =>
+    layoutTemplate(
+      panel([
+        tableEl({
+          columns: [[{ title: '列', field: 'a', width: 200, checked: true, tableSummary: 'count' }]],
+          ...extra,
+        }),
+      ]),
+      { rows },
+    );
+  const html = async (extra: Record<string, unknown> = {}) => (await mk(extra)).pages[0]!.elements[0]!.html;
+  /** 只取 tbody，避免匹配到 thead/tfoot 的 tr */
+  const tbodyOf = (h: string) => /<tbody>([\s\S]*?)<\/tbody>/.exec(h)?.[1] ?? '';
+
+  it('默认：竖线在 td、横线在 tr（collapse 后是完整网格）', async () => {
+    const h = await html();
+    const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
+    const td = /<td[^>]*style="([^"]*)"/.exec(h)![1]!;
+    expect(th).toContain('border-left');
+    expect(th).toContain('border-right');
+    expect(td).toContain('border-left');
+    expect(td).toContain('border-right');
+    // 横线在行上
+    expect(h).toMatch(/<tr style="[^"]*border:/);
+  });
+
+  it('tableBodyCellBorder: noBorder 去掉竖线，横线仍在', async () => {
+    const h = await html({ tableBodyCellBorder: 'noBorder' });
+    const td = /<td[^>]*style="([^"]*)"/.exec(h)![1]!;
+    expect(td).not.toContain('border-left');
+    expect(h).toMatch(/<tr style="[^"]*border:/);
+  });
+
+  it('tableBodyRowBorder: noBorder 去掉横线，竖线仍在', async () => {
+    const h = await html({ tableBodyRowBorder: 'noBorder' });
+    const body = tbodyOf(h);
+    expect(/<td[^>]*style="([^"]*)"/.exec(body)![1]!).toContain('border-left');
+    expect(body).not.toMatch(/<tr style="[^"]*border:/);
+  });
+
+  it('tableBodyRowBorder: bottomBorder 只留下边框', async () => {
+    const h = await html({ tableBodyRowBorder: 'bottomBorder' });
+    const tr = /<tr style="([^"]*)"/.exec(tbodyOf(h))![1]!;
+    expect(tr).toContain('border-bottom');
+    expect(tr).not.toContain('border-top');
+  });
+
+  it('tableHeaderBorder: topBorder 只给表头上边框', async () => {
+    const h = await html({ tableHeaderBorder: 'topBorder' });
+    const thead = h.slice(h.indexOf('<thead>'), h.indexOf('</thead>'));
+    const tr = /<tr style="([^"]*)"/.exec(thead)![1]!;
+    expect(tr).toContain('border-top');
+    expect(tr).not.toContain('border-bottom');
+  });
+
+  it('表头背景 / 字号 / 字重', async () => {
+    const h = await html({ tableHeaderBackground: '#eef', tableHeaderFontSize: 6, tableHeaderFontWeight: 'lighter' });
+    const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
+    expect(th).toContain('background:#eef');
+    expect(th).toContain('font-size:6pt');
+    expect(th).toContain('font-weight:lighter');
+  });
+
+  it('表尾边框独立控制', async () => {
+    const h = await html({ tableFooterBorder: 'noBorder', tableFooterCellBorder: 'noBorder' });
+    const tfoot = h.slice(h.indexOf('<tfoot>'), h.indexOf('</tfoot>'));
+    expect(tfoot).not.toMatch(/<tr style="[^"]*border:/);
+    expect(tfoot).not.toContain('border-left');
+  });
+
+  it('不设置时保持旧版默认（表头 #f5f5f5 + 700）', async () => {
+    const h = await html();
+    const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
+    expect(th).toContain('background:#f5f5f5');
+    expect(th).toContain('font-weight:700');
   });
 });

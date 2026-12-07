@@ -571,6 +571,44 @@ function rowBlocks(vrows: VRow[]): number[][] {
   return [...groups.values()].sort((a, b) => a[0]! - b[0]!);
 }
 
+/**
+ * 行/表级边框：旧引擎有 8 种取值（见 tableHeaderBorder 等控件），
+ * 实现方式是按取值给 `<tr>` 挂不同 class（`tableTarget-border-all/left/tb/...`）。
+ * 我们直接生成内联样式，语义一一对应。
+ *
+ * 关键分工：**横线归行（tr 的上下边）、竖线归单元格（td 的左右边）**，
+ * 交叉点交给 `border-collapse: collapse` 合并 —— 这样「只要横线」「只要竖线」
+ * 这类组合才能表达出来。之前每个 td 都写四边框，等于横竖线绑死在一起。
+ */
+function rowBorderCss(v: unknown, color: string): string {
+  const line = `${CELL_BORDER}pt solid ${color}`;
+  switch (String(v ?? 'border')) {
+    case 'noBorder':
+      return '';
+    case 'leftBorder':
+      return `border-left:${line}`;
+    case 'rightBorder':
+      return `border-right:${line}`;
+    case 'leftRightBorder':
+      return `border-left:${line};border-right:${line}`;
+    case 'topBorder':
+      return `border-top:${line}`;
+    case 'bottomBorder':
+      return `border-bottom:${line}`;
+    case 'topBottomBorder':
+      return `border-top:${line};border-bottom:${line}`;
+    default:
+      return `border:${line}`;
+  }
+}
+
+/** 单元格边框：旧引擎只有「有 / 无」两种（border-td-all / border-td-none），管竖线 */
+function cellBorderCss(v: unknown, color: string): string {
+  if (String(v ?? 'border') === 'noBorder') return '';
+  const line = `${CELL_BORDER}pt solid ${color}`;
+  return `border-left:${line};border-right:${line}`;
+}
+
 interface SummaryCell {
   html: string;
   colspan: number;
@@ -694,12 +732,16 @@ function tfootHtml(
   pad: number,
   border: string,
   extraHtml = '',
+  borderOpts: { rowBorder?: unknown; cellBorder?: unknown } = {},
 ): string {
-  const base = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700`;
+  const base =
+    `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;font-weight:700;` +
+    cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
     .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
     .join('');
-  const row = tds ? `<tr>${tds}</tr>` : '';
+  const trStyle = rowBorderCss(borderOpts.rowBorder, border);
+  const row = tds ? `<tr${trStyle ? ` style="${trStyle}"` : ''}>${tds}</tr>` : '';
   // footerFormatter 返回的原始 HTML（通常是 <tr>…</tr>）直接追加到 tfoot
   if (!row && !extraHtml) return '';
   return `<tfoot>${row}${extraHtml}</tfoot>`;
@@ -712,9 +754,22 @@ function theadHtml(
   pad: number,
   border: string,
   headerStyles: string[] = [],
+  opts: {
+    rowBorder?: unknown;
+    cellBorder?: unknown;
+    background?: string;
+    headerFontSize?: number;
+    headerFontWeight?: string;
+  } = {},
 ): string {
   if (!headerRows.length) return '';
-  const base = `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;font-weight:700;text-align:center;background:#f5f5f5`;
+  const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
+  const hfw = opts.headerFontWeight ?? '700';
+  const bg = opts.background ?? '#f5f5f5';
+  const thBase =
+    `padding:${pad}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;` +
+    `font-weight:${hfw};text-align:center;background:${bg};${cellBorderCss(opts.cellBorder, border)}`;
+  const trStyle = rowBorderCss(opts.rowBorder, border);
   let colCursor = 0;
   const rows = headerRows
     .map((row) => {
@@ -728,10 +783,10 @@ function theadHtml(
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
           const extra = headerStyles[colCursor] ?? '';
           colCursor += cs;
-          return `<th${attrs} style="${base};${extra}">${title}</th>`;
+          return `<th${attrs} style="${thBase}${extra ? `;${extra}` : ''}">${title}</th>`;
         })
         .join('');
-      return `<tr>${cells}</tr>`;
+      return `<tr${trStyle ? ` style="${trStyle}"` : ''}>${cells}</tr>`;
     })
     .join('');
   return `<thead>${rows}</thead>`;
@@ -752,11 +807,20 @@ function tableHtml(
     summary?: { cells: SummaryCell[] } | null | undefined;
     showFooter?: boolean;
     footerExtra?: string;
+    borderOpts?: {
+      header: { rowBorder?: unknown; cellBorder?: unknown; background?: string; headerFontSize?: number; headerFontWeight?: string };
+      body: { rowBorder?: unknown; cellBorder?: unknown };
+      footer: { rowBorder?: unknown; cellBorder?: unknown };
+      tableBorder?: unknown;
+    };
   },
 ): string {
   const { fontSize, pad, border, m } = opts;
+  // 竖线归单元格、横线归行（见 rowBorderCss 的说明）
+  const cellBorder = cellBorderCss(opts.borderOpts?.body.cellBorder, border);
+  const rowBorder = rowBorderCss(opts.borderOpts?.body.rowBorder, border);
   const tdStyle = (align: string) =>
-    `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;border:${CELL_BORDER}pt solid ${border};box-sizing:border-box;text-align:${align};vertical-align:middle`;
+    `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:middle`;
 
   const colgroup = `<colgroup>${slots.map((s) => `<col style="width:${s.width}pt">`).join('')}</colgroup>`;
   const pageStart = rowIndexes[0] ?? 0;
@@ -768,7 +832,7 @@ function tableHtml(
       // 分组头/组尾：用户函数返回的整行 HTML 直接输出；否则包一层跨全部列的 td
       if (vr.groupHtml) {
         if (vr.groupHtml.raw) return vr.groupHtml.html;
-        return `<tr><td colspan="${slots.length}" style="${tdStyle('left')};height:${vr.height}pt">${vr.groupHtml.html}</td></tr>`;
+        return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}><td colspan="${slots.length}" style="${tdStyle('left')};height:${vr.height}pt">${vr.groupHtml.html}</td></tr>`;
       }
       const cells: string[] = [];
       let skipUntil = -1;
@@ -796,13 +860,19 @@ function tableHtml(
         cells.push(`<td${attrs} style="${tdStyle(slots[o.c]!.align)};${originVr.cells[o.c]!.style}">${originVr.cells[o.c]!.html}</td>`);
         if (originSpan.colSpan > 1) skipUntil = ci + originSpan.colSpan - 1;
       }
-      return `<tr>${cells.join('')}</tr>`;
+      return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${cells.join('')}</tr>`;
     })
     .join('');
 
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
-    opts.showHeader ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles) : ''
-  }<tbody>${body}</tbody>${opts.showFooter ? tfootHtml(opts.summary, m, fontSize, pad, border, opts.footerExtra) : ''}</table>`;
+    opts.showHeader
+      ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles, opts.borderOpts?.header ?? {})
+      : ''
+  }<tbody>${body}</tbody>${
+    opts.showFooter
+      ? tfootHtml(opts.summary, m, fontSize, pad, border, opts.footerExtra, opts.borderOpts?.footer ?? {})
+      : ''
+  }</table>`;
 }
 
 /** 一次把「列 / 合并 / 行高 / 折行」算出来，render 与 paginate 复用 */
@@ -947,6 +1017,29 @@ function build(ctx: RenderContext) {
     }
   }
 
+  /**
+   * 细分边框与表头样式（旧引擎的 10 个属性）。
+   * 默认值刻意保持与旧版一致：全都有边框、表头 #f5f5f5 + 700，
+   * 这样没设置这些属性的模板输出不变。
+   */
+  const borderColor = String(o.borderColor ?? '#000');
+  const borderOpts = {
+    header: {
+      rowBorder: o.tableHeaderBorder,
+      cellBorder: o.tableHeaderCellBorder,
+      background: typeof o.tableHeaderBackground === 'string' ? o.tableHeaderBackground : undefined,
+      headerFontSize: num(o.tableHeaderFontSize, 0) || undefined,
+      headerFontWeight:
+        typeof o.tableHeaderFontWeight === 'string' && o.tableHeaderFontWeight
+          ? o.tableHeaderFontWeight
+          : undefined,
+    },
+    body: { rowBorder: o.tableBodyRowBorder, cellBorder: o.tableBodyCellBorder },
+    footer: { rowBorder: o.tableFooterBorder, cellBorder: o.tableFooterCellBorder },
+    /** 表格整体外框（tableBorder）：'noBorder' 时不画 */
+    tableBorder: o.tableBorder,
+  };
+
   return {
     rows,
     headerRows,
@@ -957,7 +1050,8 @@ function build(ctx: RenderContext) {
     rowHeights,
     pad,
     fontSize,
-    border: String(o.borderColor ?? '#000'),
+    border: borderColor,
+    borderOpts,
     headerStyles,
     warnings,
     summaryFor,
@@ -1029,6 +1123,7 @@ export const tableElement = defineElement({
         border: b.border,
         m: b.m,
         headerStyles: b.headerStyles,
+        borderOpts: b.borderOpts,
         summary: b.hasSummary ? b.summaryFor(b.rows) : null,
         showFooter: b.hasSummary || !!b.footerFn,
         footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
@@ -1092,6 +1187,7 @@ export const tableElement = defineElement({
             border: b.border,
             m: b.m,
             headerStyles: b.headerStyles,
+          borderOpts: b.borderOpts,
           }),
           height: pt(b.m.headerHeight),
         },
@@ -1179,6 +1275,7 @@ export const tableElement = defineElement({
           border: b.border,
           m: b.m,
           headerStyles: b.headerStyles,
+          borderOpts: b.borderOpts,
           summary: pageSummary,
           showFooter: withFooter,
           footerExtra,

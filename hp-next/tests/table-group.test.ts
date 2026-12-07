@@ -19,7 +19,7 @@ const COLS = [
 /** 只取 tbody 的行，避免把表头 thead 也算进去 */
 const tdsOf = (html: string) => {
   const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? '';
-  return [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) =>
+  return [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) =>
     [...m[1]!.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => c[1]!.replace(/<[^>]+>/g, '').trim()),
   );
 };
@@ -154,7 +154,7 @@ describe('表格分组（对齐旧引擎 groupFields / groupFormatter）', () =>
     expect(res.pages.length).toBeGreaterThan(2);
     for (const p of res.pages) {
       const html = p.elements[0]!.html;
-      const trs = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => m[1]!);
+      const trs = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => m[1]!);
       const last = trs[trs.length - 1] ?? '';
       expect(last).not.toContain('组 G');
     }
