@@ -543,3 +543,57 @@ describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () 
     expect(th).toContain('font-weight:700');
   });
 });
+
+describe('自动补全与每页最大行数', () => {
+  const rows = Array.from({ length: 5 }, (_, i) => ({ a: `A${i}` }));
+  const mk = (extra: Record<string, unknown> = {}, footer = 400) =>
+    layoutTemplate(
+      panel(
+        [
+          tableEl({
+            columns: [[{ title: '列', field: 'a', width: 200, checked: true }]],
+            ...extra,
+          }),
+        ],
+        footer,
+      ),
+      { rows },
+    );
+  const tbodyRows = (html: string) => {
+    const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? '';
+    return (body.match(/<tr[ >]/g) ?? []).length;
+  };
+
+  it('autoCompletion 补空行撑满可用高度', async () => {
+    const plain = await mk();
+    const filled = await mk({ autoCompletion: true });
+    const a = tbodyRows(plain.pages[0]!.elements[0]!.html);
+    const b = tbodyRows(filled.pages[0]!.elements[0]!.html);
+    expect(a).toBe(5);
+    expect(b).toBeGreaterThan(a);
+    // 补完之后不应超出可用高度
+    const el = filled.pages[0]!.elements[0]!;
+    expect(el.h as number).toBeLessThanOrEqual(400 - 20 + 0.01);
+  });
+
+  it('maxRows 限制每页行数，超出则换页', async () => {
+    const res = await mk({ maxRows: 2 });
+    expect(res.pages.length).toBeGreaterThan(1);
+    for (const p of res.pages) {
+      expect(tbodyRows(p.elements[0]!.html)).toBeLessThanOrEqual(2);
+    }
+    // 5 行数据一行不丢
+    const total = res.pages.reduce((n, p) => n + tbodyRows(p.elements[0]!.html), 0);
+    expect(total).toBe(5);
+  });
+
+  it('maxRows 同时限制补行数（不会补到超过上限）', async () => {
+    const res = await mk({ autoCompletion: true, maxRows: 6 });
+    expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBeLessThanOrEqual(6);
+  });
+
+  it('未设置 autoCompletion 时不补行（默认行为不变）', async () => {
+    const res = await mk();
+    expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBe(5);
+  });
+});

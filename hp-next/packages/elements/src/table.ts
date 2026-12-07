@@ -813,6 +813,8 @@ function tableHtml(
       footer: { rowBorder?: unknown; cellBorder?: unknown };
       tableBorder?: unknown;
     };
+    /** 自动补全的空行数（autoCompletion） */
+    padRows?: number;
   },
 ): string {
   const { fontSize, pad, border, m } = opts;
@@ -864,11 +866,22 @@ function tableHtml(
     })
     .join('');
 
+  // 自动补全：在正文末尾补空行撑满可用高度（旧引擎 autoCompletion）
+  const padCount = Math.max(0, Math.round(opts.padRows ?? 0));
+  const padHtml = padCount
+    ? Array.from({ length: padCount }, () => {
+        const tds = slots
+          .map((sl) => `<td style="${tdStyle(sl.align)};height:${m.lineHeight + m.cellExtra}pt">&nbsp;</td>`)
+          .join('');
+        return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${tds}</tr>`;
+      }).join('')
+    : '';
+
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
     opts.showHeader
       ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles, opts.borderOpts?.header ?? {})
       : ''
-  }<tbody>${body}</tbody>${
+  }<tbody>${body}${padHtml}</tbody>${
     opts.showFooter
       ? tfootHtml(opts.summary, m, fontSize, pad, border, opts.footerExtra, opts.borderOpts?.footer ?? {})
       : ''
@@ -1175,6 +1188,10 @@ export const tableElement = defineElement({
     };
     const splitCap = Math.max(0, contH - b.m.headerHeight - footReserve);
     const policy = String(ctx.options.rowOverflow ?? 'split');
+    /** 每页最大行数（旧引擎 maxRows）：既是分页上限，也是自动补行的上限 */
+    const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
+    /** 自动补全（旧引擎 autoCompletion）：补空行撑满可用高度 */
+    const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
     const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
     if (!vrows.length) {
@@ -1216,12 +1233,14 @@ export const tableElement = defineElement({
       const blockH = block.reduce((sum, vi) => sum + vrows[vi]!.height, 0);
       if (blockH <= capAt(pageIdx) + 1e-6) {
         if (cur.length && used + blockH > capAt(pageIdx) + 1e-6) flush();
+        if (maxRows && cur.length + block.length > maxRows) flush();
         cur.push(...block);
         used += blockH;
       } else {
         for (const vi of block) {
           const rh = vrows[vi]!.height;
           if (cur.length && used + rh > capAt(pageIdx) + 1e-6) flush();
+          if (maxRows && cur.length >= maxRows) flush();
           cur.push(vi);
           used += rh;
         }
@@ -1267,6 +1286,18 @@ export const tableElement = defineElement({
         );
       }
 
+      // 补行数：按「本页剩余高度 / 标准行高」，并受 maxRows 约束
+      const rowUnit = Math.max(b.m.lineHeight + b.m.cellExtra, b.m.bodyRowMin);
+      let padRows = 0;
+      if (autoCompletion && rowUnit > 0) {
+        const remain = cap - bodyH;
+        if (remain > 0) {
+          padRows = Math.floor(remain / rowUnit + 1e-6);
+          if (maxRows) padRows = Math.min(padRows, maxRows - rowIndexes.length);
+          padRows = Math.max(0, padRows);
+        }
+      }
+
       return {
         html: tableHtml(b.slots, vrows, rowIndexes, b.headerRows, {
           showHeader: withHeader,
@@ -1279,8 +1310,9 @@ export const tableElement = defineElement({
           summary: pageSummary,
           showFooter: withFooter,
           footerExtra,
+          padRows,
         }),
-        height: pt(bodyH + (withHeader ? b.m.headerHeight : 0) + withFooterH),
+        height: pt(bodyH + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH),
         warnings: [...(gi === 0 ? b.warnings : []), ...warnings],
       };
     });

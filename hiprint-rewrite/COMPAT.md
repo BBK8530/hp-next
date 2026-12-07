@@ -106,8 +106,8 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `tableBorder` | 🎨 | **死属性**：只有控件，`css()` 方法都没实现，渲染路径不引用 |
 | `tableHeaderBackground` | ✅ | 表头背景，默认 `#f5f5f5` |
 | `tableHeaderFontSize` / `tableHeaderFontWeight` | ✅ | 表头字号/字重，默认继承正文 + 700 |
-| `autoCompletion` | ❌ | **自动补全**：行数不足时补空行填满整页 |
-| `maxRows` | ❌ | **每页最大行数** |
+| `autoCompletion` | ✅ | 自动补全：行数不足时补空行撑满可用高度，受 `maxRows` 约束 |
+| `maxRows` | ✅ | 每页最大行数：分页上限 + 补行上限 |
 | `gridColumns` | ❌ | **一行多组**：2/3/4 列并排（数据横向铺开） |
 | `gridColumnsGutter` | ❌ | 多组之间的间距 |
 | `gridColumnsDirection` | ❌ | 多组排列方向 |
@@ -148,8 +148,8 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | ~~`firstPaperFooter` / `oddPaperFooter` / `evenPaperFooter`~~ | ✅ 已实现（分页契约新增 `continuationHeightAt`） |
 | ~~`leftOffset` / `topOffset`~~ | ✅ 已实现 |
 | ~~`lHeight`~~ | ✅ longText 已实现 |
-| `autoCompletion` | 表格是否补空行填满整页（影响页数与观感） |
-| `maxRows` | 每页最大行数（硬上限） |
+| ~~`autoCompletion`~~ | ✅ 已实现 |
+| ~~`maxRows`~~ | ✅ 已实现 |
 | `gridColumns` | 数据横向铺开成 2/3/4 组，版面结构完全不同 |
 
 ### B 级 — 影响视觉，不影响结构
