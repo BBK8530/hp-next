@@ -1,0 +1,160 @@
+/**
+ * 码元素的 HTML 组装 —— `text` 元素（`textType: barcode|qrcode`）、
+ * 独立 `barcode` / `qrcode` 控件、以及表格列（`tableTextType`）共用这一份。
+ *
+ * 三处旧实现的差异都在这里被抹平：
+ *   - 格式属性：`barcodeMode`（text 元素）/ `barcodeType`（barcode 控件）
+ *   - 颜色属性：`color`（text 元素）/ `barColor`（控件）
+ *   - 明文位置：JsBarcode 的 displayValue / bwip 的 includetext / 独立 div
+ * 优先级统一为「专属属性优先，回落到通用属性」，与旧引擎一致。
+ */
+import { escapeHtml } from '@hp/core';
+import { codeSvg, ecLevelOf, isMatrixCode } from './codes.js';
+
+export interface CodeViewInput {
+  /** 码值 */
+  text: string;
+  kind: 'barcode' | 'qrcode';
+  /** 符号体系（barcodeMode / barcodeType / qrcodeType） */
+  symbology?: string;
+  /** barWidth，默认 1 */
+  scale?: number;
+  /** barColor，未给时由调用方回落 color */
+  barcolor?: string;
+  /** 纠错等级原始值（qrCodeLevel / tableQRCodeLevel） */
+  level?: unknown;
+  /** 是否隐藏明文（旧属性 hideTitle） */
+  hideTitle?: boolean;
+  /** 明文渲染方式：'text'（独立 div，默认）| 'svg'（画进符号里） */
+  barTextMode?: string;
+  /** 明文前缀，如 `"二维码："`；仅二维码用（旧引擎二维码标题在符号下方） */
+  label?: string;
+  /** 是否显示码值文本（表格列的 showCodeTitle） */
+  showCodeTitle?: boolean;
+  /** 元素框尺寸 */
+  width: number;
+  height: number;
+  /** barAutoWidth：符号自然宽度超出元素框时，撑开元素 */
+  autoWidth?: boolean;
+  /** 明文样式 */
+  fontSize?: number;
+  lineHeight?: number;
+  textAlign?: string;
+  /** 额外内联样式 */
+  style?: string;
+}
+
+export interface CodeViewResult {
+  html: string;
+  /** 撑开后的宽度，仅在 autoWidth 且自然宽度更大时有值 */
+  width?: number;
+}
+
+const n = (v: unknown, d: number) => {
+  const x = typeof v === 'string' ? parseFloat(v) : (v as number);
+  return Number.isFinite(x) ? x : d;
+};
+
+/** 旧引擎 `barAutoWidth` 的判定：只有字符串 "true" 才算开 */
+export function isAutoWidth(v: unknown): boolean {
+  return v === true || v === 'true';
+}
+
+function fail(text: string, style: string, box: string): string {
+  return `<div style="${box};display:flex;align-items:center;justify-content:center;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${style}">码生成失败：${escapeHtml(text)}</div>`;
+}
+
+/**
+ * 渲染一个码。
+ *
+ * 布局要点（照旧引擎实测）：
+ *   - 明文占用一行高度，符号本体拿到剩下的（`元素高 − 明文行高`）；
+ *   - 二维码永远是正方形，取 `min(宽, 剩余高)` 居中，不拉成椭圆；
+ *   - 条码横向铺满元素（旧引擎就是 `preserveAspectRatio="none"` 硬拉伸）。
+ */
+export function renderCodeView(i: CodeViewInput): CodeViewResult {
+  const text = i.text ?? '';
+  const style = i.style ?? '';
+  const fontSize = n(i.fontSize, 10);
+  const lineHeight = n(i.lineHeight, 0);
+  const titleLine = lineHeight > 0 ? lineHeight : fontSize * 1.5;
+  const align = i.textAlign ?? 'center';
+  const textCss = `font-size:${fontSize}pt;line-height:${titleLine}pt;text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+
+  const showPlain = !i.hideTitle || !!i.showCodeTitle;
+  /**
+   * 明文放在哪，决定符号本体能拿多少高度。
+   *
+   *   二维码      → 明文永远在符号下方（独立 div）
+   *   条码 text   → 明文另起一行 div（默认）
+   *   条码 svg    → 明文画进符号里，**不占额外高度**
+   *
+   * 最后这种如果也扣掉一行，符号会按「高度 − 明文行」生成、却被放进整框，
+   * 被纵向拉伸 1.6 倍，明文就顶到条线上了。
+   */
+  const plainInDiv = i.kind === 'qrcode' || isMatrixCode(i.symbology) || (i.barTextMode ?? 'text') === 'text';
+  const bodyH = Math.max(4, i.height - (showPlain && plainInDiv ? titleLine : 0));
+  /**
+   * 容器高度写死成 pt，不用 100%。
+   *
+   * 在 `text` 元素里外层有确定高度，100% 能解析；但表格单元格里没有 ——
+   * td 的高度由内容决定，svg 的 `height:100%` 会退回固有尺寸，
+   * 结果条码把整行撑到 51pt（声明 30pt），第二行的条码直接压到第三行上。
+   */
+  const box = `width:100%;height:${i.height.toFixed(2)}pt`;
+
+  if (!text.trim()) return { html: `<div style="${box};${style}"></div>` };
+
+  if (i.kind === 'qrcode' || isMatrixCode(i.symbology)) {
+    const side = Math.max(4, Math.min(i.width, bodyH));
+    const r = codeSvg(text, {
+      symbology: i.symbology ?? 'qrcode',
+      scale: 1,
+      barcolor: i.barcolor,
+      eclevel: ecLevelOf(i.level),
+    });
+    if (!r) return { html: fail(text, style, box) };
+    const label = i.label ?? '';
+    return {
+      html:
+        `<div style="${box};display:flex;flex-direction:column;align-items:center;overflow:hidden;${style}">` +
+        `<div style="width:${side.toFixed(2)}pt;height:${side.toFixed(2)}pt;flex:0 0 auto">${r.svg}</div>` +
+        (showPlain
+          ? `<div class="hp-code-text" style="${textCss};flex:0 0 ${titleLine.toFixed(2)}pt;max-width:100%">${escapeHtml(label)}${escapeHtml(text)}</div>`
+          : '') +
+        `</div>`,
+    };
+  }
+
+  // 条码：'text' = 明文另起一行 div；其它（'svg'）= 画进符号里
+  const divMode = (i.barTextMode ?? 'text') === 'text';
+  const inSvg = showPlain && !divMode;
+  /**
+   * 明文画进 SVG 时，条码本体拿「整框 − 明文行」，文本行由 codeSvg 自己插进去。
+   * 这样 viewBox 的总高正好等于元素框，SVG 不会被拉伸变形。
+   */
+  const r = codeSvg(text, {
+    symbology: i.symbology,
+    scale: i.scale,
+    barcolor: i.barcolor,
+    includeText: inSvg,
+    textRowPt: inSvg ? titleLine : 0,
+    textColor: i.barcolor,
+    textAlign: (i.textAlign as 'left' | 'center' | 'right') ?? 'center',
+    heightPt: inSvg ? Math.max(4, i.height - titleLine) : bodyH,
+  });
+  if (!r) return { html: fail(text, style, box) };
+
+  const widen = i.autoWidth && r.widthPt > i.width + 0.01 ? Math.ceil(r.widthPt) : undefined;
+
+  return {
+    html:
+      `<div style="${box};display:flex;flex-direction:column;overflow:hidden;${style}">` +
+      `<div style="flex:1 1 auto;min-height:0;width:100%">${r.svg}</div>` +
+      (showPlain && divMode
+        ? `<div class="hp-code-text" style="${textCss};flex:0 0 ${titleLine.toFixed(2)}pt">${escapeHtml(text)}</div>`
+        : '') +
+      `</div>`,
+    ...(widen ? { width: widen } : {}),
+  };
+}

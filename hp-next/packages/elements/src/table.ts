@@ -1,4 +1,4 @@
-import { codeSvg } from './codes.js';
+import { renderCodeView } from './code-view.js';
 import {
   defineElement,
   escapeHtml,
@@ -54,6 +54,16 @@ interface ColDef {
   barcodeType?: string;
   qrcodeType?: string;
   scale?: number;
+  /** 条码列格式（旧引擎 column.tableBarcodeMode，默认 CODE128A） */
+  tableBarcodeMode?: string;
+  /** 二维码列容错率（旧引擎 column.tableQRCodeLevel） */
+  tableQRCodeLevel?: number;
+  /** 码列是否在图形下方显示码值（旧引擎 column.showCodeTitle） */
+  showCodeTitle?: boolean;
+  /** 条码颜色（旧引擎 column.barColor） */
+  barColor?: string;
+  /** 条码条宽（旧引擎 column.barWidth） */
+  barWidth?: number;
   /** 旧引擎的列高，条码列用它撑高 */
   tableColumnHeight?: number;
   /** 汇总方式：count / sum / avg / min / max / text */
@@ -246,16 +256,32 @@ function paintCell(
   }
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
-    const svg = codeSvg(text, {
+    const d = slot.def;
+    const view = renderCodeView({
+      text,
+      kind: slot.textType === 'qrcode' ? 'qrcode' : 'barcode',
       symbology: String(
-        slot.def?.barcodeType ?? slot.def?.qrcodeType ?? (slot.textType === 'qrcode' ? 'qrcode' : 'code128'),
+        d?.tableBarcodeMode ??
+          d?.barcodeType ??
+          d?.qrcodeType ??
+          // 旧引擎表格条码列的默认码制是 CODE128A（不是 CODE128）
+          (slot.textType === 'qrcode' ? 'qrcode' : 'code128a'),
       ),
-      scale: num(slot.def?.scale, 2),
+      scale: num(d?.barWidth, 1),
+      barcolor: d?.barColor === undefined ? undefined : String(d.barColor),
+      level: d?.tableQRCodeLevel,
+      // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
+      hideTitle: !d?.showCodeTitle,
+      autoWidth: false,
+      width: Math.max(1, slot.width - pad * 2),
+      height: Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30)),
+      fontSize,
+      textAlign: 'center',
     });
     return {
-      html: svg ?? escapeHtml(text),
+      html: view.html,
       // 旧引擎用 tableColumnHeight 撑高条码行，默认 30pt
-      height: Math.max(m.lineHeight + m.cellExtra, num(slot.def?.tableColumnHeight, 30)),
+      height: Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30)),
       lines: [],
       splittable: false,
       style,

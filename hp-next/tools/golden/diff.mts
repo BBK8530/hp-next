@@ -6,10 +6,12 @@
  *   - 几何（left/top/width/height）才是「单位换算 / 流式补偿 / 分页」有没有错的直接证据，
  *     也正好是 M0 验收里「坐标误差 < 0.5pt」那句话的度量方式。
  *
- * 两类偏差严格分开：
+ * 三类偏差严格分开：
  *   1. 坐标误差 —— 新引擎自己的问题，必须为 0；
  *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter / rowsColumnsMerge…），
- *                  高度本来就不可能对齐，单列出来，不计入一致率，但也不隐藏。
+ *                  高度本来就不可能对齐，单列出来，不计入一致率，但也不隐藏；
+ *   3. 有意修正 —— 旧引擎的缺陷，我们明确不复刻。每一项都要写清"为什么旧的是错的"，
+ *                  只允许命中单个字段（避免用它掩盖整块错位）。
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -46,6 +48,24 @@ interface Box {
   w: number;
   h: number | null;
 }
+
+/**
+ * 有意不复刻的旧引擎缺陷。
+ *
+ * 只允许解释**单个字段**的偏差 —— 如果同时有多个字段对不上，说明是真错位，
+ * 不能靠白名单蒙过去。
+ */
+const INTENTIONAL: Array<{ id: string; type: string; field: 'x' | 'y' | 'w' | 'h'; note: string }> = [
+  {
+    id: 'codes-demo',
+    type: 'text',
+    field: 'w',
+    // 实测：旧引擎 JsBarcode 输出的 svg viewBox 宽 101（条码自然宽度就是 101pt），
+    // 但它按 `px.toPt(101 * 1.05)` = 79.5 → 只把元素撑到 80pt，
+    // 条码照样被压到 79%。barAutoWidth 在旧引擎里等于没生效。
+    note: 'barAutoWidth 单位换算：旧引擎把 pt 当 px 再 ×0.75，只撑到 80pt（符号实际 101pt，仍被压缩）；新引擎按 pt 撑到 101pt',
+  },
+];
 
 function findBlocking(template: LegacyTemplate): string[] {
   const hit = new Set<string>();
@@ -95,6 +115,7 @@ async function main() {
   const files = (await fs.readdir(TPL_DIR)).filter((f) => f.endsWith('.json') && !f.startsWith('_'));
   const rows: Array<Record<string, unknown>> = [];
   const detail: Record<string, unknown> = {};
+  const intentionalDetail: Record<string, unknown> = {};
   const skipped: string[] = [];
 
   for (const file of files.sort()) {
@@ -131,8 +152,10 @@ async function main() {
 
     let coordErrors = 0;
     let blockedDev = 0;
+    let intentionalDev = 0;
     let maxDelta = 0;
     const diffs: Array<Record<string, unknown>> = [];
+    const intentionalDiffs: Array<Record<string, unknown>> = [];
 
     for (const { a, b } of pairs) {
       const dx = Math.abs(a.x - b.x);
@@ -141,6 +164,22 @@ async function main() {
       const dh = a.h === null ? 0 : Math.abs(a.h - b.h!);
       const d = Math.max(dx, dy, dw, dh);
       if (d <= 0.5) continue;
+
+      // 有意修正：偏差只落在一个被白名单解释的字段上
+      const over = ([['x', dx], ['y', dy], ['w', dw], ['h', dh]] as const)
+        .filter(([, v]) => v > 0.5)
+        .map(([k]) => k);
+      const excuse =
+        over.length === 1
+          ? INTENTIONAL.find((it) => it.id === id && it.type === a.type && it.field === over[0])
+          : undefined;
+
+      if (excuse) {
+        intentionalDev++;
+        intentionalDiffs.push({ type: a.type, old: a, new: b, field: over[0], note: excuse.note });
+        continue;
+      }
+
       if (blocking.length) blockedDev++;
       else coordErrors++;
       maxDelta = Math.max(maxDelta, d);
@@ -165,6 +204,7 @@ async function main() {
       comparable: denom,
       mismatch: coordErrors,
       blockedDev,
+      intentionalDev,
       accuracy: `${(accuracy * 100).toFixed(1)}%`,
       maxDelta: round(maxDelta),
       missing,
@@ -175,6 +215,7 @@ async function main() {
       newPages: res.pages.length,
     });
     if (diffs.length) detail[id] = diffs.slice(0, 10);
+    if (intentionalDiffs.length) intentionalDetail[id] = intentionalDiffs;
   }
 
   console.log('\n=== 几何一致率（新引擎 vs 旧引擎）===\n');
@@ -202,6 +243,21 @@ async function main() {
   console.log(
     `另：${blockedCount} 个样本用到未实现的代码型属性，共 ${blockedTotal} 个元素高度不可比，已单列不计入。`,
   );
+
+  const intentionalTotal = rows.reduce((s, r) => s + ((r.intentionalDev as number) ?? 0), 0);
+  if (intentionalTotal) {
+    console.log(`另：${intentionalTotal} 个偏差属于「有意修正旧引擎缺陷」，不计入坐标误差。`);
+    console.log('\n=== 有意修正（旧引擎的 bug，不复刻）===');
+    for (const [id, list] of Object.entries(intentionalDetail)) {
+      console.log(`\n[${id}]`);
+      for (const d of list as Array<Record<string, any>>) {
+        console.log(
+          `  ${d.type}  字段=${d.field}  old=(${d.old.x},${d.old.y},${d.old.w},${d.old.h}) new=(${d.new.x},${d.new.y},${d.new.w},${d.new.h})`,
+        );
+        console.log(`    ${d.note}`);
+      }
+    }
+  }
 
   const failing = Object.entries(detail).filter(([id]) => rows.find((r) => r.id === id)?.blocked === '-');
   if (failing.length) {

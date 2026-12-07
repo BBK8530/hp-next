@@ -1,0 +1,13 @@
+{
+  "id": "codes-demo",
+  "name": "条码细项",
+  "generatedAt": "2026-12-07T12:31:40.214Z",
+  "ok": true,
+  "htmlBytes": 172317,
+  "elements": 99,
+  "papers": 2,
+  "size": {
+    "width": 794,
+    "height": 1119
+  }
+}

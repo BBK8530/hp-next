@@ -361,7 +361,14 @@ describe('条码 / 二维码元素', () => {
     expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
   });
 
-  it('空值时显示明确提示，不是白块', async () => {
+  /**
+   * 空码值 → 空白容器，不是红框警告。
+   *
+   * 旧引擎 `updateTargetText()` 对空值就是 `a.html("")`（条码控件走 bwip 抛错才报红）。
+   * 印刷场景里数据缺失很常见，红框/提示文字会被真的印到纸上，所以这里选择留白。
+   * 真正的编码错误（如 CODE39 遇到不支持的字符）仍然输出「码生成失败」。
+   */
+  it('空值输出空白容器，不把警告印到纸上', async () => {
     const res = await layoutTemplate(
       panel([
         {
@@ -370,6 +377,21 @@ describe('条码 / 二维码元素', () => {
         },
       ]),
       { code: '' },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('<svg');
+    expect(html).not.toContain('码生成失败');
+  });
+
+  it('编码失败时才给红色提示（CODE39 不支持的字符）', async () => {
+    const res = await layoutTemplate(
+      panel([
+        {
+          options: { left: 20, top: 20, width: 160, height: 40, field: 'code', barcodeType: 'code39' },
+          printElementType: { type: 'barcode' },
+        },
+      ]),
+      { code: '中文不支持的字符' },
     );
     expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
   });

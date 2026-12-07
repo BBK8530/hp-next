@@ -5,11 +5,23 @@
  *   1. 不依赖 DOM —— 否则 Node 里跑不了、diff 和单测都做不了；
  *   2. 必须是矢量 —— 光栅图进 PDF 会糊，而且不同 DPI 打印会失真。
  * bwip-js 同时满足：它在 Node 里就能 `toSVG()`。
+ *
+ * 旧引擎其实有**两套**编码器：`text` 元素 + `textType: barcode` 走 JsBarcode，
+ * 独立的 `barcode` / `qrcode` 控件走 bwip-js。两者的属性名还不一样
+ * （`barcodeMode` vs `barcodeType`、`color` vs `barColor`）。
+ * 这里统一收口到 bwip-js —— 它两种都覆盖，且能在 Node 里跑。
+ * 差异只在明文渲染细节上，已记入 COMPAT。
  */
 import bwipjs from 'bwip-js';
 
-/** 旧模板里的 barcodeType → bwip-js 的 bcid */
+/**
+ * 旧模板的条码格式 → bwip-js 的 bcid。
+ *
+ * 旧引擎两处取值：`text` 元素的 `barcodeMode`（JsBarcode 风格，CODE128A 这种），
+ * 独立 `barcode` 控件的 `barcodeType`（小写 code128 这种）。两边都收。
+ */
 const SYMBOLOGY: Record<string, string> = {
+  // CODE128 家族：bwip 的 code128 会自动挑 A/B/C 子集，不需要分别指定
   code128: 'code128',
   code128a: 'code128',
   code128b: 'code128',
@@ -19,12 +31,23 @@ const SYMBOLOGY: Record<string, string> = {
   ean13: 'ean13',
   ean8: 'ean8',
   ean5: 'ean5',
+  ean2: 'ean2',
+  // 旧引擎的 "UPC（A）"
+  upc: 'upca',
   upca: 'upca',
   upce: 'upce',
-  itf14: 'interleaved2of5',
+  // 旧引擎 "ITF" 是 interleaved 2 of 5，"ITF14" 是独立的 itf14
   itf: 'interleaved2of5',
+  itf14: 'itf14',
   interleaved2of5: 'interleaved2of5',
   codabar: 'rationalizedCodabar',
+  // MSI 的几种校验位变体在 bwip 里用 msi + checkdigit，这里只认符号体系
+  msi: 'msi',
+  msi10: 'msi',
+  msi11: 'msi',
+  msi1010: 'msi',
+  msi1110: 'msi',
+  pharmacode: 'pharmacode',
   datamatrix: 'datamatrix',
   datamatrixrectangular: 'datamatrixrectangular',
   pdf417: 'pdf417',
@@ -32,48 +55,159 @@ const SYMBOLOGY: Record<string, string> = {
   microqrcode: 'microqrcode',
 };
 
-export interface CodeSvgOptions {
-  /** 旧模板的 barcodeType / qrcodeType，未知值一律回落 code128 */
+/** 矩阵码（没有"条宽"概念，按正方形排） */
+const MATRIX = new Set(['qrcode', 'microqrcode', 'datamatrix', 'datamatrixrectangular', 'pdf417']);
+
+/**
+ * `qrCodeLevel` → bwip 的 `eclevel`。
+ *
+ * **注意顺序不是 L/M/Q/H**。旧引擎的映射是 `['M','L','H','Q'][level]`，
+ * 对应设计器下拉框里「0=15% M / 1=7% L / 2=30% H / 3=25% Q」的排列，
+ * 和 QRCode.js 的常量（L=1,M=0,Q=3,H=2）一致。照抄，不要"顺手改正"。
+ */
+const EC_LEVEL = ['M', 'L', 'H', 'Q'] as const;
+
+export function ecLevelOf(level: unknown): string {
+  const n = typeof level === 'string' ? parseInt(level, 10) : (level as number);
+  const i = Number.isFinite(n) ? Math.trunc(n) : 0;
+  return EC_LEVEL[i] ?? 'M';
+}
+
+export interface CodeOptions {
+  /** 旧模板的 barcodeType / qrcodeType / barcodeMode，未知值回落 code128 */
   symbology?: string;
-  /** 缩放系数，越大越清晰，默认 2 */
+  /** 条宽缩放（旧属性 barWidth），默认 1 */
   scale?: number;
-  /** 是否在条码下方打印明文 */
+  /** 条码颜色（barColor / color） */
+  barcolor?: string;
+  /** 纠错等级，已由 ecLevelOf 归一成 L/M/Q/H */
+  eclevel?: string;
+  /** 是否把明文画进 SVG（仅条码类） */
   includeText?: boolean;
-  /** 条码高度（pt），仅条码类生效 */
-  height?: number;
+  /** 明文行高（pt）。> 0 时在 SVG 底部插入 `<text>`，符号本体高度不变 */
+  textRowPt?: number;
+  /** 明文颜色，默认跟随条码色 */
+  textColor?: string;
+  /** 明文水平对齐，默认居中 */
+  textAlign?: 'left' | 'center' | 'right';
+  /** 条码本体高度（pt，不含明文那一行）。旧引擎按 `元素高 − 标题行高` 算 */
+  heightPt?: number;
+  /** 固定宽度（mm）。给了就压到这个宽度，不给则由 bwip 按内容算 */
+  widthMm?: number;
+  /** 矩阵码的左右 / 上下留白（bwip 的 paddingwidth / paddingheight，单位 pt） */
+  padX?: number;
+  padY?: number;
+}
+
+export interface CodeResult {
+  /** 已注入 width="100%" height="100%" 的 SVG */
+  svg: string;
+  /** bwip 算出的自然宽度（pt），供 `barAutoWidth` 判断是否需要撑宽元素 */
+  widthPt: number;
+  /** 自然高度（pt） */
+  heightPt: number;
+}
+
+const PT_PER_MM = 72 / 25.4;
+
+function norm(v?: string): string {
+  return String(v ?? '')
+    .toLowerCase()
+    .replace(/[\s_-]/g, '');
+}
+
+/** 该 symbology 是否是矩阵码（没有条宽概念，按正方形渲染） */
+export function isMatrixCode(symbology?: string): boolean {
+  return MATRIX.has(SYMBOLOGY[norm(symbology)] ?? '');
+}
+
+function viewBoxOf(svg: string): { w: number; h: number } {
+  const m = svg.match(/viewBox="([^"]+)"/);
+  if (!m) return { w: 0, h: 0 };
+  const parts = m[1]!.trim().split(/[\s,]+/).map(Number);
+  return { w: parts[2] ?? 0, h: parts[3] ?? 0 };
+}
+
+function escapeXml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&apos;',
+  );
 }
 
 /**
- * 生成 SVG 字符串；失败返回 undefined（由调用方降级为文本 + 告警）。
- * 返回值不含 XML 声明，宽度高度被改成 100%，便于撑满元素框。
+ * 生成 SVG；失败返回 undefined（由调用方降级为文本 + 告警）。
  */
-export function codeSvg(value: string, opts: CodeSvgOptions = {}): string | undefined {
+export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | undefined {
   const text = value == null ? '' : String(value);
   if (!text.trim()) return undefined;
 
-  const key = String(opts.symbology ?? 'code128').toLowerCase().replace(/[\s_-]/g, '');
-  const bcid = SYMBOLOGY[key] ?? 'code128';
-  const isMatrix = bcid === 'qrcode' || bcid === 'microqrcode' || bcid.startsWith('datamatrix') || bcid === 'pdf417';
+  const bcid = SYMBOLOGY[norm(opts.symbology)] ?? 'code128';
+  const matrix = MATRIX.has(bcid);
 
+  const params: Record<string, unknown> = {
+    bcid,
+    text,
+    scale: opts.scale && opts.scale > 0 ? opts.scale : 1,
+  };
+  if (opts.barcolor) params.barcolor = opts.barcolor;
+
+  if (matrix) {
+    if (opts.eclevel) params.eclevel = opts.eclevel;
+    if (opts.widthMm) {
+      params.width = opts.widthMm;
+      params.height = opts.widthMm;
+    }
+    if (opts.padX) params.paddingwidth = Math.max(0, Math.round(opts.padX * PT_PER_MM));
+    if (opts.padY) params.paddingheight = Math.max(0, Math.round(opts.padY * PT_PER_MM));
+  } else {
+    /**
+     * bwip 的 `scale` 会**同时**放大宽和高 —— 而旧引擎的 `barWidth` 只放大条宽
+     * （JsBarcode 的 width 参数就是单个窄条的像素宽）。直接透传会让 `barWidth: 2`
+     * 的条码高度也翻倍，再被 SVG 压回元素框，结果又矮又胖。
+     * 所以 height 要按 scale 反算：`scale=2` 时给一半的高度，输出才是原高度。
+     */
+    const scale = typeof params.scale === 'number' ? params.scale : 1;
+    // 用浮点 mm —— 取整会让 scale=3 的条码高度误差到 20%
+    params.height = Math.max(0.5, (opts.heightPt ?? 10) / PT_PER_MM / scale);
+    if (opts.widthMm) params.width = opts.widthMm;
+  }
+
+  let raw: string;
   try {
-    const svg = (bwipjs as unknown as { toSVG: (o: Record<string, unknown>) => string }).toSVG({
-      bcid,
-      text,
-      scale: opts.scale ?? 2,
-      ...(isMatrix ? {} : { height: Math.max(4, opts.height ?? 10) }),
-      includetext: !!opts.includeText,
-      textxalign: 'center',
-    });
-    // 让 SVG 撑满外层元素：bwip 输出是 `<svg viewBox=...>`，补上 width/height
-    return svg.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ');
+    raw = (bwipjs as unknown as { toSVG: (o: Record<string, unknown>) => string }).toSVG(params);
   } catch {
     return undefined;
   }
-}
 
-/** 该 symbology 是否是二维码/矩阵码（用于决定是否按方形容器渲染） */
-export function isMatrixCode(symbology?: string): boolean {
-  const key = String(symbology ?? '').toLowerCase().replace(/[\s_-]/g, '');
-  const bcid = SYMBOLOGY[key] ?? '';
-  return bcid === 'qrcode' || bcid === 'microqrcode' || bcid.startsWith('datamatrix') || bcid === 'pdf417';
+  let box = viewBoxOf(raw);
+
+  /**
+   * 明文自己插进 SVG，不用 bwip 的 `includetext`。
+   *
+   * bwip 的文本是紧贴条码底部排的（间隙 ~0.3pt），而且它的位置只跟「给定高度」相关，
+   * 一旦我们为了让总高等于元素框而反算高度，间隙就被压没了 —— 数字顶部会顶到条线上。
+   * 自己插 `<text>` 则可以精确控制：条码本体高度不变，只在下面加一条文本行，
+   * viewBox 同步加高。导出 SVG 时文本仍在里面（不是 div），符合 `barTextMode: 'svg'` 的语义。
+   */
+  if (!matrix && opts.includeText && (opts.textRowPt ?? 0) > 0) {
+    const row = opts.textRowPt!;
+    const totalH = box.h + row;
+    const fs = Math.max(4, row * 0.82);
+    const anchor = opts.textAlign === 'left' ? 'start' : opts.textAlign === 'right' ? 'end' : 'middle';
+    const tx = opts.textAlign === 'left' ? 0 : opts.textAlign === 'right' ? box.w : box.w / 2;
+    const fill = opts.textColor ?? opts.barcolor ?? '#000000';
+    const label = escapeXml(text);
+    const node =
+      `<text x="${tx.toFixed(2)}" y="${(box.h + row * 0.82).toFixed(2)}" text-anchor="${anchor}" ` +
+      `font-family="monospace" font-size="${fs.toFixed(2)}" fill="${fill}">${label}</text>`;
+    raw = raw
+      .replace(/viewBox="[^"]*"/, `viewBox="0 0 ${box.w} ${totalH}"`)
+      .replace(/<\/svg>\s*$/, `${node}</svg>`);
+    box = { w: box.w, h: totalH };
+  }
+  // 让 SVG 撑满外层元素：bwip 输出是 `<svg viewBox=...>`，补上 width/height。
+  // preserveAspectRatio 保持 none —— 旧引擎对条码也是硬拉伸（`none slice`），
+  // 拉伸到元素宽度才是用户预期的"条码铺满这个框"。
+  const svg = raw.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ');
+  return { svg, widthPt: box.w, heightPt: box.h };
 }

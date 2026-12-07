@@ -22,7 +22,10 @@ function styleOf(ctx: RenderContext): TextStyle & { lineHeight: number; color: s
 function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0): string {
   // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效
   const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt`;
-  const style = indent > 0 ? `${base};padding-left:${indent}pt` : base;
+  // 折行是按「含字间距」的宽度算的（measure.ts 已经把 letterSpacing 计入），
+  // 输出也必须写出来，否则算得宽、排得窄，右侧会空出一块。
+  const ls = st.letterSpacing && st.letterSpacing > 0 ? `;letter-spacing:${st.letterSpacing}pt` : '';
+  const style = indent > 0 ? `${base};padding-left:${indent}pt${ls}` : `${base}${ls}`;
   return lines.map((l) => `<div style="${style}">${escapeHtml(l) || '&nbsp;'}</div>`).join('');
 }
 

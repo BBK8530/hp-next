@@ -8,7 +8,9 @@ export { longTextElement } from './longtext.js';
 export { tableElement } from './table.js';
 export { pageNumberElement } from './page-number.js';
 export { barcodeElement, qrcodeElement } from './code-elements.js';
-export { codeSvg, isMatrixCode } from './codes.js';
+export { codeSvg, ecLevelOf, isMatrixCode } from './codes.js';
+export { renderCodeView, isAutoWidth } from './code-view.js';
+export { applyUpperCase, isUpperCaseMode } from './uppercase.js';
 export {
   imageElement,
   lineElement,

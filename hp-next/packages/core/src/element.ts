@@ -70,6 +70,15 @@ export interface RenderResult {
   html: string;
   /** 元素自身报告的高度，用于分页推算；不填则用 options.height */
   height?: Pt;
+  /**
+   * 元素自身报告的宽度，pt。
+   *
+   * 只用于「内容比声明宽度更宽、必须撑开」的场景 —— 目前唯一来源是条码的
+   * `barAutoWidth`：条码符号按内容算出来的自然宽度超过元素宽度时，
+   * 旧引擎会把元素宽度直接改成自然宽度（`this.options.width = svgWidth`）。
+   * 引擎取 `max(声明宽度, 本字段)`，只放大不缩小。
+   */
+  width?: Pt;
   /** 是否允许跨页切分 */
   breakable?: boolean;
 }

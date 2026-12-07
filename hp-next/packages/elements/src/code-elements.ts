@@ -1,5 +1,5 @@
-import { defineElement, escapeHtml, type RenderContext } from '@hp/core';
-import { codeSvg } from './codes.js';
+import { defineElement, type RenderContext } from '@hp/core';
+import { isAutoWidth, renderCodeView } from './code-view.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -12,15 +12,16 @@ const valueText = (ctx: RenderContext) => {
   return raw === undefined || raw === null ? '' : String(raw);
 };
 
-function codeHtml(ctx: RenderContext, symbology: string): string {
-  const text = valueText(ctx);
-  const svg = codeSvg(text, {
-    symbology,
-    scale: num(ctx.options.scale, 2),
-    includeText: !!ctx.options.includeText,
-  });
-  if (svg) return `<div style="width:100%;height:100%;${ctx.style}">${svg}</div>`;
-  return `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${ctx.style}">码生成失败：${escapeHtml(text)}</div>`;
+/**
+ * 明文是否显示。
+ *
+ * 旧引擎的判据是 `!hideTitle` —— 也就是说**默认显示明文**，
+ * 只有显式 `hideTitle: true` 才隐藏。我们早期版本加了 `includeText` 开关，
+ * 这里作为兼容别名保留：显式 false 仍然隐藏。
+ */
+function hiddenOf(o: Record<string, unknown>): boolean {
+  if (o.hideTitle !== undefined && o.hideTitle !== null) return !!o.hideTitle;
+  return o.includeText === false;
 }
 
 /** 条形码元素：输出矢量 SVG，可进 PDF、跨印刷设备不失真 */
@@ -28,30 +29,99 @@ export const barcodeElement = defineElement({
   type: 'barcode',
   name: '条形码',
   group: '基础',
-  defaultOptions: { barcodeType: 'code128', scale: 2, includeText: false },
+  defaultOptions: { barcodeType: 'code128' },
   schema: [
-    { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
     {
-      kind: 'field',
-      key: 'barcodeType',
-      label: '码制',
-      control: {
-        type: 'select',
-        options: [
-          { label: 'Code128', value: 'code128' },
-          { label: 'Code39', value: 'code39' },
-          { label: 'EAN-13', value: 'ean13' },
-          { label: 'UPC-A', value: 'upca' },
-          { label: 'ITF-14', value: 'itf14' },
-          { label: 'DataMatrix', value: 'datamatrix' },
-          { label: 'PDF417', value: 'pdf417' },
-        ],
-      },
+      kind: 'group',
+      title: '内容',
+      children: [
+        { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+        { kind: 'field', key: 'testData', label: '预览值', control: { type: 'text' } },
+        {
+          kind: 'field',
+          key: 'barcodeType',
+          label: '码制',
+          control: {
+            type: 'select',
+            options: [
+              { label: 'Code128', value: 'code128' },
+              { label: 'Code128A', value: 'code128a' },
+              { label: 'Code128B', value: 'code128b' },
+              { label: 'Code128C', value: 'code128c' },
+              { label: 'Code39', value: 'code39' },
+              { label: 'Code93', value: 'code93' },
+              { label: 'EAN-13', value: 'ean13' },
+              { label: 'EAN-8', value: 'ean8' },
+              { label: 'EAN-5', value: 'ean5' },
+              { label: 'EAN-2', value: 'ean2' },
+              { label: 'UPC-A', value: 'upc' },
+              { label: 'ITF', value: 'itf' },
+              { label: 'ITF-14', value: 'itf14' },
+              { label: 'MSI', value: 'msi' },
+              { label: 'Pharmacode', value: 'pharmacode' },
+              { label: 'DataMatrix', value: 'datamatrix' },
+              { label: 'PDF417', value: 'pdf417' },
+            ],
+          },
+        },
+        { kind: 'field', key: 'hideTitle', label: '隐藏明文', control: { type: 'switch' } },
+        {
+          kind: 'field',
+          key: 'barTextMode',
+          label: '明文位置',
+          control: {
+            type: 'select',
+            options: [
+              { label: '单独文本', value: 'text' },
+              { label: '画进条码', value: 'svg' },
+            ],
+          },
+          when: (o) => !hiddenOf(o),
+        },
+      ],
     },
-    { kind: 'field', key: 'includeText', label: '显示明文', control: { type: 'switch' } },
+    {
+      kind: 'group',
+      title: '条码',
+      children: [
+        {
+          kind: 'field',
+          key: 'barWidth',
+          label: '条宽',
+          control: {
+            type: 'select',
+            options: [
+              { label: '1', value: 1 },
+              { label: '2', value: 2 },
+              { label: '3', value: 3 },
+              { label: '4', value: 4 },
+            ],
+          },
+        },
+        { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
+        { kind: 'field', key: 'barAutoWidth', label: '自动增宽', control: { type: 'switch' } },
+      ],
+    },
   ],
   render(ctx: RenderContext) {
-    return { html: codeHtml(ctx, String(ctx.options.barcodeType ?? 'code128')) };
+    const o = ctx.options;
+    const view = renderCodeView({
+      text: valueText(ctx),
+      kind: 'barcode',
+      symbology: String(o.barcodeType ?? 'code128'),
+      scale: num(o.barWidth, 1),
+      barcolor: o.barColor === undefined ? undefined : String(o.barColor),
+      hideTitle: hiddenOf(o),
+      barTextMode: o.barTextMode === undefined ? undefined : String(o.barTextMode),
+      autoWidth: isAutoWidth(o.barAutoWidth),
+      width: ctx.width,
+      height: ctx.height,
+      fontSize: num(o.fontSize, 10),
+      lineHeight: num(o.lineHeight, 0),
+      textAlign: String(o.textAlign ?? 'center'),
+      style: ctx.style,
+    });
+    return { html: view.html, ...(view.width ? { width: view.width as typeof ctx.width } : {}) };
   },
 });
 
@@ -60,24 +130,70 @@ export const qrcodeElement = defineElement({
   type: 'qrcode',
   name: '二维码',
   group: '基础',
-  defaultOptions: { qrcodeType: 'qrcode', scale: 2 },
+  defaultOptions: { qrcodeType: 'qrcode' },
   schema: [
-    { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
     {
-      kind: 'field',
-      key: 'qrcodeType',
-      label: '码制',
-      control: {
-        type: 'select',
-        options: [
-          { label: 'QR Code', value: 'qrcode' },
-          { label: 'Micro QR', value: 'microqrcode' },
-          { label: 'DataMatrix', value: 'datamatrix' },
-        ],
-      },
+      kind: 'group',
+      title: '内容',
+      children: [
+        { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+        { kind: 'field', key: 'testData', label: '预览值', control: { type: 'text' } },
+        {
+          kind: 'field',
+          key: 'qrcodeType',
+          label: '码制',
+          control: {
+            type: 'select',
+            options: [
+              { label: 'QR Code', value: 'qrcode' },
+              { label: 'Micro QR', value: 'microqrcode' },
+              { label: 'DataMatrix', value: 'datamatrix' },
+              { label: 'PDF417', value: 'pdf417' },
+            ],
+          },
+        },
+        { kind: 'field', key: 'hideTitle', label: '隐藏码值', control: { type: 'switch' } },
+      ],
+    },
+    {
+      kind: 'group',
+      title: '二维码',
+      children: [
+        {
+          kind: 'field',
+          key: 'qrCodeLevel',
+          label: '容错率',
+          control: {
+            type: 'select',
+            options: [
+              { label: '7% L', value: 1 },
+              { label: '15% M', value: 0 },
+              { label: '25% Q', value: 3 },
+              { label: '30% H', value: 2 },
+            ],
+          },
+        },
+        { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
+      ],
     },
   ],
   render(ctx: RenderContext) {
-    return { html: codeHtml(ctx, String(ctx.options.qrcodeType ?? 'qrcode')) };
+    const o = ctx.options;
+    const view = renderCodeView({
+      text: valueText(ctx),
+      kind: 'qrcode',
+      symbology: String(o.qrcodeType ?? 'qrcode'),
+      barcolor: o.barColor === undefined ? undefined : String(o.barColor),
+      level: o.qrCodeLevel,
+      hideTitle: hiddenOf(o),
+      label: o.title && !hiddenOf(o) ? `${String(o.title)}：` : '',
+      width: ctx.width,
+      height: ctx.height,
+      fontSize: num(o.fontSize, 10),
+      lineHeight: num(o.lineHeight, 0),
+      textAlign: String(o.textAlign ?? 'center'),
+      style: ctx.style,
+    });
+    return { html: view.html };
   },
 });

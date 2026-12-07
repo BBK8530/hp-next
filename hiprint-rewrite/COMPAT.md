@@ -52,7 +52,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `fixed` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 绝对定位（不参与流） |
 | `fontSize` | ✅ | — | ✅ | ✅ | — | — | — | 字号 |
 | `fontWeight` | ✅ | — | ✅ | ⚠️ | — | — | — | 表格只作用于正文，表头写死 700 |
-| `letterSpacing` | ⚠️ | — | ⚠️ | — | — | — | — | 测量里算了，输出未写 `letter-spacing` |
+| `letterSpacing` | ✅ | — | ✅ | — | — | — | — | 字间距（pt），测量与输出用同一个值 |
 | `color` | ✅ | — | ✅ | ⚠️ | — | ⚠️ | ⚠️ | 表格只用于正文 |
 | `backgroundColor` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 元素背景色 |
 | `textDecoration` | ✅ | — | ✅ | — | — | — | — | underline / overline / line-through |
@@ -68,11 +68,14 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `contentPaddingLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四向内边距 |
 | `borderRadius` | — | ✅ | — | — | — | — | — | 图片圆角 |
 | `textType` | ✅ | — | — | — | — | — | — | text 元素画条码/二维码 |
-| `barcodeMode` / `barTextMode` | ❌ | — | — | — | — | ❌ | — | 条码模式 / 明文位置 |
-| `barWidth` / `barAutoWidth` | ❌ | — | — | — | — | ❌ | — | 条宽 / 自动条宽 |
-| `barColor` | ❌ | — | — | — | — | ❌ | ❌ | 条码/二维码颜色 |
-| `qrCodeLevel` | ❌ | — | — | — | — | — | ❌ | 纠错等级 L/M/Q/H |
-| `upperCase` | ❌ | — | — | — | — | — | — | 转大写 |
+| `barcodeMode` / `barcodeType` | ✅ | — | — | — | — | ✅ | — | 条码码制。两处属性名不同（text 用 `barcodeMode`、控件用 `barcodeType`），都读 |
+| `barTextMode` | ✅ | — | — | — | — | ✅ | — | `text`=明文另起一行（默认），`svg`=画进符号里 |
+| `barWidth` | ✅ | — | — | — | — | ✅ | — | 条宽 1~4，映射 bwip `scale` |
+| `barAutoWidth` | ✅ | — | — | — | — | ✅ | — | 符号比框宽时撑开元素。**只认字符串 `"true"`** |
+| `barColor` | ✅ | — | — | — | — | ✅ | ✅ | 码颜色；text 元素未设时回落 `color` |
+| `qrCodeLevel` | ✅ | — | — | — | — | — | ✅ | 纠错等级。**映射顺序是 M/L/H/Q**，不是 L/M/Q/H |
+| `upperCase` | ✅ | — | — | — | — | — | — | 数字转中文/大写/金额，8 档（0-7） |
+| `includeText` | ✅ | — | — | — | — | ✅ | — | 我们早期加的别名，等价于 `!hideTitle` |
 | `longTextIndent` | — | — | ✅ | — | — | — | — | 每行缩进（按「宽度−缩进」折行，不溢出） |
 | `leftSpaceRemoved` | — | — | ✅ | — | — | — | — | 默认移除段首空白，显式 false 才保留 |
 | `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式 |
@@ -128,14 +131,14 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `tableTextType` | ✅ | sequence / text / image / barcode / qrcode |
 | `tableColumnHeight` | ✅ | 条码列撑高 |
 | `tableBarcodeMode` / `tableQRCodeLevel` | ❌ | 列级条码模式 / 纠错等级 |
-| `showCodeTitle` | ❌ | 条码下显示明文 |
+| `showCodeTitle` | ✅ | 条码/二维码下方显示码值（走独立 div，不是画进符号） |
 | `paddingLeft` / `paddingRight` | ❌ | 列级左右内边距 |
 | `borderStyle` | ❌ | 列级边框样式 |
 | `tableSummary` 系列（6 个） | ✅ | 汇总 |
 | `renderFormatter` / `formatter2` / `styler2` / `stylerHeader` | ✅ | 列级代码属性 |
 | `barcodeType` / `qrcodeType` | ✅ | 码制 |
-| `barColor` | ❌ | 条码颜色 |
-| `upperCase` | ❌ | 转大写 |
+| `barColor` | ✅ | 条码/二维码颜色 |
+| `upperCase` | ✅ | 数字转中文大写（列级） |
 
 ---
 
@@ -156,7 +159,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 
 元素：~~`backgroundColor`~~、~~`textDecoration`~~、~~`textContentWrap`~~、~~四边 `border*`~~、~~`contentPadding*`~~、
 ~~`borderRadius`~~、~~`longTextIndent`~~、~~`leftSpaceRemoved`~~、~~`zIndex`~~ —— 以上均已实现；
-剩余：`barColor`、`barWidth`、`barAutoWidth`、`barTextMode`、`barcodeMode`、`qrCodeLevel`、`upperCase`、`letterSpacing`
+B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 
 表格：~~`tableHeaderBorder` / `tableHeaderCellBorder` / `tableBodyRowBorder` / `tableBodyCellBorder` /
 `tableFooterBorder` / `tableFooterCellBorder` / `tableHeaderBackground` / `tableHeaderFontSize` /
@@ -177,3 +180,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | 多页表格丢行 | template2 数据 40 行只输出 20 行；`tall-row` 超高行整行丢弃 |
 | `lastPaperFooter` 是死属性 | `getPaperFooter()` 从未引用 |
 | `tableBorder` 是死属性 | 只有控件类，没有 `css()` 实现，渲染路径不引用 |
+| `barAutoWidth` 撑宽不足 | JsBarcode 输出的 svg viewBox 宽 101（条码自然宽度就是 101pt），旧引擎却按 `px.toPt(101*1.05)` 算成 79.5 → 只撑到 80pt，条码仍被压缩 21%。新引擎按 pt 撑到 101pt |
+| `barWidth` 只放大条宽 | bwip 的 `scale` 会同时放大宽高，直接透传会让 `barWidth: 2` 的条码高度也翻倍。新引擎按 scale 反算 height，只放大条宽 |
+| `includetext` 的明文贴条线 | bwip 的文本紧贴条码底部（间隙 0.3pt），缩放到元素框后数字顶部会顶到条线上。新引擎自己往 SVG 插 `<text>`，条码本体高度不变、文本另占一行 |
+| `text` 元素的 `lineHeight` 曾被当倍数 | 我们早期的 bug（非旧引擎）：旧引擎单位是 pt（下拉框 6~36pt），`lineHeight: 18` 一度被渲染成 18 倍行高 |

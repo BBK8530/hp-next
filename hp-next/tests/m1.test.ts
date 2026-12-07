@@ -65,6 +65,70 @@ describe('文本测量与折行', () => {
   });
 });
 
+describe('行高 / 字间距的单位是 pt', () => {
+  /**
+   * 旧引擎的控件就是 `t.css("line-height", e + "pt")` / `"letter-spacing"`，
+   * 下拉框取值 6pt…36pt。早期版本把 lineHeight 当倍数用，
+   * `lineHeight: 18`（template4 的真实取值）会变成 18 倍行高，多行文本直接炸开。
+   */
+  const one = async (options: Record<string, unknown>) => {
+    const res = await layoutTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            printElements: [
+              { options: { left: 20, top: 20, width: 200, height: 40, field: 'v', ...options }, printElementType: { type: 'text' } },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { v: '甲乙丙' },
+    );
+    return res.pages[0]!.elements[0]!.html;
+  };
+
+  it('lineHeight 输出 pt 单位，不是倍数', async () => {
+    expect(await one({ lineHeight: 18 })).toContain('line-height:18pt');
+  });
+
+  it('未设 lineHeight 时不写这一行（交给浏览器 normal）', async () => {
+    expect(await one({})).not.toContain('line-height');
+  });
+
+  it('letterSpacing 输出 pt 单位', async () => {
+    expect(await one({ letterSpacing: 1.5 })).toContain('letter-spacing:1.5pt');
+  });
+
+  it('longText 也把字间距写进样式（否则算得宽、排得窄）', async () => {
+    const res = await layoutTemplate(
+      {
+        panels: [
+          {
+            index: 0,
+            width: 210,
+            height: 297,
+            paperHeader: 0,
+            paperFooter: 780,
+            printElements: [
+              {
+                options: { left: 20, top: 20, width: 200, height: 60, field: 'v', letterSpacing: 2 },
+                printElementType: { type: 'longText' },
+              },
+            ],
+          },
+        ],
+      } as LegacyTemplate,
+      { v: '一二三四五六七八九十' },
+    );
+    expect(res.pages[0]!.elements[0]!.html).toContain('letter-spacing:2pt');
+  });
+});
+
 describe('长文本跨页', () => {
   it('长文本产生多页，且总行数守恒', async () => {
     const text = Array.from({ length: 200 }, (_, i) => `第${i}行内容`).join('\n');

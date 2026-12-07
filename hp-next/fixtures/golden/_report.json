@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:17:24.869Z",
+  "generatedAt": "2026-12-07T12:31:47.224Z",
   "report": [
     {
       "id": "all-elements",
@@ -13,6 +13,13 @@
       "ok": true,
       "bytes": 4998,
       "elements": 35,
+      "papers": 2
+    },
+    {
+      "id": "codes-demo",
+      "ok": true,
+      "bytes": 172317,
+      "elements": 99,
       "papers": 2
     },
     {
@@ -88,7 +95,7 @@
     {
       "id": "template7",
       "ok": true,
-      "bytes": 252760,
+      "bytes": 252408,
       "elements": 656,
       "papers": 16
     },

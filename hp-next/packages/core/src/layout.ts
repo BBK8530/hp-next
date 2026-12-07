@@ -194,6 +194,12 @@ export async function layoutTemplate(
     const startPageOf = new Map<string, number>();
     /** 首段 y（续页统一从 paperHeader 开始，所以只记首段） */
     const firstYOf = new Map<string, number>();
+    /**
+     * 元素实际宽度 —— 只在元素自报 `RenderResult.width` 且大于声明宽度时才有值。
+     * 目前唯一来源是条码的 `barAutoWidth`：符号的自然宽度撑开元素框。
+     * 只放大不缩小，且不写回模板（模板对象保持用户给的原样，重复渲染幂等）。
+     */
+    const widthOf = new Map<string, number>();
     let pageCount = 1;
 
     /**
@@ -314,6 +320,7 @@ export async function layoutTemplate(
         } else {
           const res = await def.render(ctx);
           const h = (res.height ?? ctx.height) as number;
+          if (res.width && res.width > ctx.width + 0.01) widthOf.set(key, res.width);
           let y = declaredTop + delta;
           if (y + h > bodyBottom + 0.5 && y > bodyTop + 0.5) {
             breakPage();
@@ -356,6 +363,7 @@ export async function layoutTemplate(
       const ctx = buildCtx(el, key, def, env);
       try {
         const res = await def.render(ctx);
+        if (res.width && res.width > ctx.width + 0.01) widthOf.set(key, res.width);
         segments.set(key, [{ html: res.html, height: res.height ?? ctx.height }]);
       } catch (e) {
         warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
@@ -412,7 +420,7 @@ export async function layoutTemplate(
           type: el.printElementType?.type ?? 'unknown',
           x: pt(numOr(el.options.left, 0) + offsetX),
           y: pt(y + offsetY),
-          w: pt(numOr(el.options.width, 100)),
+          w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
           ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
@@ -463,6 +471,8 @@ export async function layoutTemplate(
 
   }
 
+  // 页码元素在面板循环外渲染，宽度撑开只能就地记
+  const eachWidth = new Map<string, number>();
   for (const d of deferredEach) {
     const el = d.el;
     const ctx = buildCtx(el, d.key, d.def, env);
@@ -470,12 +480,13 @@ export async function layoutTemplate(
     ctx.totalPages = d.page.totalPages;
     try {
       const res = await d.def.render(ctx);
+      if (res.width && res.width > ctx.width + 0.01) eachWidth.set(d.key, res.width);
       d.page.elements.push({
         key: d.key,
         type: d.def.type,
         x: pt(numOr(el.options.left, 0) + d.offsetX),
         y: pt(numOr(el.options.top, 0) + d.offsetY),
-        w: pt(numOr(el.options.width, 100)),
+        w: pt(eachWidth.get(d.key) ?? numOr(el.options.width, 100)),
         h: res.height ?? ctx.height,
         html: res.html,
         ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
