@@ -106,13 +106,31 @@ tools/
 4. **template5 的 4 个 formatter 直接操作 `document`**（动态加载 datamatrix/bwip-js），
    所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。
 
+## 表格的默认字号与内边距（别自己编）
+
+旧模板里**普遍不写** `fontSize` / `cellPadding`（8 个官方模板一个都没设），旧引擎靠 CSS 生效：
+
+```css
+body { font-size: 16px }                 /* = 12pt，表格继承 */
+.hiprint-printElement-tableTarget td { padding: 1px; height: 18pt }
+```
+
+所以默认值必须是 `fontSize: 12` / `cellPadding: 0.75`，行高自然落到
+`12 × 1.35 + (0.75 × 2 + 边框 0.5 + 亚像素余量 0.3) ≈ 18.5pt`，与旧引擎的 18pt 吻合。
+
+> 教训：我最初凭手感写了 `fontSize: 8` / `cellPadding: 2`，字小了 33%、行高只有 15.6pt，
+> 所有旧模板的表格都比原来更密。**默认值必须从旧引擎的 CSS/实测反推，不能凭手感。**
+> 另外我当时把 snapshot 里的 `papers` 字段当成了页数，误记成「旧引擎 16 页 / 37pt 行高」，
+> 实际是 8 页 / 18pt —— 错误的结论一旦写进文档，会持续误导后续判断。
+
 ## 已知差距（都是代码型属性的锅，全部在 M4）
 
 | 差距 | 证据 | 归属 |
 |---|---|---|
 | `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
 | ~~新旧 JSON 转换~~ | **不需要**：旧模板 JSON 直接作为文档模型（`LegacyTemplate`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
-| 行高模型与旧引擎不同 | template7：我们 7 页（45 行/页、15.6pt/行），旧引擎 16 页（约 19 行/页、约 37pt/行）。旧引擎未设 `tableBodyRowHeight` 时的默认行高来源尚未定位；template3 设了 30，我们已对齐 | 待定（需要更多样本反推） |
+| ~~行高模型不同~~ | **已对齐**：旧引擎的默认行高来自 `print-lock.css`（`body` 16px = 12pt 字号、`td` padding 1px、`td { height: 18pt }`），而模板里普遍不写 `fontSize` / `cellPadding`。我们之前默认 8pt / 2pt 是**自己编的**，行高只有 15.6pt。改成 12pt / 0.75pt 后自然高度 18.5pt，实测：template1 首页 25 行（旧 25）、template7 8 页 38 行/页（旧 8 页 38 行）、template3 13 行（旧 13） | ✅ 已完成 |
+| template2 旧引擎丢行 | 数据 40 行，旧引擎只输出 **20 行**（1 页）；我们输出全部 40 行（2 页）。与 `tall-row` 同源：旧引擎在多页表格场景会静默丢数据 | 不复刻 |
 | ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
 | PDF 矢量输出 | 当前是光栅：文字不可选中/搜索，放大发虚。矢量方案需要元素契约新增 `drawToPdf` 能力，作为增强项排期 | 增强 |
 | 未做像素 diff | 只能证明几何一致，不能证明观感一致；需等表格行高模型对齐后再上 | M1 之后 |

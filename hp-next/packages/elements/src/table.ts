@@ -107,7 +107,8 @@ function metricsOf(
 ): Metrics {
   const lineHeight = Math.max(1, fontSize * 1.35);
   const cellExtra = pad * 2 + CELL_BORDER + SUBPIXEL_GUARD;
-  const perRow = Math.max(num(declaredHeader, 20), num(opt?.headerRowHeight, 0), lineHeight + cellExtra);
+  // 旧引擎表头没有显式高度，实际约 18.4pt（= 12pt 字号的自然高度）。不设默认值，交给自然高度。
+  const perRow = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0), lineHeight + cellExtra);
   return {
     lineHeight,
     cellExtra,
@@ -808,8 +809,19 @@ function tableHtml(
 function build(ctx: RenderContext) {
   // 旧模板把分组配置挂在 printElementType 上，options 优先
   const o = { ...(ctx.typeOptions ?? {}), ...ctx.options };
-  const pad = num(o.cellPadding, 2);
-  const fontSize = num(o.fontSize, 8);
+  /**
+   * 默认字号与内边距：**对齐旧引擎的 CSS，而不是凭手感编**。
+   *
+   * 旧模板里普遍没有 `fontSize` / `cellPadding`（8 个官方模板一个都没设），
+   * 旧引擎靠 print-lock.css 生效：`body` 继承 16px（=12pt）字号、`td` padding 1px（=0.75pt）、
+   * `td { height: 18pt }`。之前我们默认 8pt 字号 + 2pt 内边距，字小了 33%、行高只有 15.6pt，
+   * 导致所有旧模板的表格都比原来更密（template7 旧 8 页、我们 7 页）。
+   *
+   * 用 12pt + 0.75pt 后，行高自然落到 12×1.35 + (0.75×2+0.5+0.3) ≈ 18.5pt，与旧引擎的 18pt 吻合，
+   * 不需要再硬编码 18。
+   */
+  const pad = num(o.cellPadding, 0.75);
+  const fontSize = num(o.fontSize, 12);
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
   const slots = slotsOf(headerRows, ctx.width as number);
@@ -971,10 +983,11 @@ export const tableElement = defineElement({
   name: '表格',
   group: '基础',
   defaultOptions: {
-    fontSize: 8,
+    // 与旧引擎 CSS 一致（见 build() 里的说明）
+    fontSize: 12,
+    cellPadding: 0.75,
     borderColor: '#000000',
     tableHeaderRepeat: 'true',
-    cellPadding: 2,
     rowOverflow: 'split',
   },
   schema: [

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T11:35:15.416Z",
+  "generatedAt": "2026-12-07T11:45:48.130Z",
   "testableAccuracy": "100.0%",
   "rows": [
     {
@@ -114,7 +114,7 @@
       "mismatch": 0,
       "blockedDev": 2,
       "accuracy": "100.0%",
-      "maxDelta": 417.95,
+      "maxDelta": 412.25,
       "missing": 0,
       "extra": 7,
       "autoHeight": 2,
@@ -165,7 +165,7 @@
       "autoHeight": 1,
       "unsupported": 0,
       "blocked": "-",
-      "newPages": 7
+      "newPages": 8
     },
     {
       "id": "template8",
@@ -197,12 +197,12 @@
         "new": {
           "type": "rect",
           "x": 22.5,
-          "y": 190.3,
+          "y": 196,
           "w": 538.5,
           "h": 177
         },
         "dx": 0,
-        "dy": 417.95,
+        "dy": 412.25,
         "dw": 0,
         "dh": 0,
         "blocked": true
@@ -219,12 +219,12 @@
         "new": {
           "type": "text",
           "x": 36,
-          "y": 229.3,
+          "y": 235,
           "w": 511.5,
           "h": 124.5
         },
         "dx": 0,
-        "dy": 417.95,
+        "dy": 412.25,
         "dw": 0,
         "dh": 0,
         "blocked": true
