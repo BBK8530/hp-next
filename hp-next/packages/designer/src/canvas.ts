@@ -84,6 +84,8 @@ export class DesignerCanvas {
   private pageEl: HTMLDivElement;
   private layerEl: HTMLDivElement;
   private overlayEl: HTMLDivElement;
+  /** 标尺 + 页面的 grid 容器：标尺在页面外（上方/左侧），不遮挡画布内容 */
+  private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
@@ -108,7 +110,11 @@ export class DesignerCanvas {
     this.layerEl.className = 'hp-designer-layer';
     this.overlayEl = document.createElement('div');
     this.overlayEl.className = 'hp-designer-overlay';
-    scale.appendChild(this.pageEl);
+    // 标尺容器：grid 布局，标尺占上方/左侧，页面在右下，互不遮挡
+    this.rulerBox = document.createElement('div');
+    this.rulerBox.className = 'hp-designer-ruler-box';
+    scale.appendChild(this.rulerBox);
+    this.rulerBox.appendChild(this.pageEl);
     this.pageEl.appendChild(this.layerEl);
     this.pageEl.appendChild(this.overlayEl);
 
@@ -137,13 +143,15 @@ export class DesignerCanvas {
     this.renderRulers();
   }
 
-  /** 标尺刻度：叠在页面上边缘 / 左边缘，mm 单位 */
+  /** 标尺刻度：放在页面外部（上方横标尺 / 左侧竖标尺），mm 单位，不遮挡画布内容 */
   private renderRulers(): void {
-    this.pageEl.querySelectorAll('.hp-designer-ruler-x,.hp-designer-ruler-y').forEach((n) => n.remove());
+    this.rulerBox.querySelectorAll('.hp-designer-corner,.hp-designer-ruler-x,.hp-designer-ruler-y').forEach((n) => n.remove());
     if (!this.showRuler) return;
     const panel = this.doc.panelAt(this.panelIndex);
-    const w = mmToPt(panel?.width ?? 210);
-    const h = mmToPt(panel?.height ?? 297);
+    const corner = document.createElement('div');
+    corner.className = 'hp-designer-corner';
+    this.rulerBox.insertBefore(corner, this.pageEl);
+
     let x = '<div class="hp-designer-ruler-x">';
     for (let mm = 0; mm <= (panel?.width ?? 210); mm += 10) {
       x += `<i style="left:${mmToPt(mm)}pt">${mm}</i>`;
@@ -154,8 +162,8 @@ export class DesignerCanvas {
       y += `<i style="top:${mmToPt(mm)}pt">${mm}</i>`;
     }
     y += '</div>';
-    this.pageEl.insertAdjacentHTML('beforeend', x + y);
-    void w; void h;
+    // 横标尺插到页面之前（grid 会自动放到页面上方一行），竖标尺随后
+    this.rulerBox.insertBefore(document.createRange().createContextualFragment(x + y), this.pageEl);
   }
 
   /**
@@ -772,7 +780,10 @@ function num(v: unknown, fallback: number): number {
 export const DESIGNER_CSS = `
 .hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 24px; }
 .hp-designer-canvas-scale { width: max-content; }
-.hp-designer-page.hp-page { margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+/* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面 */
+.hp-designer-ruler-box { display: grid; grid-template-columns: 16pt auto; grid-template-rows: 16pt auto; }
+.hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
+.hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
 .hp-designer-layer { position: absolute; inset: 0; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
@@ -796,9 +807,10 @@ export const DESIGNER_CSS = `
 .hp-designer-marquee { position: absolute; border: 1px dashed #1f6feb; background: rgba(31,111,235,.08); pointer-events: none; }
 .hp-designer-page.hp-designer-grid { background-image: linear-gradient(rgba(31,111,235,.12) 1px, transparent 1px),
   linear-gradient(90deg, rgba(31,111,235,.12) 1px, transparent 1px); background-size: 10pt 10pt; }
-.hp-designer-ruler-x, .hp-designer-ruler-y { position: absolute; background: #fafbfc; color: #9aa4b2; font-size: 7pt; overflow: hidden; pointer-events: none; }
-.hp-designer-ruler-x { top: 0; left: 0; right: 0; height: 14pt; border-bottom: 1px solid #e3e6ea; }
-.hp-designer-ruler-y { top: 0; left: 0; bottom: 0; width: 14pt; border-right: 1px solid #e3e6ea; }
+/* 标尺：独立的 grid 单元格，位于页面外部，不遮挡画布内容 */
+.hp-designer-ruler-x, .hp-designer-ruler-y { position: relative; background: #fafbfc; color: #9aa4b2; font-size: 7pt; overflow: hidden; pointer-events: none; }
+.hp-designer-ruler-x { grid-column: 2; grid-row: 1; border-bottom: 1px solid #e3e6ea; }
+.hp-designer-ruler-y { grid-column: 1; grid-row: 2; border-right: 1px solid #e3e6ea; }
 .hp-designer-ruler-x i { position: absolute; top: 0; font-style: normal; border-left: 1px solid #cbd2da; height: 6pt; padding-left: 1pt; }
 .hp-designer-ruler-y i { position: absolute; left: 0; font-style: normal; border-top: 1px solid #cbd2da; width: 6pt; padding-top: 1pt; }
 `;
