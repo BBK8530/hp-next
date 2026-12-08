@@ -532,8 +532,15 @@ export async function layoutTemplate(
       paperNumberFormat?: string;
     };
     if (panel.paperNumberDisabled) continue;
-    const left = numOr(panel.paperNumberLeft, (pg.width as number) - 30);
-    const top = numOr(panel.paperNumberTop, (pg.height as number) - 22);
+    /**
+     * 0 在旧引擎里等于「未设置」，不是「放在左上角」。
+     *
+     * 旧引擎构造时写的是 `this.paperNumberLeft = a || parseInt(this.width - 30)`，
+     * `a` 为 0 时走默认值（右下角）；保存出来的模板里常见 `paperNumberLeft: 0`。
+     * 这里必须按同样的真值判断，否则页码会跑到页面左上角（渲染层比对就是这么发现的）。
+     */
+    const left = panel.paperNumberLeft || (pg.width as number) - 30;
+    const top = panel.paperNumberTop || (pg.height as number) - 22;
     const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
     pg.elements.push({
       key: `paperNumber:${pg.index}`,
