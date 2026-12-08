@@ -300,6 +300,35 @@ export class DesignerCanvas {
   /** 单击自动页码：打开面板级设置（对齐旧引擎 click 事件） */
   onPageNumberClick?: () => void;
 
+  /**
+   * 实时几何预览：拖动/resize/旋转过程中把当前值推给属性面板。
+   * 只更新输入框显示，不写文档、不 emit、不进撤销栈 —— 撤销命令仍在 mouseup 提交一条。
+   */
+  onLiveGeometry?: (values: Partial<Record<'left' | 'top' | 'width' | 'height' | 'rotate', number>>) => void;
+
+  /**
+   * 属性面板输入过程中的轻量预览：只改元素 DOM，不改文档、不进撤销栈。
+   * commit 仍由输入框的 change 事件走 SetOptionCommand。
+   */
+  previewField(key: string, value: number): void {
+    const handle = this.selected;
+    if (!handle || !Number.isFinite(value)) return;
+    if (key === 'rotate') {
+      const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
+      if (node) node.style.transform = `rotate(${value}deg)`;
+      this.onLiveGeometry?.({ rotate: value });
+      return;
+    }
+    if (key !== 'left' && key !== 'top' && key !== 'width' && key !== 'height') return;
+    const o = handle.element.options;
+    const rect: Rect = {
+      left: num(o.left, 0), top: num(o.top, 0),
+      width: num(o.width, 100), height: num(o.height, 20),
+    };
+    rect[key] = value;
+    this.previewRect(rect, []);
+  }
+
   selectAll(): void {
     const panel = this.doc.panelAt(this.panelIndex);
     this.selection = (panel?.printElements ?? []).map((el) => this.doc.handleOf(el)!).filter(Boolean);
@@ -805,6 +834,7 @@ export class DesignerCanvas {
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${angle}deg)`;
     }
+    this.onLiveGeometry?.({ rotate: angle });
     this.statusHint = `旋转 ${Math.round(angle)}°`;
   }
 
@@ -828,6 +858,10 @@ export class DesignerCanvas {
       }
     });
     this.drawGuides(guides);
+    if (rects[0]) {
+      const r = rects[0];
+      this.onLiveGeometry?.({ left: r.left, top: r.top, width: r.width, height: r.height });
+    }
   }
 
   /** 拖动预览：只改 DOM 呈现，不碰文档 */
@@ -850,6 +884,7 @@ export class DesignerCanvas {
       }
     }
     this.drawGuides(guides);
+    this.onLiveGeometry?.({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
   }
 
   private drawGuides(guides: GuideLine[]): void {

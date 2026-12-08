@@ -244,6 +244,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   // 画布选中变化 -> 属性面板（多选时显示批量面板）
   canvas.onSelectionChange = () => syncProps();
+  // 双向轻量预览：画布拖动回写输入框，属性面板输入回写画布 DOM。
+  // 两者都不写文档、不进撤销栈；落盘仍只走各自的 mouseup/change 命令。
+  canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
+  props.onLivePreview = (key, value) => canvas.previewField(key, value);
+  props.onCancelPreview = () => canvas.render();
   // 点画布表头 → 属性面板切到该列的列属性（对齐旧引擎）
   canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
   // 点自动页码 → 展示页面级设置（对齐旧引擎 click 事件）

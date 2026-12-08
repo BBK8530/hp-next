@@ -28,6 +28,11 @@ const TYPE_OPTION_KEYS = new Set([
   'rowsColumnsMerge', 'gridColumnsFooterFormatter',
 ]);
 
+/** 这些字段在输入过程中需要同步预览到画布；commit 仍走 change 事件 */
+const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
+  'left', 'top', 'width', 'height', 'rotate',
+]);
+
 export interface PropertyPanelOptions {
   registry: ElementRegistry;
   stack: CommandStack;
@@ -43,6 +48,10 @@ export interface PropertyPanelOptions {
   onDelete?: (handle: ElementHandle) => void;
   /** 多选批量改属性：外层用 MultiSetOptionCommand 落盘 */
   onBatchChange?: (key: string, value: unknown, target: OptionTarget) => void;
+  /** number 输入过程中轻量预览画布（不写文档、不进撤销栈） */
+  onLivePreview?: (key: string, value: number) => void;
+  /** 输入无效时撤销轻量预览，回到文档当前状态 */
+  onCancelPreview?: () => void;
 }
 
 export class PropertyPanel {
@@ -105,6 +114,29 @@ export class PropertyPanel {
 
   set onBatchChange(cb: PropertyPanelOptions['onBatchChange']) {
     this.opts.onBatchChange = cb;
+  }
+
+  set onLivePreview(cb: PropertyPanelOptions['onLivePreview']) {
+    this.opts.onLivePreview = cb;
+  }
+
+  set onCancelPreview(cb: PropertyPanelOptions['onCancelPreview']) {
+    this.opts.onCancelPreview = cb;
+  }
+
+  /**
+   * 画布拖动/resize/旋转时同步输入框显示。
+   * 只改 DOM 值，不 render（否则会打断正在拖动的画布与保留的 Tab/列状态）。
+   * 正在编辑的输入框不覆盖，避免 "12." 这类中间态被格式化掉。
+   */
+  updateLiveValues(values: Partial<Record<'left' | 'top' | 'width' | 'height' | 'rotate', number>>): void {
+    for (const key of LIVE_GEOMETRY_KEYS) {
+      const value = values[key as keyof typeof values];
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+      const input = this.el.querySelector<HTMLInputElement>(`input[data-prop-key="${key}"]`);
+      if (!input || input === document.activeElement) continue;
+      input.value = String(Math.round(value * 100) / 100);
+    }
   }
 
   setFontList(fonts: string[]): void {
@@ -486,6 +518,16 @@ export class PropertyPanel {
         if (control.max !== undefined) input.max = String(control.max);
         if (control.step !== undefined) input.step = String(control.step);
         input.value = value === undefined || value === null ? '' : String(value);
+        // 画布拖动/resize 时按 key 回写输入框；列属性/普通数值字段不会命中，互不影响。
+        input.dataset.propKey = key;
+        const live = !batch && LIVE_GEOMETRY_KEYS.has(key);
+        if (live) {
+          input.addEventListener('input', () => {
+            const n = Number(input.value);
+            if (input.value === '' || !Number.isFinite(n)) return;
+            this.opts.onLivePreview?.(key, n);
+          });
+        }
         const wrap = document.createElement('div');
         wrap.className = 'hp-designer-num';
         wrap.appendChild(input);
@@ -496,7 +538,10 @@ export class PropertyPanel {
         }
         input.addEventListener('change', () => {
           const n = Number(input.value);
-          if (input.value === '' || !Number.isFinite(n)) return;
+          if (input.value === '' || !Number.isFinite(n)) {
+            if (live) this.opts.onCancelPreview?.();
+            return;
+          }
           commit(n);
         });
         return wrap;
