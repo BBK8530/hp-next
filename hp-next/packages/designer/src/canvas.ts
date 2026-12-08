@@ -6,8 +6,11 @@
  */
 import {
   elementBoxTag,
+  formatPageNumber,
   mmToPt,
+  watermarkHtml,
   type ElementRegistry,
+  type LegacyPanel,
   type LegacyPrintElement,
 } from '@hp/core';
 import { BASE_CSS } from '@hp/render-html';
@@ -19,6 +22,9 @@ import {
   MultiMoveCommand,
   CopyElementsCommand,
   RotateCommand,
+  AddPanelCommand,
+  RemovePanelCommand,
+  SetPanelOptionsCommand,
   CommandStack,
   type Rect,
 } from './commands.js';
@@ -81,9 +87,16 @@ interface MarqueeState {
 
 export class DesignerCanvas {
   readonly el: HTMLDivElement;
+  /** 多页缩略条：所有面板同屏可见，点缩略图切页 */
+  private pagesEl: HTMLDivElement;
   private pageEl: HTMLDivElement;
   private layerEl: HTMLDivElement;
   private overlayEl: HTMLDivElement;
+  /** 设计态辅助层：页眉/页脚线、水印、自动页码 */
+  private headerLineEl: HTMLDivElement;
+  private footerLineEl: HTMLDivElement;
+  private watermarkEl: HTMLDivElement;
+  private pageNumberEl: HTMLDivElement;
   /** 标尺 + 页面的 grid 容器：标尺在页面外（上方/左侧），不遮挡画布内容 */
   private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
@@ -102,10 +115,21 @@ export class DesignerCanvas {
     this.el = document.createElement('div');
     this.el.className = 'hp-designer-canvas-scroll';
     this.el.innerHTML = `<style>${BASE_CSS}${DESIGNER_CSS}</style>
+      <div class="hp-designer-pages"></div>
       <div class="hp-designer-canvas-scale"></div>`;
+    this.pagesEl = this.el.querySelector<HTMLDivElement>('.hp-designer-pages')!;
     const scale = this.el.querySelector<HTMLDivElement>('.hp-designer-canvas-scale')!;
     this.pageEl = document.createElement('div');
     this.pageEl.className = 'hp-page hp-designer-page';
+    this.headerLineEl = document.createElement('div');
+    this.headerLineEl.className = 'hp-designer-printline hp-designer-headerline';
+    this.footerLineEl = document.createElement('div');
+    this.footerLineEl.className = 'hp-designer-printline hp-designer-footerline';
+    this.watermarkEl = document.createElement('div');
+    this.watermarkEl.className = 'hp-designer-watermark';
+    this.pageNumberEl = document.createElement('div');
+    this.pageNumberEl.className = 'hp-designer-pagenum';
+    this.pageNumberEl.title = '单击编辑页码设置，双击切换显示/隐藏';
     this.layerEl = document.createElement('div');
     this.layerEl.className = 'hp-designer-layer';
     this.overlayEl = document.createElement('div');
@@ -115,6 +139,10 @@ export class DesignerCanvas {
     this.rulerBox.className = 'hp-designer-ruler-box';
     scale.appendChild(this.rulerBox);
     this.rulerBox.appendChild(this.pageEl);
+    this.pageEl.appendChild(this.headerLineEl);
+    this.pageEl.appendChild(this.footerLineEl);
+    this.pageEl.appendChild(this.watermarkEl);
+    this.pageEl.appendChild(this.pageNumberEl);
     this.pageEl.appendChild(this.layerEl);
     this.pageEl.appendChild(this.overlayEl);
 
@@ -131,7 +159,29 @@ export class DesignerCanvas {
   setPanel(index: number): void {
     this.panelIndex = index;
     this.selection = [];
+    this.onSelectionChange?.(null);
     this.render();
+  }
+
+  /** 当前编辑的面板序号（多页缩略条 / 公共 API 用） */
+  get currentPanelIndex(): number {
+    return this.panelIndex;
+  }
+
+  /** 在当前页之后新增一页并切过去 */
+  addPanel(): void {
+    const cmd = new AddPanelCommand(this.doc, this.panelIndex);
+    this.opts.stack.execute(cmd);
+    this.setPanel(this.doc.panels.indexOf(cmd.created));
+  }
+
+  /** 删除指定页（至少保留一页），删当前页时切到相邻页 */
+  removePanel(index = this.panelIndex): void {
+    const panel = this.doc.panelAt(index);
+    if (!panel || this.doc.panels.length <= 1) return;
+    this.opts.stack.execute(new RemovePanelCommand(this.doc, panel));
+    const next = Math.min(index, this.doc.panels.length - 1);
+    this.setPanel(Math.max(0, next));
   }
 
   /** 网格 / 标尺开关：改的是页面 class，纯 overlay */
@@ -234,6 +284,9 @@ export class DesignerCanvas {
   /** 点表格表头选中某列（对齐旧引擎点 thead td → 列属性） */
   onColumnSelect?: (colIndex: number) => void;
 
+  /** 单击自动页码：打开面板级设置（对齐旧引擎 click 事件） */
+  onPageNumberClick?: () => void;
+
   selectAll(): void {
     const panel = this.doc.panelAt(this.panelIndex);
     this.selection = (panel?.printElements ?? []).map((el) => this.doc.handleOf(el)!).filter(Boolean);
@@ -248,8 +301,63 @@ export class DesignerCanvas {
     this.onSelectionChange?.(this.selected);
   }
 
+  /** 多页缩略条：按面板顺序画迷你页，点图切页，× 删页，＋ 增页 */
+  private renderPages(): void {
+    const panels = this.doc.panels;
+    if (!panels.length) {
+      this.pagesEl.innerHTML = '<span class="hp-designer-pages-empty">暂无页面</span>';
+      return;
+    }
+    const maxW = 96;
+    const thumbs = panels.map((panel, i) => {
+      const w = mmToPt(panel.width ?? 210) as number;
+      const h = mmToPt(panel.height ?? 297) as number;
+      const scale = maxW / Math.max(1, w);
+      const thumbH = Math.max(40, Math.round(h * scale));
+      const boxes = (panel.printElements ?? []).map((el) => {
+        const l = Math.max(0, num(el.options.left, 0) * scale);
+        const t = Math.max(0, num(el.options.top, 0) * scale);
+        const bw = Math.max(2, num(el.options.width, 100) * scale);
+        const bh = Math.max(2, num(el.options.height, 20) * scale);
+        return `<i class="hp-designer-page-thumb-el" style="left:${l}px;top:${t}px;width:${bw}px;height:${bh}px"></i>`;
+      }).join('');
+      const active = i === this.panelIndex ? ' is-active' : '';
+      const del = panels.length > 1
+        ? '<button type="button" class="hp-designer-page-del" data-page-action="delete" title="删除此页">×</button>'
+        : '';
+      return `<div class="hp-designer-page-thumb${active}" data-panel-index="${i}" title="切换到第 ${i + 1} 页">
+        <span class="hp-designer-page-thumb-label">第 ${i + 1} 页</span>
+        <div class="hp-designer-page-thumb-paper" style="width:${maxW}px;height:${thumbH}px">${boxes}</div>
+        ${del}
+      </div>`;
+    }).join('');
+    this.pagesEl.innerHTML = `${thumbs}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
+  }
+
+  /** 页眉/页脚线、水印、自动页码：都是面板级设计态辅助层，不进元素 DOM */
+  private renderDecorations(panel: LegacyPanel, w: number, h: number): void {
+    const setLine = (el: HTMLDivElement, value: number | undefined) => {
+      const top = typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+      el.style.display = top === undefined ? 'none' : 'block';
+      if (top !== undefined) el.style.top = `${top}pt`;
+    };
+    setLine(this.headerLineEl, panel.paperHeader);
+    setLine(this.footerLineEl, panel.paperFooter);
+
+    this.watermarkEl.innerHTML = watermarkHtml(panel.watermarkOptions as never) ?? '';
+
+    const disabled = !!panel.paperNumberDisabled;
+    this.pageNumberEl.classList.toggle('is-disabled', disabled);
+    const left = typeof panel.paperNumberLeft === 'number' ? panel.paperNumberLeft : w - 30;
+    const top = typeof panel.paperNumberTop === 'number' ? panel.paperNumberTop : h - 22;
+    this.pageNumberEl.style.left = `${left}pt`;
+    this.pageNumberEl.style.top = `${top}pt`;
+    this.pageNumberEl.textContent = formatPageNumber(panel.paperNumberFormat, 1, 1);
+  }
+
   /** 全量重绘（文档 emit 后由外层调用） */
   render(): void {
+    this.renderPages();
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) {
       this.pageEl.innerHTML = '';
@@ -261,6 +369,7 @@ export class DesignerCanvas {
     this.pageEl.style.width = `${w}pt`;
     this.pageEl.style.height = `${h}pt`;
     this.pageEl.setAttribute('style', `${this.pageEl.getAttribute('style') ?? ''};${font}`);
+    this.renderDecorations(panel, w as number, h as number);
 
     this.layerEl.innerHTML = (panel.printElements ?? [])
       .map((el) => this.elementHtml(el, w, h))
@@ -326,6 +435,38 @@ export class DesignerCanvas {
   }
 
   private bindEvents(): void {
+    // 多页缩略条：点缩略图切页，按钮增/删页
+    this.pagesEl.addEventListener('click', (e) => {
+      const action = (e.target as HTMLElement).closest<HTMLElement>('[data-page-action]')?.dataset.pageAction;
+      if (action === 'add') {
+        this.addPanel();
+        return;
+      }
+      const thumb = (e.target as HTMLElement).closest<HTMLElement>('[data-panel-index]');
+      if (!thumb) return;
+      const index = Number(thumb.dataset.panelIndex);
+      if (!Number.isFinite(index)) return;
+      if (action === 'delete') {
+        this.removePanel(index);
+        return;
+      }
+      this.setPanel(index);
+    });
+
+    // 自动页码：单击进页面设置，双击切换显示/隐藏（原版同一交互）
+    this.pageNumberEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onPageNumberClick?.();
+    });
+    this.pageNumberEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const panel = this.doc.panelAt(this.panelIndex);
+      if (!panel) return;
+      this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
+        paperNumberDisabled: !panel.paperNumberDisabled,
+      }));
+    });
+
     // 拖入落点：palette 项 dragstart 写入 type
     this.pageEl.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -779,15 +920,36 @@ function num(v: unknown, fallback: number): number {
 /** 设计器专用样式（与打印 BASE_CSS 叠加注入） */
 export const DESIGNER_CSS = `
 .hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 24px; }
+.hp-designer-pages { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-end; gap: 10px;
+  overflow-x: auto; padding: 8px 0 12px; margin-bottom: 16px; background: #eceff3; border-bottom: 1px solid #d7dce3; }
+.hp-designer-pages-empty { color: #9aa4b2; font-size: 12px; padding: 12px 0; }
+.hp-designer-page-thumb { position: relative; flex: 0 0 auto; width: 108px; padding: 6px; border: 1px solid #d7dce3;
+  border-radius: 6px; background: #fff; cursor: pointer; text-align: center; }
+.hp-designer-page-thumb.is-active { border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.18); }
+.hp-designer-page-thumb-label { display: block; margin-bottom: 4px; color: #4b5563; font-size: 11px; }
+.hp-designer-page-thumb-paper { position: relative; margin: 0 auto; overflow: hidden; background: #fff;
+  border: 1px solid #cbd2da; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.hp-designer-page-thumb-el { position: absolute; display: block; background: rgba(31,111,235,.28); border: 1px solid rgba(31,111,235,.65); box-sizing: border-box; }
+.hp-designer-page-del, .hp-designer-page-add { font: inherit; font-size: 11px; padding: 3px 8px; border: 1px solid #d7dce3;
+  border-radius: 4px; background: #fff; cursor: pointer; }
+.hp-designer-page-del { position: absolute; right: 2px; top: 2px; padding: 0 4px; line-height: 14px; color: #9aa4b2; }
+.hp-designer-page-del:hover { color: #d04b4b; border-color: #d04b4b; }
+.hp-designer-page-add { flex: 0 0 auto; margin-bottom: 18px; }
 .hp-designer-canvas-scale { width: max-content; }
 /* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面 */
 .hp-designer-ruler-box { display: grid; grid-template-columns: 16pt auto; grid-template-rows: 16pt auto; }
 .hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
-.hp-designer-layer { position: absolute; inset: 0; pointer-events: none; }
+.hp-designer-printline { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1px dashed rgba(180,120,120,.7); pointer-events: none; }
+.hp-designer-watermark { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.hp-designer-pagenum { position: absolute; z-index: 4; width: 80pt; height: 14pt; font-size: 9pt; color: #4b5563;
+  cursor: pointer; user-select: none; pointer-events: auto; }
+.hp-designer-pagenum.is-disabled { opacity: .35; text-decoration: line-through; }
+.hp-designer-pagenum:hover { outline: 1px dotted #1f6feb; }
+.hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
-.hp-designer-overlay { position: absolute; inset: 0; pointer-events: none; }
+.hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
 .hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; }
 .hp-designer-h[data-h="nw"] { left: -4px; top: -4px; cursor: nwse-resize; }

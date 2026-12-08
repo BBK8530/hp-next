@@ -25,6 +25,9 @@ import {
   SetPaperCommand,
   RotatePaperCommand,
   RotateCommand,
+  AddPanelCommand,
+  RemovePanelCommand,
+  SetPanelOptionsCommand,
   SetColumnOptionCommand,
   SetColumnsCommand,
   COLUMN_PROPS_SCHEMA,
@@ -383,7 +386,7 @@ describe('O2 纸张命令', () => {
     stack.execute(new RotatePaperCommand(doc, panel));
     expect([panel.width, panel.height]).toEqual([297, 210]);
     expect(panel.rotate).toBe(true);
-    // 旧引擎 rotatePaper 不重排元素，元素相对纸张位置由打印时整页旋转实现
+    // 原版 rotatePaper 只交换宽高并透传 rotate 字段，元素坐标不动（打印也不消费该字段）
     expect(el.options.left).toBe(before.left);
     expect(el.options.top).toBe(before.top);
     expect(el.options.width).toBe(before.width);
@@ -681,5 +684,53 @@ describe('多表格场景（设计器侧）', () => {
     // 列绑定字段也独立
     expect((tA.options.columns as Record<string, unknown>[])[0]!.field).toBe('c1');
     expect((tB.options.columns as Record<string, unknown>[])[0]!.title).toBe('B1');
+  });
+});
+
+describe('多页面板命令', () => {
+  it('SetPanelOptionsCommand 写页面属性并可撤销', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    stack.execute(new SetPanelOptionsCommand(doc, panel, {
+      paperHeader: 50,
+      paperNumberDisabled: true,
+      watermarkOptions: { content: '内部资料' },
+    }));
+    expect(panel.paperHeader).toBe(50);
+    expect(panel.paperNumberDisabled).toBe(true);
+    expect(panel.watermarkOptions?.content).toBe('内部资料');
+    stack.undo();
+    expect(panel.paperHeader).toBeUndefined();
+    expect(panel.paperNumberDisabled).toBeUndefined();
+    expect(panel.watermarkOptions).toBeUndefined();
+  });
+
+  it('AddPanelCommand 在当前页后插入，撤销后移除', () => {
+    const { doc, stack } = makeDoc();
+    const before = doc.panels.length;
+    const cmd = new AddPanelCommand(doc, 0);
+    stack.execute(cmd);
+    expect(doc.panels).toHaveLength(before + 1);
+    expect(doc.panels[1]).toBe(cmd.created);
+    expect(cmd.created.width).toBe(210);
+    stack.undo();
+    expect(doc.panels).toHaveLength(before);
+    stack.redo();
+    expect(doc.panels[1]).toBe(cmd.created);
+  });
+
+  it('RemovePanelCommand 至少保留一页，撤销回原位', () => {
+    const { doc, stack } = makeDoc();
+    const cmd = new AddPanelCommand(doc, 0);
+    stack.execute(cmd);
+    const second = cmd.created;
+    stack.execute(new RemovePanelCommand(doc, second));
+    expect(doc.panels).toHaveLength(1);
+    stack.undo();
+    expect(doc.panels[1]).toBe(second);
+    // 最后一页不允许删除
+    stack.execute(new RemovePanelCommand(doc, doc.panels[1]!));
+    stack.execute(new RemovePanelCommand(doc, doc.panels[0]!));
+    expect(doc.panels).toHaveLength(1);
   });
 });

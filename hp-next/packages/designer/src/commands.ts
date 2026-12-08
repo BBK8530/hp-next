@@ -116,6 +116,93 @@ export class DeleteElementCommand implements Command {
   }
 }
 
+/** 面板级属性（页码/水印/页眉页脚线）批量写入，撤销还原 */
+export class SetPanelOptionsCommand implements Command {
+  readonly label = '修改页面设置';
+  private from: Record<string, unknown> = {};
+
+  constructor(
+    private doc: DesignerDocument,
+    private panel: LegacyPanel,
+    private to: Record<string, unknown>,
+  ) {}
+
+  do(): void {
+    this.from = {};
+    for (const key of Object.keys(this.to)) {
+      this.from[key] = (this.panel as unknown as Record<string, unknown>)[key];
+    }
+    Object.assign(this.panel, this.to);
+  }
+
+  undo(): void {
+    for (const key of Object.keys(this.from)) {
+      const value = this.from[key];
+      if (value === undefined) delete (this.panel as unknown as Record<string, unknown>)[key];
+      else (this.panel as unknown as Record<string, unknown>)[key] = value;
+    }
+  }
+}
+
+/** 新增面板：尺寸默认沿用参照页，撤销后对象引用不变 */
+export class AddPanelCommand implements Command {
+  readonly label = '新增页面';
+  private panel: LegacyPanel;
+  private index: number;
+
+  constructor(
+    private doc: DesignerDocument,
+    afterIndex = doc.panels.length - 1,
+    size?: { width: number; height: number },
+  ) {
+    const ref = doc.panelAt(afterIndex) ?? doc.panelAt(doc.panels.length - 1);
+    this.index = doc.panels.length ? Math.max(0, Math.min(doc.panels.length, afterIndex + 1)) : 0;
+    this.panel = {
+      width: size?.width ?? ref?.width ?? 210,
+      height: size?.height ?? ref?.height ?? 297,
+      printElements: [],
+    };
+  }
+
+  /** 插入后的面板对象（切页用，命令执行前也可读） */
+  get created(): LegacyPanel {
+    return this.panel;
+  }
+
+  do(): void {
+    this.doc.panels.splice(this.index, 0, this.panel);
+  }
+
+  undo(): void {
+    const at = this.doc.panels.indexOf(this.panel);
+    if (at >= 0) this.doc.panels.splice(at, 1);
+  }
+}
+
+/** 删除面板：至少保留一页；撤销时回到原位置 */
+export class RemovePanelCommand implements Command {
+  readonly label = '删除页面';
+  private index = -1;
+
+  constructor(
+    private doc: DesignerDocument,
+    private panel: LegacyPanel,
+  ) {}
+
+  do(): void {
+    if (this.doc.panels.length <= 1) return;
+    const at = this.doc.panels.indexOf(this.panel);
+    if (at < 0) return;
+    this.index = at;
+    this.doc.panels.splice(at, 1);
+  }
+
+  undo(): void {
+    if (this.index < 0) return;
+    this.doc.panels.splice(Math.min(this.index, this.doc.panels.length), 0, this.panel);
+  }
+}
+
 export interface Rect {
   left: number;
   top: number;
@@ -383,8 +470,8 @@ export class SetPaperCommand implements Command {
  * 旧引擎实现：
  *   rotatePaper(){ this.rotate=!this.rotate; this.resize(paperType, height, width, rotate) }
  *   resize(t,e,i,n){ this.width=e; this.height=i; this.rotate=n; designPaper.resize(e,i) }
- * 元素相对纸张位置由打印时按 rotate 标志整页旋转实现，设计态不重排元素，
- * 也不会出现「旋转后文字竖排/元素错位」的问题。
+ * 原版打印/PDF 并不消费 rotate 字段：它只随模板 JSON 透传，元素坐标始终不变。
+ * 所以这里也不做几何映射或额外旋转，避免「旋转后文字竖排/元素错位」。
  */
 export class RotatePaperCommand implements Command {
   readonly label = '旋转纸张';

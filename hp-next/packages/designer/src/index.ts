@@ -21,6 +21,9 @@ import {
   RotatePaperCommand,
   ReplaceDocumentCommand,
   MultiSetOptionCommand,
+  AddPanelCommand,
+  RemovePanelCommand,
+  SetPanelOptionsCommand,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
@@ -47,6 +50,7 @@ export {
   CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
+  AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
   SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
@@ -80,6 +84,10 @@ export interface Designer {
   canRedo(): boolean;
   setZoom(zoom: number): void;
   setPanel(index: number): void;
+  /** 多页：在当前页后新增一页并切过去 */
+  addPanel(): void;
+  /** 多页：删除指定页（至少保留一页） */
+  removePanel(index?: number): void;
   deleteSelected(): void;
   /** 预览回调：外层接现有 renderTemplate / 打印链路 */
   onPreview?: () => void;
@@ -208,11 +216,18 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.disabled = !stack.canRedo;
   }
 
+  // 属性面板跟随：元素多选/单选走元素面板；未选中走页面设置
+  const syncProps = (): void => {
+    const all = canvas.selectedAll;
+    if (all.length > 1) props.show(all);
+    else if (canvas.selected) props.show(canvas.selected);
+    else props.showPanel(canvas.currentPanelIndex);
+  };
+
   // 文档变更 -> 重绘画布 + 属性面板 + 按钮态
   doc.onChange((tpl) => {
     canvas.render();
-    const all = canvas.selectedAll;
-    props.show(all.length > 1 ? all : canvas.selected);
+    syncProps();
     refreshButtons();
     statusEl.textContent = canvas.statusHint || '已修改';
     canvas.statusHint = '';
@@ -220,13 +235,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
 
   // 画布选中变化 -> 属性面板（多选时显示批量面板）
-  const syncSelection = (handle: ElementHandle | null) => {
-    const all = canvas.selectedAll;
-    props.show(all.length > 1 ? all : handle);
-  };
-  canvas.onSelectionChange = syncSelection;
+  canvas.onSelectionChange = () => syncProps();
   // 点画布表头 → 属性面板切到该列的列属性（对齐旧引擎）
   canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
+  // 点自动页码 → 展示页面级设置（对齐旧引擎 click 事件）
+  canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
 
   // 属性面板删除按钮 -> 画布删除（复用画布的选中态处理）
   props.onDelete = () => canvas.deleteSelected();
@@ -256,6 +269,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
     },
     setPanel: (index) => canvas.setPanel(index),
+    addPanel: () => canvas.addPanel(),
+    removePanel: (index) => canvas.removePanel(index),
     deleteSelected: () => canvas.deleteSelected(),
     // O1 多选 / 对齐分布
     selectAll: () => canvas.selectAll(),
@@ -322,8 +337,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       if (override === null) delete overrides[type];
       else overrides[type] = override;
       // 重绘当前属性面板使改写立即生效
-      const all = canvas.selectedAll;
-      props.show(all.length > 1 ? all : canvas.selected);
+      syncProps();
     },
     setFontList: (fonts) => {
       props.setFontList(fonts);
@@ -439,6 +453,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   canvas.setZoom(currentZoom);
   canvas.render();
+  syncProps();
   refreshButtons();
 
   return designer;

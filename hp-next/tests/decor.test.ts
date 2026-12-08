@@ -112,6 +112,22 @@ describe('面板级自动页码', () => {
   });
 });
 
+describe('纸张旋转（对齐原版 rotatePaper）', () => {
+  it('只交换页宽高，元素坐标与打印 HTML 都不额外旋转', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 10, top: 20, width: 100, height: 30, title: 'A' }, printElementType: { type: 'text' } },
+      ], { width: 297, height: 210, rotate: true }),
+      {},
+    );
+    const page = res.pages[0]!;
+    expect(page.width).toBeCloseTo(841.89, 1);
+    expect(page.height).toBeCloseTo(595.28, 1);
+    expect(page.elements.find((e) => e.type === 'text')!.x).toBeCloseTo(10, 3);
+    expect(page.elements.find((e) => e.type === 'text')!.y).toBeCloseTo(20, 3);
+  });
+});
+
 describe('元素旋转', () => {
   it('options.transform 变成 rotate 字段，且不影响坐标与尺寸', async () => {
     const res = await layoutTemplate(

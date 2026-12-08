@@ -14,6 +14,7 @@ import {
   SetOptionCommand,
   SetColumnOptionCommand,
   SetColumnsCommand,
+  SetPanelOptionsCommand,
   type CommandStack,
   type OptionTarget,
 } from './commands.js';
@@ -53,6 +54,8 @@ export class PropertyPanel {
   private selectedCol = -1;
   /** 当前激活的 Tab 序号（schema 里有 tabs 时用） */
   private activeTab = 0;
+  /** 未选中元素时展示的面板序号（页码/水印/页眉页脚线等页面属性） */
+  private activePanelIndex = 0;
 
   constructor(
     private doc: DesignerDocument,
@@ -84,6 +87,14 @@ export class PropertyPanel {
     this.render();
   }
 
+  /** 未选中元素时展示当前页面的页面级设置 */
+  showPanel(index: number): void {
+    this.activePanelIndex = index;
+    this.current = null;
+    this.currentAll = [];
+    this.render();
+  }
+
   /** 选中表格某列（点画布表头 / 点列列表）时调用，面板切到列属性 */
   selectColumn(index: number): void {
     this.selectedCol = index;
@@ -108,8 +119,7 @@ export class PropertyPanel {
       return;
     }
     if (!handle) {
-      this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
-        <div class="hp-designer-props-empty">选中画布中的元素以编辑属性</div>`;
+      this.renderPanelSettings();
       return;
     }
 
@@ -189,6 +199,87 @@ export class PropertyPanel {
       this.opts.onDelete?.(h);
     });
     this.el.appendChild(del);
+  }
+
+  /** 页面级设置：原版页眉/页脚线、自动页码、水印都是 panel 属性，不是元素 */
+  private renderPanelSettings(): void {
+    const panel = this.doc.panelAt(this.activePanelIndex);
+    if (!panel) {
+      this.el.innerHTML = `<div class="hp-designer-pane-title">页面设置</div>
+        <div class="hp-designer-props-empty">当前模板没有页面</div>`;
+      return;
+    }
+    const bag = panel as unknown as Record<string, unknown>;
+    const wm = (panel.watermarkOptions ?? {}) as Record<string, unknown>;
+    const val = (key: string, fallback: unknown = '') => {
+      const v = bag[key];
+      return v === undefined || v === null ? String(fallback) : String(v);
+    };
+    const wmVal = (key: string, fallback: unknown = '') => {
+      const v = wm[key];
+      return v === undefined || v === null ? String(fallback) : String(v);
+    };
+    const numRow = (key: string, label: string, value: string, suffix: string, watermark = false) =>
+      `<div class="hp-designer-field"><label>${label}</label><input type="number" step="0.5" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div>`;
+    const textRow = (key: string, label: string, value: string, watermark = false) =>
+      `<div class="hp-designer-field"><label>${label}</label><input type="text" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}></div>`;
+    const boolRow = (key: string, label: string, value: string, watermark = false) =>
+      `<div class="hp-designer-field"><label>${label}</label><select ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}>
+        <option value="0"${value === 'false' || value === '0' ? ' selected' : ''}>否</option>
+        <option value="1"${value === 'true' || value === '1' ? ' selected' : ''}>是</option>
+      </select></div>`;
+
+    this.el.innerHTML = `<div class="hp-designer-pane-title">页面设置（第 ${this.activePanelIndex + 1} 页）</div>
+      <div class="hp-designer-props-empty" style="padding:8px">未选中元素，修改的是整页属性</div>
+      <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 纸张</div>
+        ${numRow('width', '宽', val('width', 210), 'mm')}
+        ${numRow('height', '高', val('height', 297), 'mm')}
+        ${numRow('paperHeader', '页眉线', val('paperHeader'), 'pt')}
+        ${numRow('paperFooter', '页脚线', val('paperFooter'), 'pt')}
+      </div>
+      <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 页码</div>
+        ${boolRow('paperNumberDisabled', '隐藏页码', val('paperNumberDisabled', false))}
+        ${boolRow('paperNumberContinue', '跨页连续', val('paperNumberContinue', true))}
+        ${textRow('paperNumberFormat', '格式', val('paperNumberFormat'))}
+        ${numRow('paperNumberLeft', 'X', val('paperNumberLeft'), 'pt')}
+        ${numRow('paperNumberTop', 'Y', val('paperNumberTop'), 'pt')}
+      </div>
+      <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 水印</div>
+        ${textRow('content', '内容', wmVal('content'), true)}
+        ${numRow('rotate', '角度', wmVal('rotate', 25), '°', true)}
+        ${numRow('width', '平铺宽', wmVal('width', 200), 'px', true)}
+        ${numRow('height', '平铺高', wmVal('height', 200), 'px', true)}
+        ${textRow('fillStyle', '颜色', wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'), true)}
+        ${boolRow('timestamp', '时间戳', wmVal('timestamp', false), true)}
+      </div>`;
+
+    const parse = (input: HTMLInputElement | HTMLSelectElement): unknown => {
+      if (input instanceof HTMLSelectElement) return input.value === '1';
+      const raw = input.value;
+      if (input instanceof HTMLInputElement && input.type === 'number') {
+        const n = parseFloat(raw);
+        return Number.isFinite(n) ? n : undefined;
+      }
+      return raw;
+    };
+    this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-panel-key]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const key = input.dataset.panelKey!;
+        const value = parse(input);
+        if (value === undefined) return;
+        this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, { [key]: value }));
+      });
+    });
+    this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-wm-key]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const key = input.dataset.wmKey!;
+        const value = parse(input);
+        if (value === undefined) return;
+        this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
+          watermarkOptions: { ...wm, [key]: value },
+        }));
+      });
+    });
   }
 
   set onDelete(cb: ((handle: ElementHandle) => void) | undefined) {

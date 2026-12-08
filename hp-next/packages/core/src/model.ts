@@ -5,6 +5,7 @@
  * 这样 8 个官方 fixture 可以一个字不改地喂进来，兼容性风险立即归零。
  * 新模型（TemplateModel）随 M1/M4 逐步收敛，转换只需要改这一个文件。
  */
+import type { WatermarkOptions } from './decorations.js';
 
 export type ElementType = string;
 
@@ -29,7 +30,10 @@ export interface LegacyPanel {
   width: number;
   /** mm */
   height: number;
-  /** 纸张旋转标志（对齐旧引擎 panel.rotate）：打印时整页旋转 90°，设计态元素坐标不变 */
+  /**
+   * 原版 panel.rotate 标志：rotatePaper() 交换宽高后记录该字段。
+   * 原版打印/PDF 并不消费它，元素坐标保持原样；我们按同样语义透传。
+   */
   rotate?: boolean;
   /** pt，纸张上边距（可打印区域起点） */
   paperHeader?: number;
@@ -37,6 +41,10 @@ export interface LegacyPanel {
   paperFooter?: number;
   paperNumberLeft?: number;
   paperNumberTop?: number;
+  paperNumberDisabled?: boolean;
+  paperNumberContinue?: boolean;
+  paperNumberFormat?: string;
+  watermarkOptions?: WatermarkOptions;
   printElements?: LegacyPrintElement[];
 }
 

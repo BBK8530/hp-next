@@ -20,20 +20,20 @@
 
 | 维度 | 原版功能点数 | 已做 ✅ | 部分 🔶 | 未做 ❌ | 明确不做 ⛔ |
 |---|---|---|---|---|---|
-| 画布与页面 | 12 | 8 | 1 | 3 | 0 |
+| 画布与页面 | 12 | 12 | 0 | 0 | 0 |
 | 元素交互 | 15 | 15 | 0 | 0 | 0 |
 | 属性面板 | 8 | 7 | 0 | 0 | 1 |
 | 组件库 | 5 | 5 | 0 | 0 | 0 |
 | 数据与 API | 11 | 10 | 0 | 0 | 1 |
 | 设计器开关与配置 | 9 | 3 | 0 | 6 | 0 |
-| **合计** | **60** | **48** | **1** | **9** | **2** |
+| **合计** | **60** | **52** | **0** | **6** | **2** |
 
-> 状态为 2026-12-07 补齐 O1~O10 后的结果（补齐前为 23✅/4🔶/31❌/2⛔）。
+> 状态为 2026-12-08 补齐多页预览与页面装饰后的结果（2026-12-07 补齐 O1~O10 后为 48✅/1🔶/9❌/2⛔）。
 > 另有 2 条架构级"明确不做"（手柄塞进元素 DOM、整份 JSON 快照）写在第三节末尾的注释里，
 > 它们是对原版**实现方式**的替换，不占功能点行。
 >
-> 剩余 9 个 ❌ 均为**本轮明确不做的低优先级项**：页眉页脚线、页码双击、水印（属打印布局/渲染层），
-> 以及 i18n、手柄显隐、逐元素可拖动、越界开关、QT 唯一 field 模式、外部容器选择器（属设计器开关，价值低/需独立工程）。
+> 剩余 6 个 ❌ 均为**明确不做的低优先级设计器开关**：i18n、手柄显隐、逐元素可拖动、
+> 越界开关、QT 唯一 field 模式、外部容器选择器（价值低/需独立工程）。
 
 第一版交付的是一条**垂直切片**：13 种内置元素全部可拖入/双击新增、选中、移动、
 8 向缩放、吸附、schema 属性编辑、删除、撤销重做、保存 JSON、接回打印/PDF。
@@ -49,16 +49,16 @@
 |---|---|---|---|
 | DOM + 绝对定位 + pt 画布 | bundle `8596` `hiprint-printPaper` | ✅ | `canvas.ts` 用 `.hp-page` + `.hp-el`，pt 定位，与打印同源 |
 | 缩放（±按钮 + 百分比显示） | demo `27-38`, `820` `zoom()` | ✅ | 工具栏 ±、0.25~3 倍、`setZoom()` |
-| 分页预览（多页画布） | bundle `8631` `createPaperNumber` | 🔶 | `setPanel(index)` 可切面板，但**无多页同屏/页序缩略** UI |
+| 分页预览（多页画布） | bundle `8631` `createPaperNumber` | ✅ | 多页缩略条同屏显示所有面板，点缩略图切页；`＋新增页/×删页` 走命令栈，可撤销 |
 | 网格背景 | demo `577` `design({grid:true})`，CSS `283` | ✅ | `setGuides({grid})` / 工具栏"网格"，纯 overlay CSS 背景 |
-| 标尺（Ruler） | bundle `8703` `createRuler()` | ✅ | `setGuides({ruler})` / 工具栏"标尺"，mm 刻度叠在页面上边缘 |
+| 标尺（Ruler） | bundle `8703` `createRuler()` | ✅ | `setGuides({ruler})` / 工具栏"标尺"，mm 刻度在页面上方/左侧，不遮挡画布 |
 | 纸张预设（A3/A4/A5/B3/B4/B5） | demo `5-10` `paperTypes` | ✅ | 工具栏纸张下拉 + `applyPaperPreset()`（`PAPER_PRESETS`） |
 | 自定义纸张宽高 | demo `11-25` `setPaper(w,h)` | ✅ | `setPaper(w,h)` 写 `panels[0]`（`SetPaperCommand`，可撤销） |
-| 旋转纸张 | demo `39`, `826` `rotatePaper()` | ✅ | `rotatePaper()` 交换宽高 + 几何映射重排元素（`RotatePaperCommand`） |
-| 页眉线 / 页脚线 | bundle `8597/8605` `createHeaderLine/createFooterLine` | ❌ | 属于打印布局元素，设计态不显示（见第五节决策） |
-| 页码双击编辑 | bundle `8631` `dblclick.hiprint` | ❌ | 页码是独立元素，双击走属性面板 |
+| 旋转纸张 | demo `39`, bundle `10033` `rotatePaper()` | ✅ | `rotatePaper()` 交换宽高 + 切换 `panel.rotate`，**元素坐标不动**；原版打印/PDF 也不消费 rotate，我们按同样语义透传 |
+| 页眉线 / 页脚线 | bundle `8597/8605` `createHeaderLine/createFooterLine` | ✅ | 设计态按 `paperHeader/paperFooter` 显示虚线辅助线；不进模板元素、不进打印 DOM |
+| 页码双击编辑 | bundle `8631` `dblclick.hiprint` | ✅ | 自动页码占位：单击打开页面设置，双击切换隐藏；页面设置可编辑格式/位置/是否跨页连续 |
 | 清空画布 | demo `43-54` `clearPaper()` → `hiprintTemplate.clear()` | ✅ | 工具栏"清空" + `clear()`，走 `ReplaceDocumentCommand` 可撤销 |
-| 水印（设计态/打印态） | bundle `8631` `createWaterMark` | ❌ | 与渲染层水印独立，暂不在设计器画布复现 |
+| 水印（设计态/打印态） | bundle `8631` `createWaterMark` | ✅ | 打印/渲染层已有；设计态复用 `watermarkHtml()` 显示同一图层，页面设置可编辑内容/角度/平铺/颜色/时间戳 |
 
 ## 三、元素交互（15 项）
 
@@ -148,14 +148,15 @@
 > P1 是"从能用走向好用"，P2 是"生态与工程化"。
 >
 > **实施状态（2026-12-07）**：O1~O10 全部完成并提交；O11 经评估不在设计器层落地，
-> 理由见下表。验证：236 单测全绿、`tools/designer-enhanced.mjs` 21 项端到端全绿、golden 坐标误差 0。
+> 理由见下表。验证：265 单测全绿、`tools/designer-enhanced.mjs` 21 项端到端全绿、
+> 多页/页面装饰两套端到端全绿、golden 可比样本坐标误差 0。
 
 ### P0 —— ✅ 已完成
 
 | 编号 | 优化项 | 涉及功能点 | 落地实现 | 状态 |
 |---|---|---|---|---|
 | **O1** | 多选 + 对齐分布 | 多选、框选、6 向对齐、2 向分散、2 向间距、批量改属性 | `DesignerCanvas` 多选态（`selection: ElementHandle[]`）；Ctrl/⌘ 点选 + 橡皮筋框选；`align.ts` 纯算法（`boundsOf`/`alignRects`/`distributeRects`/`spaceRects`）；`MultiMoveCommand` 批量落盘，对齐/分布后钳制在纸张内；工具栏 10 个按钮 + 批量属性面板 | ✅ |
-| **O2** | 纸张工具（预设 + 自定义 + 旋转 + 网格/标尺开关） | 纸张预设、自定义宽高、旋转纸张、网格、标尺 | `PAPER_PRESETS`（A3~B5）+ `setPaper()`；`SetPaperCommand`/`RotatePaperCommand`（交换宽高 + 几何映射重排元素，可撤销）；网格/标尺纯 overlay CSS + mm 刻度，不动元素 DOM | ✅ |
+| **O2** | 纸张工具（预设 + 自定义 + 旋转 + 网格/标尺开关） | 纸张预设、自定义宽高、旋转纸张、网格、标尺 | `PAPER_PRESETS`（A3~B5）+ `setPaper()`；`SetPaperCommand`/`RotatePaperCommand`（对齐原版：交换宽高 + `rotate` 字段，元素不动，可撤销）；网格/标尺纯 overlay CSS + mm 刻度在页面外，不动元素 DOM | ✅ |
 | **O3** | 模板 JSON 导入 / 清空画布 | 导入 JSON、清空画布 | `ReplaceDocumentCommand` 整份替换（保持 panels 数组引用稳定）；`importTemplate()` 带 `panels` 数组校验，坏 JSON 走 `onError` 回调不静默；清空可撤销 | ✅ |
 | **O4** | 键盘微调（方向键 1.5pt + Shift 加速） | 方向键微调、`movingDistance` | `onKey` 方向键分支，1.5pt / Shift 15pt；`MultiMoveCommand` merge 合成一条；输入框/contenteditable 内不触发；Ctrl+A/C/V 同批补齐 | ✅ |
 
@@ -187,8 +188,8 @@
 3. **多选对齐是补齐里收益最大的一项**——原版 demo 专门给了一整栏（8 个按钮）。落地时用
    `align.ts` 纯算法 + `MultiMoveCommand` 批量命中的方式，让对齐/分布/间距/键盘微调/批量改属性
    共用一条撤销路径，避免了原版每类操作各写一套命令的维护成本。
-4. **剩下的 9 个 ❌ 刻意不做**：页眉页脚线/水印属打印布局，i18n/QT/逐元素锁定/越界开关属
-   低价值开关。标尺和网格已按"纯 overlay 不改模板"的原则补齐，验证了这个判断。
+4. **剩下的 6 个 ❌ 刻意不做**：i18n/QT/逐元素锁定/手柄显隐/越界开关/外部容器选择器，
+   都是低价值开关。标尺、网格、页眉页脚线、水印均按"纯 overlay 不改模板"的原则补齐，验证了这个判断。
 
 ---
 
