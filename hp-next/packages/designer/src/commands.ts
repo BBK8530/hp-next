@@ -4,7 +4,7 @@
  * 命令持有元素对象引用而不是数组下标 —— 增删元素后不会索引漂移。
  * 连续拖动 / 连续输入用 merge 合成一条，避免一次拖动产生几十条历史。
  */
-import type { LegacyPanel, LegacyPrintElement } from '@hp/core';
+import { mmToPt, type LegacyPanel, type LegacyPrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
 export interface Command {
@@ -398,9 +398,12 @@ export class RotatePaperCommand implements Command {
     }));
     const W = panel.width;
     const H = panel.height;
-    // 顺时针：新纸张 W'=H, H'=W；元素按 pt 空间旋转（mm 与 pt 同比例，直接用 mm 数值映射即可保持相对位置）
+    // 顺时针：新纸张 W'=H, H'=W（纸张宽高仍以 mm 存回 panel）。
+    // 元素 left/top/width/height 是 pt 单位，映射必须在 pt 空间进行，
+    // 否则用 mm 数值（如 A4 的 297）去减 pt 坐标，元素会被算到 1/2.83 的错误位置。
+    const Hpt = mmToPt(H);
     const toRects = rects.map((r) => ({
-      left: H - (r.top + r.height),
+      left: Hpt - (r.top + r.height),
       top: r.left,
       width: r.height,
       height: r.width,

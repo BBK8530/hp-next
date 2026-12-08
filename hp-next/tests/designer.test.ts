@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   defaultRegistry,
   defineElement,
+  mmToPt,
   type LegacyTemplate,
 } from '@hp/core';
 import '@hp/elements';
@@ -382,8 +383,9 @@ describe('O2 纸张命令', () => {
     const before = { left: 10, top: 20, width: 100, height: 40 };
     stack.execute(new RotatePaperCommand(doc, panel));
     expect([panel.width, panel.height]).toEqual([297, 210]);
-    // x'=H-(y+h)=297-(20+40)=237, y'=x=10, w'=40, h'=100
-    expect(el.options.left).toBe(237);
+    // 元素坐标是 pt，纸张 H 是 mm，映射必须在 pt 空间：
+    // x'=mmToPt(297)-(20+40)=841.89-60≈781.89, y'=x=10, w'=40, h'=100
+    expect(el.options.left).toBeCloseTo(mmToPt(297) - 60, 2);
     expect(el.options.top).toBe(10);
     expect(el.options.width).toBe(40);
     expect(el.options.height).toBe(100);
