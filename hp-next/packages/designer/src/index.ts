@@ -481,7 +481,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 export const TOOLBAR_CSS = `
 .hp-designer { display: flex; flex-direction: column; height: 100%; min-height: 620px; font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; }
 .hp-designer * { box-sizing: border-box; }
-.hp-designer-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; }
+/* 工具栏：窄屏自动换行，控件不收缩，避免按钮文字被挤成竖排 */
+.hp-designer-toolbar { display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; column-gap: 8px;
+  padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; }
+.hp-designer-toolbar > * { flex: 0 0 auto; white-space: nowrap; }
 .hp-designer-toolbar strong { font-weight: 600; margin-right: 6px; }
 .hp-designer-toolbar button { font: inherit; padding: 4px 10px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; }
 .hp-designer-toolbar button:hover:not(:disabled) { border-color: #1f6feb; }
@@ -494,5 +497,7 @@ export const TOOLBAR_CSS = `
 .hp-designer-zoom { display: inline-flex; align-items: center; gap: 4px; }
 .hp-designer-zoom-val { min-width: 44px; text-align: center; color: #4b5563; }
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }
+/* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
+.hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
 .hp-designer-body { display: flex; flex: 1; min-height: 0; }
 `;

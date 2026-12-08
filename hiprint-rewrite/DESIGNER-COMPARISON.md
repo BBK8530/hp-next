@@ -50,7 +50,7 @@
 |---|---|---|---|
 | DOM + 绝对定位 + pt 画布 | bundle `8596` `hiprint-printPaper` | ✅ | `canvas.ts` 用 `.hp-page` + `.hp-el`，pt 定位，与打印同源 |
 | 缩放（±按钮 + 百分比显示） | demo `27-38`, `820` `zoom()` | ✅ | 工具栏 ±、0.25~3 倍、`setZoom()` |
-| 分页预览（多页画布） | bundle `8631` `createPaperNumber` | ✅ | 多页缩略条同屏显示所有面板，点缩略图切页；`＋新增页/×删页` 走命令栈，可撤销 |
+| 分页预览（多页画布） | bundle `8631` `createPaperNumber` | ✅ | 多页缩略条同屏显示所有面板，点缩略图切页；`＋新增页/×删页` 走命令栈，可撤销；缩略条可收起成一行（192px→37px，保留页码摘要与新增页按钮） |
 | 网格背景 | demo `577` `design({grid:true})`，CSS `283` | ✅ | `setGuides({grid})` / 工具栏"网格"，纯 overlay CSS 背景 |
 | 标尺（Ruler） | bundle `8703` `createRuler()` | ✅ | `setGuides({ruler})` / 工具栏"标尺"，mm 刻度在页面上方/左侧，不遮挡画布 |
 | 纸张预设（A3/A4/A5/B3/B4/B5） | demo `5-10` `paperTypes` | ✅ | 工具栏纸张下拉 + `applyPaperPreset()`（`PAPER_PRESETS`） |
@@ -150,7 +150,7 @@
 >
 > **实施状态（2026-12-08）**：O1~O10 全部完成并提交；O11 经评估不在设计器层落地，
 > 理由见下表。验证：274 单测全绿、`tools/designer-enhanced.mjs` 22 项端到端全绿、
-> 多页/页面装饰/拖拽开关/页眉页脚线拖动四套端到端全绿、golden 可比样本坐标误差 0。
+> 多页/页面装饰/拖拽开关/页眉页脚线拖动/布局五套端到端全绿、golden 可比样本坐标误差 0。
 
 ### P0 —— ✅ 已完成
 

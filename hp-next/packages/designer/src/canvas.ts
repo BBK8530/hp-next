@@ -113,6 +113,8 @@ export class DesignerCanvas {
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
+  /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认展开） */
+  private pagesCollapsed = false;
   private panelIndex: number;
   /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
   private showGrid = false;
@@ -312,11 +314,21 @@ export class DesignerCanvas {
     this.onSelectionChange?.(this.selected);
   }
 
-  /** 多页缩略条：按面板顺序画迷你页，点图切页，× 删页，＋ 增页 */
+  /** 多页缩略条：按面板顺序画迷你页，点图切页，× 删页，＋ 增页；可收起成一行 */
   private renderPages(): void {
     const panels = this.doc.panels;
+    // 收起 / 展开切换按钮（始终可见）
+    const caret = this.pagesCollapsed ? '▸' : '▾';
+    const toggle = `<button type="button" class="hp-designer-pages-toggle" data-page-action="toggle-pages"
+      title="${this.pagesCollapsed ? '展开页面缩略图' : '收起页面缩略图'}">${caret} 页面</button>`;
+    this.pagesEl.classList.toggle('is-collapsed', this.pagesCollapsed);
     if (!panels.length) {
-      this.pagesEl.innerHTML = '<span class="hp-designer-pages-empty">暂无页面</span>';
+      this.pagesEl.innerHTML = `${toggle}<span class="hp-designer-pages-empty">暂无页面</span>`;
+      return;
+    }
+    if (this.pagesCollapsed) {
+      const summary = `<span class="hp-designer-pages-summary">第 ${this.panelIndex + 1} / ${panels.length} 页</span>`;
+      this.pagesEl.innerHTML = `${toggle}${summary}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
       return;
     }
     const maxW = 96;
@@ -342,7 +354,7 @@ export class DesignerCanvas {
         ${del}
       </div>`;
     }).join('');
-    this.pagesEl.innerHTML = `${thumbs}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
+    this.pagesEl.innerHTML = `${toggle}${thumbs}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
   }
 
   /** 页眉/页脚线、水印、自动页码：都是面板级设计态辅助层，不进元素 DOM */
@@ -449,6 +461,11 @@ export class DesignerCanvas {
     // 多页缩略条：点缩略图切页，按钮增/删页
     this.pagesEl.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-page-action]')?.dataset.pageAction;
+      if (action === 'toggle-pages') {
+        this.pagesCollapsed = !this.pagesCollapsed;
+        this.renderPages();
+        return;
+      }
       if (action === 'add') {
         this.addPanel();
         return;
@@ -999,6 +1016,12 @@ export const DESIGNER_CSS = `
 .hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 24px; }
 .hp-designer-pages { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-end; gap: 10px;
   overflow-x: auto; padding: 8px 0 12px; margin-bottom: 16px; background: #eceff3; border-bottom: 1px solid #d7dce3; }
+.hp-designer-pages.is-collapsed { align-items: center; padding: 5px 0; margin-bottom: 6px; gap: 8px; }
+.hp-designer-pages-toggle { flex: 0 0 auto; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid #d7dce3;
+  border-radius: 4px; background: #fff; color: #4b5563; cursor: pointer; white-space: nowrap; }
+.hp-designer-pages-toggle:hover { border-color: #1f6feb; color: #1f6feb; }
+.hp-designer-pages-summary { color: #4b5563; font-size: 12px; white-space: nowrap; }
+.hp-designer-pages.is-collapsed .hp-designer-page-add { margin-bottom: 0; }
 .hp-designer-pages-empty { color: #9aa4b2; font-size: 12px; padding: 12px 0; }
 .hp-designer-page-thumb { position: relative; flex: 0 0 auto; width: 108px; padding: 6px; border: 1px solid #d7dce3;
   border-radius: 6px; background: #fff; cursor: pointer; text-align: center; }
