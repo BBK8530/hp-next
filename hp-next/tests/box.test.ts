@@ -169,6 +169,16 @@ describe('长文本缩进与左侧空白', () => {
     expect(el.h as number).toBeGreaterThanOrEqual(60);
     expect(el.html).toContain('min-height:60pt');
   });
+
+  it('未绑定字段时 fallback 到 title（对齐 text 元素）', async () => {
+    // 不传 value（field=txt 无数据），只设 title：应渲染出 title 文字
+    const res = await layoutTemplate(
+      one([{ options: { left: 0, top: 0, width: 200, height: 200, title: '静态长文本', fontSize: 9, lineHeight: 13 }, printElementType: { type: 'longText' } }]),
+      {},
+    );
+    const el = res.pages[0]!.elements[0]!;
+    expect(el.html).toContain('静态长文本');
+  });
 });
 
 describe('面板偏移', () => {

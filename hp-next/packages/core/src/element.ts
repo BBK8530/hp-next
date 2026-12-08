@@ -21,7 +21,7 @@ export type SchemaNode =
 
 export type Control =
   | { type: 'text'; placeholder?: string; maxLength?: number }
-  | { type: 'textarea' }
+  | { type: 'textarea'; placeholder?: string }
   | { type: 'number'; min?: number; max?: number; step?: number; suffix?: 'pt' | 'mm' | '%' | 'deg' }
   | { type: 'select'; options: Array<{ label: string; value: string | number }> }
   | { type: 'color' }

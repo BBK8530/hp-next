@@ -32,7 +32,9 @@ export const textElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            // 文本元素的「文字内容」：未绑定字段时 title 就是显示的静态文字；
+            // 绑定字段后 title 退化为前缀（如「订单编号：」）。旧引擎这里就是 textarea（「请输入标题」）。
+            { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
             {

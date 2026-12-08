@@ -43,9 +43,10 @@ function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0):
 /**
  * 取文本。旧引擎默认会移除每段左侧空白（`0 != leftSpaceRemoved` 就 strip），
  * 只有显式 `false` / `'false'` / `0` 才保留。
+ * 未绑定字段时 fallback 到 title（对齐 text 元素：title 未绑字段时就是静态文字内容）。
  */
 function textOf(ctx: RenderContext): string {
-  const raw = ctx.value == null ? '' : String(ctx.value);
+  const raw = ctx.value == null ? String(ctx.options.title ?? '') : String(ctx.value);
   const keep = ctx.options.leftSpaceRemoved === false || ctx.options.leftSpaceRemoved === 'false' || ctx.options.leftSpaceRemoved === 0;
   if (keep) return raw;
   return raw
@@ -86,7 +87,7 @@ export const longTextElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
             {

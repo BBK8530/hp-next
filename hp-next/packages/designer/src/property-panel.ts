@@ -329,10 +329,15 @@ export class PropertyPanel {
             ? document.createElement('textarea')
             : document.createElement('input');
         if (input instanceof HTMLInputElement) input.type = 'text';
-        if ('placeholder' in control && control.placeholder && input instanceof HTMLInputElement) {
+        if ('placeholder' in control && control.placeholder) {
           input.placeholder = control.placeholder;
         }
         (input as HTMLTextAreaElement).value = value === undefined ? '' : String(value);
+        if (control.type === 'textarea') {
+          // 文本内容（title 字段）用多行编辑，对齐旧引擎「请输入标题」的 textarea
+          input.classList.add('hp-designer-textarea');
+          if (input instanceof HTMLTextAreaElement) input.rows = 3;
+        }
         if (isCode) {
           input.classList.add('hp-designer-code');
           if (input instanceof HTMLTextAreaElement) input.rows = 5;
@@ -736,6 +741,9 @@ export const PROPS_CSS = `
 .hp-designer-field input[type=text], .hp-designer-field input[type=number], .hp-designer-field select,
 .hp-designer-field textarea { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #d7dce3; border-radius: 4px; font: inherit; }
 .hp-designer-field textarea { resize: vertical; }
+.hp-designer-field textarea.hp-designer-textarea { min-height: 52px; line-height: 1.5; }
+.hp-designer-field:has(textarea.hp-designer-textarea) { align-items: flex-start; }
+.hp-designer-field:has(textarea.hp-designer-textarea) > label { padding-top: 5px; }
 .hp-designer-field input.is-error, .hp-designer-field textarea.is-error { border-color: #e5484d; }
 .hp-designer-num { flex: 1; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
