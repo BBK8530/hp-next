@@ -1,106 +1,56 @@
 /**
- * 用旧引擎（hiprint.bundle.js）批量生成黄金样本：
- *   fixtures/templates/*.json  ->  fixtures/golden/<id>/{full.html, screenshot.png, meta.json}
+ * 用旧引擎生成「缓存快照」：fixtures/templates/*.json -> fixtures/golden/<id>/{full.html,meta.json,...}
  *
- * 这一步是「以旧引擎为 oracle」的唯一依据。之后新内核每改一次都跑 golden:diff。
+ * 注意定位：**这不是判据，只是缓存**。
+ * `golden:diff` 默认在同一台机器、同一次运行里把旧引擎现跑一遍（--live），
+ * 所以入库的 full.html 即使过期、即使是在别的机器（别的字体）上生成的，
+ * 也不会影响一致性结论。快照的价值有两个：
+ *   1. 离线/无 Chrome 环境下还能粗略回看旧引擎当时输出的样子；
+ *   2. 出问题时人肉对照用（截图 + HTML 原文）。
+ *
+ * 因此它写的是「本机当前旧引擎」的结果，提交与否都不影响 golden:check。
+ * 真要提交，请确认生成环境（字体、Chrome 版本）对团队可见，否则只会误导。
  */
 import fs from 'node:fs/promises';
-import http from 'node:http';
 import path from 'node:path';
-import puppeteer from 'puppeteer-core';
+import { openLegacy } from './legacy-runner.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const LEGACY = path.resolve(ROOT, '../hiprint-src/src/hiprint');
-const FIXTURES = path.resolve(ROOT, 'fixtures/templates');
-const GOLDEN = path.resolve(ROOT, 'fixtures/golden');
-const CHROME = process.env.CHROME_PATH
-  || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-};
-
-function resolveRequest(urlPath) {
-  if (urlPath === '/' || urlPath === '/index.html') {
-    return path.join(ROOT, 'tools/golden/harness.html');
-  }
-  if (urlPath.startsWith('/vendor/')) {
-    const name = urlPath.slice('/vendor/'.length);
-    if (name === 'hiprint.legacy.js') return path.join(ROOT, 'tools/golden/vendor/hiprint.legacy.js');
-    if (name === 'print-lock.css') {
-      return path.join(ROOT, 'node_modules/vue-plugin-hiprint/dist/print-lock.css');
-    }
-    return path.join(LEGACY, name);
-  }
-  if (urlPath.startsWith('/fixtures/templates/')) {
-    return path.join(FIXTURES, urlPath.slice('/fixtures/templates/'.length));
-  }
-  return null;
-}
-
-async function startServer() {
-  const server = http.createServer(async (req, res) => {
-    const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = resolveRequest(urlPath);
-    if (!file) { res.writeHead(404).end('not found'); return; }
-    try {
-      const buf = await fs.readFile(file);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-      res.end(buf);
-    } catch (e) {
-      res.writeHead(404).end(`not found: ${urlPath}`);
-    }
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return { server, port: server.address().port };
-}
+const FIXTURES = path.join(ROOT, 'fixtures/templates');
+const GOLDEN = process.env.GOLDEN_DIR
+  ? path.resolve(process.env.GOLDEN_DIR)
+  : path.join(ROOT, 'fixtures/golden');
+const SCREENSHOT = !process.argv.includes('--no-screenshot');
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 
 async function main() {
   await fs.mkdir(GOLDEN, { recursive: true });
 
-  // 以目录为准（含官方 8 个、自造的 all-elements 与 tall-row 边界样本）
   const ids = (await fs.readdir(FIXTURES))
     .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
     .map((f) => f.replace(/\.json$/, ''))
+    .filter((id) => !ONLY || id === ONLY)
     .sort();
 
-  const { server, port } = await startServer();
-  const browser = await puppeteer.launch({
-    executablePath: CHROME,
-    headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1000, height: 1400, deviceScaleFactor: 1 });
-
-  const logs = [];
-  page.on('console', (m) => logs.push(`[console.${m.type()}] ${m.text()}`));
-  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
-
-  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle0', timeout: 60000 });
-  await page.waitForFunction('window.__hp && window.__hp.ready', { timeout: 30000 });
-  console.log('engine version:', await page.evaluate('window.__hp.version || "n/a"'));
+  const legacy = await openLegacy();
+  console.log(`旧引擎版本：${legacy.version}  ->  ${path.relative(ROOT, GOLDEN)}`);
 
   const report = [];
   for (const id of ids) {
-    const raw = await fs.readFile(path.join(FIXTURES, `${id}.json`), 'utf8');
-    const fixture = JSON.parse(raw);
+    const fixture = JSON.parse(await fs.readFile(path.join(FIXTURES, `${id}.json`), 'utf8'));
     const outDir = path.join(GOLDEN, id);
     await fs.mkdir(outDir, { recursive: true });
     await fs.writeFile(path.join(outDir, 'template.json'), JSON.stringify(fixture.json, null, 2));
     await fs.writeFile(path.join(outDir, 'data.json'), JSON.stringify(fixture.printData, null, 2));
 
-    const res = await page.evaluate((f) => window.__hp.snapshot(f), fixture);
+    const res = await legacy.render(fixture);
     const meta = { id, name: fixture.name ?? id, generatedAt: new Date().toISOString() };
 
     if (!res.ok) {
       meta.ok = false;
       meta.error = res.error;
       await fs.writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta, null, 2));
+      await fs.rm(path.join(outDir, 'full.html'), { force: true });
       report.push({ id, ok: false, error: res.error.split('\n')[0] });
       console.log(`[FAIL] ${id}: ${res.error.split('\n')[0]}`);
       continue;
@@ -108,15 +58,15 @@ async function main() {
 
     await fs.writeFile(path.join(outDir, 'full.html'), res.html, 'utf8');
 
-    // 截图：把 HTML 挂进 stage 后按实际尺寸裁图
     let size = null;
-    try {
-      size = await page.evaluate((html) => window.__hp.mount(html), res.html);
-      await new Promise((r) => setTimeout(r, 150));
-      const stage = await page.$('#stage');
-      await stage.screenshot({ path: path.join(outDir, 'screenshot.png'), captureBeyondViewport: true });
-    } catch (e) {
-      meta.screenshotError = String(e.message ?? e);
+    if (SCREENSHOT) {
+      try {
+        size = await legacy.mount(res.html);
+        await new Promise((r) => setTimeout(r, 150));
+        await legacy.screenshot(path.join(outDir, 'screenshot.png'));
+      } catch (e) {
+        meta.screenshotError = String(e?.message ?? e);
+      }
     }
 
     meta.ok = true;
@@ -137,15 +87,13 @@ async function main() {
     JSON.stringify({ generatedAt: new Date().toISOString(), report }, null, 2),
   );
 
-  if (logs.length) {
-    await fs.writeFile(path.join(GOLDEN, '_console.log'), logs.join('\n'), 'utf8');
-    const errors = logs.filter((l) => /pageerror|console\.error/.test(l));
-    console.log(`\n浏览器控制台：${logs.length} 条，其中 error ${errors.length} 条 -> fixtures/golden/_console.log`);
+  const errors = legacy.logs.filter((l) => /pageerror|console\.error/.test(l));
+  if (errors.length) {
+    console.log(`\n浏览器控制台 error ${errors.length} 条（前 5 条）`);
     errors.slice(0, 5).forEach((l) => console.log('  ', l.slice(0, 160)));
   }
 
-  await browser.close();
-  server.close();
+  await legacy.close();
 
   const failed = report.filter((r) => !r.ok);
   console.log(`\n完成：${report.length - failed.length}/${report.length} 成功`);

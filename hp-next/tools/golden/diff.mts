@@ -1,29 +1,49 @@
 /**
- * golden:diff — 把新引擎的布局结果和旧引擎的黄金 HTML 做几何比对。
+ * golden:diff — 新旧引擎在**同一份输入**下的几何比对。
  *
- * 为什么先做几何比对而不是像素比对：
- *   - 像素比对依赖字体渲染，跨机器不可复现；
- *   - 几何（left/top/width/height）才是「单位换算 / 流式补偿 / 分页」有没有错的直接证据，
- *     也正好是 M0 验收里「坐标误差 < 0.5pt」那句话的度量方式。
+ * 判据是「参照物是代码」，不是某个时间点生成的 HTML 文件：
+ *   - `--live`（默认）：旧引擎在同一次运行里于浏览器现跑，新引擎在 Node 现算，
+ *     两者拿同一份 fixtures/templates/*.json，当场比几何。换机器、换时间都不影响结论。
+ *   - `--from-snapshot`：从 fixtures/golden/<id>/full.html 读旧引擎的**历史输出**。
+ *     只在没有 Chrome 的离线环境用；它的含义是「新引擎 vs 某台机器某一天的旧引擎」，
+ *     一旦那份 HTML 是用同一份代码自己生成的，一致率天然 100%，校验就失效了 ——
+ *     这正是以前 verify 会骗人的原因，所以它不再是默认路径。
+ *
+ * 为什么比几何而不是像素：像素依赖字体渲染，跨机器不可复现；几何（left/top/width/height）
+ * 才是「单位换算 / 流式补偿 / 分页」有没有错的直接证据，也正是 M0 验收里
+ * 「坐标误差 < 0.5pt」那句的度量方式。
  *
  * 三类偏差严格分开：
  *   1. 坐标误差 —— 新引擎自己的问题，必须为 0；
- *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter / rowsColumnsMerge…），
- *                  高度本来就不可能对齐，单列出来，不计入一致率，但也不隐藏；
- *   3. 有意修正 —— 旧引擎的缺陷，我们明确不复刻。每一项都要写清"为什么旧的是错的"，
+ *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter 等），高度本来就不可能对齐，
+ *                  单列出来，不计入一致率，但也不隐藏；
+ *   3. 有意修正 —— 旧引擎的缺陷，我们明确不复刻。每一项都要写清「为什么旧的是错的」，
  *                  只允许命中单个字段（避免用它掩盖整块错位）。
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { layoutTemplate, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
+// @ts-ignore  tools/ 不在 tsconfig scope 内，这个 .mjs 由 vite-node 直接加载
+import { openLegacy } from './legacy-runner.mjs';
 
-/** --strict：CI / 提交前用，坐标误差 > 0 或缺少黄金快照就非零退出 */
-const STRICT = process.argv.includes('--strict');
+const ARGS = process.argv.slice(2);
+/** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「旧引擎跑不了」就非零退出 */
+const STRICT = ARGS.includes('--strict');
+/** --from-snapshot：离线模式，从磁盘读历史快照（判据会退化，见文件头） */
+const FROM_SNAPSHOT = ARGS.includes('--from-snapshot');
+const LIVE = !FROM_SNAPSHOT;
+const VERBOSE = ARGS.includes('--verbose');
+const ONLY = ARGS.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const TPL_DIR = path.join(ROOT, 'fixtures/templates');
 const GOLD_DIR = path.join(ROOT, 'fixtures/golden');
+const REPORT = process.env.DIFF_REPORT
+  ? path.resolve(process.env.DIFF_REPORT)
+  : LIVE
+    ? path.join(ROOT, '.tmp/golden-diff.json')
+    : path.join(GOLD_DIR, '_diff.json');
 
 /** 新引擎已实现、可与旧引擎逐元素比对的类型（几何由声明值决定） */
 const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval']);
@@ -38,13 +58,20 @@ const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
  * （template4 的 `.products{display:flex;flex-wrap:wrap}` 让 `.col-25 + .col-75`
  * 并排显示，估算却当成两行，算出 455pt，旧引擎实测 288pt）。
  *
- * 这类模板在**浏览器里是准的**（`DomHtmlMeasurer` 直接量），golden 跑在 Node
+ * 这类模板在**浏览器里是准的**（`DomHtmlMeasurer` 直接量），golden 的主循环跑在 Node
  * 所以仍然阻塞 —— 是工具限制，不是功能缺失。
  */
-const BLOCKING_KEYS = [
-  // 只有它还需要真实 DOM 量高（Node 侧只能估算），其余代码型属性都已实现
-  'renderFormatter',
-];
+const BLOCKING_KEYS = ['renderFormatter'];
+
+/**
+ * 旧引擎渲染不了的模板：新引擎支持、旧引擎的类型派发里没有。
+ * 必须在这里显式声明（带原因），否则 --strict 直接失败 —— 免得「旧引擎跑不了」
+ * 变成躲开比对的暗门。
+ */
+const LEGACY_UNSUPPORTED: Record<string, string> = {
+  'two-tables':
+    'pageNumber 元素：旧引擎 W.createPrintElement 的类型分支没有 pageNumber（页码在旧引擎里是纸张属性 paperNumberFormat），返回 undefined 后 setTemplateId 崩溃',
+};
 
 interface Box {
   type: string;
@@ -53,6 +80,13 @@ interface Box {
   w: number;
   h: number | null;
 }
+
+interface Capture {
+  boxes: Box[];
+  pages: number | null;
+}
+
+type CaptureResult = { ok: true; capture: Capture } | { ok: false; reason: string };
 
 /**
  * 有意不复刻的旧引擎缺陷。
@@ -86,7 +120,7 @@ function findBlocking(template: LegacyTemplate): string[] {
   return [...hit];
 }
 
-/** 从旧引擎的 full.html 里抽第一页的元素几何 */
+/** 从旧引擎的 HTML 里抽第一页的元素几何（pt 内联样式即旧引擎的布局结果） */
 function parseOld(html: string): Box[] {
   const marker = 'class="hiprint-printPaper"';
   const start = html.indexOf(marker);
@@ -114,43 +148,119 @@ function parseOld(html: string): Box[] {
   return out;
 }
 
+/** 纸张数：必须是完整类名，避免把 `hiprint-printPaper-content` 也算成一页 */
+const countPapers = (html: string) => (html.match(/class="hiprint-printPaper(?=[\s"])/g) ?? []).length;
+
+/** 从旧引擎的 HTML 文本构造 capture */
+function captureFromHtml(html: string): Capture {
+  return { boxes: parseOld(html), pages: countPapers(html) || null };
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
+const firstLine = (s: string) => s.split('\n')[0]!.trim().slice(0, 300);
+
+/** 模板自带的 formatter 里常有作者遗留的 console.log（官方 demo 模板就有好几处）。
+ *  新引擎在 Node 里执行代码型属性会原样打印，对比时不关心这些噪声 —— 默认静默，--verbose 放行。 */
+let silencedLogs = 0;
+async function layoutQuiet(template: LegacyTemplate, data: Record<string, unknown>) {
+  if (VERBOSE) return layoutTemplate(template, data);
+  const realLog = console.log;
+  console.log = () => void silencedLogs++;
+  try {
+    return await layoutTemplate(template, data);
+  } finally {
+    console.log = realLog;
+  }
+}
 
 async function main() {
   const files = (await fs.readdir(TPL_DIR)).filter((f) => f.endsWith('.json') && !f.startsWith('_'));
+  const ids = files
+    .map((f) => f.replace(/\.json$/, ''))
+    .filter((id) => !ONLY || id === ONLY)
+    .sort();
+
+  // 旧引擎：live 时开浏览器；snapshot 时只读文件
+  const legacy = LIVE ? await openLegacy() : null;
+  const sourceLabel = LIVE
+    ? `旧引擎当场运行（${legacy!.version}，Chrome + 本机字体）`
+    : '旧引擎历史快照（fixtures/golden/*/full.html）';
+
   const rows: Array<Record<string, unknown>> = [];
   const detail: Record<string, unknown> = {};
   const intentionalDetail: Record<string, unknown> = {};
-  const skipped: string[] = [];
+  const unsupported: Array<{ id: string; reason: string; declared: boolean }> = [];
 
-  for (const file of files.sort()) {
-    const id = file.replace(/\.json$/, '');
-    const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, file), 'utf8')) as {
+  for (const id of ids) {
+    const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, `${id}.json`), 'utf8')) as {
       json: LegacyTemplate;
       printData: Record<string, unknown>;
     };
-    let old: Box[];
-    try {
-      old = parseOld(await fs.readFile(path.join(GOLD_DIR, id, 'full.html'), 'utf8'));
-    } catch {
-      console.warn(`[skip] ${id}: 缺少 golden/full.html`);
-      skipped.push(id);
+
+    let cap: CaptureResult;
+    if (LIVE) {
+      const res = await legacy!.render(fixture);
+      cap = res.ok
+        ? { ok: true, capture: captureFromHtml(res.html) }
+        : { ok: false, reason: firstLine(res.error) };
+    } else {
+      try {
+        cap = { ok: true, capture: captureFromHtml(await fs.readFile(path.join(GOLD_DIR, id, 'full.html'), 'utf8')) };
+      } catch {
+        cap = { ok: false, reason: '缺少 golden/full.html（先跑 npm run golden:snapshot）' };
+      }
+    }
+
+    if (!cap.ok) {
+      unsupported.push({ id, reason: cap.reason, declared: Boolean(LEGACY_UNSUPPORTED[id]) });
+      rows.push({ id, status: '旧引擎无输出', reason: cap.reason });
       continue;
     }
 
+    const old = cap.capture.boxes;
     const blocking = findBlocking(fixture.json);
-    const res = await layoutTemplate(fixture.json, fixture.printData);
-    const neu: Box[] = (res.pages[0]?.elements ?? []).map((e) => ({
-      type: e.type,
-      x: round(e.x as number),
-      y: round(e.y as number),
-      w: round(e.w as number),
-      h: round(e.h as number),
-    }));
 
-    const oldByType = groupBy(old.filter((b) => COMPARABLE.has(b.type)), (b) => b.type);
+    /**
+     * 新引擎：live 模式下**也在这块浏览器里跑**，和旧引擎共用同一套字体与排版。
+     *
+     * 之前新引擎在 Node 里算，两边测量维度不同：旧引擎量真实 DOM 行高，
+     * 新引擎按字符估算。结果是同一份模板稳定地旧 4 页 / 新 3 页 ——
+     * 那差距来自「怎么量」，不是「怎么分页」，永远关不上 G1 那条门。
+     */
+    let neu: Box[];
+    let newPages: number;
+    if (LIVE) {
+      const nr = await legacy!.renderNew(fixture);
+      if (!nr.ok) {
+        rows.push({ id, status: '新引擎无输出', reason: firstLine(nr.error) });
+        continue;
+      }
+      neu = (nr.boxes[0] ?? []).map((b) => ({
+        type: b.type,
+        x: round(b.x),
+        y: round(b.y),
+        w: round(b.w),
+        h: round(b.h),
+      }));
+      newPages = nr.pages;
+    } else {
+      const res = await layoutQuiet(fixture.json, fixture.printData);
+      neu = (res.pages[0]?.elements ?? []).map((e) => ({
+        type: e.type,
+        x: round(e.x as number),
+        y: round(e.y as number),
+        w: round(e.w as number),
+        h: round(e.h as number),
+      }));
+      newPages = res.pages.length;
+    }
+
+    const oldByType = groupBy(
+      old.filter((b) => COMPARABLE.has(b.type)),
+      (b) => b.type,
+    );
     const newByType = groupBy(neu, (b) => b.type);
-    const unsupported = old.filter((b) => !COMPARABLE.has(b.type) && !AUTO_HEIGHT.has(b.type)).length;
+    const unsupportedCount = old.filter((b) => !COMPARABLE.has(b.type) && !AUTO_HEIGHT.has(b.type)).length;
     const autoHeight = old.filter((b) => AUTO_HEIGHT.has(b.type)).length;
 
     const { pairs, missing, extra } = pairByNearest(oldByType, newByType);
@@ -171,7 +281,14 @@ async function main() {
       if (d <= 0.5) continue;
 
       // 有意修正：偏差只落在一个被白名单解释的字段上
-      const over = ([['x', dx], ['y', dy], ['w', dw], ['h', dh]] as const)
+      const over = (
+        [
+          ['x', dx],
+          ['y', dy],
+          ['w', dw],
+          ['h', dh],
+        ] as const
+      )
         .filter(([, v]) => v > 0.5)
         .map(([k]) => k);
       const excuse =
@@ -201,7 +318,7 @@ async function main() {
     }
 
     const denom = pairs.length;
-    const accuracy = denom ? (denom - coordErrors) / denom : 0;
+    const accuracy = denom ? (denom - coordErrors) / denom : 1;
 
     rows.push({
       id,
@@ -215,32 +332,63 @@ async function main() {
       missing,
       extra,
       autoHeight,
-      unsupported,
+      unsupportedCount,
       blocked: blocking.length ? blocking.join(',') : '-',
-      newPages: res.pages.length,
+      oldPages: cap.capture.pages,
+      newPages,
     });
     if (diffs.length) detail[id] = diffs.slice(0, 10);
     if (intentionalDiffs.length) intentionalDetail[id] = intentionalDiffs;
   }
 
-  console.log('\n=== 几何一致率（新引擎 vs 旧引擎）===\n');
-  const header = ['样本', '旧元素', '可比较', '坐标误差', '阻塞偏差', '一致率', '最大偏差', '旧缺', '新多', '自动高', '未实现', '新页', '阻塞特性'];
-  console.log(header.join(' | '));
-  for (const r of rows) {
-    console.log(
-      [
-        r.id, r.oldTotal, r.comparable, r.mismatch, r.blockedDev, r.accuracy,
-        r.maxDelta, r.missing, r.extra, r.autoHeight, r.unsupported, r.newPages, r.blocked,
-      ].join(' | '),
-    );
-  }
-
-  const testable = rows.filter((r) => r.blocked === '-');
+  const measured = rows.filter((r) => r.status !== '旧引擎无输出');
+  const testable = measured.filter((r) => r.blocked === '-');
   const totalComparable = testable.reduce((s, r) => s + (r.comparable as number), 0);
   const totalErr = testable.reduce((s, r) => s + (r.mismatch as number), 0);
   const overall = totalComparable ? ((totalComparable - totalErr) / totalComparable) * 100 : 0;
-  const blockedTotal = rows.reduce((s, r) => s + (r.blockedDev as number), 0);
-  const blockedCount = rows.filter((r) => r.blocked !== '-').length;
+  const blockedTotal = measured.reduce((s, r) => s + (r.blockedDev as number), 0);
+  const blockedCount = measured.filter((r) => r.blocked !== '-').length;
+
+  console.log(`\n=== 几何一致率（新引擎 vs 旧引擎）===`);
+  console.log(`参照：${sourceLabel}\n`);
+
+  const header = [
+    '样本',
+    '旧元素',
+    '可比较',
+    '坐标误差',
+    '阻塞偏差',
+    '一致率',
+    '最大偏差',
+    '旧缺',
+    '新多',
+    '自动高',
+    '未实现',
+    '旧页',
+    '新页',
+    '阻塞特性',
+  ];
+  console.log(header.join(' | '));
+  for (const r of measured) {
+    console.log(
+      [
+        r.id,
+        r.oldTotal,
+        r.comparable,
+        r.mismatch,
+        r.blockedDev,
+        r.accuracy,
+        r.maxDelta,
+        r.missing,
+        r.extra,
+        r.autoHeight,
+        r.unsupportedCount,
+        r.oldPages,
+        r.newPages,
+        r.blocked,
+      ].join(' | '),
+    );
+  }
 
   console.log(
     `\n可测样本一致率：${overall.toFixed(1)}%（可比 ${totalComparable} 个元素，坐标误差 ${totalErr} 个）`,
@@ -249,9 +397,44 @@ async function main() {
     `另：${blockedCount} 个样本用到未实现的代码型属性，共 ${blockedTotal} 个元素高度不可比，已单列不计入。`,
   );
 
-  const intentionalTotal = rows.reduce((s, r) => s + ((r.intentionalDev as number) ?? 0), 0);
+  if (unsupported.length) {
+    console.log('\n=== 旧引擎无输出（不计入一致率）===');
+    for (const u of unsupported) {
+      console.log(`  [${u.declared ? '已声明' : '!! 未声明'}] ${u.id}: ${u.reason}`);
+      if (u.declared) console.log(`    原因：${LEGACY_UNSUPPORTED[u.id]}`);
+    }
+  }
+
+  const pageMismatch = measured.filter((r) => r.oldPages !== r.newPages);
+  /**
+   * 分页一致率：页数完全相同的样本占比。
+   *
+   * 这是 G1 决策门的度量口径（门要求 > 90%）。它比几何一致率更严 ——
+   * 坐标对得上只说明元素落在同一处，页数对得上才说明**分页语义**一致：
+   * 每页能放多少行、表格怎么切、长文本在哪断行。
+   */
+  const pageAccuracy = measured.length ? (measured.length - pageMismatch.length) / measured.length : 0;
+  if (pageMismatch.length) {
+    console.log(
+      LIVE
+        ? `\n=== 页数不一致（分页一致率 ${(pageAccuracy * 100).toFixed(1)}%，G1 门要求 > 90%）===`
+        : `\n=== 页数差异（本模式仅记录，不判定：快照可能来自另一套字体环境）===`,
+    );
+    for (const r of pageMismatch) {
+      console.log(`  ${r.id}: 旧 ${r.oldPages} 页 / 新 ${r.newPages} 页`);
+    }
+    console.log(
+      '  排查顺序：① 表格行高（td height 在表格布局里是最小值，量最终 HTML 而不是估算）\n' +
+        '           ② 行高（旧引擎不写 line-height，用 normal；写死倍数会每行差 1~2pt）\n' +
+        '           ③ 字号（旧引擎靠继承 body 16px；写死 9pt 会让一行多塞三成字）',
+    );
+  } else if (measured.length) {
+    console.log(`\n分页一致率：100.0%（${measured.length} 个样本页数全部相同）`);
+  }
+
+  const intentionalTotal = measured.reduce((s, r) => s + ((r.intentionalDev as number) ?? 0), 0);
   if (intentionalTotal) {
-    console.log(`另：${intentionalTotal} 个偏差属于「有意修正旧引擎缺陷」，不计入坐标误差。`);
+    console.log(`\n另：${intentionalTotal} 个偏差属于「有意修正旧引擎缺陷」，不计入坐标误差。`);
     console.log('\n=== 有意修正（旧引擎的 bug，不复刻）===');
     for (const [id, list] of Object.entries(intentionalDetail)) {
       console.log(`\n[${id}]`);
@@ -264,7 +447,7 @@ async function main() {
     }
   }
 
-  const failing = Object.entries(detail).filter(([id]) => rows.find((r) => r.id === id)?.blocked === '-');
+  const failing = Object.entries(detail).filter(([id]) => measured.find((r) => r.id === id)?.blocked === '-');
   if (failing.length) {
     console.log('\n=== 坐标误差明细 ===');
     for (const [id, list] of failing) {
@@ -277,11 +460,11 @@ async function main() {
     }
   }
 
-  const blockedDetail = Object.entries(detail).filter(([id]) => rows.find((r) => r.id === id)?.blocked !== '-');
+  const blockedDetail = Object.entries(detail).filter(([id]) => measured.find((r) => r.id === id)?.blocked !== '-');
   if (blockedDetail.length) {
     console.log('\n=== 阻塞偏差（已知，等对应特性实现后再校验）===');
     for (const [id, list] of blockedDetail) {
-      const row = rows.find((r) => r.id === id)!;
+      const row = measured.find((r) => r.id === id)!;
       console.log(`\n[${id}] 阻塞于 ${row.blocked}`);
       for (const d of (list as Array<Record<string, any>>).slice(0, 2)) {
         console.log(`  ${d.type}  Δx=${d.dx} Δy=${d.dy} Δw=${d.dw} Δh=${d.dh}`);
@@ -289,26 +472,69 @@ async function main() {
     }
   }
 
+  await fs.mkdir(path.dirname(REPORT), { recursive: true });
   await fs.writeFile(
-    path.join(GOLD_DIR, '_diff.json'),
+    REPORT,
     JSON.stringify(
-      { generatedAt: new Date().toISOString(), testableAccuracy: `${overall.toFixed(1)}%`, rows, detail },
+      {
+        generatedAt: new Date().toISOString(),
+        mode: LIVE ? 'live' : 'snapshot',
+        legacyVersion: legacy?.version ?? null,
+        testableAccuracy: `${overall.toFixed(1)}%`,
+        pageAccuracy: `${(pageAccuracy * 100).toFixed(1)}%`,
+        pageMismatch: pageMismatch.map((r) => ({ id: r.id, oldPages: r.oldPages, newPages: r.newPages })),
+        rows,
+        detail,
+        unsupported,
+      },
       null,
       2,
     ),
   );
-  console.log('\n报告已写入 fixtures/golden/_diff.json');
+  console.log(`\n报告已写入 ${path.relative(ROOT, REPORT)}`);
+  if (!VERBOSE && silencedLogs) {
+    console.log(`（已静默 ${silencedLogs} 条模板 formatter 自带的 console.log，加 --verbose 可见）`);
+  }
+
+  if (legacy) await legacy.close();
 
   if (STRICT) {
     const problems: string[] = [];
     if (totalErr > 0) problems.push(`坐标误差 ${totalErr} 个（阈值 0）`);
-    if (skipped.length) problems.push(`缺少黄金快照：${skipped.join(', ')}`);
+    const undeclared = unsupported.filter((u) => !u.declared).map((u) => u.id);
+    if (undeclared.length) {
+      problems.push(`旧引擎无输出且未声明：${undeclared.join(', ')}`);
+    }
+    /**
+     * 分页一致率（G1 决策门的口径）。
+     *
+     * 只在 live 模式判定：那时两边都在浏览器里跑、用的是同一套字体，
+     * 「页数必须相同」是可达的硬标准。`--from-snapshot` 下新引擎退回 Node 估算，
+     * 页数天然会漂，判定没有意义，所以只打印不拦。
+     */
+    if (LIVE && pageMismatch.length) {
+      problems.push(
+        `分页不一致 ${pageMismatch.length}/${measured.length} 个样本：${pageMismatch
+          .map((r) => `${r.id} 旧${r.oldPages}/新${r.newPages}`)
+          .join('，')}`,
+      );
+    }
+    if (!measured.length) problems.push('没有任何样本取到旧引擎结果，判定无意义');
     if (problems.length) {
       console.error(`\n✗ golden:check 未通过：${problems.join('；')}`);
-      console.error('  修复方式：修正代码，或确认变更合理后跑 `npm run golden:snapshot` 并一并提交。');
+      console.error(
+        FROM_SNAPSHOT
+          ? '  当前是 --from-snapshot 模式，先跑 `npm run golden:snapshot` 补快照。'
+          : '  修代码；若确认是新引擎对旧引擎缺陷的修正，请登记到 INTENTIONAL 并写明理由。',
+      );
       process.exit(1);
     }
-    console.log('\n✓ golden:check 通过（坐标误差 0，黄金快照齐全）');
+    console.log(
+      LIVE
+        ? `\n✓ golden:check 通过（${measured.length} 个样本同机双跑：旧引擎当场跑、新引擎当场算\n` +
+            `  几何一致率 100%、坐标误差 0、分页一致率 ${(pageAccuracy * 100).toFixed(1)}%）`
+        : `\n✓ golden:check 通过（${measured.length} 个样本 vs 历史快照，坐标误差 0 —— 注意本模式判据会随快照生成机器漂移，且不校验分页）`,
+    );
   }
 }
 

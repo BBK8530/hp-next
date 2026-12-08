@@ -8,13 +8,37 @@ hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验�
 npm run verify     # = typecheck + 全部单测 + golden:check
 ```
 
-`golden:check` 是硬闸门：**坐标误差必须为 0，且黄金快照齐全**，否则退出码 1。
-接 CI 或 pre-commit 都可以直接用。
+`npm test` 固定串行（`vitest run --no-file-parallelism`）：并行跑文件时若写 ssr 缓存失败，
+vitest 会**静默漏跑整个测试文件**、仍然报「全绿」。串行跑稳定是 9 个文件 / 274 个用例。
 
-> 约定：`fixtures/golden/**/full.html` 是一致率的唯一判据。
-> 不要顺手 `git add -A` 更新它；只有确认「旧引擎行为确实如此、我的变更合理」时，
-> 才跑 `npm run golden:snapshot`，并把 fixture 改动与新的 golden **放在同一次提交**里。
-> 否则 diff 会变成「自己和自己比」，一致率永远 100%，也就失去意义。
+`golden:check` 是硬闸门：**坐标误差必须为 0、且每个样本页数必须相同**，否则退出码 1。接 CI 或 pre-commit 都可以直接用。
+
+判据是「同一份输入、两套代码当场各算一遍」：
+
+- `golden:check`（默认）—— 同一次运行里，**旧引擎和新引擎都在同一块无头 Chrome 里现跑**，
+  两者吃同一份 `fixtures/templates/*.json`，比几何 + 比页数。换机器、换时间都不改变结论。
+- `golden:check:offline` —— 没有 Chrome 时的兜底：改读 `fixtures/golden/<id>/full.html`。
+  这个模式的参照物是「某台机器某一天生成的文件」，一旦那份文件也是本工程自己生成的，
+  一致率天然 100%，校验直接失效 —— 所以它不是默认路径（它也不校验页数：没有 DOM 时新引擎只能估算行高）。
+
+**为什么新引擎必须也进浏览器**：判据里包含「测量维度」本身。旧引擎的表格行高是真实 DOM 量出来的；
+新引擎若在 Node 里按字符估算，两边比的就不只是代码，还夹着「估算模型 vs 真实排版」——
+同一台机器上会稳定地旧 4 页 / 新 3 页，看起来像分页算法不对，其实只是量法不同。
+放进同一块 Chrome 后，字体、px→pt 换算、排版引擎全都相同，页数与坐标才只反映代码差异。
+
+因此 `fixtures/golden/` 里的 `full.html` 是**缓存，不是判据**：过期、或在别的机器（别的字体）上生成，
+都不影响一致性结论，只在人工对照时有用。
+
+### 一次性准备旧引擎（LGPL，不入库）
+
+```bash
+git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
+cd ../hiprint-src && npm install --omit=dev
+cd - && npm run golden:bundle    # -> tools/golden/vendor/hiprint.legacy.js
+```
+
+`golden:bundle` 会按需自动执行（产物缺失时）；新引擎的浏览器包 `vendor/hp.golden.js` 同样按需构建
+（源码改过会自动重建）。Chrome 由 `CHROME_PATH` 指定，未设置时按平台猜常见路径。
 
 ## 快速开始
 
@@ -23,9 +47,8 @@ cd hp-next
 npm install
 
 npm run fixtures         # 官方 demo 模板 -> fixtures/templates/
-npm run golden:snapshot  # 旧引擎出黄金快照 -> fixtures/golden/
-npm run golden:diff      # 新引擎 vs 旧引擎几何一致率
-npm test                 # 27 个单测（纯 Node 环境）
+npm run golden:diff      # 新引擎 vs 旧引擎几何一致率（同机双跑）
+npm test                 # 274 个单测（纯 Node 环境，9 个文件）
 npm run dev              # http://localhost:5178 playground
 ```
 
@@ -38,26 +61,60 @@ packages/
   render-html/  pages -> HTML · iframe 打印
   playground/   切 fixture / 渲染 / 打印 / 注入印章组件
 fixtures/
-  templates/    9 份输入（8 个官方 + all-elements）
-  golden/       旧引擎产出：full.html + screenshot.png + meta.json + _diff.json
+  templates/    16 份输入（15 个官方 + all-elements；two-tables 用到了旧引擎不支持的 pageNumber）
+  golden/       旧引擎缓存快照（full.html / meta.json / 截图），非判据
 tools/
-  extract-fixtures.mjs / golden/snapshot.mjs / golden/diff.mts / verify*.mjs
+  extract-fixtures.mjs
+  golden/build-legacy.mjs   旧引擎源码 -> vendor/hiprint.legacy.js
+  golden/build-new.mjs      新引擎 -> vendor/hp.golden.js（同一块浏览器里跑）
+  golden/golden-entry.ts    新引擎的浏览器入口（CanvasMeasurer + DomHtmlMeasurer）
+  golden/legacy-runner.mjs  同机双跑：起服务 + 无头 Chrome，同时供给两个引擎
+  golden/diff.mts           几何 + 页数比对（默认 --live，--from-snapshot 离线）
+  golden/snapshot.mjs       生成缓存快照
 ```
 
 ## 几何一致率（`npm run golden:diff`）
 
-偏差分两类严格统计：**坐标误差**（新引擎自己的问题，必须为 0）与 **阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）。
+偏差分三类严格统计：**坐标误差**（新引擎自己的问题，必须为 0）、**阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）、**有意修正**（旧引擎缺陷，明确不复刻；每项必须写清「为什么旧的是错的」，且只允许命中单个字段，避免用它掩盖整块错位）。
 
-| 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 阻塞特性 |
-|---|---|---|---|---|---|
-| all-elements | 8 | 0 | 0 | **100%** | — |
-| template1 | 20 | 0 | 0 | **100%** | — |
-| template5 | 3 | 0 | 0 | **100%** | — |
-| template4 | 4 | 0 | 2 | 100%（高度阻塞） | `renderFormatter` |
-| template2/3/7 | 0 | 0 | 0 | n/a（全为表格） | `renderFormatter`/`rowsColumnsMerge` |
-| template6/8 | 0 | 0 | 0 | n/a（全为长文本） | — |
+当前（`--live` 同机双跑，旧引擎 vue-plugin-hiprint 0.0.62）：**可测样本 100.0%，可比 62 个元素，坐标误差 0，
+分页一致率 100%（15/15 个样本页数完全相同）**。
 
-**可测样本一致率 100.0%**（可比 32 个元素，坐标误差 **0**）。`fixed: true` 的元素几何误差完全为 0，说明 mm/pt 换算精确。
+| 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 页数 | 备注 |
+|---|---|---|---|---|---|---|
+| all-elements | 8 | 0 | 0 | **100%** | 1/1 | — |
+| codes-demo | 18 | 0 | 0 | **100%** | 1/1 | 1 处有意修正：barAutoWidth 单位换算 |
+| template1 | 20 | 0 | 0 | **100%** | 4/4 | 含跨页表格 + 跨页长文本 |
+| template2 | 0 | 0 | 0 | n/a（全为表格） | 2/2 | 合计 40 行的跨页表，`renderFormatter` 格高 56pt |
+| template4 | 2 | 0 | 0 | **100%** | 2/2 | 高度阻塞于 `renderFormatter` |
+| template5 | 3 | 0 | 0 | **100%** | 1/1 | — |
+| template7 | 0 | 0 | 0 | n/a（全为表格） | 9/9 | 300 行、每页 35 行 |
+| template3/6/8 | 0 | 0 | 0 | n/a | 1/1 | — |
+| two-tables | — | — | — | 旧引擎无法渲染 | — | `pageNumber` 元素不在旧引擎类型派发里（已在 `LEGACY_UNSUPPORTED` 声明） |
+
+`fixed: true` 的元素几何误差完全为 0，说明 mm/pt 换算精确。
+
+### 分页一致率与 G1 决策门
+
+G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已收紧为硬指标（`--live` 下页数不同即退出码 1）。
+收紧的理由很实际：故意把实测行高丢掉、退回 `字号 × 1.35` 估算后，只有 `template7` 一个样本变成旧 9 / 新 8，
+一致率 93.3% —— **按 90% 的门这道回归会被放过**。
+
+把页数从「仅供人工确认」变成硬指标，靠的是统一测量维度，过程中挖出三个真问题（都不是分页算法）：
+
+1. **表格行高是算的，不是量的**。估算是 `行数 × lineHeight + cellExtra`，遇到 `renderFormatter`
+   这种「内容自己带高度」的格子会严重低估（template2 估 20pt、实际 56pt），一页被塞进 40 行后整表溢出页外。
+   现在 `build()` 里把**最终要输出的那版 HTML** 丢进 DOM，逐行读 `tr` 的实际高度回填 ——
+   td 的 `height` 在表格布局里是最小值，量出来就是 `max(声明高度, 内容高度)`，与真实排版一致。
+   注意不能给一个「剥掉 height 的版本」去量：`height:100%` 一类的内容会塌成一行，量出个假值。
+2. **行高写死了倍数**。旧引擎通篇不写 `line-height`（实测旧 DOM 就是 `normal`），行高由字体决定
+   （本机 12pt → 18pt，即 1.5 倍）；我们写的是 1.35 倍，每行矮 1.8pt，36 行的表格就差 65pt —— 正好一行。
+   现在 `DomHtmlMeasurer.lineHeight()` 量出自然行高，没有 DOM 才退回倍数估算。
+3. **长文本默认 9pt**。旧引擎的长文本不写 `font-size`，继承 `body` 的 16px（= 12pt）。9pt 小了 25%，
+   一行多塞三成字，折行变少、页数也变少。默认改为 12pt，行高不再给死值。
+
+这三条也解释了为什么「几何一致率 100%」不等于「输出正确」：坐标由模板声明值决定，
+而分页由**量出来的高度**决定，后者原先根本没被校验过。
 
 ## M0 / M1 已达成
 
@@ -93,7 +150,7 @@ tools/
 | 条码 / 二维码 | ✅ 独立元素 `barcode` / `qrcode`，以及 text 元素的 `textType`；统一输出**矢量 SVG**（bwip-js，Node 可跑） |
 | 页码 | ✅ 引擎回填 `pageNumber/totalPages`，无全局状态，多实例不串 |
 | 打印 | ✅ iframe 独立文档 |
-| 元素覆盖 | 10/13（缺 barcode、qrcode；table 无合并/分组） |
+| 元素覆盖 | 13/13（`text` / `image` / `longText` / `html` / `table` / `seal` / `pageNumber` / `hline` / `vline` / `rect` / `oval` / `barcode` / `qrcode`） |
 
 ## 反推出的旧引擎行为（已实测确认）
 
@@ -104,7 +161,8 @@ tools/
    否则按比例缩放会把所有文字挤成竖排 —— 这个 bug 直接把 300 行表格从 7 页顶到 28 页。
 3. `PrintTemplate.getHtml()` 返回 **jQuery 对象**，取 `[0].outerHTML` 才是字符串。
 4. **template5 的 4 个 formatter 直接操作 `document`**（动态加载 datamatrix/bwip-js），
-   所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。
+   所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。据此 `WorkerRunner` 已确定不做（PLAN C2 已裁），
+   `CodeRunner` 只保留 `InlineRunner` 一档实现。
 
 ## 表格的默认字号与内边距（别自己编）
 

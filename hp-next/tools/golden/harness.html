@@ -14,6 +14,7 @@
 
   <script src="/vendor/hiprint.config.js"></script>
   <script src="/vendor/hiprint.legacy.js"></script>
+  <script src="/vendor/hp.golden.js"></script>
   <script>
     (function () {
       var hiprint = HiprintLib.hiprint;
@@ -57,6 +58,16 @@
             var r = stage.getBoundingClientRect();
             return { width: Math.ceil(r.width), height: Math.ceil(r.height) };
           });
+        },
+
+        /**
+         * 新引擎也在这块浏览器里跑。
+         *
+         * 和旧引擎共用同一套字体、同一个 px→pt 换算、同一次排版 ——
+         * 这样页数 / 坐标的差异只可能来自代码，而不是「Node 估算 vs 真实 DOM」。
+         */
+        renderNew: function (fixture) {
+          return HPGolden.render(fixture);
         },
       };
     })();

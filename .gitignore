@@ -15,6 +15,7 @@ hiprint-src/
 .workbuddy/
 
 # 杂项
+.tmp/
 .DS_Store
 *.log
 npm-debug.log*

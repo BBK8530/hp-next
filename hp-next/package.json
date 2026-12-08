@@ -7,12 +7,14 @@
   ],
   "scripts": {
     "fixtures": "node tools/extract-fixtures.mjs",
+    "golden:bundle": "node tools/golden/build-legacy.mjs && node tools/golden/build-new.mjs",
     "golden:snapshot": "node tools/golden/snapshot.mjs",
     "golden:diff": "vite-node tools/golden/diff.mts",
     "dev": "npm --workspace @hp/playground run dev",
-    "test": "vitest run",
+    "test": "vitest run --no-file-parallelism",
     "typecheck": "tsc -b",
     "golden:check": "vite-node tools/golden/diff.mts --strict",
+    "golden:check:offline": "vite-node tools/golden/diff.mts --from-snapshot --strict",
     "verify": "npm run typecheck && npm test && npm run golden:check"
   },
   "devDependencies": {

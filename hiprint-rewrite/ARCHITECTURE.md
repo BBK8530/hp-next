@@ -186,21 +186,25 @@ export interface CodeRunner {
 }
 ```
 
-三档实现，按模板来源的信任级选择（也可显式注入）：
+三档设计，按模板来源的信任级选择（也可显式注入）。**当前只落地 `InlineRunner`**（2026-12-08 决定 C2 `WorkerRunner` 不做）：
 
 | Runner | 实现 | 隔离效果 | 体量 |
 |---|---|---|---|
 | `InlineRunner` | `new Function('return (' + src + ')')()`，按 source 缓存 | 切断闭包（已严于当前的直接 `eval`），仍在主 realm | ~30 行 |
-| `WorkerRunner` | blob worker，bootstrap 里 `delete self.fetch / XMLHttpRequest / WebSocket / importScripts / indexedDB / caches`，`postMessage` 传参 | 物理上无 DOM / 无 cookie / 无网络，任意 JS 语义不变 | ~120 行 |
-| `QuickJSRunner` | `quickjs-emscripten`，内存 + 超时上限 | 真沙箱，可跑不可信租户模板 | ~1 MB wasm |
+| ~~`WorkerRunner`~~ | ~~blob worker，bootstrap 里 `delete self.fetch / XMLHttpRequest / WebSocket / importScripts / indexedDB / caches`，`postMessage` 传参~~ | 物理上无 DOM / 无 cookie / 无网络，任意 JS 语义不变 | ~~120 行~~（不做） |
+| `QuickJSRunner` | `quickjs-emscripten`，内存 + 超时上限 | 真沙箱，可跑不可信租户模板 | ~1 MB wasm（不排期） |
 
-默认路线：**P0 `InlineRunner` → P1 `WorkerRunner`**；只有"模板来自不可信租户"才需要 quickjs。
+落地路线（2026-12-08 修订）：**只做 `InlineRunner`**；`WorkerRunner` 与 `QuickJSRunner` 保留在接口上（`isolation` 字段），不排期 —— 理由见下方实测修正。
 
 > **实测修正（M0 抽样 8 个官方模板后）**：`template5` 的 4 个 `formatter` 全部直接操作 `document`
 > （`document.createElement("script")` 动态加载 datamatrix / bwip-js，再用 `bwipjs.toCanvas` 画条码）。
 > 也就是说「formatter 是纯函数」这个前提在真实模板里**不成立**。
 > 因此 `WorkerRunner` 不能作为默认档，只能作为「模板显式声明为纯函数」时的可选档；
 > 默认必须是 `InlineRunner`，遇到 DOM 依赖时降级而不是报错。
+>
+> **结论（2026-12-08）**：既然可选档没有任何真实用户，`WorkerRunner` 直接不做（C2 已裁）。
+> 需要它的场景（模板来自不可信租户）目前不存在；真出现时按 `CodeRunner` 接口补一个实现即可，
+> 引擎侧一行不用改 —— 这正是当初把 `compile` 抽成接口的目的。
 
 **唯一的真实代价：`formatter` 从同步变异步。** 用"预取-回填"化解，渲染器保持同步：
 
@@ -217,7 +221,7 @@ const pages = layoutAndRender(template, data, resolveFrom(results));
 ```
 
 性质：
-- 往返次数 = 1 次 / 渲染（WorkerRunner 下约 1~3 ms），与元素数量无关；
+- 往返次数 = 1 次 / 渲染（若将来接 worker，约 1~3 ms），与元素数量无关；
 - `formatter` 被强制成纯函数 → 可单测、可缓存、可 diff；
 - 同 `(hash, args)` 命中缓存时零开销，重复打印同一张单据基本不增加成本。
 
@@ -294,6 +298,26 @@ for each panel（按 index 顺序）:
 4. renderPage(range) → html                                 // 每页重复 thead
 ```
 第 3 步是**纯数组计算**，不碰 DOM —— 这是旧引擎最大的可测性缺口，也是合并单元格跨页唯一能收敛的地方。
+
+### 4.4 测量：三层能力，能量就不要猜
+
+分页的每一步都建立在「这个内容有多少高」上。旧引擎全靠真实 DOM 顺带量出来（所以不可测），
+纯数学估算又会在页边界上系统性偏移（所以不准）。折中的做法是把测量拆成三层能力，
+由调用方注入，元素只声明"我需要量什么"：
+
+| 能力 | 接口 | 浏览器实现 | Node 兜底 | 用在 |
+|---|---|---|---|---|
+| 单行文本宽度 | `TextMeasurer.width` | `CanvasMeasurer`（canvas.measureText） | `ApproxMeasurer`（按字符类别估） | 折行决策 |
+| 任意 HTML 高度 | `HtmlMeasurer.height` | `DomHtmlMeasurer`（离屏容器 + `getBoundingClientRect`） | `TextHtmlMeasurer`（剥标签后折行累加） | `renderFormatter` / 组头组尾 |
+| 表格逐行高度 | `HtmlMeasurer.rowHeights` | 同上，量 `tbody > tr` | 无（退回行估算） | 表格分页 |
+| 自然行高 | `HtmlMeasurer.lineHeight` | 量 `line-height:normal` 的实测值 | `字号 × 1.4` | 表格 / 长文本 |
+
+两条必须守住的细节，都是踩过的坑：
+
+1. **量的是最终要输出的那版 HTML**。给一个"剥掉 `height` 的版本"去量，`height:100%` 一类的内容会塌成一行，
+   量出个假值 —— 而 td 的 `height` 在表格布局里本来就是最小值，量出来正是 `max(声明, 内容)`。
+2. **不要写死浏览器能算的常量**。行高、默认字号都曾被写成倍数/固定值（1.35、9pt），
+   单看每个数字都合理，累积到 36 行就是整页错位。现在由 `DomHtmlMeasurer` 量、Node 才退估算。
 
 ---
 
@@ -478,9 +502,9 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | **M2** 3 周 | 设计器最小闭环：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）端到端可用**——这是本项目的验收锚点 |
 | **M3** 1 周 | 输出通道：iframe 打印 + 光栅 PDF（socket 静默打印不做，见 §5） | 浏览器打印成功；PDF 页数与页面数严格一致 |
 | **M4** 3 周 | 内置元素补齐：table 高级（合并/分组/小计/一行多组）、图片、条码、二维码、线/形、HTML、水印 | 旧模板样本 100% 可渲染 |
-| **M5** 2 周 | 迁移与灰度：legacy adapter、双跑对比、埋点与告警、文档与插件开发指南 | 存量模板抽样 50 个无阻断问题 |
+| **M5** 2 周 | 迁移与灰度：埋点与告警、插件开发指南、灰度开关、存量模板回归（legacy adapter 与 `WorkerRunner` 已裁，见 PLAN） | 存量模板抽样 50 个无阻断问题 |
 
-> 真实工期对单人是 **3.5~4.5 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素兜底。
+> 真实工期对单人是 **3.5~4 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素兜底。
 
 ---
 
