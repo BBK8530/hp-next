@@ -9,9 +9,15 @@
  *     一旦那份 HTML 是用同一份代码自己生成的，一致率天然 100%，校验就失效了 ——
  *     这正是以前 verify 会骗人的原因，所以它不再是默认路径。
  *
- * 为什么比几何而不是像素：像素依赖字体渲染，跨机器不可复现；几何（left/top/width/height）
- * 才是「单位换算 / 流式补偿 / 分页」有没有错的直接证据，也正是 M0 验收里
- * 「坐标误差 < 0.5pt」那句的度量方式。
+ * 三层比对，都建立在「同一次运行、同一块 Chrome」上：
+ *   1. 几何（left/top/width/height）—— 单位换算 / 流式补偿 / 分页有没有错；
+ *   2. DOM 文本结构 —— 可见文字逐段比（归一化掉标签类名，只留「哪些字、落在哪」）；
+ *   3. 像素 —— 抗锯齿容差内逐像素比，抓边框、颜色、对齐、条码图案这类几何看不到的差异。
+ *
+ * 第 1 层能证明「元素落在声明的位置」，证明不了「框里画的东西一样」。三层都过，
+ * 才算「同一份输入、两套代码、同一份输出」。
+ * 像素之所以可行，是因为两边在同一个 print 媒体、同一套字体下渲染：跨机器跑，
+ * 绝对像素会变，但两边一起变，差异率不变。
  *
  * 三类偏差严格分开：
  *   1. 坐标误差 —— 新引擎自己的问题，必须为 0；
@@ -26,6 +32,10 @@ import { layoutTemplate, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
 // @ts-ignore  tools/ 不在 tsconfig scope 内，这个 .mjs 由 vite-node 直接加载
 import { openLegacy } from './legacy-runner.mjs';
+// @ts-ignore
+import { visualDiff } from './visual-diff.mjs';
+// @ts-ignore
+import { VISUAL_KNOWN, VISUAL_DEFAULT } from './visual-known.mjs';
 
 const ARGS = process.argv.slice(2);
 /** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「旧引擎跑不了」就非零退出 */
@@ -35,6 +45,19 @@ const FROM_SNAPSHOT = ARGS.includes('--from-snapshot');
 const LIVE = !FROM_SNAPSHOT;
 const VERBOSE = ARGS.includes('--verbose');
 const ONLY = ARGS.find((a) => a.startsWith('--only='))?.slice('--only='.length);
+/** --no-visual：跳过渲染层比对（只比几何，快一倍） */
+const NO_VISUAL = ARGS.includes('--no-visual');
+/** --diff-png：把差异图写到 .tmp/golden-diff/<id>.png，便于人工看差异落在哪 */
+const DIFF_PNG = ARGS.includes('--diff-png');
+
+/**
+ * 渲染层的上限不在代码里写死，而是逐样本登记在 `visual-known.mjs`。
+ *
+ * 规划文档 S3 的口径是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
+ * 文字内容则是零容忍。但当前实现与旧引擎在若干处**确知不同**（打印媒体下的表格字号、
+ * 图片占位符、超高行处理），把它们一律当失败只会让闸门失去意义 —— 所以改成
+ * 「逐样本上限 + 必须写原因」，新样本或超限的样本才报警。
+ */
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const TPL_DIR = path.join(ROOT, 'fixtures/templates');
@@ -87,6 +110,46 @@ interface Capture {
 }
 
 type CaptureResult = { ok: true; capture: Capture } | { ok: false; reason: string };
+
+/** 渲染层比对结果（`visual-diff.mjs` 的返回形状） */
+interface VisualResult {
+  pageCount: { old: number; new: number };
+  dom: {
+    pages: number;
+    contentSame: number;
+    contentBadCount: number;
+    contentBad: Array<{
+      page: number;
+      oldLen: number;
+      newLen: number;
+      onlyOld: string;
+      onlyNew: string;
+      onlyOldCount: number;
+      onlyNewCount: number;
+    }>;
+    segments: number;
+    movedCount: number;
+    maxShift: number;
+    moved: Array<{
+      text: string;
+      page: number;
+      old: { page: number; x: number; y: number };
+      new: { page: number; x: number; y: number };
+      dx: number;
+      dy: number;
+    }>;
+  };
+  pixel: {
+    width: number;
+    height: number;
+    diff: number;
+    area: number;
+    ratio: number;
+    sizeMismatch: boolean;
+    pages: Array<{ page: number; ratio: number; diff: number; bbox: { x: number; y: number; w: number; h: number } | null }>;
+    worstPage: { page: number; ratio: number; bbox: { x: number; y: number; w: number; h: number } | null } | null;
+  };
+}
 
 /**
  * 有意不复刻的旧引擎缺陷。
@@ -198,8 +261,11 @@ async function main() {
     };
 
     let cap: CaptureResult;
+    /** 渲染层比对要原始 HTML，几何解析完不能就把字符串丢了 */
+    let oldHtml: string | null = null;
     if (LIVE) {
       const res = await legacy!.render(fixture);
+      if (res.ok) oldHtml = res.html;
       cap = res.ok
         ? { ok: true, capture: captureFromHtml(res.html) }
         : { ok: false, reason: firstLine(res.error) };
@@ -229,6 +295,8 @@ async function main() {
      */
     let neu: Box[];
     let newPages: number;
+    let newHtml: string | null = null;
+    let newCss: string | null = null;
     if (LIVE) {
       const nr = await legacy!.renderNew(fixture);
       if (!nr.ok) {
@@ -243,6 +311,8 @@ async function main() {
         h: round(b.h),
       }));
       newPages = nr.pages;
+      newHtml = nr.html;
+      newCss = nr.css;
     } else {
       const res = await layoutQuiet(fixture.json, fixture.printData);
       neu = (res.pages[0]?.elements ?? []).map((e) => ({
@@ -317,6 +387,23 @@ async function main() {
       });
     }
 
+    /**
+     * 渲染层比对（S3 的第二层）：几何只能证明「元素落在声明的位置」，
+     * 证明不了「里面画的东西一样」—— 少一段字、边框粗一号、条码图案不对，
+     * 几何全是 0 误差。这里补上 DOM 文本结构与像素两路。
+     */
+    let visual: VisualResult | null = null;
+    if (LIVE && !NO_VISUAL && oldHtml && newHtml) {
+      visual = (await visualDiff({
+        runner: legacy!,
+        id,
+        oldHtml,
+        newHtml,
+        newCss,
+        diffPng: DIFF_PNG ? path.join(ROOT, '.tmp/golden-diff', `${id}.png`) : undefined,
+      })) as VisualResult;
+    }
+
     const denom = pairs.length;
     const accuracy = denom ? (denom - coordErrors) / denom : 1;
 
@@ -336,6 +423,12 @@ async function main() {
       blocked: blocking.length ? blocking.join(',') : '-',
       oldPages: cap.capture.pages,
       newPages,
+      textTotal: visual ? visual.dom.segments : null,
+      textBad: visual ? visual.dom.contentBadCount : null,
+      shiftCount: visual ? visual.dom.movedCount : null,
+      pixelPct: visual ? round(visual.pixel.ratio * 100) : null,
+      pixel: visual ? visual.pixel : null,
+      dom: visual ? visual.dom : null,
     });
     if (diffs.length) detail[id] = diffs.slice(0, 10);
     if (intentionalDiffs.length) intentionalDetail[id] = intentionalDiffs;
@@ -366,6 +459,9 @@ async function main() {
     '未实现',
     '旧页',
     '新页',
+    '文本段',
+    '文本差异',
+    '像素差异',
     '阻塞特性',
   ];
   console.log(header.join(' | '));
@@ -385,6 +481,9 @@ async function main() {
         r.unsupportedCount,
         r.oldPages,
         r.newPages,
+        r.textTotal ?? '-',
+        r.textBad ?? '-',
+        r.pixelPct == null ? '-' : `${r.pixelPct}%`,
         r.blocked,
       ].join(' | '),
     );
@@ -430,6 +529,77 @@ async function main() {
     );
   } else if (measured.length) {
     console.log(`\n分页一致率：100.0%（${measured.length} 个样本页数全部相同）`);
+  }
+
+  /**
+   * 渲染层比对汇总。
+   *
+   * 几何一致不等于输出一致：元素框对得上，框里画的可能是别的东西。
+   * 这一节回答「画出来的到底一样不一样」。
+   */
+  type VisualRow = Record<string, any>;
+  const visualRows = measured.filter((r) => r.pixel != null) as VisualRow[];
+  /** 每个样本的上限来自登记表；没登记的用默认上限（给新样本兜底） */
+  const limitOf = (id: string) => VISUAL_KNOWN[id] ?? VISUAL_DEFAULT;
+  const pixelBad: VisualRow[] = visualRows.filter((r) => (r.pixelPct as number) > limitOf(r.id).pixel);
+  const textBad: VisualRow[] = visualRows.filter((r) => (r.textBad as number) > limitOf(r.id).content);
+  if (visualRows.length) {
+    const maxPct = Math.max(...visualRows.map((r) => r.pixelPct as number));
+    const totalSeg = visualRows.reduce((s, r) => s + ((r.textTotal as number) ?? 0), 0);
+    const totalShift = visualRows.reduce((s, r) => s + ((r.shiftCount as number) ?? 0), 0);
+    console.log('\n=== 渲染层（DOM 文本 + 像素，同一块 Chrome / 同一 print 媒体）===');
+    console.log(
+      `文本内容：${visualRows.length - textBad.length}/${visualRows.length} 个样本在各自上限内` +
+        `（共 ${totalSeg} 段文字；未登记样本要求逐页字符一致）`,
+    );
+    console.log(
+      `文本位置：${totalShift} 段落点偏差 > 1pt（只作诊断，不计入判定 —— 换行位置取决于字体度量）`,
+    );
+    console.log(`像素：最大差异 ${maxPct.toFixed(2)}%，逐样本上限见 tools/golden/visual-known.mjs`);
+
+    const known = visualRows.filter((r) => VISUAL_KNOWN[r.id]);
+    if (known.length) {
+      if (VERBOSE) {
+        console.log('\n=== 已登记差异（暂时不修，闸门只对超限报警）===');
+        for (const r of known) {
+          const lim = VISUAL_KNOWN[r.id]!;
+          console.log(`  ${r.id}：像素 ${r.pixelPct}%（上限 ${lim.pixel}%）文字坏页 ${r.textBad}（上限 ${lim.content}）`);
+          console.log(`    ${lim.why}`);
+        }
+      } else {
+        console.log(
+          `\n已登记差异 ${known.length} 个样本（加 --verbose 看原因，或直接读 tools/golden/visual-known.mjs）`,
+        );
+      }
+    }
+
+    const shown = [...new Set([...textBad, ...pixelBad])];
+    for (const r of shown) {
+      const dom = r.dom as VisualResult['dom'];
+      const px = r.pixel as VisualResult['pixel'];
+      console.log(
+        `\n[${r.id}]  像素差异 ${(px.ratio * 100).toFixed(2)}%（${px.diff}/${px.area}，${px.pages.length} 页合计）`,
+      );
+      if (px.worstPage?.bbox) {
+        const b = px.worstPage.bbox;
+        console.log(
+          `  最差第 ${px.worstPage.page + 1} 页：${(px.worstPage.ratio * 100).toFixed(2)}%，` +
+            `差异外接框 x=${b.x} y=${b.y} ${b.w}×${b.h}（px）`,
+        );
+      }
+      for (const c of dom.contentBad) {
+        console.log(
+          `  第 ${c.page + 1} 页文字对不上（旧 ${c.oldLen} 字 / 新 ${c.newLen} 字）：` +
+            `旧有新无 ${c.onlyOldCount} 字，新有旧无 ${c.onlyNewCount} 字`,
+        );
+        if (c.onlyOld) console.log(`    旧有新无：${c.onlyOld.slice(0, 40)}`);
+        if (c.onlyNew) console.log(`    新有旧无：${c.onlyNew.slice(0, 40)}`);
+      }
+      if (dom.maxShift > 0) {
+        console.log(`  最大落点偏差 ${dom.maxShift.toFixed(1)}pt（${dom.movedCount} 段超 1pt，属排版差异）`);
+      }
+    }
+    if (DIFF_PNG) console.log(`\n差异图已写入 .tmp/golden-diff/*.png`);
   }
 
   const intentionalTotal = measured.reduce((s, r) => s + ((r.intentionalDev as number) ?? 0), 0);
@@ -483,6 +653,22 @@ async function main() {
         testableAccuracy: `${overall.toFixed(1)}%`,
         pageAccuracy: `${(pageAccuracy * 100).toFixed(1)}%`,
         pageMismatch: pageMismatch.map((r) => ({ id: r.id, oldPages: r.oldPages, newPages: r.newPages })),
+        visual: visualRows.length
+          ? {
+              samples: visualRows.length,
+              defaultLimit: VISUAL_DEFAULT,
+              maxPixelPct: Math.max(...visualRows.map((r) => r.pixelPct as number)),
+              exceededPixel: pixelBad.map((r) => ({ id: r.id, pixelPct: r.pixelPct, limit: limitOf(r.id).pixel })),
+              exceededText: textBad.map((r) => ({ id: r.id, pages: r.textBad, limit: limitOf(r.id).content })),
+              rows: visualRows.map((r) => ({
+                id: r.id,
+                pixelPct: r.pixelPct,
+                textBadPages: r.textBad,
+                limit: limitOf(r.id),
+                registered: Boolean(VISUAL_KNOWN[r.id]),
+              })),
+            }
+          : null,
         rows,
         detail,
         unsupported,
@@ -520,20 +706,44 @@ async function main() {
       );
     }
     if (!measured.length) problems.push('没有任何样本取到旧引擎结果，判定无意义');
+    /**
+     * 渲染层：文本必须逐段一致（无容差），像素差异不超过 2%。
+     *
+     * 只在 live 下判定：这两项的成立前提是「两边在同一块 Chrome、同一个 print 媒体下渲染」，
+     * `--from-snapshot` 没有旧引擎的实时渲染，无从比。
+     */
+    if (LIVE && textBad.length) {
+      problems.push(
+        `渲染文本超出登记上限 ${textBad.length} 个样本：${textBad
+          .map((r) => `${r.id}(${r.textBad} 页 > ${limitOf(r.id).content})`)
+          .join('，')}`,
+      );
+    }
+    if (LIVE && pixelBad.length) {
+      problems.push(
+        `像素差异超出登记上限 ${pixelBad.length} 个样本：${pixelBad
+          .map((r) => `${r.id} ${(r.pixelPct as number).toFixed(2)}% > ${limitOf(r.id).pixel}%`)
+          .join('，')}（加 --diff-png 可导出差异图）`,
+      );
+    }
     if (problems.length) {
       console.error(`\n✗ golden:check 未通过：${problems.join('；')}`);
       console.error(
         FROM_SNAPSHOT
           ? '  当前是 --from-snapshot 模式，先跑 `npm run golden:snapshot` 补快照。'
-          : '  修代码；若确认是新引擎对旧引擎缺陷的修正，请登记到 INTENTIONAL 并写明理由。',
+          : '  坐标类问题：修代码，或登记到 INTENTIONAL 并写明理由；\n' +
+              '  渲染层问题：修代码，或登记到 tools/golden/visual-known.mjs 并写明「为什么这个差异可以接受」。',
       );
       process.exit(1);
     }
     console.log(
       LIVE
         ? `\n✓ golden:check 通过（${measured.length} 个样本同机双跑：旧引擎当场跑、新引擎当场算\n` +
-            `  几何一致率 100%、坐标误差 0、分页一致率 ${(pageAccuracy * 100).toFixed(1)}%）`
-        : `\n✓ golden:check 通过（${measured.length} 个样本 vs 历史快照，坐标误差 0 —— 注意本模式判据会随快照生成机器漂移，且不校验分页）`,
+            `  几何一致率 100%、坐标误差 0、分页一致率 ${(pageAccuracy * 100).toFixed(1)}%；\n` +
+            `  渲染层 ${visualRows.length} 个样本在登记上限内，最大像素差异 ${Math.max(
+              ...visualRows.map((r) => r.pixelPct as number),
+            ).toFixed(2)}%）`
+        : `\n✓ golden:check 通过（${measured.length} 个样本 vs 历史快照，坐标误差 0 —— 注意本模式判据会随快照生成机器漂移，且不校验分页与渲染层）`,
     );
   }
 }

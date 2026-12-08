@@ -192,7 +192,53 @@ export async function openLegacy({ chromePath } = {}) {
      * 与 `render()` 的旧引擎结果处在同一个测量维度，可以直接比。
      */
     renderNew: (fixture) => page.evaluate((f) => window.__hp.renderNew(f), fixture),
-    mount: (html) => page.evaluate((h) => window.__hp.mount(h), html),
+    mount: (html, css) => page.evaluate((h, c) => window.__hp.mount(h, c), html, css ?? null),
+    /**
+     * 挂一段 HTML，按**页**逐张截图。
+     *
+     * 必须切到 print 媒体：旧引擎的样式表是 `media="print"` 的 print-lock.css，
+     * 在 screen 下不生效，旧引擎会渲染成无样式的裸 div —— 那样比出来的像素差异
+     * 全是「样式没加载」，而不是实现差异。
+     *
+     * 逐页而不是整篇：两边页容器的外边距不同（新引擎 `.hp-page` 底部 12px 是
+     * 屏幕预览留缝），整篇截图会让第二页起整体下移，差异率被容器习惯污染。
+     */
+    async shootPages(html, css, selector) {
+      /**
+       * 媒体类型是**全局状态**，切了必须切回去。
+       *
+       * 旧引擎的分页靠真实 DOM 量高，print 媒体下 print-lock.css 生效，
+       * 行高和 screen 下不同 —— 截图后不还原，下一个样本的几何/页数就会
+       * 用另一套 CSS 算出来（实测 template1 从 4/4 变成旧 3 / 新 4）。
+       */
+      await page.emulateMediaType('print');
+      try {
+        await page.evaluate((h, c) => window.__hp.mount(h, c), html, css ?? null);
+        const handles = await page.$$(selector);
+        const out = [];
+        for (const h of handles) {
+          const box = await h.boundingBox();
+          const png = await h.screenshot({ type: 'png' });
+          out.push({
+            png,
+            width: Math.round(box?.width ?? 0),
+            height: Math.round(box?.height ?? 0),
+          });
+          await h.dispose();
+        }
+        return out;
+      } finally {
+        // 几何/分页仍在 screen 下比（既有基线就是这么建立的），别被截图污染
+        await page.emulateMediaType('screen');
+      }
+    },
+    /** 像素比对用的空白页：只放 canvas，不干扰 harness 的排版 */
+    async scratch() {
+      const p = await browser.newPage();
+      await p.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 1 });
+      await p.goto('about:blank');
+      return p;
+    },
     async screenshot(file) {
       const stage = await page.$('#stage');
       if (!stage) throw new Error('harness 缺少 #stage');

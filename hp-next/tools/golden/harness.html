@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <title>old engine harness</title>
   <link rel="stylesheet" media="print" href="/vendor/print-lock.css" />
+  <!-- 新引擎的样式由 mount() 注入到这里：两个引擎各带各的样式，不互相借 -->
+  <style id="hp-css"></style>
   <style>
     html, body { margin: 0; padding: 0; background: #fff; }
     #stage { position: relative; width: max-content; padding: 0; }
@@ -46,7 +48,15 @@
           }
         },
 
-        mount: function (html) {
+        /**
+         * 把一段 HTML 挂进 stage。
+         *
+         * `css` 是新引擎的样式（BASE_CSS + extendCss）；旧引擎传 null ——
+         * 它靠 `link[media=print]` 的 print-lock.css，硬塞新引擎的样式就是伪造环境。
+         */
+        mount: function (html, css) {
+          var style = document.getElementById('hp-css');
+          if (style) style.textContent = css || '';
           var stage = document.getElementById('stage');
           stage.innerHTML = html;
           var imgs = Array.prototype.map.call(stage.querySelectorAll('img'), function (img) {

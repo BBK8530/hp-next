@@ -31,6 +31,8 @@ export interface GoldenRender {
   codeErrors: Array<{ key: string; prop: string; error: string }>;
   warnings: string[];
   html: string;
+  /** BASE_CSS + 模板 extendCss：像素比对时必须一起注入，否则新引擎没有绝对定位 */
+  css: string;
 }
 
 /**
@@ -69,6 +71,7 @@ export async function render(fixture: {
       codeErrors: res.codeErrors,
       warnings: res.warnings,
       html: res.html,
+      css: res.css,
     };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.stack ?? e) };
