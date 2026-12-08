@@ -614,6 +614,17 @@ function buildCtx(
           return h === undefined ? undefined : (h as number);
         }
       : undefined,
+    measureRows:
+      env.htmlMeasurer?.rowHeights
+        ? (tableHtml: string, width: number, fontSize?: number) =>
+            env.htmlMeasurer!.rowHeights!(tableHtml, width, fontSize ?? 12, ownFont || env.panelFontFamily)
+        : undefined,
+    lineHeightOf: env.htmlMeasurer?.lineHeight
+      ? (fontSize: number) => {
+          const h = env.htmlMeasurer!.lineHeight!(fontSize, ownFont || env.panelFontFamily);
+          return h === undefined ? undefined : (h as number);
+        }
+      : undefined,
   };
 }
 

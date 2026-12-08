@@ -76,6 +76,21 @@ export interface RenderContext {
   typeOptions?: Record<string, unknown>;
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
+  /**
+   * 逐行测量表格高度（pt），顺序与 `tbody > tr` 一致。
+   *
+   * 传进去的表格必须是**没有写死 height** 的那一版 —— 这一版只用来量，不用于输出。
+   * Node 环境为 undefined，表格必须退化为 `行数 × lineHeight + cellExtra` 估算。
+   */
+  measureRows?: (tableHtml: string, width: number, fontSize?: number) => number[] | undefined;
+  /**
+   * 该字号下的**自然行高**（`line-height: normal`，pt）。
+   *
+   * 旧引擎不写 line-height，行高由字体决定；我们若写死一个倍数（曾用 1.35/1.4），
+   * 每行会矮一点点 —— 表格 36 行就差出一整行，分页整页错位。
+   * 有 DOM 时用实测值，Node 下返回 undefined，元素自己退回倍数估算。
+   */
+  lineHeightOf?: (fontSize: number) => number | undefined;
 }
 
 export interface RenderResult {

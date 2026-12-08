@@ -167,6 +167,27 @@ export interface HtmlMeasurer {
    * 量出来的高度会系统性偏差（template4 差 48pt）。
    */
   height(html: string, width: number, fontSize?: number, fontFamily?: string): Pt | undefined;
+  /**
+   * 量一整张表里**每一行**的实际高度（pt），顺序与 `tbody > tr` 一致。
+   *
+   * 为什么不能只量整张表：分页要按行切，必须知道每一行多高；而表格行高由
+   * 「内容 + 内边距 + 边框 + rowspan 分摊」共同决定，纯数学算不准 —— 旧引擎
+   * 靠真实 DOM 逐行量，我们原先按 `行数 × lineHeight + cellExtra` 估算，
+   * 于是同一份模板在一页边界上差一行（template1 旧 4 页 / 新 3 页）。
+   *
+   * 传进来的 HTML 必须是**没有写死 height** 的表格：写了 height 就只能量回自己写的值。
+   * 无法测量时返回 undefined，调用方退化为估算。
+   */
+  rowHeights?(tableHtml: string, width: number, fontSize: number, fontFamily?: string): Pt[] | undefined;
+  /**
+   * 量「一行文字」的实际行高（pt），即 `line-height: normal` 下的自然高度。
+   *
+   * 旧引擎通篇不写 line-height（实测旧 DOM 里就是 `normal`），行高由字体自己决定的
+   * 1.5 倍左右；我们早期写死 `字号 × 1.35`，每行矮 1.8pt —— 表格 36 行就差 65pt，
+   * 正好是一行的高度，于是每页多塞一行、整份模板少一页。
+   * 这个数字随字体变，不能靠猜，有 DOM 就量出来。
+   */
+  lineHeight?(fontSize: number, fontFamily?: string): Pt | undefined;
 }
 
 /**
@@ -234,6 +255,62 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     const h = box.getBoundingClientRect().height; // px
     host.removeChild(box);
     return (Number.isFinite(h) ? h * PX_PER_PT : 0) as Pt;
+  }
+
+  /**
+   * 逐行量表格高度。
+   *
+   * 整张表要在**元素宽度**里量（`width:100%` + `table-layout:fixed` + colgroup），
+   * 否则列宽按内容自适应，折行位置和真实输出不一样，行高就白量了。
+   */
+  rowHeights(tableHtml: string, width: number, fontSize = 8, fontFamily?: string): Pt[] | undefined {
+    const host = this.ensureHost();
+    if (!host) return undefined;
+    const box = document.createElement('div');
+    // 与 height() 同样的两条约束：pt 写 pt、line-height 写绝对 pt
+    box.style.cssText =
+      `width:${width}pt;font-size:${fontSize}pt;line-height:${fontSize * 1.35}pt;box-sizing:border-box;` +
+      (fontFamily ? `font-family:${fontFamily};` : '');
+    box.innerHTML = tableHtml;
+    host.appendChild(box);
+    try {
+      const table = box.querySelector('table');
+      if (!table) return undefined;
+      return Array.from(table.querySelectorAll('tbody > tr')).map((tr) => {
+        const r = tr.getBoundingClientRect().height;
+        return (Number.isFinite(r) ? r * PX_PER_PT : 0) as Pt;
+      });
+    } finally {
+      host.removeChild(box);
+    }
+  }
+
+  private lineHeightCache = new Map<string, number>();
+
+  /** `line-height: normal` 的实际像素高度 —— 字体不同结果不同，必须量 */
+  lineHeight(fontSize: number, fontFamily?: string): Pt | undefined {
+    const key = `${fontSize}|${fontFamily ?? ''}`;
+    const hit = this.lineHeightCache.get(key);
+    if (hit !== undefined) return hit as Pt;
+    const host = this.ensureHost();
+    if (!host) return undefined;
+    const box = document.createElement('div');
+    /**
+     * `white-space:nowrap` 不能省：量测宿主是 `width:0` 的隐藏容器，
+     * 不禁止折行的话这段文字会被折成两行，量出来正好是行高的两倍。
+     */
+    box.style.cssText =
+      `white-space:nowrap;font-size:${fontSize}pt;line-height:normal;` +
+      (fontFamily ? `font-family:${fontFamily};` : '');
+    // 拉丁字母 + 中文字各一个，取较大者：旧 DOM 里两种文字共用同一行高
+    box.textContent = 'Hg国';
+    host.appendChild(box);
+    const h = box.getBoundingClientRect().height;
+    host.removeChild(box);
+    if (!Number.isFinite(h) || h <= 0) return undefined;
+    const pt = h * PX_PER_PT;
+    this.lineHeightCache.set(key, pt);
+    return pt as Pt;
   }
 }
 

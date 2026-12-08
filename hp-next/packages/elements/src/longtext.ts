@@ -15,7 +15,15 @@ function styleOf(ctx: RenderContext): TextStyle & {
   measureFont: string;
 } {
   const o = ctx.options;
-  const fontSize = num(o.fontSize, 9);
+  /**
+   * 默认 12pt = 浏览器默认 16px。
+   *
+   * 旧引擎的长文本**不写 font-size**，直接继承 body 的 16px（实测旧 DOM 里就是 16px）。
+   * 我们早期默认 9pt，字小了 25%，一行能多塞三成字，于是同样的文本折行更少、
+   * 分页更少 —— template1 旧 4 页 / 新 3 页有相当一部分来自这里。
+   */
+  const fontSize = num(o.fontSize, 12);
+  const declaredLine = num(o.lineHeight, 0);
   return {
     fontSize,
     // 渲染与测量分开：写 inherit 才能继承面板字体，但量宽必须拿到具体字体
@@ -24,7 +32,11 @@ function styleOf(ctx: RenderContext): TextStyle & {
     fontFamily: String(o.fontFamily ?? 'inherit'),
     fontWeight: o.fontWeight as string | number | undefined,
     letterSpacing: num(o.letterSpacing, 0),
-    lineHeight: lineHeightOf({ fontSize, lineHeight: num(o.lineHeight, 0) || undefined }),
+    /**
+     * 行高：显式声明优先，否则用浏览器量出来的自然行高（旧引擎写的是 `normal`）。
+     * 没有 DOM 时退回字号 ×1.4 估算。
+     */
+    lineHeight: declaredLine > 0 ? declaredLine : (ctx.lineHeightOf?.(fontSize) ?? lineHeightOf({ fontSize })),
     color: String(o.color ?? '#000000'),
     align: String(o.textAlign ?? 'left'),
   };
@@ -78,7 +90,12 @@ export const longTextElement = defineElement({
   type: 'longText',
   name: '长文本',
   group: '基础',
-  defaultOptions: { fontSize: 9, lineHeight: 13, textAlign: 'left', color: '#000000' },
+  /**
+   * 字号 12pt：旧引擎长文本不写 font-size，继承 body 的 16px（= 12pt）。
+   * 行高**不给默认值**：旧引擎也没写，由浏览器按字体算（本机 12pt → 18pt）；
+   * 写死一个 13 会让每行矮 5pt，整份模板少一页。
+   */
+  defaultOptions: { fontSize: 12, textAlign: 'left', color: '#000000' },
   schema: [
     // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js longText.tabs）
     {

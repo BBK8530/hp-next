@@ -129,7 +129,14 @@ function metricsOf(
   headerRowCount: number,
   opt?: { bodyRowHeight?: unknown; headerRowHeight?: unknown; lineHeight?: unknown },
 ): Metrics {
-  // lineHeight 是显式声明的行高（旧引擎 lineHeight css，单位 pt）；未设时按字号 ×1.35
+  /**
+   * lineHeight 是显式声明的行高（旧引擎 lineHeight css，单位 pt）。
+   *
+   * 未声明时**按 1.35 估**曾经是默认，但那是个假设：旧引擎通篇不写 line-height，
+   * 行高由字体决定（本机实测 12pt 字号 → 18pt，即 1.5 倍）。假设 1.35 时每行矮
+   * 1.8pt，36 行的表格就差 65pt —— 正好一行，于是每页多装一行、整份少一页。
+   * 现在优先用调用方量出来的自然行高（`ctx.lineHeightOf`），没有 DOM 才退回 1.35。
+   */
   const declaredLine = num(opt?.lineHeight, 0);
   const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * 1.35);
   const cellExtra = pad * 2 + CELL_BORDER + SUBPIXEL_GUARD;
@@ -371,6 +378,12 @@ interface GroupHtml {
 interface VRow {
   /** 来源数据行下标；分组头/组尾行为 -1 */
   src: number;
+  /**
+   * 该虚拟行对应的**内部行下标**（`rowHeights` 的下标）。
+   * 分组后内部顺序与源顺序不同，`src` 不能当 `rowHeights` 的键用；
+   * DOM 量完行高要回填到 `rowHeights` 时靠这个字段定位。分组行没有它。
+   */
+  rowIndex?: number;
   /** 分组头 / 分组尾（整行跨所有列） */
   kind?: 'groupHeader' | 'groupFooter';
   groupHtml?: GroupHtml;
@@ -552,6 +565,7 @@ function buildVRows(
         });
         vrows.push({
           src: srcIdx,
+          rowIndex: vi,
           spans: slots.map(() => ({ rowSpan: 1, colSpan: 1, hidden: false })),
           cells: chunkCells,
           height: Math.max(m.lineHeight + m.cellExtra, ...chunkCells.map((c) => c.height)),
@@ -563,6 +577,7 @@ function buildVRows(
 
     vrows.push({
       src: srcIdx,
+      rowIndex: vi,
       spans,
       cells,
       height,
@@ -1064,10 +1079,16 @@ function build(ctx: RenderContext) {
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
   let slots = slotsOf(headerRows, ctx.width as number, textAlign);
+  /**
+   * 行高：显式声明优先；没声明时用**浏览器量出来的自然行高**（旧引擎不写 line-height，
+   * 行高由字体决定）。没有 DOM 时 metricsOf 内部退回 1.35 倍估算。
+   */
+  const declaredLine = num(o.lineHeight, 0);
+  const naturalLine = declaredLine > 0 ? declaredLine : (ctx.lineHeightOf?.(fontSize) ?? 0);
   const m = metricsOf(fontSize, pad, o.headerHeight, headerRows.length, {
     bodyRowHeight: o.tableBodyRowHeight,
     headerRowHeight: o.tableHeaderRowHeight,
-    lineHeight: o.lineHeight,
+    lineHeight: naturalLine > 0 ? naturalLine : o.lineHeight,
   });
 
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
@@ -1247,6 +1268,58 @@ function build(ctx: RenderContext) {
     /** 表格整体外框（tableBorder）：'noBorder' 时不画 */
     tableBorder: o.tableBorder,
   };
+
+  /**
+   * 用真实 DOM 量一遍行高，覆盖估算值。
+   *
+   * 估算是 `行数 × lineHeight + cellExtra`，遇到 renderFormatter 这类「内容自己带高度」
+   * 的格子会严重低估（template2 估 20pt，实际 56pt），一页就被塞进 40 行，整张表溢出到页外。
+   *
+   * **量的是最终要输出的那版 HTML**（td 上带 `height`），不给一个剥掉高度的版本：
+   * td 的 height 在表格布局里是**最小值**，浏览器返回的 `tr` 高度就是
+   * `max(声明高度, 内容高度)` —— 与真实排版完全一致。剥掉高度反而会让
+   * `height:100%` 一类的内容塌成一行，量出个假值（踩过）。
+   *
+   * 没有 DOM（Node / 打印服务端）时保持估算，行为与改动前完全一致。
+   */
+  if (ctx.measureRows && rows.length) {
+    const probeRows = buildVRows(
+      {
+        rows,
+        slots,
+        m,
+        grid,
+        paints,
+        rowHeights,
+        width: ctx.width as number,
+        fontSize,
+        measureHtml: ctx.measureHtml,
+      },
+      undefined,
+      groups,
+    );
+    const measured = ctx.measureRows(
+      tableHtml(slots, probeRows, probeRows.map((_, i) => i), headerRows, {
+        showHeader: true,
+        fontSize,
+        pad,
+        border: borderColor,
+        m,
+        headerStyles,
+        borderOpts,
+      }),
+      ctx.width as number,
+      fontSize,
+    );
+    // 行数对不上说明结构被改过（例如分组行 HTML 自带 <tr>），宁可用估算也不硬套
+    if (measured && measured.length === probeRows.length) {
+      for (let i = 0; i < probeRows.length; i++) {
+        const vi = probeRows[i]!.rowIndex;
+        const h = measured[i]!;
+        if (vi !== undefined && h > 0) rowHeights[vi] = h;
+      }
+    }
+  }
 
   return {
     rows,
