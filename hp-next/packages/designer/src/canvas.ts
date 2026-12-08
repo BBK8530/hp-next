@@ -31,7 +31,8 @@ import {
 import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
-import { clamp, pxToPt, snapHalf, snapRect, type GuideLine } from './viewport.js';
+import { pxToPt, snapHalf, snapRect, type GuideLine } from './viewport.js';
+import { isDraggable, settleRect } from './constraints.js';
 
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
@@ -513,13 +514,20 @@ export class DesignerCanvas {
         if (Number.isFinite(idx)) this.onColumnSelect?.(idx);
       }
       const o = handle.element.options;
+      // 原版：false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
+      if (!isDraggable(o)) {
+        this.statusHint = '该元素已锁定位置（允许拖动=否）';
+        e.preventDefault();
+        return;
+      }
       const from: Rect = {
         left: num(o.left, 0), top: num(o.top, 0),
         width: num(o.width, 100), height: num(o.height, 20),
       };
-      // 多选拖动：把全部选中元素一起移动
-      const multiFrom = this.selection.length > 1
-        ? this.selection.map((h) => ({
+      // 多选拖动：把全部选中元素一起移动；锁定元素保持原位（原版多选平移同样跳过）
+      const movable = this.selection.filter((h) => isDraggable(h.element.options));
+      const multiFrom = movable.length > 1
+        ? movable.map((h) => ({
             left: num(h.element.options.left, 0), top: num(h.element.options.top, 0),
             width: num(h.element.options.width, 100), height: num(h.element.options.height, 20),
           }))
@@ -597,18 +605,19 @@ export class DesignerCanvas {
       return;
     }
 
+    // 原版 willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
+    // =false：越界则整次更新被拒绝（回到 from），与旧引擎 updateSizeAndPositionOptions 一致。
+    const allowOutOfBounds = this.doc.willOutOfBounds;
     let rect: Rect;
     if (this.drag.mode === 'move') {
-      rect = {
+      rect = settleRect({
         left: snapHalf(f.left + dx),
         top: snapHalf(f.top + dy),
         width: f.width,
         height: f.height,
-      };
-      rect.left = clamp(rect.left, 0, canvasW - rect.width);
-      rect.top = clamp(rect.top, 0, canvasH - rect.height);
+      }, f, allowOutOfBounds, panel);
     } else {
-      rect = resizeRect(f, this.drag.mode, dx, dy);
+      rect = settleRect(resizeRect(f, this.drag.mode, dx, dy), f, allowOutOfBounds, panel);
     }
 
     // 吸附：与其它元素 + 画布边界对齐（多选时以主选中为吸附对象）
@@ -628,14 +637,15 @@ export class DesignerCanvas {
       // 多选：按主选中的实际位移（含吸附）平移其余元素
       const mdx = rect.left - f.left;
       const mdy = rect.top - f.top;
+      const movable = this.selection.filter((h) => isDraggable(h.element.options));
       this.drag.multiCurrent = this.drag.multiFrom.map((r, i) => {
-        if (this.selection[i]!.element === this.drag!.handle.element) return rect;
-        return {
-          left: clamp(snapHalf(r.left + mdx), 0, canvasW - r.width),
-          top: clamp(snapHalf(r.top + mdy), 0, canvasH - r.height),
+        if (movable[i]?.element === this.drag!.handle.element) return rect;
+        return settleRect({
+          left: snapHalf(r.left + mdx),
+          top: snapHalf(r.top + mdy),
           width: r.width,
           height: r.height,
-        };
+        }, r, allowOutOfBounds, panel);
       });
       this.previewMulti(this.drag.multiCurrent, snapped.guides);
     } else {
@@ -694,9 +704,10 @@ export class DesignerCanvas {
       this.drawOverlay();
       return;
     }
-    if (mode === 'move' && multiFrom && multiCurrent && this.selection.length > 1) {
-      // 多选移动：一条 MultiMoveCommand
-      const elements = this.selection.map((h) => h.element);
+    if (mode === 'move' && multiFrom && multiCurrent && multiFrom.length > 1) {
+      // 多选移动：一条 MultiMoveCommand（排除锁定元素，保持 from/to 一一对应）
+      const movable = this.selection.filter((h) => isDraggable(h.element.options));
+      const elements = movable.map((h) => h.element);
       this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, multiFrom, multiCurrent));
     } else if (mode === 'move') {
       this.opts.stack.execute(new MoveCommand(this.doc, handle.element, from, current));
@@ -801,63 +812,68 @@ export class DesignerCanvas {
     }
   }
 
-  /** 当前画布尺寸（pt），用于对齐/分布后钳制在纸张内 */
-  private canvasSize(): { width: number; height: number } {
+  /**
+   * 算法结果落位：原版 willOutOfBounds=true 时允许越界；=false 时越界则拒绝该元素更新。
+   * 同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
+   */
+  private settlePoints(
+    points: Array<{ left: number; top: number }>,
+    rects: Rect[],
+    handles: ElementHandle[],
+  ): Rect[] {
     const panel = this.doc.panelAt(this.panelIndex);
-    return { width: mmToPt(panel?.width ?? 210), height: mmToPt(panel?.height ?? 297) };
+    if (!panel) return rects;
+    return points.map((p, i) => {
+      const from = rects[i]!;
+      if (!isDraggable(handles[i]!.element.options)) return from;
+      return settleRect({
+        left: snapHalf(p.left), top: snapHalf(p.top),
+        width: from.width, height: from.height,
+      }, from, this.doc.willOutOfBounds, panel);
+    });
   }
 
-  /** 把算法结果钳制进纸张并四舍五入到半 pt */
-  private clampPoints(points: Array<{ left: number; top: number }>, rects: Rect[]): Rect[] {
-    const size = this.canvasSize();
-    return points.map((p, i) => ({
-      left: clamp(snapHalf(p.left), 0, Math.max(0, size.width - (rects[i]?.width ?? 0))),
-      top: clamp(snapHalf(p.top), 0, Math.max(0, size.height - (rects[i]?.height ?? 0))),
-      width: rects[i]?.width ?? 0,
-      height: rects[i]?.height ?? 0,
-    }));
-  }
-
-  /** 对齐选中元素（至少 2 个） */
+  /** 对齐选中元素（至少 2 个可移动元素） */
   align(mode: AlignMode): void {
-    if (this.selection.length < 2) return;
-    const elements = this.selection.map((h) => h.element);
+    const movable = this.selection.filter((h) => isDraggable(h.element.options));
+    if (movable.length < 2) return;
+    const elements = movable.map((h) => h.element);
     const from = elements.map(rectOf);
-    const to = this.clampPoints(alignRects(from, mode), from);
+    const to = this.settlePoints(alignRects(from, mode), from, movable);
     this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, from, to));
   }
 
-  /** 分散对齐（至少 3 个） */
+  /** 分散对齐（至少 3 个可移动元素） */
   distribute(axis: Axis): void {
-    if (this.selection.length < 3) return;
-    const elements = this.selection.map((h) => h.element);
+    const movable = this.selection.filter((h) => isDraggable(h.element.options));
+    if (movable.length < 3) return;
+    const elements = movable.map((h) => h.element);
     const from = elements.map(rectOf);
-    const to = this.clampPoints(distributeRects(from, axis), from);
+    const to = this.settlePoints(distributeRects(from, axis), from, movable);
     this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, from, to));
   }
 
-  /** 等间距（至少 2 个） */
+  /** 等间距（至少 2 个可移动元素） */
   space(axis: Axis, gap = 10): void {
-    if (this.selection.length < 2) return;
-    const elements = this.selection.map((h) => h.element);
+    const movable = this.selection.filter((h) => isDraggable(h.element.options));
+    if (movable.length < 2) return;
+    const elements = movable.map((h) => h.element);
     const from = elements.map(rectOf);
-    const to = this.clampPoints(spaceRects(from, axis, gap), from);
+    const to = this.settlePoints(spaceRects(from, axis, gap), from, movable);
     this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, from, to));
   }
 
   /** 键盘方向键微调：dx/dy 为 pt，连续按键由命令栈 merge 合成一条 */
   nudge(dx: number, dy: number): void {
-    if (!this.selection.length) return;
+    const movable = this.selection.filter((h) => isDraggable(h.element.options));
+    if (!movable.length) return;
     const panel = this.doc.panelAt(this.panelIndex);
-    const canvasW = mmToPt(panel?.width ?? 210);
-    const canvasH = mmToPt(panel?.height ?? 297);
-    const elements = this.selection.map((h) => h.element);
+    const elements = movable.map((h) => h.element);
     const from = elements.map(rectOf);
-    const to = from.map((r) => ({
-      ...r,
-      left: clamp(snapHalf(r.left + dx), 0, canvasW - r.width),
-      top: clamp(snapHalf(r.top + dy), 0, canvasH - r.height),
-    }));
+    const to = this.settlePoints(from.map((r) => ({
+      left: r.left + dx, top: r.top + dy,
+    })), from, movable);
+    if (!panel) return;
     this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, from, to));
   }
 

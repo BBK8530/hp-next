@@ -24,6 +24,7 @@ import {
   AddPanelCommand,
   RemovePanelCommand,
   SetPanelOptionsCommand,
+  SetWillOutOfBoundsCommand,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
@@ -51,9 +52,10 @@ export {
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
-  SetColumnOptionCommand, SetColumnsCommand,
+  SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
+export { isDraggable, withinPaper, settleRect } from './constraints.js';
 export { snapRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';
@@ -107,6 +109,9 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
+  /** 原版模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 越界更新被拒绝 */
+  setWillOutOfBounds(value: boolean): void;
+  readonly willOutOfBounds: boolean;
 
   // —— O3 导入 / 清空 ——
   importTemplate(json: string | LegacyTemplate): void;
@@ -161,6 +166,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <button data-act="rotate-paper" title="旋转纸张">旋转纸张</button>
       <label class="hp-designer-check"><input type="checkbox" data-act="grid">网格</label>
       <label class="hp-designer-check"><input type="checkbox" data-act="ruler">标尺</label>
+      <label class="hp-designer-check" title="关闭后拖动/缩放越界会被拒绝，元素保持在纸内"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
       <span class="hp-designer-sep"></span>
       <button data-act="import">导入 JSON</button>
       <button data-act="clear">清空</button>
@@ -214,6 +220,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   function refreshButtons(): void {
     root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.disabled = !stack.canUndo;
     root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.disabled = !stack.canRedo;
+    const oob = root.querySelector<HTMLInputElement>('[data-act="will-out-of-bounds"]');
+    if (oob) oob.checked = doc.willOutOfBounds;
   }
 
   // 属性面板跟随：元素多选/单选走元素面板；未选中走页面设置
@@ -297,6 +305,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       stack.execute(new RotatePaperCommand(doc, panel));
     },
     setGuides: (opts) => canvas.setGuides(opts),
+    setWillOutOfBounds: (value) => {
+      if (doc.willOutOfBounds !== value) {
+        stack.execute(new SetWillOutOfBoundsCommand(doc, value));
+      }
+    },
+    get willOutOfBounds() { return doc.willOutOfBounds; },
     // O3 导入 / 清空
     importTemplate: (input) => {
       try {
@@ -390,6 +404,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
   root.querySelector<HTMLInputElement>('[data-act="ruler"]')!.addEventListener('change', (e) => {
     designer.setGuides({ ruler: (e.target as HTMLInputElement).checked });
+  });
+  const oobCheck = root.querySelector<HTMLInputElement>('[data-act="will-out-of-bounds"]')!;
+  oobCheck.checked = doc.willOutOfBounds;
+  oobCheck.addEventListener('change', (e) => {
+    designer.setWillOutOfBounds((e.target as HTMLInputElement).checked);
   });
 
   // O3 导入 / 清空

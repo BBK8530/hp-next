@@ -28,6 +28,10 @@ import {
   AddPanelCommand,
   RemovePanelCommand,
   SetPanelOptionsCommand,
+  SetWillOutOfBoundsCommand,
+  isDraggable,
+  withinPaper,
+  settleRect,
   SetColumnOptionCommand,
   SetColumnsCommand,
   COLUMN_PROPS_SCHEMA,
@@ -732,5 +736,63 @@ describe('多页面板命令', () => {
     stack.execute(new RemovePanelCommand(doc, doc.panels[1]!));
     stack.execute(new RemovePanelCommand(doc, doc.panels[0]!));
     expect(doc.panels).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 原版两个开关：element.options.draggable 与 template.willOutOfBounds
+// ---------------------------------------------------------------------------
+describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
+  const panel = { width: 210, height: 297 }; // mm
+  const ptW = 210 * 72 / 25.4;
+  const ptH = 297 * 72 / 25.4;
+
+  it('draggable 默认 true，仅 false 或 "false" 视为锁定', () => {
+    expect(isDraggable({})).toBe(true);
+    expect(isDraggable({ draggable: true })).toBe(true);
+    expect(isDraggable({ draggable: undefined })).toBe(true);
+    expect(isDraggable({ draggable: false })).toBe(false);
+    expect(isDraggable({ draggable: 'false' })).toBe(false);
+  });
+
+  it('withinPaper 按原版四条边界检查（左/上/右/下）', () => {
+    const r = { left: 10, top: 10, width: 100, height: 50 };
+    expect(withinPaper(r, panel)).toBe(true);
+    expect(withinPaper({ ...r, left: -0.5 }, panel)).toBe(false);
+    expect(withinPaper({ ...r, top: -0.5 }, panel)).toBe(false);
+    expect(withinPaper({ ...r, left: ptW - 100 }, panel)).toBe(true); // 右边界恰好相等
+    expect(withinPaper({ ...r, left: ptW - 99 }, panel)).toBe(false);
+    expect(withinPaper({ ...r, top: ptH - 50 }, panel)).toBe(true); // 下边界恰好相等
+    expect(withinPaper({ ...r, top: ptH - 49 }, panel)).toBe(false);
+  });
+
+  it('settleRect：允许越界时原样返回；禁止越界时越界更新整体拒绝（回到 from）', () => {
+    const from = { left: 10, top: 10, width: 100, height: 50 };
+    const outside = { left: -20, top: 10, width: 100, height: 50 };
+    expect(settleRect(outside, from, true, panel)).toBe(outside);
+    expect(settleRect(outside, from, false, panel)).toEqual(from);
+    const inside = { left: 20, top: 10, width: 100, height: 50 };
+    expect(settleRect(inside, from, false, panel)).toBe(inside);
+  });
+
+  it('willOutOfBounds 默认 true 且通过命令可切换、可撤销', () => {
+    const tpl: LegacyTemplate = { panels: [{ width: 210, height: 297, printElements: [] }] };
+    const doc = new DesignerDocument({ container: null as never, template: tpl }, defaultRegistry);
+    const stack = new CommandStack(doc);
+    expect(doc.willOutOfBounds).toBe(true);
+    stack.execute(new SetWillOutOfBoundsCommand(doc, false));
+    expect(doc.willOutOfBounds).toBe(false);
+    // 模板 JSON 不带设计器配置字段（对齐旧引擎 getJson）
+    expect(JSON.parse(doc.toJSON())).toEqual(tpl);
+    stack.undo();
+    expect(doc.willOutOfBounds).toBe(true);
+    stack.redo();
+    expect(doc.willOutOfBounds).toBe(false);
+  });
+
+  it('构造参数 willOutOfBounds=false 生效', () => {
+    const tpl: LegacyTemplate = { panels: [{ width: 210, height: 297 }] };
+    const doc = new DesignerDocument({ container: null as never, template: tpl, willOutOfBounds: false }, defaultRegistry);
+    expect(doc.willOutOfBounds).toBe(false);
   });
 });

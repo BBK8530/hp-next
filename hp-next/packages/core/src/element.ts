@@ -25,7 +25,7 @@ export type Control =
   | { type: 'number'; min?: number; max?: number; step?: number; suffix?: 'pt' | 'mm' | '%' | 'deg' }
   | { type: 'select'; options: Array<{ label: string; value: string | number }> }
   | { type: 'color' }
-  | { type: 'switch' }
+  | { type: 'switch'; /** undefined 时复选框的默认态（如 draggable 默认 true） */ defaultOn?: boolean }
   | { type: 'font' }
   | { type: 'field-picker' }
   | { type: 'code'; lang: 'js'; signature: string }

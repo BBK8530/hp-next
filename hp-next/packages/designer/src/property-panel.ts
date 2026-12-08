@@ -135,6 +135,8 @@ export class PropertyPanel {
       { kind: 'field', key: 'width', label: '宽', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'height', label: '高', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+      // 原版 element.options.draggable：默认 true，false 时禁止拖动该元素
+      { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
     ];
 
     const schema = applySchemaOverride(
@@ -526,7 +528,10 @@ export class PropertyPanel {
         wrap.className = 'hp-designer-switch';
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.checked = value === true || value === 'true';
+        // undefined 视为默认态：defaultOn=true 的字段（如 draggable）显示勾选
+        input.checked = value === undefined
+          ? control.defaultOn === true
+          : (value === true || value === 'true');
         input.addEventListener('change', () => commit(input.checked));
         wrap.appendChild(input);
         return wrap;

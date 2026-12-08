@@ -26,6 +26,11 @@ export interface DesignerConfig {
   template: LegacyTemplate;
   data?: PrintData;
   registry?: ElementRegistry;
+  /**
+   * 原版 PrintTemplate 构造参数 willOutOfBounds，默认 true（允许元素越出纸张）。
+   * 与旧引擎一致：它是模板实例级配置，不写进导出的模板 JSON。
+   */
+  willOutOfBounds?: boolean;
   /** 面板字体，画布与打印保持一致 */
   fontFamily?: string;
   /** 模板自带 CSS，设计态预览也要注入 */
@@ -38,6 +43,8 @@ let seq = 0;
 export class DesignerDocument {
   readonly template: LegacyTemplate;
   readonly data: PrintData;
+  /** 模板实例级开关：是否允许元素越出纸张（原版默认 true） */
+  willOutOfBounds: boolean;
   private listeners = new Set<(doc: LegacyTemplate) => void>();
   /** 稳定 key：元素对象 -> 'e1'，避免用易漂移的数组下标 */
   private keys = new WeakMap<object, string>();
@@ -46,6 +53,7 @@ export class DesignerDocument {
     // 设计器直接吃传入的模板对象；调用方若需要保留原件请先自行 clone。
     this.template = config.template ?? { panels: [] };
     this.data = config.data ?? {};
+    this.willOutOfBounds = config.willOutOfBounds !== false;
     if (!Array.isArray(this.template.panels)) this.template.panels = [];
     if (config.onChange) this.listeners.add(config.onChange);
     // 提前给所有元素分配 key，保证 key 稳定

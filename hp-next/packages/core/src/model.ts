@@ -16,6 +16,12 @@ export interface LegacyElementOptions {
   height?: number;
   title?: string;
   field?: string;
+  /**
+   * 原版 element.options.draggable：false 时禁止拖动该元素（默认 true）。
+   * 与原版 JSON 一致写在 options 上；resize 手柄不受影响（原版 hireizeable 仅用
+   * draggable 隐藏删除按钮）。
+   */
+  draggable?: boolean;
   [key: string]: unknown;
 }
 

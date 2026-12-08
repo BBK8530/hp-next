@@ -144,6 +144,24 @@ export class SetPanelOptionsCommand implements Command {
   }
 }
 
+/**
+ * 模板级开关 willOutOfBounds（原版构造参数）：默认 true 允许越界。
+ * 与旧引擎一致它是模板实例配置，不写进 toJSON 导出的模板 JSON。
+ */
+export class SetWillOutOfBoundsCommand implements Command {
+  readonly label = '修改越界设置';
+  private from: boolean;
+  constructor(
+    private doc: DesignerDocument,
+    private to: boolean,
+  ) {
+    this.from = doc.willOutOfBounds;
+  }
+
+  do(): void { this.doc.willOutOfBounds = this.to; }
+  undo(): void { this.doc.willOutOfBounds = this.from; }
+}
+
 /** 新增面板：尺寸默认沿用参照页，撤销后对象引用不变 */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';

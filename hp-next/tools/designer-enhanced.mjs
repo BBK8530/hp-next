@@ -74,7 +74,17 @@ try {
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
   report('水平分散后 left 不重复', new Set(pos.map((p) => p.left)).size === pos.length, `${pos.map((p) => p.left).join(',')}`);
-  report('分散后元素不越出纸张左边界', pos.every((p) => p.left >= 0), `min left = ${Math.min(...pos.map((p) => p.left))}`);
+  // 原版 willOutOfBounds 默认 true：允许越界；关闭后越界更新被整体拒绝
+  report('默认 willOutOfBounds=true 允许越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === true);
+  await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
+  const posBeforeReject = await P();
+  await page.click('[data-act="dh"]');
+  await new Promise((r) => setTimeout(r, 80));
+  pos = await P();
+  // 拒绝语义：本就在纸内的元素不会被推出左边界；已越界的保持原位
+  report('关闭越界后分散不产生新的越界元素', pos.every((p, i) => p.left >= 0 || posBeforeReject[i].left < 0),
+    `min left = ${Math.min(...pos.map((p) => p.left))}`);
+  await page.evaluate(() => window.__designer.setWillOutOfBounds(true));
   await page.click('[data-act="sv"]');
   await new Promise((r) => setTimeout(r, 80));
   report('垂直等距不报错', Array.isArray(await P()));
