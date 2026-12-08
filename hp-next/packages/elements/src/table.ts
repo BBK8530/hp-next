@@ -5,6 +5,7 @@ import {
   wrapLines,
   pt,
   getField,
+  LINE_RATIO,
   type RenderContext,
   type ElementSegment,
 } from '@hp/core';
@@ -33,6 +34,13 @@ const num = (v: unknown, d: number) => {
 const CELL_BORDER = 0.5;
 /** 亚像素余量（pt/行）：浏览器按设备像素舍入，实测每行比计算值高约 0.24pt。 */
 const SUBPIXEL_GUARD = 0.3;
+/**
+ * 每行最小高度（pt）—— print-lock.css 里 `.hiprint-printElement-tableTarget td { height: 18pt }`。
+ *
+ * 它才是「表格行高」的真正来源：字号只有 9pt、行高 9.75pt，单行内容撑到 9.75pt 就够，
+ * 是这条 `height` 把行撑到 18pt。不复刻它，行高会矮 8pt 一行，一页能多装十几行。
+ */
+const ROW_MIN = 18;
 
 interface ColDef {
   title?: string;
@@ -124,7 +132,7 @@ interface Metrics {
 
 function metricsOf(
   fontSize: number,
-  pad: number,
+  padY: number,
   declaredHeader: unknown,
   headerRowCount: number,
   opt?: { bodyRowHeight?: unknown; headerRowHeight?: unknown; lineHeight?: unknown },
@@ -132,21 +140,28 @@ function metricsOf(
   /**
    * lineHeight 是显式声明的行高（旧引擎 lineHeight css，单位 pt）。
    *
-   * 未声明时**按 1.35 估**曾经是默认，但那是个假设：旧引擎通篇不写 line-height，
-   * 行高由字体决定（本机实测 12pt 字号 → 18pt，即 1.5 倍）。假设 1.35 时每行矮
-   * 1.8pt，36 行的表格就差 65pt —— 正好一行，于是每页多装一行、整份少一页。
-   * 现在优先用调用方量出来的自然行高（`ctx.lineHeightOf`），没有 DOM 才退回 1.35。
+   * 未声明时按 print-lock.css 的 9.75pt / 9pt 比例走。**不要改成「量自然行高」**：
+   * 自然行高量的是 `line-height: normal` 的结果（9pt → 12.8pt），而旧引擎在 print 下
+   * 显式写了 9.75pt，两者差 3pt/行，一页就差好几行。
    */
   const declaredLine = num(opt?.lineHeight, 0);
-  const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * 1.35);
-  const cellExtra = pad * 2 + CELL_BORDER + SUBPIXEL_GUARD;
-  // 旧引擎表头没有显式高度，实际约 18.4pt（= 12pt 字号的自然高度）。不设默认值，交给自然高度。
-  const perRow = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0), lineHeight + cellExtra);
+  const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * LINE_RATIO);
+  const cellExtra = padY * 2 + CELL_BORDER + SUBPIXEL_GUARD;
+  /**
+   * 表头同样吃 `td { height: 18pt }`（旧引擎的表头就是 td），所以也要 18pt 打底。
+   * 旧引擎表头没有显式高度，实际就是这条 CSS 撑出来的 18pt。
+   */
+  const perRow = Math.max(
+    num(declaredHeader, 0),
+    num(opt?.headerRowHeight, 0),
+    ROW_MIN,
+    lineHeight + cellExtra,
+  );
   return {
     lineHeight,
     cellExtra,
     headerHeight: perRow * Math.max(1, headerRowCount),
-    bodyRowMin: num(opt?.bodyRowHeight, 0),
+    bodyRowMin: Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)),
   };
 }
 
@@ -247,7 +262,7 @@ function paintCell(
   rowIndex: number,
   ctx: RenderContext,
   m: Metrics,
-  pad: number,
+  padX: number,
   fontSize: number,
   rows: Record<string, unknown>[],
 ): CellPaint {
@@ -285,6 +300,15 @@ function paintCell(
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const d = slot.def;
+    /**
+     * 条码列的尺寸完全由旧引擎的 `.hibarcode_imgcode` 决定：
+     *   `height = tableColumnHeight`（默认 30）、`margin: 5pt 10pt`、
+     *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
+     *
+     * 也就是说**行高 = 30 + 5×2 = 40pt**，不是 30pt。少了这 10pt，每行矮 10pt，
+     * template2 的 20 行就整体上移 200pt —— 像素比对里表现为「两栏文字完全错开」。
+     */
+    const codeH = Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
     const view = renderCodeView({
       text,
       kind: slot.textType === 'qrcode' ? 'qrcode' : 'barcode',
@@ -301,15 +325,15 @@ function paintCell(
       // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
       hideTitle: !d?.showCodeTitle,
       autoWidth: false,
-      width: Math.max(1, slot.width - pad * 2),
-      height: Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30)),
+      // 左右各 10pt 是旧引擎的 margin，宽度必须跟着减，不然图案被拉伸
+      width: Math.max(1, slot.width - padX * 2 - 20),
+      height: codeH,
       fontSize,
       textAlign: 'center',
     });
     return {
       html: view.html,
-      // 旧引擎用 tableColumnHeight 撑高条码行，默认 30pt
-      height: Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30)),
+      height: codeH + 10,
       lines: [],
       splittable: false,
       style,
@@ -340,7 +364,7 @@ function paintCell(
               ? String((out as { outerHTML?: string }).outerHTML ?? out)
               : String(out);
           // 量到的是「内容区」高度，还要加上单元格内边距与边框才是行高
-          const measured = ctx.measureHtml?.(html, Math.max(1, slot.width - pad * 2), fontSize);
+          const measured = ctx.measureHtml?.(html, Math.max(1, slot.width - padX * 2), fontSize);
           const cellH = measured !== undefined ? measured + m.cellExtra : m.lineHeight + m.cellExtra;
           return { html, height: cellH, lines: [], splittable: false, style };
         }
@@ -351,7 +375,7 @@ function paintCell(
   }
 
   const text = value === undefined || value === null ? '' : String(value);
-  const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - pad * 2), ctx.measurer);
+  const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - padX * 2), ctx.measurer);
   const lines = wrapped.length ? wrapped : [''];
   return {
     html: lines.map((l) => escapeHtml(l)).join('<br/>'),
@@ -857,13 +881,14 @@ function tfootHtml(
   summary: { cells: SummaryCell[] } | null | undefined,
   m: Metrics,
   fontSize: number,
-  pad: number,
+  padX: number,
+  padY: number,
   border: string,
   extraHtml = '',
   borderOpts: { rowBorder?: unknown; cellBorder?: unknown } = {},
 ): string {
   const base =
-    `padding:${pad}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;font-weight:700;` +
+    `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;font-weight:700;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
     .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
@@ -879,7 +904,8 @@ function theadHtml(
   headerRows: ColDef[][],
   m: Metrics,
   fontSize: number,
-  pad: number,
+  padX: number,
+  padY: number,
   border: string,
   headerStyles: string[] = [],
   opts: {
@@ -900,15 +926,19 @@ function theadHtml(
    * 旧引擎表头是 `(c.align || c.halign) && css("text-align", c.halign || c.align)`
    * —— **halign 优先**，都没有时才回到默认的居中。垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
+   *
+   * `height` 必须显式给：旧引擎的表头也是 `td`，被 `td { height: 18pt }` 撑高；
+   * 我们用的是 `th`，那条 CSS 不命中，不给就会塌成 9.75pt 一行。
    */
+  const perRow = m.headerHeight / Math.max(1, headerRows.length);
   const thBaseOf = (c: ColDef) => {
-    const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, pad) : pad;
-    const pr = c.paddingRight !== undefined ? num(c.paddingRight, pad) : pad;
+    const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, padX) : padX;
+    const pr = c.paddingRight !== undefined ? num(c.paddingRight, padX) : padX;
     const align = String(c.halign ?? c.align ?? 'center');
     const va = String(c.vAlign ?? 'middle');
     return (
-      `padding:${pad}pt ${pr}pt ${pad}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
-      `box-sizing:border-box;font-weight:${hfw};text-align:${align};vertical-align:${va};` +
+      `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
+      `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};text-align:${align};vertical-align:${va};` +
       `background:${bg};${cellBorderCss(opts.cellBorder, border)}`
     );
   };
@@ -948,7 +978,8 @@ function tableHtml(
   opts: {
     showHeader: boolean;
     fontSize: number;
-    pad: number;
+    padX: number;
+    padY: number;
     border: string;
     m: Metrics;
     headerStyles?: string[];
@@ -967,7 +998,7 @@ function tableHtml(
     mergeClean?: boolean;
   },
 ): string {
-  const { fontSize, pad, border, m } = opts;
+  const { fontSize, padX, padY, border, m } = opts;
   // 竖线归单元格、横线归行（见 rowBorderCss 的说明）
   const cellBorder = cellBorderCss(opts.borderOpts?.body.cellBorder, border);
   const rowBorder = rowBorderCss(opts.borderOpts?.body.rowBorder, border);
@@ -978,11 +1009,11 @@ function tableHtml(
    * cellPadding 和 middle。列级 padding / vAlign 只在有 slot 时生效。
    */
   const tdStyle = (align: string, slot?: Slot) => {
-    const pl = slot?.padLeft !== undefined ? slot.padLeft : pad;
-    const pr = slot?.padRight !== undefined ? slot.padRight : pad;
+    const pl = slot?.padLeft !== undefined ? slot.padLeft : padX;
+    const pr = slot?.padRight !== undefined ? slot.padRight : padX;
     const va = slot?.vAlign ?? 'middle';
     return (
-      `padding:${pad}pt ${pr}pt ${pad}pt ${pl}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;` +
+      `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;` +
       `${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:${va}`
     );
   };
@@ -1048,11 +1079,11 @@ function tableHtml(
 
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
     opts.showHeader
-      ? theadHtml(headerRows, m, fontSize, pad, border, opts.headerStyles, opts.borderOpts?.header ?? {})
+      ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, opts.borderOpts?.header ?? {})
       : ''
   }<tbody>${body}${padHtml}</tbody>${
     opts.showFooter
-      ? tfootHtml(opts.summary, m, fontSize, pad, border, opts.footerExtra, opts.borderOpts?.footer ?? {})
+      ? tfootHtml(opts.summary, m, fontSize, padX, padY, border, opts.footerExtra, opts.borderOpts?.footer ?? {})
       : ''
   }</table>`;
 }
@@ -1062,33 +1093,44 @@ function build(ctx: RenderContext) {
   // 旧模板把分组配置挂在 printElementType 上，options 优先
   const o = { ...(ctx.typeOptions ?? {}), ...ctx.options };
   /**
-   * 默认字号与内边距：**对齐旧引擎的 CSS，而不是凭手感编**。
+   * 默认值 = **print-lock.css 在 print 媒体下的计算值**，不是手感、也不是 screen 下的继承值。
    *
-   * 旧模板里普遍没有 `fontSize` / `cellPadding`（8 个官方模板一个都没设），
-   * 旧引擎靠 print-lock.css 生效：`body` 继承 16px（=12pt）字号、`td` padding 1px（=0.75pt）、
-   * `td { height: 18pt }`。之前我们默认 8pt 字号 + 2pt 内边距，字小了 33%、行高只有 15.6pt，
-   * 导致所有旧模板的表格都比原来更密（template7 旧 8 页、我们 7 页）。
+   * 旧引擎的样式表是 `<link media="print">`，screen 下一条都不生效：表格继承 body 的
+   * 16px（=12pt）、td padding 1px、行高由字体（normal）决定。打印时整套才生效：
    *
-   * 用 12pt + 0.75pt 后，行高自然落到 12×1.35 + (0.75×2+0.5+0.3) ≈ 18.5pt，与旧引擎的 18pt 吻合，
-   * 不需要再硬编码 18。
+   *     .hiprint-printElement-table        { font-size: 9pt; line-height: 9.75pt }
+   *     ...-tableTarget, tr, td            { padding: 0 4pt }
+   *     ...-tableTarget td                 { height: 18pt }
+   *
+   * 也就是说**用户拿到的纸面**是 9pt / 9.75pt / 左右 4pt / 行高 18pt；screen 下的 12pt
+   * 只是「没套上样式」的草稿。判据既然是打印输出，默认值就该按纸面定 ——
+   * 之前按 screen 的 12pt 定，等于把旧引擎的 bug 当基线：屏幕上对得上，纸面上每页少一行。
+   *
+   * `cellPadding` 若被显式声明，则四周统一用它（旧引擎没有这个属性，是我们的扩展）；
+   * 没声明时才回到「上下 0 / 左右 4pt」这套旧引擎的真实默认。
    */
-  const pad = num(o.cellPadding, 0.75);
-  const fontSize = num(o.fontSize, 12);
+  const declaredPad = o.cellPadding === undefined || o.cellPadding === null || o.cellPadding === ''
+    ? null
+    : num(o.cellPadding, 0);
+  const padX = declaredPad ?? 4;
+  const padY = declaredPad ?? 0;
+  const fontSize = num(o.fontSize, 9);
   // 表格级默认对齐（旧引擎 textAlign css）：列没设 align 时兜底
   const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
   let slots = slotsOf(headerRows, ctx.width as number, textAlign);
   /**
-   * 行高：显式声明优先；没声明时用**浏览器量出来的自然行高**（旧引擎不写 line-height，
-   * 行高由字体决定）。没有 DOM 时 metricsOf 内部退回 1.35 倍估算。
+   * 行高：显式声明优先；没声明时按 9.75 / 9 的比例，与 print-lock.css 的 9.75pt 对齐。
+   *
+   * 这里**刻意不量自然行高**：`line-height: normal` 对 9pt 量出 12.8pt，而旧引擎在 print 下
+   * 显式写了 9.75pt，两者每行差 3pt，一页就差好几行。
    */
   const declaredLine = num(o.lineHeight, 0);
-  const naturalLine = declaredLine > 0 ? declaredLine : (ctx.lineHeightOf?.(fontSize) ?? 0);
-  const m = metricsOf(fontSize, pad, o.headerHeight, headerRows.length, {
+  const m = metricsOf(fontSize, padY, o.headerHeight, headerRows.length, {
     bodyRowHeight: o.tableBodyRowHeight,
     headerRowHeight: o.tableHeaderRowHeight,
-    lineHeight: naturalLine > 0 ? naturalLine : o.lineHeight,
+    lineHeight: declaredLine > 0 ? declaredLine : undefined,
   });
 
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
@@ -1144,7 +1186,7 @@ function build(ctx: RenderContext) {
       paints[gi] = slots.map((slot, ci) =>
         g[li]![ci]!.hidden
           ? { html: '', height: 0, lines: [], splittable: true, style: '' }
-          : paintCell(slice[li]!, slot, idx, ctx, m, pad, fontSize, slice),
+          : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice),
       );
       // rowStyler(row, index) -> CSS：旧引擎是行级样式，这里折进该行每个单元格
       if (stylerFn) {
@@ -1300,9 +1342,11 @@ function build(ctx: RenderContext) {
     );
     const measured = ctx.measureRows(
       tableHtml(slots, probeRows, probeRows.map((_, i) => i), headerRows, {
-        showHeader: true,
+        // 量行高必须和最终输出同构：'none' 时没有 thead，多量一行会让下标整体错位
+        showHeader: String(o.tableHeaderRepeat ?? 'true') !== 'none',
         fontSize,
-        pad,
+        padX,
+        padY,
         border: borderColor,
         m,
         headerStyles,
@@ -1329,7 +1373,8 @@ function build(ctx: RenderContext) {
     grid,
     paints,
     rowHeights,
-    pad,
+    padX,
+    padY,
     fontSize,
     border: borderColor,
     borderOpts,
@@ -1363,9 +1408,12 @@ export const tableElement = defineElement({
   name: '表格',
   group: '基础',
   defaultOptions: {
-    // 与旧引擎 CSS 一致（见 build() 里的说明）
-    fontSize: 12,
-    cellPadding: 0.75,
+    /**
+     * 9pt = print-lock.css 在 print 媒体下给 `...-table` 的字号，也就是纸上真实的字。
+     * 不写 `cellPadding`：它的默认值是「上下 0 / 左右 4pt」（旧引擎的真实默认），
+     * 而这里一旦落一个值，build() 就再也走不到那套默认了。
+     */
+    fontSize: 9,
     borderColor: '#000000',
     tableHeaderRepeat: 'true',
     rowOverflow: 'split',
@@ -1558,9 +1606,11 @@ export const tableElement = defineElement({
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
     const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
-      showHeader: true,
+      // 'none' = 有数据就完全不出表头（旧引擎语义，见 paginate 里的三态说明）
+      showHeader: String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
       fontSize: b.fontSize,
-      pad: b.pad,
+      padX: b.padX,
+      padY: b.padY,
       border: b.border,
       m: b.m,
       headerStyles: b.headerStyles,
@@ -1585,7 +1635,20 @@ export const tableElement = defineElement({
   },
   paginate(ctx: RenderContext, { usableHeight, continuationHeight, continuationHeightAt }): ElementSegment[] {
     const b = build(ctx);
-    const repeatHeader = String(ctx.options.tableHeaderRepeat ?? 'true') !== 'false';
+    /**
+     * 表头三态 —— 对齐旧引擎 `getHtml` / `getTableHtml` 的判定：
+     *   'first' → 只在第一页显示（`o > 0` 时 remove('thead')）
+     *   'none'  → **完全不显示**（只要有数据就 remove('thead')；只有设计态才保留并标红）
+     *   其它    → 每页都显示（默认）
+     *
+     * 之前只认 'false'，把 'none' 当成了默认值 —— template4 的 product_info 就设了 'none'，
+     * 于是我们多渲染一行 18pt 表头，字变小后正好把表格顶过一页边界。
+     *
+     * 'false' 是我们自己早期的写法（设计器开关），保留为 'first' 的等价别名。
+     */
+    const headerMode = String(ctx.options.tableHeaderRepeat ?? 'true');
+    const repeatHeader = headerMode !== 'first' && headerMode !== 'false';
+    const showHeaderAtAll = headerMode !== 'none';
     const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
 
     /**
@@ -1625,10 +1688,10 @@ export const tableElement = defineElement({
           : continuationHeightAt
             ? (continuationHeightAt(i - 1) as number)
             : contH;
-      const withHeader = i === 0 || repeatHeader;
+      const withHeader = showHeaderAtAll && (i === 0 || repeatHeader);
       return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
     };
-    const splitCap = Math.max(0, contH - b.m.headerHeight - footReserve);
+    const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve);
     const policy = String(ctx.options.rowOverflow ?? 'split');
     /** 每页最大行数（旧引擎 maxRows）：既是分页上限，也是自动补行的上限 */
     const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
@@ -1652,9 +1715,10 @@ export const tableElement = defineElement({
       return [
         {
           html: tableHtml(b.slots, vrows, [], b.headerRows, {
-            showHeader: true,
+            showHeader: showHeaderAtAll,
             fontSize: b.fontSize,
-            pad: b.pad,
+            padX: b.padX,
+            padY: b.padY,
             border: b.border,
             m: b.m,
             headerStyles: b.headerStyles,
@@ -1780,7 +1844,7 @@ export const tableElement = defineElement({
 
     return groups.map((rowIndexes, gi) => {
       const bodyH = rowIndexes.reduce((s, vi) => s + vrows[vi]!.height, 0);
-      const withHeader = gi === 0 || repeatHeader;
+      const withHeader = showHeaderAtAll && (gi === 0 || repeatHeader);
       const isLast = gi === groups.length - 1;
       const withFooter = hasFooter && (footerEveryPage || isLast);
       // 本页出现的源数据行（同一行被拆成多段时只计一次；分组头/组尾行的 src 是 -1）
@@ -1843,7 +1907,8 @@ export const tableElement = defineElement({
         tableHtml(b.slots, vrows, idx, b.headerRows, {
           showHeader: withHeader,
           fontSize: b.fontSize,
-          pad: b.pad,
+          padX: b.padX,
+          padY: b.padY,
           border: b.border,
           m: b.m,
           headerStyles: b.headerStyles,

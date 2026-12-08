@@ -150,10 +150,28 @@ function tokenize(text: string): string[] {
   return out;
 }
 
-/** 行高：未显式指定时按 1.4 倍字号 */
+/**
+ * 行高 / 字号 的默认比例 = 9.75 / 9 ≈ 1.083。
+ *
+ * 来源是 print-lock.css 在 **print 媒体**下给表格、文本、长文本的三条声明：
+ *
+ *     .hiprint-printElement-table    { font-size: 9pt; line-height: 9.75pt }
+ *     .hiprint-printElement-text     { font-size: 9pt; line-height: 9.75pt }
+ *     .hiprint-printElement-longText { font-size: 9pt; line-height: 9.75pt }
+ *
+ * 这不是「手感倍数」，是浏览器对 9pt 中文字体的排版结果。之前这里写 1.35（后来又试过
+ * 量 `normal`，9pt 量出 12.8pt），都比真实值大 —— renderFormatter 一类的自定义 HTML
+ * 会被高估几十 pt，表格跟着虚高，整份文档多出好几页。
+ *
+ * 所有「没有显式 lineHeight 时怎么算」的地方都必须用这一个常量，否则测量盒和真实
+ * 单元格的排版口径又会分叉。
+ */
+export const LINE_RATIO = 9.75 / 9;
+
+/** 行高：未显式指定时按 {@link LINE_RATIO} 算（与 print-lock.css 一致） */
 export function lineHeightOf(style: TextStyle & { lineHeight?: number }): number {
   const lh = style.lineHeight;
-  return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * 1.4;
+  return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * LINE_RATIO;
 }
 
 /** 任意 HTML 的高度测量。旧引擎靠真实 DOM 量，我们把它做成可注入的能力。 */
@@ -179,15 +197,6 @@ export interface HtmlMeasurer {
    * 无法测量时返回 undefined，调用方退化为估算。
    */
   rowHeights?(tableHtml: string, width: number, fontSize: number, fontFamily?: string): Pt[] | undefined;
-  /**
-   * 量「一行文字」的实际行高（pt），即 `line-height: normal` 下的自然高度。
-   *
-   * 旧引擎通篇不写 line-height（实测旧 DOM 里就是 `normal`），行高由字体自己决定的
-   * 1.5 倍左右；我们早期写死 `字号 × 1.35`，每行矮 1.8pt —— 表格 36 行就差 65pt，
-   * 正好是一行的高度，于是每页多塞一行、整份模板少一页。
-   * 这个数字随字体变，不能靠猜，有 DOM 就量出来。
-   */
-  lineHeight?(fontSize: number, fontFamily?: string): Pt | undefined;
 }
 
 /**
@@ -230,7 +239,7 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     return host;
   }
 
-  height(html: string, width: number, fontSize = 8, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
     const host = this.ensureHost();
     if (!host) return undefined;
     const box = document.createElement('div');
@@ -242,11 +251,12 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     /**
      * line-height 必须写**绝对 pt**，不能用 `1.35` 这种倍数。
      * 倍数会跟着每个子元素自己的字号缩放，而真实 td 上写的是
-     * `line-height:16.2pt`（绝对），子元素一律继承这个值。
-     * 用倍数时 template4 量出 156.7pt，实际 187.5pt —— 差 30pt，
-     * 表格按偏小的值占位，后面的元素直接压到表格上。
+     * `line-height:9.75pt`（绝对），子元素一律继承这个值。
+     *
+     * 比例也必须用 {@link LINE_RATIO}：写 1.35 时 template4 的 renderFormatter 单元格
+     * 每行虚高 2.4pt，24 行差出 58pt，整张表被顶到下一页。
      */
-    const lineHeight = fontSize * 1.35;
+    const lineHeight = fontSize * LINE_RATIO;
     box.style.cssText =
       `width:${width}pt;font-size:${fontSize}pt;line-height:${lineHeight}pt;box-sizing:border-box;` +
       (fontFamily ? `font-family:${fontFamily};` : '');
@@ -263,13 +273,13 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
    * 整张表要在**元素宽度**里量（`width:100%` + `table-layout:fixed` + colgroup），
    * 否则列宽按内容自适应，折行位置和真实输出不一样，行高就白量了。
    */
-  rowHeights(tableHtml: string, width: number, fontSize = 8, fontFamily?: string): Pt[] | undefined {
+  rowHeights(tableHtml: string, width: number, fontSize = 9, fontFamily?: string): Pt[] | undefined {
     const host = this.ensureHost();
     if (!host) return undefined;
     const box = document.createElement('div');
     // 与 height() 同样的两条约束：pt 写 pt、line-height 写绝对 pt
     box.style.cssText =
-      `width:${width}pt;font-size:${fontSize}pt;line-height:${fontSize * 1.35}pt;box-sizing:border-box;` +
+      `width:${width}pt;font-size:${fontSize}pt;line-height:${fontSize * LINE_RATIO}pt;box-sizing:border-box;` +
       (fontFamily ? `font-family:${fontFamily};` : '');
     box.innerHTML = tableHtml;
     host.appendChild(box);
@@ -283,34 +293,6 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     } finally {
       host.removeChild(box);
     }
-  }
-
-  private lineHeightCache = new Map<string, number>();
-
-  /** `line-height: normal` 的实际像素高度 —— 字体不同结果不同，必须量 */
-  lineHeight(fontSize: number, fontFamily?: string): Pt | undefined {
-    const key = `${fontSize}|${fontFamily ?? ''}`;
-    const hit = this.lineHeightCache.get(key);
-    if (hit !== undefined) return hit as Pt;
-    const host = this.ensureHost();
-    if (!host) return undefined;
-    const box = document.createElement('div');
-    /**
-     * `white-space:nowrap` 不能省：量测宿主是 `width:0` 的隐藏容器，
-     * 不禁止折行的话这段文字会被折成两行，量出来正好是行高的两倍。
-     */
-    box.style.cssText =
-      `white-space:nowrap;font-size:${fontSize}pt;line-height:normal;` +
-      (fontFamily ? `font-family:${fontFamily};` : '');
-    // 拉丁字母 + 中文字各一个，取较大者：旧 DOM 里两种文字共用同一行高
-    box.textContent = 'Hg国';
-    host.appendChild(box);
-    const h = box.getBoundingClientRect().height;
-    host.removeChild(box);
-    if (!Number.isFinite(h) || h <= 0) return undefined;
-    const pt = h * PX_PER_PT;
-    this.lineHeightCache.set(key, pt);
-    return pt as Pt;
   }
 }
 
@@ -375,7 +357,7 @@ export class TextHtmlMeasurer implements HtmlMeasurer {
   readonly kind = 'text-estimate';
   constructor(private readonly measurer: TextMeasurer) {}
 
-  height(html: string, width: number, fontSize = 8, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
     const text = htmlToText(html);
     if (!text) return 0 as Pt;
     const style = { fontSize, ...(fontFamily ? { fontFamily } : {}) };

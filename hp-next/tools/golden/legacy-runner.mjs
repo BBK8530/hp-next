@@ -179,6 +179,19 @@ export async function openLegacy({ chromePath } = {}) {
     );
   }
 
+  /**
+   * **整个会话都跑在 print 媒体下**：判据的口径是「打印出来是什么样」。
+   *
+   * 旧引擎的 print-lock.css 是 `media="print"` 的，screen 下一条都不生效 ——
+   * 表格继承 body 的 16px（=12pt）、td padding 1px、没有 18pt 行高。
+   * 也就是说 screen 下的旧引擎根本不是在「预览打印结果」，而是在渲染一份
+   * 无样式的草稿；拿它的页数当基线，等于用一个用户永远看不到的状态做判据。
+   *
+   * 切到 print 之后：表格 9pt / 行高 9.75pt / td padding 0 4pt / 行高 18pt，
+   * 这些才是纸上的真实尺寸，新引擎的默认值也必须按这一套来定。
+   */
+  await page.emulateMediaType('print');
+
   const version = describeLegacySource();
 
   return {
@@ -196,21 +209,14 @@ export async function openLegacy({ chromePath } = {}) {
     /**
      * 挂一段 HTML，按**页**逐张截图。
      *
-     * 必须切到 print 媒体：旧引擎的样式表是 `media="print"` 的 print-lock.css，
-     * 在 screen 下不生效，旧引擎会渲染成无样式的裸 div —— 那样比出来的像素差异
-     * 全是「样式没加载」，而不是实现差异。
+     * 会话本来就跑在 print 媒体下，这里的 `emulateMediaType('print')` 是幂等的
+     * 保险：截图必须看到 print-lock.css 生效的样子（表格 9pt、td 18pt 行高），
+     * 否则比出来的是无样式草稿。
      *
      * 逐页而不是整篇：两边页容器的外边距不同（新引擎 `.hp-page` 底部 12px 是
      * 屏幕预览留缝），整篇截图会让第二页起整体下移，差异率被容器习惯污染。
      */
     async shootPages(html, css, selector) {
-      /**
-       * 媒体类型是**全局状态**，切了必须切回去。
-       *
-       * 旧引擎的分页靠真实 DOM 量高，print 媒体下 print-lock.css 生效，
-       * 行高和 screen 下不同 —— 截图后不还原，下一个样本的几何/页数就会
-       * 用另一套 CSS 算出来（实测 template1 从 4/4 变成旧 3 / 新 4）。
-       */
       await page.emulateMediaType('print');
       try {
         await page.evaluate((h, c) => window.__hp.mount(h, c), html, css ?? null);
@@ -228,8 +234,8 @@ export async function openLegacy({ chromePath } = {}) {
         }
         return out;
       } finally {
-        // 几何/分页仍在 screen 下比（既有基线就是这么建立的），别被截图污染
-        await page.emulateMediaType('screen');
+        // 媒体类型是全局状态：还原成会话基准（print），别让截图污染后续样本
+        await page.emulateMediaType('print');
       }
     },
     /** 像素比对用的空白页：只放 canvas，不干扰 harness 的排版 */

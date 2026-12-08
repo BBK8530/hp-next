@@ -1,4 +1,4 @@
-import { defineElement, escapeHtml, type RenderContext } from '@hp/core';
+import { defineElement, escapeHtml, LINE_RATIO, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
 import { applyUpperCase } from './uppercase.js';
 
@@ -18,7 +18,12 @@ export const textElement = defineElement({
   name: '文本',
   group: '基础',
   defaultOptions: {
-    fontSize: 10,
+    /**
+     * 9pt：print-lock.css 里 `.hiprint-printElement-text { font-size: 9pt }`。
+     * screen 下那条 CSS 不生效，旧引擎会继承 body 的 16px（=12pt）—— 那是草稿，
+     * 不是纸面。默认值按纸面定（详见 table.ts 里 build() 的同一段说明）。
+     */
+    fontSize: 9,
     fontWeight: '400',
     textAlign: 'left',
     color: '#000000',
@@ -366,7 +371,7 @@ export const textElement = defineElement({
         autoWidth: isAutoWidth(o.barAutoWidth),
         width: ctx.width,
         height: ctx.height,
-        fontSize: n(o.fontSize, 10),
+        fontSize: n(o.fontSize, 9),
         lineHeight: n(o.lineHeight, 0),
         textAlign: String(o.textAlign ?? 'center'),
         style: ctx.style,
@@ -396,16 +401,20 @@ export const textElement = defineElement({
      * `lineHeight` 的单位是 **pt**，不是倍数 —— 旧引擎的控件是
      * `t.css("line-height", e + "pt")`，下拉框取值 6pt…36pt（template4 写的是 18）。
      * 早期版本把它当倍数用，`lineHeight: 18` 会变成 18 倍行高，多行文本直接炸开。
-     * 未设置时不写这一行，交给浏览器 normal。
+     *
+     * 未设置时按 print-lock.css 的 9.75pt / 9pt 比例兜底：旧引擎在 print 下显式写了
+     * `line-height: 9.75pt`，而浏览器的 `normal` 对 9pt 是 12.8pt —— 差 3pt 会把
+     * 居中/底部对齐的文字整体推偏。
      */
-    const lh = n(o.lineHeight, 0);
+    const fontSize = n(o.fontSize, 9);
+    const lh = n(o.lineHeight, 0) || fontSize * LINE_RATIO;
     // 字间距同样是 pt（旧引擎 `t.css("letter-spacing", e + "pt")`，0.75pt 步进）
     const ls = n(o.letterSpacing, 0);
     const style = [
-      `font-size:${n(o.fontSize, 10)}pt`,
+      `font-size:${fontSize}pt`,
       `font-weight:${o.fontWeight ?? 400}`,
       `text-align:${o.textAlign ?? 'left'}`,
-      lh > 0 ? `line-height:${lh}pt` : '',
+      `line-height:${lh}pt`,
       ls > 0 ? `letter-spacing:${ls}pt` : '',
       `color:${o.color ?? '#000000'}`,
       `display:flex`,

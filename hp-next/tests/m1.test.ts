@@ -99,8 +99,13 @@ describe('行高 / 字间距的单位是 pt', () => {
     expect(await one({ lineHeight: 18 })).toContain('line-height:18pt');
   });
 
-  it('未设 lineHeight 时不写这一行（交给浏览器 normal）', async () => {
-    expect(await one({})).not.toContain('line-height');
+  /**
+   * 旧行为是「不写 line-height，交给浏览器 normal」。改掉了：normal 对 9pt 量出 12.8pt，
+   * 而旧引擎在 print 下是显式的 `line-height: 9.75pt`（print-lock.css），两者差 3pt，
+   * 居中/底部对齐的文字会整体偏移。现在未设置时按 9.75/9 的比例兜底。
+   */
+  it('未设 lineHeight 时按 print-lock.css 的 9.75pt 兜底', async () => {
+    expect(await one({})).toContain('line-height:9.75pt');
   });
 
   it('letterSpacing 输出 pt 单位', async () => {

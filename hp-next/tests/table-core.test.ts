@@ -160,8 +160,15 @@ describe('超高行的处理策略', () => {
       footer,
     );
 
-  /** 造一段带唯一标记的长文本，便于验证「一个字都没少」 */
-  const longText = (n: number) => Array.from({ length: n }, (_, i) => `块${String(i).padStart(3, '0')}`).join('');
+  /**
+   * 造一段长文本，便于验证「一个字都没少」。
+   *
+   * 不用 `块000` 这类多字符标记：`word-break: break-all` 允许在任意字符处折行，
+   * 标记会被切成「块 / 000」，`split(tag)` 就数不到它了 —— 那和「有没有丢内容」
+   * 无关，只和折行位置有关（字号一改就变，测试会跟着字号漂）。
+   * 改成「每个字各出现 n 次」：折行切开任何位置都不影响单字计数。
+   */
+  const longText = (n: number) => '甲乙丙丁戊'.repeat(n);
 
   it('默认 split：超高行按行拆到多页，内容不丢、不告警', async () => {
     const text = longText(400);
@@ -176,11 +183,10 @@ describe('超高行的处理策略', () => {
       const cap = i === 0 ? 180 : 200;
       expect(el.h as number).toBeLessThanOrEqual(cap + 0.01);
     }
-    // 400 个标记必须全部出现且各出现一次
+    // 2000 个字一个不多一个不少
     const all = res.pages.map((p) => p.elements[0]!.html).join('');
-    for (let i = 0; i < 400; i++) {
-      const tag = `块${String(i).padStart(3, '0')}`;
-      expect(all.split(tag).length - 1).toBe(1);
+    for (const ch of '甲乙丙丁戊') {
+      expect(all.split(ch).length - 1).toBe(400);
     }
     expect(res.warnings).toHaveLength(0);
   });
@@ -194,7 +200,8 @@ describe('超高行的处理策略', () => {
   });
 
   it('行高于剩余空间但装得下一页：换页，不拆行', async () => {
-    const rows = [{ v: '短' }, { v: '中等'.repeat(385) }, { v: '短2' }];
+    // 1000 字 ≈ 20 行 × 9.75pt = 195pt：比首页剩余空间（180pt）高、但比整页（200pt）矮
+    const rows = [{ v: '短' }, { v: '中等'.repeat(500) }, { v: '短2' }];
     const res = await layoutTemplate(mkRows(200), { rows });
     expect(res.pages.length).toBeGreaterThan(1);
 
