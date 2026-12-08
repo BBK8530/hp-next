@@ -286,9 +286,13 @@ export class PropertyPanel {
 
     const row = document.createElement('div');
     row.className = 'hp-designer-field';
-    const lab = document.createElement('label');
-    lab.textContent = node.label;
-    row.appendChild(lab);
+    if (node.label) {
+      // label 为空（如表格「列」Tab 的列属性面板）时不生成 label，
+      // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
+      const lab = document.createElement('label');
+      lab.textContent = node.label;
+      row.appendChild(lab);
+    }
     row.appendChild(this.controlOf(node.key, node.control, value, bag, handle));
     return row;
   }
@@ -771,7 +775,8 @@ export const PROPS_CSS = `
 .hp-designer-col-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .hp-designer-col-del { border: none; background: none; color: #e5484d; cursor: pointer; font-size: 14px; padding: 0 4px; }
 /* 列属性 */
-.hp-designer-col-props { margin: 6px 0; }
+.hp-designer-col-props { flex: 1; min-width: 0; margin: 6px 0; }
 .hp-designer-col-props-head { font-weight: 600; color: #1f6feb; margin-bottom: 8px; padding: 4px 6px; background: #e8f0fe; border-radius: 4px; }
-.hp-designer-col-props .hp-designer-field > label { flex: 0 0 72px; }
+/* 列属性 label 按内容自适应宽度（含 6 字 label 如「二维码容错率」），nowrap 避免换行导致控件右移、左侧留白 */
+.hp-designer-col-props .hp-designer-field > label { flex: 0 0 auto; white-space: nowrap; min-width: 72px; }
 `;
