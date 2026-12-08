@@ -4,7 +4,7 @@
  * 命令持有元素对象引用而不是数组下标 —— 增删元素后不会索引漂移。
  * 连续拖动 / 连续输入用 merge 合成一条，避免一次拖动产生几十条历史。
  */
-import { mmToPt, type LegacyPanel, type LegacyPrintElement } from '@hp/core';
+import type { LegacyPanel, LegacyPrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
 export interface Command {
@@ -377,52 +377,36 @@ export class SetPaperCommand implements Command {
 }
 
 /**
- * 旋转纸张 90°（顺时针）：交换宽高并按几何映射重排元素，撤销时逆时针还原。
- * 映射在 pt 空间进行：x' = H-(y+h), y' = x, w' = h, h' = w。
+ * 旋转纸张 90°：对齐旧引擎 `hiprint.PrintPanel.prototype.rotatePaper`——
+ * 只交换宽高 + 切换 panel.rotate 标志，**元素坐标完全不动**。
+ *
+ * 旧引擎实现：
+ *   rotatePaper(){ this.rotate=!this.rotate; this.resize(paperType, height, width, rotate) }
+ *   resize(t,e,i,n){ this.width=e; this.height=i; this.rotate=n; designPaper.resize(e,i) }
+ * 元素相对纸张位置由打印时按 rotate 标志整页旋转实现，设计态不重排元素，
+ * 也不会出现「旋转后文字竖排/元素错位」的问题。
  */
 export class RotatePaperCommand implements Command {
   readonly label = '旋转纸张';
-  private from: { width: number; height: number; rects: Rect[] };
-  private to: { width: number; height: number; rects: Rect[] };
+  private from: { width: number; height: number; rotate: boolean | undefined };
+  private to: { width: number; height: number; rotate: boolean };
 
   constructor(
     private doc: DesignerDocument,
     private panel: LegacyPanel,
   ) {
-    const els = panel.printElements ?? [];
-    const rects = els.map((el) => ({
-      left: Number(el.options.left) || 0,
-      top: Number(el.options.top) || 0,
-      width: Number(el.options.width) || 0,
-      height: Number(el.options.height) || 0,
-    }));
-    const W = panel.width;
-    const H = panel.height;
-    // 顺时针：新纸张 W'=H, H'=W（纸张宽高仍以 mm 存回 panel）。
-    // 元素 left/top/width/height 是 pt 单位，映射必须在 pt 空间进行，
-    // 否则用 mm 数值（如 A4 的 297）去减 pt 坐标，元素会被算到 1/2.83 的错误位置。
-    const Hpt = mmToPt(H);
-    const toRects = rects.map((r) => ({
-      left: Hpt - (r.top + r.height),
-      top: r.left,
-      width: r.height,
-      height: r.width,
-    }));
-    this.from = { width: W, height: H, rects };
-    this.to = { width: H, height: W, rects: toRects };
+    this.from = { width: panel.width, height: panel.height, rotate: panel.rotate };
+    this.to = {
+      width: panel.height,
+      height: panel.width,
+      rotate: !panel.rotate,
+    };
   }
 
-  private apply(state: { width: number; height: number; rects: Rect[] }): void {
+  private apply(state: { width: number; height: number; rotate?: boolean }): void {
     this.panel.width = state.width;
     this.panel.height = state.height;
-    (this.panel.printElements ?? []).forEach((el, i) => {
-      const r = state.rects[i];
-      if (!r) return;
-      el.options.left = r.left;
-      el.options.top = r.top;
-      el.options.width = r.width;
-      el.options.height = r.height;
-    });
+    this.panel.rotate = state.rotate;
   }
 
   do(): void { this.apply(this.to); }

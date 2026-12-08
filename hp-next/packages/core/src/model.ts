@@ -29,6 +29,8 @@ export interface LegacyPanel {
   width: number;
   /** mm */
   height: number;
+  /** 纸张旋转标志（对齐旧引擎 panel.rotate）：打印时整页旋转 90°，设计态元素坐标不变 */
+  rotate?: boolean;
   /** pt，纸张上边距（可打印区域起点） */
   paperHeader?: number;
   /** pt，纸张下边距（可打印区域终点） */

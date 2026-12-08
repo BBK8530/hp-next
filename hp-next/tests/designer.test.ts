@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import {
   defaultRegistry,
   defineElement,
-  mmToPt,
   type LegacyTemplate,
 } from '@hp/core';
 import '@hp/elements';
@@ -375,26 +374,34 @@ describe('O2 纸张命令', () => {
     expect([panel.width, panel.height]).toEqual([210, 297]);
   });
 
-  it('RotatePaperCommand 交换宽高并重排元素，撤销完全还原', () => {
+  it('RotatePaperCommand 对齐旧引擎：交换宽高 + 切换 rotate，元素坐标不动', () => {
     const { doc, stack } = makeDoc();
     const panel = doc.panelAt(0)!;
     const el = { options: { left: 10, top: 20, width: 100, height: 40 }, printElementType: { type: 'text' } };
     panel.printElements = [el];
-    const before = { left: 10, top: 20, width: 100, height: 40 };
+    const before = { left: el.options.left, top: el.options.top, width: el.options.width, height: el.options.height };
     stack.execute(new RotatePaperCommand(doc, panel));
     expect([panel.width, panel.height]).toEqual([297, 210]);
-    // 元素坐标是 pt，纸张 H 是 mm，映射必须在 pt 空间：
-    // x'=mmToPt(297)-(20+40)=841.89-60≈781.89, y'=x=10, w'=40, h'=100
-    expect(el.options.left).toBeCloseTo(mmToPt(297) - 60, 2);
-    expect(el.options.top).toBe(10);
-    expect(el.options.width).toBe(40);
-    expect(el.options.height).toBe(100);
-    stack.undo();
-    expect([panel.width, panel.height]).toEqual([210, 297]);
+    expect(panel.rotate).toBe(true);
+    // 旧引擎 rotatePaper 不重排元素，元素相对纸张位置由打印时整页旋转实现
     expect(el.options.left).toBe(before.left);
     expect(el.options.top).toBe(before.top);
     expect(el.options.width).toBe(before.width);
     expect(el.options.height).toBe(before.height);
+    stack.undo();
+    expect([panel.width, panel.height]).toEqual([210, 297]);
+    expect(panel.rotate).toBeUndefined();
+    expect(el.options.left).toBe(before.left);
+    expect(el.options.top).toBe(before.top);
+  });
+
+  it('RotatePaperCommand 连续旋转两次回到原状（含 rotate 标志）', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    stack.execute(new RotatePaperCommand(doc, panel));
+    stack.execute(new RotatePaperCommand(doc, panel));
+    expect([panel.width, panel.height]).toEqual([210, 297]);
+    expect(panel.rotate).toBe(false);
   });
 });
 
