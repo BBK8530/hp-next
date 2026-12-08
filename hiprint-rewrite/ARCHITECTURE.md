@@ -310,14 +310,18 @@ for each panel（按 index 顺序）:
 | 单行文本宽度 | `TextMeasurer.width` | `CanvasMeasurer`（canvas.measureText） | `ApproxMeasurer`（按字符类别估） | 折行决策 |
 | 任意 HTML 高度 | `HtmlMeasurer.height` | `DomHtmlMeasurer`（离屏容器 + `getBoundingClientRect`） | `TextHtmlMeasurer`（剥标签后折行累加） | `renderFormatter` / 组头组尾 |
 | 表格逐行高度 | `HtmlMeasurer.rowHeights` | 同上，量 `tbody > tr` | 无（退回行估算） | 表格分页 |
-| 自然行高 | `HtmlMeasurer.lineHeight` | 量 `line-height:normal` 的实测值 | `字号 × 1.4` | 表格 / 长文本 |
+| 默认行高比例 | `LINE_RATIO = 9.75/9` | 与 print-lock.css 一致，不量 | 同一个常量 | 表格 / 文本 / 长文本 / `HtmlMeasurer.height` |
 
 两条必须守住的细节，都是踩过的坑：
 
 1. **量的是最终要输出的那版 HTML**。给一个"剥掉 `height` 的版本"去量，`height:100%` 一类的内容会塌成一行，
    量出个假值 —— 而 td 的 `height` 在表格布局里本来就是最小值，量出来正是 `max(声明, 内容)`。
-2. **不要写死浏览器能算的常量**。行高、默认字号都曾被写成倍数/固定值（1.35、9pt），
-   单看每个数字都合理，累积到 36 行就是整页错位。现在由 `DomHtmlMeasurer` 量、Node 才退估算。
+2. **常量必须来自「真实输出的那个媒体」**。行高、默认字号都曾被写成拍脑袋的倍数/固定值
+   （1.35、8pt、12pt）：8pt 是自己编的；12pt 是照 **screen** 下的继承值反推的 ——
+   而用户拿到的纸面是 **print** 媒体下的 9pt / 9.75pt / `td{height:18pt}`。
+   现在默认值统一取 `LINE_RATIO` 与 9pt，且 `npm run golden:*` 整条链路都跑在 print 下。
+   注意反面教训：后来试过「量 `normal` 的自然行高」，量出 12.8pt，比旧引擎的 9.75pt 还偏 ——
+   **别用「量出来的」替代「旧引擎写死的」，两者口径不同。**
 
 ---
 
