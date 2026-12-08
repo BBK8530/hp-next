@@ -56,7 +56,7 @@
 | 纸张预设（A3/A4/A5/B3/B4/B5） | demo `5-10` `paperTypes` | ✅ | 工具栏纸张下拉 + `applyPaperPreset()`（`PAPER_PRESETS`） |
 | 自定义纸张宽高 | demo `11-25` `setPaper(w,h)` | ✅ | `setPaper(w,h)` 写 `panels[0]`（`SetPaperCommand`，可撤销） |
 | 旋转纸张 | demo `39`, bundle `10033` `rotatePaper()` | ✅ | `rotatePaper()` 交换宽高 + 切换 `panel.rotate`，**元素坐标不动**；原版打印/PDF 也不消费 rotate，我们按同样语义透传 |
-| 页眉线 / 页脚线 | bundle `8597/8605` `createHeaderLine/createFooterLine` | ✅ | 设计态按 `paperHeader/paperFooter` 显示虚线辅助线；不进模板元素、不进打印 DOM |
+| 页眉线 / 页脚线 | bundle `8597/8605` `createHeaderLine/createFooterLine` + `8653` `dragHeadLineOrFootLine` | ✅ | 设计态按 `paperHeader/paperFooter` 显示虚线辅助线，**可垂直拖动回写**（axis:'v'/moveUnit:'pt'，页眉钳 `[0,footer-10]`、页脚钳 `≥header+10`，走命令栈可撤销）；不进模板元素、不进打印 DOM |
 | 页码双击编辑 | bundle `8631` `dblclick.hiprint` | ✅ | 自动页码占位：单击打开页面设置，双击切换隐藏；页面设置可编辑格式/位置/是否跨页连续 |
 | 清空画布 | demo `43-54` `clearPaper()` → `hiprintTemplate.clear()` | ✅ | 工具栏"清空" + `clear()`，走 `ReplaceDocumentCommand` 可撤销 |
 | 水印（设计态/打印态） | bundle `8631` `createWaterMark` | ✅ | 打印/渲染层已有；设计态复用 `watermarkHtml()` 显示同一图层，页面设置可编辑内容/角度/平铺/颜色/时间戳 |
@@ -149,8 +149,8 @@
 > P1 是"从能用走向好用"，P2 是"生态与工程化"。
 >
 > **实施状态（2026-12-08）**：O1~O10 全部完成并提交；O11 经评估不在设计器层落地，
-> 理由见下表。验证：270 单测全绿、`tools/designer-enhanced.mjs` 22 项端到端全绿、
-> 多页/页面装饰/拖拽开关三套端到端全绿、golden 可比样本坐标误差 0。
+> 理由见下表。验证：274 单测全绿、`tools/designer-enhanced.mjs` 22 项端到端全绿、
+> 多页/页面装饰/拖拽开关/页眉页脚线拖动四套端到端全绿、golden 可比样本坐标误差 0。
 
 ### P0 —— ✅ 已完成
 

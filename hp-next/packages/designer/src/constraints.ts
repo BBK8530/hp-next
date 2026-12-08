@@ -44,3 +44,24 @@ export function settleRect(
   if (allowOutOfBounds) return rect;
   return withinPaper(rect, panel) ? rect : { ...from };
 }
+
+/**
+ * 页眉线 / 页脚线拖动后的落点钳制（对齐旧引擎 bundle 8597-8612 的回调）：
+ *   - 页眉：n >= paperFooter 时 n = paperFooter - 10；再钳到 >= 0
+ *   - 页脚：n <= paperHeader 时 n = paperHeader + 10（原版无上限）
+ * 两条线始终保留至少 10pt 的内容区间；未设置的另一条用纸张高度作参照。
+ */
+export function clampLineTop(
+  which: 'header' | 'footer',
+  value: number,
+  panel: LegacyPanel,
+): number {
+  const pageH = mmToPt(panel.height ?? 297);
+  const header = typeof panel.paperHeader === 'number' ? panel.paperHeader : 0;
+  const footer = typeof panel.paperFooter === 'number' ? panel.paperFooter : pageH;
+  if (which === 'header') {
+    const n = value >= footer ? footer - 10 : value;
+    return n >= 0 ? n : 0;
+  }
+  return value <= header ? header + 10 : value;
+}

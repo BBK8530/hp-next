@@ -32,7 +32,7 @@ import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, type GuideLine } from './viewport.js';
-import { isDraggable, settleRect } from './constraints.js';
+import { clampLineTop, isDraggable, settleRect } from './constraints.js';
 
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
@@ -86,6 +86,15 @@ interface MarqueeState {
   additive: boolean;
 }
 
+/** 页眉/页脚线拖动状态（只垂直拖动，单位 pt） */
+interface LineDragState {
+  which: 'header' | 'footer';
+  from: number;
+  current: number;
+  startY: number;
+  pageRect: DOMRect;
+}
+
 export class DesignerCanvas {
   readonly el: HTMLDivElement;
   /** 多页缩略条：所有面板同屏可见，点缩略图切页 */
@@ -103,6 +112,7 @@ export class DesignerCanvas {
   private selection: ElementHandle[] = [];
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
+  private lineDrag: LineDragState | null = null;
   private panelIndex: number;
   /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
   private showGrid = false;
@@ -481,6 +491,31 @@ export class DesignerCanvas {
       this.addElement(type, pt.x, pt.y);
     });
 
+    // 页眉/页脚线：垂直拖动回写 paperHeader / paperFooter（对齐旧引擎 axis:'v' + moveUnit:'pt'）
+    const bindLine = (el: HTMLDivElement, which: 'header' | 'footer') => {
+      el.addEventListener('mousedown', (e) => {
+        const panel = this.doc.panelAt(this.panelIndex);
+        if (!panel) return;
+        const key = which === 'header' ? 'paperHeader' : 'paperFooter';
+        const fallback = which === 'header' ? 0 : mmToPt(panel.height ?? 297);
+        const from = typeof (panel as unknown as Record<string, unknown>)[key] === 'number'
+          ? (panel as unknown as Record<string, unknown>)[key] as number
+          : fallback;
+        this.lineDrag = {
+          which,
+          from,
+          current: from,
+          startY: this.clientToPt(e.clientX, e.clientY).y,
+          pageRect: this.pageEl.getBoundingClientRect(),
+        };
+        el.classList.add('is-dragging');
+        e.stopPropagation();
+        e.preventDefault();
+      });
+    };
+    bindLine(this.headerLineEl, 'header');
+    bindLine(this.footerLineEl, 'footer');
+
     // 点击画布空白处取消选中 + 拖拽框选起点。
     // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会穿透
     // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
@@ -583,6 +618,17 @@ export class DesignerCanvas {
       this.drawMarquee(this.marquee.start, cur);
       return;
     }
+    // 页眉/页脚线：只取垂直位移，钳制后更新 DOM 预览（不走元素吸附）
+    if (this.lineDrag) {
+      const panel = this.doc.panelAt(this.panelIndex);
+      if (!panel) return;
+      const curY = this.clientToPt(e.clientX, e.clientY, this.lineDrag.pageRect).y;
+      const raw = snapHalf(this.lineDrag.from + (curY - this.lineDrag.startY));
+      this.lineDrag.current = clampLineTop(this.lineDrag.which, raw, panel);
+      const el = this.lineDrag.which === 'header' ? this.headerLineEl : this.footerLineEl;
+      el.style.top = `${this.lineDrag.current}pt`;
+      return;
+    }
     if (!this.drag) return;
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) return;
@@ -677,6 +723,21 @@ export class DesignerCanvas {
       }
       this.marquee = null;
       this.drawOverlay();
+      return;
+    }
+    // 页眉/页脚线落定：一条 SetPanelOptionsCommand，进入 Undo 栈
+    if (this.lineDrag) {
+      const { which, from, current } = this.lineDrag;
+      this.lineDrag = null;
+      (which === 'header' ? this.headerLineEl : this.footerLineEl).classList.remove('is-dragging');
+      if (current !== from) {
+        const panel = this.doc.panelAt(this.panelIndex);
+        if (panel) {
+          this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
+            [which === 'header' ? 'paperHeader' : 'paperFooter']: current,
+          }));
+        }
+      }
       return;
     }
     if (!this.drag) return;
@@ -956,7 +1017,11 @@ export const DESIGNER_CSS = `
 .hp-designer-ruler-box { display: grid; grid-template-columns: 16pt auto; grid-template-rows: 16pt auto; }
 .hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
-.hp-designer-printline { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1px dashed rgba(180,120,120,.7); pointer-events: none; }
+.hp-designer-printline { position: absolute; left: 0; right: 0; height: 7pt; box-sizing: border-box; z-index: 1;
+  border-top: 1px dashed rgba(180,120,120,.7); pointer-events: auto; cursor: ns-resize; }
+.hp-designer-printline:hover, .hp-designer-printline.is-dragging { border-top: 1.5pt solid #d04b4b;
+  background: rgba(208,75,75,.05); }
+.hp-designer-printline.is-dragging { z-index: 5; }
 .hp-designer-watermark { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .hp-designer-pagenum { position: absolute; z-index: 4; width: 80pt; height: 14pt; font-size: 9pt; color: #4b5563;
   cursor: pointer; user-select: none; pointer-events: auto; }

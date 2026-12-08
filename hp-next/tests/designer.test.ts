@@ -32,6 +32,7 @@ import {
   isDraggable,
   withinPaper,
   settleRect,
+  clampLineTop,
   SetColumnOptionCommand,
   SetColumnsCommand,
   COLUMN_PROPS_SCHEMA,
@@ -794,5 +795,43 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     const tpl: LegacyTemplate = { panels: [{ width: 210, height: 297 }] };
     const doc = new DesignerDocument({ container: null as never, template: tpl, willOutOfBounds: false }, defaultRegistry);
     expect(doc.willOutOfBounds).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 页眉线 / 页脚线拖动落点钳制（对齐原版 bundle 8597-8612）
+// ---------------------------------------------------------------------------
+describe('页眉/页脚线拖动钳制', () => {
+  const panel = { width: 210, height: 297, paperHeader: 49.5, paperFooter: 780 };
+
+  it('页眉线：正常落点原样返回，<0 钳到 0，>=页脚 钳到 footer-10', () => {
+    expect(clampLineTop('header', 60, panel)).toBe(60);
+    expect(clampLineTop('header', -5, panel)).toBe(0);
+    expect(clampLineTop('header', 0, panel)).toBe(0);
+    expect(clampLineTop('header', 780, panel)).toBe(770);
+    expect(clampLineTop('header', 900, panel)).toBe(770);
+  });
+
+  it('页脚线：正常落点原样返回，<=页眉 钳到 header+10', () => {
+    expect(clampLineTop('footer', 750, panel)).toBe(750);
+    expect(clampLineTop('footer', 49.5, panel)).toBe(59.5);
+    expect(clampLineTop('footer', 0, panel)).toBe(59.5);
+  });
+
+  it('两线依次落盘后仍保留 >=10pt 内容区间', () => {
+    // 页眉先拖到页脚下方 → 钳到 footer-10 并落盘
+    const header = clampLineTop('header', 1000, panel);
+    const moved = { ...panel, paperHeader: header };
+    // 页脚随后拖到页眉处 → 用更新后的 paperHeader 钳到 +10
+    const footer = clampLineTop('footer', header, moved);
+    expect(footer - header).toBeGreaterThanOrEqual(10);
+  });
+
+  it('缺省字段用纸张高度作参照', () => {
+    const bare = { width: 210, height: 297 };
+    // paperFooter 未设置 → 用纸高 841.89pt 作参照
+    expect(clampLineTop('header', 900, bare)).toBeCloseTo(841.89 - 10, 1);
+    // paperHeader 未设置 → 0 作参照
+    expect(clampLineTop('footer', -5, bare)).toBe(10);
   });
 });
