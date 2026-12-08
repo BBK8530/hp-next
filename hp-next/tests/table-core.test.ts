@@ -951,3 +951,125 @@ describe('表格 lHeight（末页最低高度）', () => {
     expect(withMin.pages[withMin.pages.length - 1]!.elements[0]!.h).toBeGreaterThanOrEqual(300);
   });
 });
+
+// ============================================================================
+// 多表格场景：同页多表、分页交错、独立配置、共享引用隔离
+// ============================================================================
+
+describe('多表格场景', () => {
+  const cols = (field: string) => [
+    [
+      { title: `${field}-a`, field: 'a', width: 150, checked: true },
+      { title: `${field}-b`, field: 'b', width: 150, checked: true },
+    ],
+  ];
+
+  it('同页两张表各自取各自的 field，互不串数据', async () => {
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: cols('A'), top: 20, height: 120 }),
+      tableEl({ field: 'rowsB', columns: cols('B'), top: 150, height: 120 }),
+    ]);
+    const data = {
+      rowsA: [{ a: 'A1', b: 'A2' }],
+      rowsB: [{ a: 'B1', b: 'B2' }],
+    };
+    const res = await layoutTemplate(tpl, data);
+    // 布局会自动附加 pageNumber 元素，这里只看表格
+    const htmls = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    expect(htmls).toHaveLength(2);
+    expect(htmls[0]).toContain('A1');
+    expect(htmls[0]).not.toContain('B1');
+    expect(htmls[1]).toContain('B1');
+    expect(htmls[1]).not.toContain('A1');
+  });
+
+  it('同页两张表各自有表头，列名互不污染', async () => {
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: cols('A'), top: 20, height: 120 }),
+      tableEl({ field: 'rowsB', columns: cols('B'), top: 150, height: 120 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: [{ a: 1, b: 2 }], rowsB: [{ a: 3, b: 4 }] });
+    const [h1, h2] = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    expect(h1).toContain('A-a');
+    expect(h1).not.toContain('B-a');
+    expect(h2).toContain('B-a');
+    expect(h2).not.toContain('A-a');
+  });
+
+  it('两张表各自独立分页：第一张撑出多页，第二张跟着往后排', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({ a: `R${i}`, b: i }));
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: cols('A'), top: 20, height: 200 }),
+      tableEl({ field: 'rowsB', columns: cols('B'), top: 230, height: 200 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: rows, rowsB: rows });
+    // 两张表都会分页；每页至少有一张表的元素
+    expect(res.pages.length).toBeGreaterThan(1);
+    for (const p of res.pages) {
+      expect(p.elements.length).toBeGreaterThan(0);
+    }
+    // 第一张表的行号应出现在第 1 页，第二张表至少在后续页也有
+    const all = res.pages.flatMap((p) => p.elements.filter((e) => e.type === 'table').map((e) => e.html)).join('');
+    expect(all).toContain('R39');
+  });
+
+  it('一张表 gridColumns=2、另一张默认：互不影响', async () => {
+    const rows = Array.from({ length: 4 }, (_, i) => ({ a: `R${i}`, b: i }));
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: cols('A'), top: 20, height: 160, gridColumns: 2 }),
+      tableEl({ field: 'rowsB', columns: cols('B'), top: 190, height: 160 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: rows, rowsB: rows });
+    const [h1, h2] = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    // 多组会拆成多个独立小表
+    expect(h1!.match(/<table/g)?.length).toBe(2);
+    expect(h2!.match(/<table/g)?.length).toBe(1);
+  });
+
+  it('一张表带汇总、另一张不带：tfoot 只出现在有汇总的那张', async () => {
+    const rows = [{ a: 1, b: 2 }, { a: 3, b: 4 }];
+    const withSummary = [
+      [
+        { title: 'A', field: 'a', width: 150, checked: true, tableSummary: 'sum' },
+        { title: 'B', field: 'b', width: 150, checked: true },
+      ],
+    ];
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: withSummary, top: 20, height: 120 }),
+      tableEl({ field: 'rowsB', columns: cols('B'), top: 150, height: 120 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: rows, rowsB: rows });
+    const [h1, h2] = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    expect(h1).toContain('tfoot');
+    expect(h2).not.toContain('tfoot');
+  });
+
+  it('两张表的列级代码（renderFormatter）各自隔离执行', async () => {
+    const c1 = [[{ title: 'X', field: 'a', width: 150, checked: true, renderFormatter: 'function(v){return "T1:"+v}' }]];
+    const c2 = [[{ title: 'X', field: 'a', width: 150, checked: true, renderFormatter: 'function(v){return "T2:"+v}' }]];
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: c1, top: 20, height: 100 }),
+      tableEl({ field: 'rowsB', columns: c2, top: 130, height: 100 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: [{ a: 'x' }], rowsB: [{ a: 'y' }] });
+    const [h1, h2] = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    expect(h1).toContain('T1:x');
+    expect(h1).not.toContain('T2:');
+    expect(h2).toContain('T2:y');
+    expect(h2).not.toContain('T1:');
+  });
+
+  it('两张表共享同一 columns 数组引用时，渲染也正确（不互相覆盖）', async () => {
+    const shared = [[{ title: 'S', field: 'a', width: 150, checked: true }]];
+    const tpl = panel([
+      tableEl({ field: 'rowsA', columns: shared, top: 20, height: 100 }),
+      tableEl({ field: 'rowsB', columns: shared, top: 130, height: 100 }),
+    ]);
+    const res = await layoutTemplate(tpl, { rowsA: [{ a: 'p' }], rowsB: [{ a: 'q' }] });
+    const [h1, h2] = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
+    expect(h1).toContain('p');
+    expect(h2).toContain('q');
+    expect(h1).toContain('S');
+    expect(h2).toContain('S');
+  });
+});

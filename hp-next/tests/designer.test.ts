@@ -603,3 +603,74 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
     }
   });
 });
+
+// ============================================================================
+// 多表格场景：列对象隔离、复制不共享引用、列属性互不污染
+// ============================================================================
+
+describe('多表格场景（设计器侧）', () => {
+  const mkTable = (left: number, fieldPrefix: string) => ({
+    options: {
+      left, top: 0, width: 200, height: 100, field: `${fieldPrefix}Rows`,
+      columns: [
+        { title: `${fieldPrefix}1`, field: 'c1', checked: true },
+        { title: `${fieldPrefix}2`, field: 'c2', checked: true },
+      ],
+    },
+    printElementType: { type: 'table' },
+  });
+
+  it('两张表的列对象彼此独立：改 A 列不影响 B 列', () => {
+    const { doc, stack } = makeDoc();
+    const tA = mkTable(0, 'A');
+    const tB = mkTable(300, 'B');
+    doc.panelAt(0)!.printElements = [tA, tB];
+    const colA = (tA.options.columns as Record<string, unknown>[])[0]!;
+    const colB = (tB.options.columns as Record<string, unknown>[])[0]!;
+    expect(colA).not.toBe(colB);
+
+    stack.execute(new SetColumnOptionCommand(doc, tA, colA, 'align', undefined, 'center'));
+    expect(colA.align).toBe('center');
+    expect(colB.align).toBeUndefined();
+    expect(tB.options.columns).toHaveLength(2);
+  });
+
+  it('SetColumnsCommand 改 A 表列结构不碰 B 表', () => {
+    const { doc, stack } = makeDoc();
+    const tA = mkTable(0, 'A');
+    const tB = mkTable(300, 'B');
+    doc.panelAt(0)!.printElements = [tA, tB];
+    const fromA = tA.options.columns as Record<string, unknown>[];
+    stack.execute(new SetColumnsCommand(doc, tA, fromA, [fromA[0]!]));
+    expect(tA.options.columns).toHaveLength(1);
+    expect(tB.options.columns).toHaveLength(2);
+  });
+
+  it('复制粘贴表格：新表的列与源表不共享引用', () => {
+    const { doc, stack } = makeDoc();
+    const tA = mkTable(0, 'A');
+    const panel = doc.panelAt(0)!;
+    panel.printElements = [tA];
+    stack.execute(new CopyElementsCommand(doc, panel, [tA]));
+    expect(panel.printElements).toHaveLength(2);
+    const tB = panel.printElements![1]!;
+    const colA = (tA.options.columns as Record<string, unknown>[])[0]!;
+    const colB = (tB.options.columns as Record<string, unknown>[])[0]!;
+    expect(colB).not.toBe(colA);
+    // 改副本的列不影响原件
+    (colB as Record<string, unknown>).title = 'B改';
+    expect(colA.title).toBe('A1');
+  });
+
+  it('两张表各自的 field 独立（多表格常见配置）', () => {
+    const { doc } = makeDoc();
+    const tA = mkTable(0, 'A');
+    const tB = mkTable(300, 'B');
+    doc.panelAt(0)!.printElements = [tA, tB];
+    expect(tA.options.field).toBe('ARows');
+    expect(tB.options.field).toBe('BRows');
+    // 列绑定字段也独立
+    expect((tA.options.columns as Record<string, unknown>[])[0]!.field).toBe('c1');
+    expect((tB.options.columns as Record<string, unknown>[])[0]!.title).toBe('B1');
+  });
+});
