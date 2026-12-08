@@ -331,21 +331,29 @@ export class DesignerCanvas {
       this.addElement(type, pt.x, pt.y);
     });
 
-    // 选中 + 拖动起点；Ctrl/⌘ 点选加入/移出多选
+    // 点击画布空白处取消选中 + 拖拽框选起点。
+    // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会穿透
+    // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
+    this.pageEl.addEventListener('mousedown', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-key]') || t.closest('[data-h]')) return; // 元素/手柄由各自逻辑处理
+      const additive = e.ctrlKey || e.metaKey;
+      if (!additive) this.select(null); // 点空白：无修饰键取消选中
+      this.marquee = {
+        start: this.clientToPt(e.clientX, e.clientY),
+        pageRect: this.pageEl.getBoundingClientRect(),
+        additive,
+      };
+      e.preventDefault();
+    });
+
+    // 选中 + 拖动起点；Ctrl/⌘ 点选加入/移出多选。
+    // 注意：layerEl 是 pointer-events:none，这里只会因点击 .hp-el（pointer-events:auto）
+    // 而触发；空白点击/框选起点已在 pageEl 的 mousedown 里统一处理。
     this.layerEl.addEventListener('mousedown', (e) => {
       const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
       const additive = e.ctrlKey || e.metaKey;
-      if (!target) {
-        // 点空白：无修饰键则清空选中，并开始框选
-        if (!additive) this.select(null);
-        this.marquee = {
-          start: this.clientToPt(e.clientX, e.clientY),
-          pageRect: this.pageEl.getBoundingClientRect(),
-          additive,
-        };
-        e.preventDefault();
-        return;
-      }
+      if (!target) return;
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
       this.select(handle, additive);
