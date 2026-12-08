@@ -1,0 +1,730 @@
+{
+  "id": "two-tables",
+  "name": "上下两表格（跨页）",
+  "desc": "验收场景：上下两个表格跨多页，验证表头重复、序号续接、合计行只在末页",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "width": 210,
+        "height": 297,
+        "paperHeader": 0,
+        "paperFooter": 780,
+        "printElements": [
+          {
+            "options": {
+              "left": 20,
+              "top": 24,
+              "width": 555,
+              "height": 24,
+              "title": "入库明细",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "textAlign": "center"
+            },
+            "printElementType": {
+              "type": "text",
+              "title": "标题"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 56,
+              "width": 555,
+              "height": 700,
+              "field": "inbound",
+              "fontSize": 9,
+              "cellPadding": 1.5,
+              "tableHeaderRepeat": "true",
+              "columns": [
+                [
+                  {
+                    "title": "序号",
+                    "field": "seq",
+                    "width": 45,
+                    "align": "center",
+                    "checked": true,
+                    "tableTextType": "sequence"
+                  },
+                  {
+                    "title": "物料编码",
+                    "field": "code",
+                    "width": 110,
+                    "align": "center",
+                    "checked": true
+                  },
+                  {
+                    "title": "物料名称",
+                    "field": "name",
+                    "width": 160,
+                    "checked": true
+                  },
+                  {
+                    "title": "规格",
+                    "field": "spec",
+                    "width": 100,
+                    "checked": true
+                  },
+                  {
+                    "title": "数量",
+                    "field": "qty",
+                    "width": 70,
+                    "align": "right",
+                    "checked": true,
+                    "tableSummary": "sum"
+                  },
+                  {
+                    "title": "单位",
+                    "field": "unit",
+                    "width": 70,
+                    "align": "center",
+                    "checked": true
+                  }
+                ]
+              ]
+            },
+            "printElementType": {
+              "type": "table",
+              "title": "入库明细表"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 300,
+              "width": 555,
+              "height": 24,
+              "title": "出库明细",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "textAlign": "center"
+            },
+            "printElementType": {
+              "type": "text",
+              "title": "标题"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 332,
+              "width": 555,
+              "height": 500,
+              "field": "outbound",
+              "fontSize": 9,
+              "cellPadding": 1.5,
+              "tableHeaderRepeat": "true",
+              "tableHeaderBackground": "#e8eef7",
+              "columns": [
+                [
+                  {
+                    "title": "序号",
+                    "field": "seq",
+                    "width": 45,
+                    "align": "center",
+                    "checked": true,
+                    "tableTextType": "sequence"
+                  },
+                  {
+                    "title": "出库单号",
+                    "field": "orderNo",
+                    "width": 130,
+                    "align": "center",
+                    "checked": true
+                  },
+                  {
+                    "title": "物料名称",
+                    "field": "name",
+                    "width": 160,
+                    "checked": true
+                  },
+                  {
+                    "title": "数量",
+                    "field": "qty",
+                    "width": 70,
+                    "align": "right",
+                    "checked": true,
+                    "tableSummary": "sum"
+                  },
+                  {
+                    "title": "经手人",
+                    "field": "handler",
+                    "width": 80,
+                    "align": "center",
+                    "checked": true
+                  },
+                  {
+                    "title": "备注",
+                    "field": "note",
+                    "width": 70,
+                    "align": "center",
+                    "checked": true
+                  }
+                ]
+              ]
+            },
+            "printElementType": {
+              "type": "table",
+              "title": "出库明细表"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 760,
+              "width": 555,
+              "height": 18,
+              "format": "第 {{pageNumber}} 页 / 共 {{totalPages}} 页",
+              "fontSize": 8,
+              "textAlign": "right",
+              "color": "#666666"
+            },
+            "printElementType": {
+              "type": "pageNumber",
+              "title": "页码"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "printData": {
+    "inbound": [
+      {
+        "code": "MAT-2024-0011",
+        "name": "冷轧钢板 1.2mm",
+        "spec": "1250×2500",
+        "qty": 122,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0012",
+        "name": "热轧卷板 2.0mm",
+        "spec": "1500×C",
+        "qty": 33,
+        "unit": "吨"
+      },
+      {
+        "code": "MAT-2024-0013",
+        "name": "镀锌钢管 DN25",
+        "spec": "6m/根",
+        "qty": 289,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0014",
+        "name": "不锈钢板 304 1.5mm",
+        "spec": "1000×2000",
+        "qty": 258,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0015",
+        "name": "角钢 50×50×5",
+        "spec": "6m/根",
+        "qty": 236,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0016",
+        "name": "铝合金型材 6063",
+        "spec": "6m/根",
+        "qty": 150,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0017",
+        "name": "铜排 TMY-40×4",
+        "spec": "4m/根",
+        "qty": 112,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0018",
+        "name": "冷轧钢板 2.0mm",
+        "spec": "1250×2500",
+        "qty": 97,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0019",
+        "name": "花纹钢板 4mm",
+        "spec": "1260×6000",
+        "qty": 440,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0020",
+        "name": "无缝钢管 DN50",
+        "spec": "6m/根",
+        "qty": 40,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0021",
+        "name": "镀锌板 0.8mm",
+        "spec": "1000×2000",
+        "qty": 38,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0022",
+        "name": "工字钢 16#",
+        "spec": "9m/根",
+        "qty": 103,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0023",
+        "name": "槽钢 12#",
+        "spec": "9m/根",
+        "qty": 231,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0024",
+        "name": "H型钢 200×100",
+        "spec": "12m/根",
+        "qty": 246,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0025",
+        "name": "铝板 5052 2mm",
+        "spec": "1250×2500",
+        "qty": 35,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0026",
+        "name": "冷轧钢板 1.2mm",
+        "spec": "1250×2500",
+        "qty": 211,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0027",
+        "name": "热轧卷板 2.0mm",
+        "spec": "1500×C",
+        "qty": 437,
+        "unit": "吨"
+      },
+      {
+        "code": "MAT-2024-0028",
+        "name": "镀锌钢管 DN25",
+        "spec": "6m/根",
+        "qty": 233,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0029",
+        "name": "不锈钢板 304 1.5mm",
+        "spec": "1000×2000",
+        "qty": 467,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0030",
+        "name": "角钢 50×50×5",
+        "spec": "6m/根",
+        "qty": 292,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0031",
+        "name": "铝合金型材 6063",
+        "spec": "6m/根",
+        "qty": 14,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0032",
+        "name": "铜排 TMY-40×4",
+        "spec": "4m/根",
+        "qty": 171,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0033",
+        "name": "冷轧钢板 2.0mm",
+        "spec": "1250×2500",
+        "qty": 440,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0034",
+        "name": "花纹钢板 4mm",
+        "spec": "1260×6000",
+        "qty": 356,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0035",
+        "name": "无缝钢管 DN50",
+        "spec": "6m/根",
+        "qty": 292,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0036",
+        "name": "镀锌板 0.8mm",
+        "spec": "1000×2000",
+        "qty": 167,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0037",
+        "name": "工字钢 16#",
+        "spec": "9m/根",
+        "qty": 228,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0038",
+        "name": "槽钢 12#",
+        "spec": "9m/根",
+        "qty": 352,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0039",
+        "name": "H型钢 200×100",
+        "spec": "12m/根",
+        "qty": 112,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0040",
+        "name": "铝板 5052 2mm",
+        "spec": "1250×2500",
+        "qty": 102,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0041",
+        "name": "冷轧钢板 1.2mm",
+        "spec": "1250×2500",
+        "qty": 397,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0042",
+        "name": "热轧卷板 2.0mm",
+        "spec": "1500×C",
+        "qty": 107,
+        "unit": "吨"
+      },
+      {
+        "code": "MAT-2024-0043",
+        "name": "镀锌钢管 DN25",
+        "spec": "6m/根",
+        "qty": 375,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0044",
+        "name": "不锈钢板 304 1.5mm",
+        "spec": "1000×2000",
+        "qty": 360,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0045",
+        "name": "角钢 50×50×5",
+        "spec": "6m/根",
+        "qty": 278,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0046",
+        "name": "铝合金型材 6063",
+        "spec": "6m/根",
+        "qty": 52,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0047",
+        "name": "铜排 TMY-40×4",
+        "spec": "4m/根",
+        "qty": 478,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0048",
+        "name": "冷轧钢板 2.0mm",
+        "spec": "1250×2500",
+        "qty": 135,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0049",
+        "name": "花纹钢板 4mm",
+        "spec": "1260×6000",
+        "qty": 395,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0050",
+        "name": "无缝钢管 DN50",
+        "spec": "6m/根",
+        "qty": 88,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0051",
+        "name": "镀锌板 0.8mm",
+        "spec": "1000×2000",
+        "qty": 308,
+        "unit": "张"
+      },
+      {
+        "code": "MAT-2024-0052",
+        "name": "工字钢 16#",
+        "spec": "9m/根",
+        "qty": 378,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0053",
+        "name": "槽钢 12#",
+        "spec": "9m/根",
+        "qty": 204,
+        "unit": "根"
+      },
+      {
+        "code": "MAT-2024-0054",
+        "name": "H型钢 200×100",
+        "spec": "12m/根",
+        "qty": 79,
+        "unit": "根"
+      }
+    ],
+    "outbound": [
+      {
+        "orderNo": "OUT-2024-0501",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 28,
+        "handler": "张伟",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0502",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 121,
+        "handler": "李强",
+        "note": "急件"
+      },
+      {
+        "orderNo": "OUT-2024-0503",
+        "name": "铜排 TMY-40×4",
+        "qty": 153,
+        "handler": "王芳",
+        "note": "分批"
+      },
+      {
+        "orderNo": "OUT-2024-0504",
+        "name": "无缝钢管 DN50",
+        "qty": 45,
+        "handler": "赵磊",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0505",
+        "name": "槽钢 12#",
+        "qty": 124,
+        "handler": "孙丽",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0506",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 56,
+        "handler": "周杰",
+        "note": "补货"
+      },
+      {
+        "orderNo": "OUT-2024-0507",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 199,
+        "handler": "张伟",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0508",
+        "name": "铜排 TMY-40×4",
+        "qty": 147,
+        "handler": "李强",
+        "note": "调拨"
+      },
+      {
+        "orderNo": "OUT-2024-0509",
+        "name": "无缝钢管 DN50",
+        "qty": 237,
+        "handler": "王芳",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0510",
+        "name": "槽钢 12#",
+        "qty": 191,
+        "handler": "赵磊",
+        "note": "急件"
+      },
+      {
+        "orderNo": "OUT-2024-0511",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 88,
+        "handler": "孙丽",
+        "note": "分批"
+      },
+      {
+        "orderNo": "OUT-2024-0512",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 194,
+        "handler": "周杰",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0513",
+        "name": "铜排 TMY-40×4",
+        "qty": 186,
+        "handler": "张伟",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0514",
+        "name": "无缝钢管 DN50",
+        "qty": 112,
+        "handler": "李强",
+        "note": "补货"
+      },
+      {
+        "orderNo": "OUT-2024-0515",
+        "name": "槽钢 12#",
+        "qty": 141,
+        "handler": "王芳",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0516",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 41,
+        "handler": "赵磊",
+        "note": "调拨"
+      },
+      {
+        "orderNo": "OUT-2024-0517",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 92,
+        "handler": "孙丽",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0518",
+        "name": "铜排 TMY-40×4",
+        "qty": 130,
+        "handler": "周杰",
+        "note": "急件"
+      },
+      {
+        "orderNo": "OUT-2024-0519",
+        "name": "无缝钢管 DN50",
+        "qty": 88,
+        "handler": "张伟",
+        "note": "分批"
+      },
+      {
+        "orderNo": "OUT-2024-0520",
+        "name": "槽钢 12#",
+        "qty": 241,
+        "handler": "李强",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0521",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 199,
+        "handler": "王芳",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0522",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 143,
+        "handler": "赵磊",
+        "note": "补货"
+      },
+      {
+        "orderNo": "OUT-2024-0523",
+        "name": "铜排 TMY-40×4",
+        "qty": 117,
+        "handler": "孙丽",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0524",
+        "name": "无缝钢管 DN50",
+        "qty": 171,
+        "handler": "周杰",
+        "note": "调拨"
+      },
+      {
+        "orderNo": "OUT-2024-0525",
+        "name": "槽钢 12#",
+        "qty": 33,
+        "handler": "张伟",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0526",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 122,
+        "handler": "李强",
+        "note": "急件"
+      },
+      {
+        "orderNo": "OUT-2024-0527",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 21,
+        "handler": "王芳",
+        "note": "分批"
+      },
+      {
+        "orderNo": "OUT-2024-0528",
+        "name": "铜排 TMY-40×4",
+        "qty": 166,
+        "handler": "赵磊",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0529",
+        "name": "无缝钢管 DN50",
+        "qty": 210,
+        "handler": "孙丽",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0530",
+        "name": "槽钢 12#",
+        "qty": 142,
+        "handler": "周杰",
+        "note": "补货"
+      },
+      {
+        "orderNo": "OUT-2024-0531",
+        "name": "冷轧钢板 1.2mm",
+        "qty": 38,
+        "handler": "张伟",
+        "note": ""
+      },
+      {
+        "orderNo": "OUT-2024-0532",
+        "name": "不锈钢板 304 1.5mm",
+        "qty": 113,
+        "handler": "李强",
+        "note": "调拨"
+      }
+    ]
+  }
+}
