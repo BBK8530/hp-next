@@ -1,4 +1,4 @@
-import { defineElement, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
+import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -58,11 +58,28 @@ function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0):
 /**
  * 取文本。旧引擎默认会移除每段左侧空白（`0 != leftSpaceRemoved` 就 strip），
  * 只有显式 `false` / `'false'` / `0` 才保留。
- * 未绑定字段时 fallback 到 title（对齐 text 元素：title 未绑字段时就是静态文字内容）。
+ *
+ * 有字段和没字段是两条完全不同的路（旧引擎 `getText(title, value)`）：
+ *
+ * ```js
+ * getField()
+ *   ? (getHideTitle() ? "" : (title ? title + "：" : "")) + 值
+ *   : 标题                     // 没有字段时，title 就是内容，hideTitle 不起作用
+ * ```
+ *
+ * 前缀这一步以前整个漏了：模拟的 6 个业务样本**全部**在纸面上被打出
+ * 「长文本：」，我们一个字都没有 —— 因为模板里长文本几乎都不写 `options.title`，
+ * 标题只存在于 `printElementType.title`（设计器拖进去就是「长文本」），
+ * 而旧引擎 `getTitle() = options.title || printElementType.title`。
+ * 官方样本 template1 的快照里就是 `长文：浙江在线3月29日讯…`。
  */
 function textOf(ctx: RenderContext): string {
-  const raw = ctx.value == null ? String(ctx.options.title ?? '') : String(ctx.value);
-  const keep = ctx.options.leftSpaceRemoved === false || ctx.options.leftSpaceRemoved === 'false' || ctx.options.leftSpaceRemoved === 0;
+  const o = ctx.options;
+  const title = elementTitle(ctx);
+  const bound = typeof o.field === 'string' && o.field.trim() !== '';
+  const body = ctx.value == null ? '' : String(ctx.value);
+  const raw = bound ? (o.hideTitle ? '' : title ? `${title}：` : '') + body : title;
+  const keep = o.leftSpaceRemoved === false || o.leftSpaceRemoved === 'false' || o.leftSpaceRemoved === 0;
   if (keep) return raw;
   return raw
     .split(/\r|\n/)

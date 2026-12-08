@@ -41,6 +41,16 @@ const SUBPIXEL_GUARD = 0.3;
  * 是这条 `height` 把行撑到 18pt。不复刻它，行高会矮 8pt 一行，一页能多装十几行。
  */
 const ROW_MIN = 18;
+/**
+ * 表格外框的盒子高度（pt）。
+ *
+ * 旧引擎的 table 默认带 1px 实线外框（`print-lock.css` 的 `-border-all`），
+ * 在 `border-collapse: collapse` 下这 1px 上下各分一半，整个表格盒子比
+ * 「各行高度之和」高 1px = 0.75pt。我们只画单元格边框、table 本身没有边框，
+ * 盒子就矮这 0.75pt —— 单页表格后面的元素整体上移 0.74pt
+ * （biz-delivery-note 1 张表 0.74pt、biz-edge-dirty 2 张表累计 1.43pt）。
+ */
+const TABLE_FRAME = 0.75;
 
 interface ColDef {
   title?: string;
@@ -128,6 +138,22 @@ interface Metrics {
   headerHeight: number;
   /** 正文最小行高（来自 tableBodyRowHeight） */
   bodyRowMin: number;
+  /**
+   * 显式声明了 `tableBodyRowHeight` 时的**固定**行高（null = 没声明，按内容算）。
+   *
+   * 旧引擎把它当 CSS 强写在 td 上（`td:not([rowspan]) { height: Npt }`），
+   * 内容再高也不撑开 —— 详见 `metricsOf` 里的说明。
+   */
+  bodyRowFixed: number | null;
+  /**
+   * 表尾（tfoot 汇总行）的高度。
+   *
+   * 旧引擎的 tfoot `<td>` 不写 height，靠 print-lock.css 的 `td { height: 18pt }` 兜底 ——
+   * 所以它**不吃** `tableBodyRowHeight`，恒为 `max(18, 一行文字)`。
+   * 我们按 `lineHeight + cellExtra`（9pt 字号下 = 10.55pt）预留，整张表就矮 7.45pt，
+   * 跨页表格后面的元素整体上移（biz-delivery-note 实测 8.19pt）。
+   */
+  footerRow: number;
 }
 
 function metricsOf(
@@ -161,7 +187,32 @@ function metricsOf(
     lineHeight,
     cellExtra,
     headerHeight: perRow * Math.max(1, headerRowCount),
+    /**
+     * 表体行高。
+     *
+     * `bodyRowFixed` 非空表示模板**显式**声明了 `tableBodyRowHeight` —— 此时行高就是它，
+     * 与单元格内容无关。这不是我们发明的口径，旧引擎一行代码：
+     *
+     * ```js
+     * // hiprint.bundle.js:2067
+     * if (tableElement.options.tableBodyRowHeight) {
+     *   n.find('td:not([rowspan])').css('height', tableElement.options.tableBodyRowHeight + 'pt');
+     * }
+     * ```
+     *
+     * 它是在所有单元格都填好之后**强写** td 高度，条码/图片撑出来多少都不管
+     * （CHANGELOG 里「表格字段为图片，单元格高度无效」说的就是这件事）。
+     * 我们原来是 `max(声明值, 单元格高度)`，于是 biz-waybill 的条码列
+     * （tableColumnHeight 40 + 上下 margin 5×2 = 50pt）把每行顶到 50pt，
+     * 44pt 的声明值形同虚设 —— 一页少放一行（旧 5 行 / 新 4 行），
+     * 页数没变所以分页那一层看不出来，只有「第几行落在哪一页」错位。
+     *
+     * 没声明时才是内容驱动：template2 的条码列没有 tableBodyRowHeight，
+     * 两边都是 40pt（30 + 10 margin），所以那条路径不能一起改。
+     */
+    bodyRowFixed: num(opt?.bodyRowHeight, 0) > 0 ? Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)) : null,
     bodyRowMin: Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)),
+    footerRow: Math.max(ROW_MIN, lineHeight + cellExtra),
   };
 }
 
@@ -170,32 +221,88 @@ function headerRowsOf(raw: unknown): ColDef[][] {
   return Array.isArray((raw as unknown[])[0]) ? (raw as ColDef[][]) : [raw as ColDef[]];
 }
 
+/**
+ * 把二维表头**重建成一维列清单**，对齐旧引擎的 `TableExcelHelper.getOrderdColumns`。
+ *
+ * 旧引擎那套三步（`hiprint.bundle.js` 里可以逐行对照）：
+ *
+ * ```js
+ * // ① colspan 展开：一列横跨 N 格就复制成 N 个 colspan:1 的副本
+ * newColumns[i].push(...new Array(column.colspan).fill({ ...column, colspan: 1 }));
+ * // ② rowspan 展开：第 i 层跨 n 行的列，往 i+1 … i+n-1 层**原位插入**副本
+ * newColumns[i + n].splice(columnIdx, 0, { ...column, rowspan: 1 });
+ * // ③ field 继承：最下层空 field 的列，继承上层同位置列的 field
+ * if (!column.field) column.field = lastColumns[columnIdx];
+ * ```
+ *
+ * 之前我们只取**最后一行**的列当数据列，于是「数量 / 单价 / 金额」这类
+ * `rowspan: 2` 的列（真实单据几乎都是这么排的）**整列消失** ——
+ * 表体少几格、和表头对不上，挂在那些列上的 `tableSummary` 也一并失效
+ * （biz-delivery-note 实测：表体只有 3 列、tfoot 不出、整表矮 18.74pt 导致后续元素差 18.74pt）。
+ *
+ * 17 份历史样本里 colspan/rowspan 出现 **0 次**，所以这个洞一直没被 golden 抓到。
+ */
 function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'left'): Slot[] {
-  const last = (headerRows[headerRows.length - 1] ?? []).filter((c) => c && c.checked !== false);
-  const slots: Slot[] = [];
-  for (const c of last) {
-    const span = Math.max(1, Math.round(num(c.colspan, 1)));
-    for (let k = 0; k < span; k++) {
-      slots.push({
-        def: k === 0 ? c : undefined,
-        field: k === 0 ? c.field : undefined,
-        width: num(c.width, 0),
-        // 列 align 优先；未设时用表格级 textAlign（旧引擎 textAlign css 兜底）
-        align: String(c.align ?? defaultAlign),
-        halign: String(c.halign ?? c.align ?? 'center'),
-        vAlign: String(c.vAlign ?? 'middle'),
-        ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
-        ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
-        renderFormatter: k === 0 ? c.renderFormatter : undefined,
-        // 旧引擎的序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
-        // template3 的「备注」列同样无 field，但它是 'text'，旧引擎留空。
-        textType: String(c.tableTextType ?? 'text'),
-        formatter2: k === 0 ? c.formatter2 : undefined,
-        styler2: k === 0 ? c.styler2 : undefined,
-        stylerHeader: k === 0 ? c.stylerHeader : undefined,
+  const layers = headerRows.length;
+  if (!layers) return [];
+
+  // ① colspan 展开。宽度按跨数均分，否则归一化时整块会被放大 span 倍。
+  const grid: ColDef[][] = headerRows.map((row) =>
+    (row ?? []).filter(Boolean).flatMap((c) => {
+      const span = Math.max(1, Math.round(num(c.colspan, 1)));
+      const w = num(c.width, 0) / span;
+      return Array.from({ length: span }, () => ({ ...c, colspan: 1, width: w }));
+    }),
+  );
+
+  // ② rowspan 展开。逐层往下插副本，索引与上层对齐（旧引擎就是按 columnIdx splice 的）
+  for (let i = 0; i < layers; i++) {
+    const row = grid[i]!;
+    for (let k = 0; k < row.length; k++) {
+      const c = row[k]!;
+      const span = Math.max(1, Math.round(num(c.rowspan, 1)));
+      for (let n = 1; n < span; n++) {
+        const target = grid[i + n];
+        if (target) target.splice(k, 0, { ...c, rowspan: 1 });
+      }
+    }
+  }
+
+  // ③ field 继承：上层有 field、下层同位置留空的，把上层的带下来
+  const carried: Array<string | undefined> = [];
+  for (let i = 0; i < layers; i++) {
+    const row = grid[i]!;
+    if (i >= layers - 1) {
+      grid[i] = row.map((c, idx) => (c.field ? c : { ...c, field: carried[idx] }));
+    } else if (i === 0) {
+      row.forEach((c) => carried.push(c.field));
+    } else {
+      row.forEach((c, idx) => {
+        if (c.field) carried[idx] = c.field;
       });
     }
   }
+
+  const last = (grid[layers - 1] ?? []).filter((c) => c.checked !== false);
+  const slots: Slot[] = last.map((c) => ({
+    def: c,
+    field: c.field,
+    width: num(c.width, 0),
+    // 列 align 优先；未设时用表格级 textAlign（旧引擎 textAlign css 兜底）
+    align: String(c.align ?? defaultAlign),
+    halign: String(c.halign ?? c.align ?? 'center'),
+    vAlign: String(c.vAlign ?? 'middle'),
+    ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
+    ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
+    renderFormatter: c.renderFormatter,
+    // 旧引擎的序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
+    // template3 的「备注」列同样无 field，但它是 'text'，旧引擎留空。
+    textType: String(c.tableTextType ?? 'text'),
+    formatter2: c.formatter2,
+    styler2: c.styler2,
+    stylerHeader: c.stylerHeader,
+  }));
+
   const sum = slots.reduce((s, x) => s + (x.width || 0), 0);
   const even = totalWidth / (slots.length || 1);
   for (const s of slots) s.width = sum > 0 ? ((s.width || 0) / sum) * totalWidth : even;
@@ -887,8 +994,17 @@ function tfootHtml(
   extraHtml = '',
   borderOpts: { rowBorder?: unknown; cellBorder?: unknown } = {},
 ): string {
+  /**
+   * 表尾单元格高度必须显式给 18pt。
+   *
+   * 旧引擎的 tfoot `<td style="text-align:center">` **不写 height**，靠 print-lock.css 的
+   * `td { height: 18pt }` 兜底；我们的 td 是内联样式、没有那条 CSS，不给高度就只剩
+   * 一行文字高（9.75 + 边框 = 10.5pt）—— 整个 tfoot 矮 7.5pt，跨页表格最后一行被顶上移。
+   * 注意用的是 `ROW_MIN`（18pt），**不是** `bodyRowMin`：旧引擎 tfoot 不吃 `tableBodyRowHeight`。
+   */
   const base =
-    `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;box-sizing:border-box;font-weight:700;` +
+    `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;height:${ROW_MIN}pt;` +
+    `box-sizing:border-box;font-weight:700;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
     .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
@@ -919,7 +1035,15 @@ function theadHtml(
   if (!headerRows.length) return '';
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
   const hfw = opts.headerFontWeight ?? '700';
-  const bg = opts.background ?? '#f5f5f5';
+  /**
+   * 表头背景默认值取旧引擎**纸面上实际渲染出来的颜色**。
+   *
+   * `tableHeaderBackground` 这个 option 旧引擎没有默认值（config 里只有声明），
+   * 不设时生效的是 print-lock.css 的 `thead { background: #e8e8e8 }`。
+   * 我们之前写 `#f5f5f5` 是凭手感编的 —— 整条表头比旧引擎浅一档
+   * （biz-inspection 实测：旧 thead rgb(232,232,232) / 新 td rgb(245,245,245)）。
+   */
+  const bg = opts.background ?? '#e8e8e8';
   /**
    * 表头单元格样式。
    *
@@ -1070,14 +1194,25 @@ function tableHtml(
   const padCount = Math.max(0, Math.round(opts.padRows ?? 0));
   const padHtml = padCount
     ? Array.from({ length: padCount }, () => {
+        /**
+         * 补出来的空行高度必须用 `bodyRowMin`，不能写 `lineHeight + cellExtra`。
+         *
+         * 旧引擎的空行就是普通 `<tr><td>&nbsp;</td></tr>`，行高来自
+         * `tableBodyRowHeight`（td height）—— 声明 20pt 时它也是 20pt。
+         * 我们按「一行文字高」10.55pt 渲染，但**高度计算里算的是 20pt**，
+         * 于是 DOM 和声明对不上：空表实际占 67.19px、布局按 104.97px 记账，
+         * 后面元素整体偏 1.43pt（biz-edge-dirty）。
+         */
         const tds = slots
-          .map((sl) => `<td style="${tdStyle(sl.align, sl)};height:${m.lineHeight + m.cellExtra}pt">&nbsp;</td>`)
+          .map((sl) => `<td style="${tdStyle(sl.align, sl)};height:${m.bodyRowMin}pt">&nbsp;</td>`)
           .join('');
         return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>${tds}</tr>`;
       }).join('')
     : '';
 
-  return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit">${colgroup}${
+  const frame = String(opts.borderOpts?.tableBorder ?? '');
+  const frameCss = frame === 'noBorder' || frame === 'no-border' ? '' : `border:0.75pt solid ${border};`;
+  return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit;${frameCss}">${colgroup}${
     opts.showHeader
       ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, opts.borderOpts?.header ?? {})
       : ''
@@ -1188,21 +1323,33 @@ function build(ctx: RenderContext) {
           ? { html: '', height: 0, lines: [], splittable: true, style: '' }
           : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice),
       );
-      // rowStyler(row, index) -> CSS：旧引擎是行级样式，这里折进该行每个单元格
+      /**
+       * rowStyler(rowData, options) -> CSS 对象：旧引擎是行级样式，这里折进该行每个单元格。
+       *
+       * **第二个参数是 options，不是行下标**。旧引擎源码
+       * （`hiprint.bundle.js` 的 `createRowTarget`）写的是 `r = rowStyler(e, n)`，
+       * `e` 是行数据、`n` 是表格 options。我们原来传的是行下标，于是旧模板里
+       * `rowStyler(r, o){ return o.xxx ? {...} : {} }` 这类写法在两边算出完全不同的结果
+       * （实测旧引擎无样式、我们有样式，整张表背景差 19% 像素）。
+       * 行下标仍以第三个参数给出（旧引擎没有，加了不影响旧模板）。
+       */
       if (stylerFn) {
         let css = '';
         try {
-          css = cssToInline(stylerFn(slice[li], idx));
+          css = cssToInline(stylerFn(slice[li], ctx.options, idx));
         } catch {
           /* 样式失败不影响内容 */
         }
         if (css) for (const c of paints[gi]!) c.style = [c.style, css].filter(Boolean).join(';');
       }
-      let h = Math.max(m.lineHeight + m.cellExtra, m.bodyRowMin);
-      for (let ci = 0; ci < slots.length; ci++) {
-        const span = g[li]![ci]!;
-        if (span.hidden || span.rowSpan > 1) continue;
-        h = Math.max(h, paints[gi]![ci]!.height);
+      let h = m.bodyRowFixed ?? Math.max(m.lineHeight + m.cellExtra, m.bodyRowMin);
+      // 固定行高时不再让单元格内容顶高（旧引擎同款：td height 是强写上去的）
+      if (m.bodyRowFixed === null) {
+        for (let ci = 0; ci < slots.length; ci++) {
+          const span = g[li]![ci]!;
+          if (span.hidden || span.rowSpan > 1) continue;
+          h = Math.max(h, paints[gi]![ci]!.height);
+        }
       }
       rowHeights[gi] = h;
     }
@@ -1290,7 +1437,7 @@ function build(ctx: RenderContext) {
 
   /**
    * 细分边框与表头样式（旧引擎的 10 个属性）。
-   * 默认值刻意保持与旧版一致：全都有边框、表头 #f5f5f5 + 700，
+   * 默认值刻意保持与旧版一致：全都有边框、表头 #e8e8e8 + 700，
    * 这样没设置这些属性的模板输出不变。
    */
   const borderColor = String(o.borderColor ?? '#000');
@@ -1310,6 +1457,9 @@ function build(ctx: RenderContext) {
     /** 表格整体外框（tableBorder）：'noBorder' 时不画 */
     tableBorder: o.tableBorder,
   };
+  /** 外框占的盒子高度；'noBorder' 时旧引擎也不画框，自然为 0 */
+  const frameTb = String(o.tableBorder ?? '');
+  const frameH = frameTb === 'noBorder' || frameTb === 'no-border' ? 0 : TABLE_FRAME;
 
   /**
    * 用真实 DOM 量一遍行高，覆盖估算值。
@@ -1387,6 +1537,8 @@ function build(ctx: RenderContext) {
     gridFooterFn,
     gridFooterExtraH,
     lHeight,
+    /** 表格外框占高度（见 TABLE_FRAME） */
+    frameH,
     /** build 合并了 typeOptions，脚函数要拿到同样的 options */
     options: o,
     width: ctx.width as number,
@@ -1623,9 +1775,10 @@ export const tableElement = defineElement({
     const baseH =
       vrows.reduce((s, v) => s + v.height, 0) +
       b.m.headerHeight +
-      (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) +
+      (b.hasSummary ? b.m.footerRow : 0) +
       b.footerExtraH +
-      (gridFooter ? b.gridFooterExtraH : 0);
+      (gridFooter ? b.gridFooterExtraH : 0) +
+      b.frameH;
     return {
       html: withGridFooter(table, gridFooter),
       // 只在显式设了 lHeight 时覆盖高度，保持默认输出不变
@@ -1672,7 +1825,7 @@ export const tableElement = defineElement({
      * 多组脚函数同样每页都出，也要预留（旧引擎量的是 append 后的 outerHeight）。
      */
     const footReserve =
-      (footerEveryPage ? (b.hasSummary ? b.m.lineHeight + b.m.cellExtra : 0) + b.footerExtraH : 0) +
+      (footerEveryPage ? (b.hasSummary ? b.m.footerRow : 0) + b.footerExtraH : 0) +
       b.gridFooterExtraH;
 
     /**
@@ -1712,6 +1865,26 @@ export const tableElement = defineElement({
     }
 
     if (!vrows.length) {
+      /**
+       * 一行数据都没有：**仍然要按 autoCompletion 补空行**。
+       *
+       * 原来这里直接返回「只有表头」，理由是「没数据就没什么可排的」。但旧引擎不是这样：
+       * 空表 + `autoCompletion` 会补出整页空行（CHANGELOG 里「空白表格 卡死」修的就是
+       * 这条路径上的死循环，说明它确实走到了补行逻辑）。
+       * 差 60pt 的后果不是「少几行空行」—— 表格声明高度 110pt、实际只占 18pt，
+       * 整块高度差 −92pt 传给后面所有元素，下面的内容整体上移，视觉上等于错版
+       * （biz-edge-dirty 实测后续元素偏 60.73pt）。
+       */
+      const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
+      let padRows = 0;
+      if (autoCompletion && rowUnit > 0) {
+        const cap = capAt(0);
+        padRows = Math.max(0, Math.floor((cap - b.m.headerHeight) / rowUnit + 1e-6));
+        if (maxRows) padRows = Math.min(padRows, maxRows);
+      }
+      const withFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
+      const pageSummary = withFooter && b.hasSummary ? b.summaryFor([]) : null;
+      const footerExtra = withFooter ? footerHtmlOf(b, ctx, [], 0) : '';
       return [
         {
           html: tableHtml(b.slots, vrows, [], b.headerRows, {
@@ -1722,9 +1895,18 @@ export const tableElement = defineElement({
             border: b.border,
             m: b.m,
             headerStyles: b.headerStyles,
-          borderOpts: b.borderOpts,
+            borderOpts: b.borderOpts,
+            summary: pageSummary,
+            showFooter: withFooter,
+            footerExtra,
+            padRows,
           }),
-          height: pt(b.m.headerHeight),
+          height: pt(
+            b.m.headerHeight +
+              padRows * rowUnit +
+              (withFooter ? (pageSummary ? b.m.footerRow : 0) + (footerExtra ? b.footerExtraH : 0) : 0) +
+              b.frameH,
+          ),
         },
       ];
     }
@@ -1834,7 +2016,7 @@ export const tableElement = defineElement({
 
     if (b.hasSummary && !footerEveryPage) {
       const lastBody = (pages[pages.length - 1] ?? []).reduce((sum, vi) => sum + vrows[vi]!.height, 0);
-      if (lastBody + b.m.lineHeight + b.m.cellExtra > capAt(pages.length - 1) + 1e-6) {
+      if (lastBody + b.m.footerRow > capAt(pages.length - 1) + 1e-6) {
         pages.push([]);
         colsOf.push([]);
       }
@@ -1855,7 +2037,7 @@ export const tableElement = defineElement({
       const pageSummary = withFooter && b.hasSummary ? b.summaryFor(sumRows) : null;
       const footerExtra = withFooter ? footerHtmlOf(b, ctx, sumRows, footerMode === 'last' && !isLast ? undefined : gi) : '';
       const withFooterH = withFooter
-        ? (pageSummary ? b.m.lineHeight + b.m.cellExtra : 0) + (footerExtra ? b.footerExtraH : 0)
+        ? (pageSummary ? b.m.footerRow : 0) + (footerExtra ? b.footerExtraH : 0)
         : 0;
 
       /**
@@ -1893,7 +2075,7 @@ export const tableElement = defineElement({
        * 补行数（autoCompletion）：按「本页剩余高度 / 标准行高」，受 maxRows 约束。
        * 多组时剩余高度按**最高那一列**算，补出来的空行每列各铺一份。
        */
-      const rowUnit = Math.max(b.m.lineHeight + b.m.cellExtra, b.m.bodyRowMin);
+      const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
       let padRows = 0;
       if (autoCompletion && rowUnit > 0) {
         const remain = cap - tallest;
@@ -1925,7 +2107,7 @@ export const tableElement = defineElement({
       const gridFooterH = gridFooter ? gridFooterHeightOf(gridFooter, ctx, b.m, ctx.width as number, b.fontSize) : 0;
       const mainHtml = gridN > 1 ? gridWrapHtml(gridN, parts.map(renderGroup), gutter) : renderGroup(rowIndexes);
       const measuredH =
-        bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH + gridFooterH;
+        bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH + gridFooterH + b.frameH;
       const height = b.lHeight !== undefined && isLast ? Math.max(measuredH, b.lHeight) : measuredH;
 
       return {

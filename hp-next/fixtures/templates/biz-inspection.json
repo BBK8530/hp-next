@@ -1,0 +1,544 @@
+{
+ "id": "biz-inspection",
+ "name": "业务模拟 · 质检报告",
+ "desc": "长文本跨页 + 三态页脚（首页/奇数页/偶数页）+ 表格 rowStyler 斑马纹 + 表头字号覆盖",
+ "extendCss": ".qa-sign{font-style:italic}",
+ "json": {
+  "panels": [
+   {
+    "index": 0,
+    "name": 1,
+    "width": 210,
+    "height": 296.6,
+    "paperHeader": 26,
+    "firstPaperFooter": 780,
+    "oddPaperFooter": 795,
+    "evenPaperFooter": 785,
+    "paperFooter": 800,
+    "printElements": [
+     {
+      "options": {
+       "left": 20,
+       "top": 30,
+       "width": 360,
+       "height": 24,
+       "title": "产品质量检验报告",
+       "fontSize": 16,
+       "fontWeight": "700",
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 500,
+       "top": 28,
+       "width": 75,
+       "height": 28,
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+       "fit": "contain"
+      },
+      "printElementType": {
+       "type": "image",
+       "title": "图片"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 60,
+       "width": 555,
+       "height": 6
+      },
+      "printElementType": {
+       "type": "hline"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 66,
+       "width": 275,
+       "height": 16,
+       "field": "head1",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 300,
+       "top": 66,
+       "width": 275,
+       "height": 16,
+       "field": "head2",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 84,
+       "width": 275,
+       "height": 16,
+       "field": "head3",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 300,
+       "top": 84,
+       "width": 275,
+       "height": 16,
+       "field": "head4",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 108,
+       "width": 555,
+       "height": 150,
+       "field": "body",
+       "fontSize": 9,
+       "lHeight": 120,
+       "leftSpaceRemoved": false
+      },
+      "printElementType": {
+       "type": "longText",
+       "title": "长文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 268,
+       "width": 555,
+       "height": 320,
+       "field": "rows",
+       "columns": [
+        [
+         {
+          "title": "序号",
+          "field": "",
+          "width": 40,
+          "checked": true,
+          "columnId": "序号",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "sequence",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "检验项目",
+          "field": "item",
+          "width": 120,
+          "checked": true,
+          "columnId": "item",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "标准值",
+          "field": "std",
+          "width": 85,
+          "checked": true,
+          "columnId": "std",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "实测值",
+          "field": "actual",
+          "width": 85,
+          "checked": true,
+          "columnId": "actual",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "检具",
+          "field": "tool",
+          "width": 105,
+          "checked": true,
+          "columnId": "tool",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "判定",
+          "field": "ok",
+          "width": 120,
+          "checked": true,
+          "columnId": "ok",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         }
+        ]
+       ],
+       "tableHeaderRepeat": "true",
+       "tableFooterRepeat": "no",
+       "tableHeaderRowHeight": 24,
+       "tableBodyRowHeight": 20,
+       "tableHeaderFontSize": 10,
+       "tableHeaderFontWeight": "700",
+       "rowStyler": "function(row, options){ if (row.ok === \"不合格\") { return { color: \"#c0392b\" } } return {} }"
+      },
+      "printElementType": {
+       "type": "table",
+       "title": "表格"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 600,
+       "width": 555,
+       "height": 120,
+       "field": "conclusion",
+       "fontSize": 9
+      },
+      "printElementType": {
+       "type": "longText",
+       "title": "长文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 730,
+       "width": 250,
+       "height": 16,
+       "title": "检验员：____________",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 305,
+       "top": 730,
+       "width": 270,
+       "height": 16,
+       "title": "审核：____________",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "printData": {
+  "head1": "受检单位：宁波华晟精密机械有限公司",
+  "head2": "报告编号：QA-2026-1208-014",
+  "head3": "产品名称：精密轴承组件",
+  "head4": "检验日期：2026-12-08",
+  "body": "一、检验依据\n   本次检验依据 GB/T 307.1-2017《滚动轴承 向心轴承 公差》、GB/T 2828.1-2012《计数抽样检验程序 第 1 部分》以及双方技术协议 HS-2025-031 执行。抽样方案采用一般检验水平 Ⅱ、正常检验一次抽样，接收质量限 AQL=0.65。\n二、抽样情况\n   本批共 2400 套，按抽样方案抽取样本 80 套。样本均取自同一生产批号 20261128-A，包装完好，标识清晰，未发现运输损伤。\n三、检验项目与方法\n   尺寸类项目使用三坐标测量机（型号 Global S 12.30.10）检测，环境温度 20±1℃，湿度 45%RH；表面粗糙度使用便携式粗糙度仪测量，取样长度 0.8mm；硬度使用洛氏硬度计检测，每件测三点取平均值。\n四、检验结果\n   详见下方明细表。共 28 个检验项次，其中合格 24 项次，不合格 4 项次，不合格项集中在表面粗糙度与圆度两项，具体数值见明细。\n五、结论\n   该批产品判定为**不合格**，建议整批返修后重新提交检验。不合格项已书面通知生产部门，返修完成后需重新抽样。",
+  "rows": [
+   {
+    "seq": 1,
+    "item": "外径尺寸",
+    "std": "0.020",
+    "actual": "0.050",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 2,
+    "item": "内径尺寸",
+    "std": "0.030",
+    "actual": "0.029",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 3,
+    "item": "壁厚",
+    "std": "0.040",
+    "actual": "0.026",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 4,
+    "item": "表面粗糙度",
+    "std": "0.050",
+    "actual": "0.024",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 5,
+    "item": "硬度 HRC",
+    "std": "0.060",
+    "actual": "0.022",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 6,
+    "item": "同轴度",
+    "std": "0.020",
+    "actual": "0.025",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 7,
+    "item": "圆度",
+    "std": "0.030",
+    "actual": "0.022",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 8,
+    "item": "平行度",
+    "std": "0.040",
+    "actual": "0.028",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 9,
+    "item": "外径尺寸",
+    "std": "0.050",
+    "actual": "0.032",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 10,
+    "item": "内径尺寸",
+    "std": "0.060",
+    "actual": "0.025",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 11,
+    "item": "壁厚",
+    "std": "0.020",
+    "actual": "0.037",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 12,
+    "item": "表面粗糙度",
+    "std": "0.030",
+    "actual": "0.022",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 13,
+    "item": "硬度 HRC",
+    "std": "0.040",
+    "actual": "0.039",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 14,
+    "item": "同轴度",
+    "std": "0.050",
+    "actual": "0.026",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 15,
+    "item": "圆度",
+    "std": "0.060",
+    "actual": "0.026",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 16,
+    "item": "平行度",
+    "std": "0.020",
+    "actual": "0.022",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 17,
+    "item": "外径尺寸",
+    "std": "0.030",
+    "actual": "0.025",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 18,
+    "item": "内径尺寸",
+    "std": "0.040",
+    "actual": "0.022",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 19,
+    "item": "壁厚",
+    "std": "0.050",
+    "actual": "0.036",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 20,
+    "item": "表面粗糙度",
+    "std": "0.060",
+    "actual": "0.031",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 21,
+    "item": "硬度 HRC",
+    "std": "0.020",
+    "actual": "0.040",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 22,
+    "item": "同轴度",
+    "std": "0.030",
+    "actual": "0.047",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 23,
+    "item": "圆度",
+    "std": "0.040",
+    "actual": "0.048",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 24,
+    "item": "平行度",
+    "std": "0.050",
+    "actual": "0.033",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   },
+   {
+    "seq": 25,
+    "item": "外径尺寸",
+    "std": "0.060",
+    "actual": "0.046",
+    "tool": "三坐标",
+    "ok": "合格"
+   },
+   {
+    "seq": 26,
+    "item": "内径尺寸",
+    "std": "0.020",
+    "actual": "0.026",
+    "tool": "千分尺",
+    "ok": "合格"
+   },
+   {
+    "seq": 27,
+    "item": "壁厚",
+    "std": "0.030",
+    "actual": "0.043",
+    "tool": "粗糙度仪",
+    "ok": "合格"
+   },
+   {
+    "seq": 28,
+    "item": "表面粗糙度",
+    "std": "0.040",
+    "actual": "0.025",
+    "tool": "洛氏硬度计",
+    "ok": "合格"
+   }
+  ],
+  "conclusion": "处理意见：\n   1) 表面粗糙度超标项（Ra 0.42μm，标准 ≤0.32μm）建议增加一道精磨工序，磨削参数调整为砂轮线速度 32m/s、进给量 0.005mm/r；\n   2) 圆度超标项建议复检夹具同轴度，排查是否为装夹变形导致；\n   3) 返修后按加严检验一次抽样方案重新提交，AQL 调整为 0.40。"
+ }
+}

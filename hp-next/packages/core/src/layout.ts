@@ -267,12 +267,31 @@ export async function layoutTemplate(
      */
     let delta = 0;
 
-    /** 从第 k 个（含）正文元素起，最小的声明 top；用于跨页元素之后的整块锚定 */
-    const minDeclaredTopFrom = (k: number): number => {
-      let m = Number.POSITIVE_INFINITY;
-      for (let t = k; t < bodyOrder.length; t++) m = Math.min(m, numOr(els[bodyOrder[t]!]!.options.top, 0));
-      return m;
-    };
+    /**
+     * 前一个正文元素的**声明盒**，用于判定「并排」。
+     *
+     * 旧引擎给每个元素维护一个 `referenceElement`，它的 y 是这么来的
+     * （`getBeginPrintTopInPaperByReferenceElement`）：
+     *
+     * ```js
+     * t.referenceElement.isPositionLeftOrRight(e)          // e 是当前元素的声明 top
+     *   ? referenceElement.printTopInPaper + (e - referenceElement.top)               // 并排：只继承位置偏移
+     *   : referenceElement.bottomInLastPaper + (e - (referenceElement.top + referenceElement.height))  // 上下：吃高度差
+     * ```
+     *
+     * 而 `isPositionLeftOrRight(t)` 的实现是 `this.top <= t && this.top + this.height > t`
+     * —— **当前元素的 top 落在参照元素的垂直区间里，就算并排**。
+     *
+     * 我们原先只有一个全局 `delta`，把每个元素的高度差无条件往后传。表格/长文本占满整行时
+     * 看不出区别，但真实单据全是「左侧客户信息 / 右侧单号日期」这种并排布局：
+     * 左侧长文本比声明高度矮 6.75pt，右侧三个字段就被整体推上去 6.75pt
+     * （biz-delivery-note 实测 Δy=6.75，几何一致率从 100% 掉到 44%）。
+     */
+    let prevBox: { top: number; height: number } | null = null;
+
+    /** 当前元素是否与上一个元素并排（声明 top 落在上一个元素的声明盒内） */
+    const sideBySideWith = (declaredTop: number): boolean =>
+      prevBox !== null && declaredTop >= prevBox.top && declaredTop < prevBox.top + prevBox.height;
 
     for (let bi = 0; bi < bodyOrder.length; bi++) {
       const ei = bodyOrder[bi]!;
@@ -282,6 +301,8 @@ export async function layoutTemplate(
       const def = registry.get(type);
       const declaredTop = numOr(el.options.top, 0);
       const declaredH = numOr(el.options.height, 0);
+      /** 与上一个元素并排时，本元素的高度差不往后传（见 prevBox 的说明） */
+      const sideBySide = sideBySideWith(declaredTop);
 
       /** 掉页：整块挪到下一页顶部，本元素成为新的锚点 */
       const breakPage = () => {
@@ -299,7 +320,8 @@ export async function layoutTemplate(
         segments.set(key, [{ html: placeholderHtml(type), height: pt(h) }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, y);
-        delta += h - declaredH;
+        if (!sideBySide) delta += h - declaredH;
+        prevBox = { top: declaredTop, height: declaredH };
         warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
         continue;
       }
@@ -328,15 +350,26 @@ export async function layoutTemplate(
           const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
 
           if (segs.length === 1) {
-            delta += lastH - declaredH;
-          } else {
-            const rest = minDeclaredTopFrom(bi + 1);
-            if (Number.isFinite(rest)) delta = segBottom - rest;
+            if (!sideBySide) delta += lastH - declaredH;
+          } else if (!sideBySide) {
+            /**
+             * 跨页元素之后的整块锚定。
+             *
+             * 旧引擎的式子是 `y = ref.bottomInLastPaper + (el.top - ref.top - ref.height)`，
+             * 换成「全局位移」就是 `delta = bottom - ref.top - ref.height`。
+             *
+             * 之前写的是 `delta = bottom - 后续块的最小声明 top`（让后续块**贴着**元素下沿），
+             * 两者只有在「作者正好把下一个元素的 top 放在元素声明盒的下沿」时才相等 ——
+             * template1 就是这种情况，所以一直没暴露。真实单据里表格和下方金额之间留了 12pt 空隙，
+             * 贴边会把这段空隙吃掉（biz-delivery-note 实测少 12pt）。
+             */
+            delta = segBottom - declaredTop - declaredH;
           }
 
           segments.set(key, segs);
           startPageOf.set(key, cursorPage);
           firstYOf.set(key, y);
+          prevBox = { top: declaredTop, height: declaredH };
           cursorPage += segs.length - 1;
           pageCount = Math.max(pageCount, cursorPage + 1);
         } else {
@@ -356,13 +389,15 @@ export async function layoutTemplate(
           segments.set(key, [{ html: res.html, height: pt(h) }]);
           startPageOf.set(key, cursorPage);
           firstYOf.set(key, y);
-          delta += h - declaredH;
+          if (!sideBySide) delta += h - declaredH;
+          prevBox = { top: declaredTop, height: declaredH };
         }
       } catch (e) {
         warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, declaredTop + delta);
+        prevBox = { top: declaredTop, height: declaredH };
       }
     }
 

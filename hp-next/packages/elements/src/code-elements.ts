@@ -1,4 +1,4 @@
-import { defineElement, type RenderContext } from '@hp/core';
+import { defineElement, elementTitle, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
 
 const num = (v: unknown, d: number) => {
@@ -407,7 +407,15 @@ export const qrcodeElement = defineElement({
       barcolor: o.barColor === undefined ? undefined : String(o.barColor),
       level: o.qrCodeLevel,
       hideTitle: hiddenOf(o),
-      label: o.title && !hiddenOf(o) ? `${String(o.title)}：` : '',
+      /**
+       * 明文行「标题:码值」。
+       *
+       * 旧引擎写的是 `titleText = title ? title + (text ? ':' : '') : ''`，
+       * **半角冒号**，而且标题同样走 `options.title || printElementType.title`
+       * （模板里通常只有后者，于是纸面上出现「二维码:SF77…」）。
+       * 用全角「：」的话字符集合就和旧引擎对不上。
+       */
+      label: elementTitle(ctx) && !hiddenOf(o) ? `${elementTitle(ctx)}:` : '',
       width: ctx.width,
       height: ctx.height,
       fontSize: num(o.fontSize, 10),

@@ -1,6 +1,7 @@
 # hp-next
 
-hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）已完成**。
+hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）+ M2（13 类元素 + 设计器）已完成**；
+M2 收尾中（属性面板的保存前校验、设计器开关）与 M4（代码型属性、矢量 PDF）未做。
 
 ## 提交前必跑
 
@@ -63,7 +64,7 @@ packages/
   render-html/  pages -> HTML · iframe 打印
   playground/   切 fixture / 渲染 / 打印 / 注入印章组件
 fixtures/
-  templates/    16 份输入（15 个官方 + all-elements；two-tables 用到了旧引擎不支持的 pageNumber）
+  templates/    22 份输入（15 个官方 demo + all-elements + 6 份模拟业务样本；two-tables 用到了旧引擎不支持的 pageNumber）
   golden/       旧引擎缓存快照（full.html / meta.json / 截图），非判据
 tools/
   extract-fixtures.mjs
@@ -75,26 +76,66 @@ tools/
   golden/visual-known.mjs   渲染层已知差异登记表（每条必须写 why）
   golden/diff.mts           几何 + 页数 + 渲染层（默认 --live，--from-snapshot 离线）
   golden/snapshot.mjs       生成缓存快照
+  golden/mk-business.mjs    生成 6 份模拟业务模板（见「模拟业务样本」）
+  golden/_coverage.mjs      诊断：旧引擎声明过的属性里，哪些样本从没用过
 ```
+
+## 模拟业务样本（S1 的替代物）
+
+真的存量模板在内网、导不出来。所以 S1 改成**按证据模拟**，每个样本都必须同时满足两条：
+
+1. **对着一条旧引擎 CHANGELOG 里的真实 bug**（1756 行的 CHANGELOG 就是需求清单）；
+2. **对着一个历史样本从未覆盖的属性**——由 `_coverage.mjs` 算出来：旧引擎 `hiprint.config.js`
+   一共声明 119 个属性，17 份官方样本只用到 69 个，**50 个一次都没出现过**
+   （`columns` 二维表头 0 次、`maxRows`、`autoCompletion`、五个 `tableSummary*` 子属性、
+   三态页脚、`gridColumnsDirection`、`leftOffset`…）。
+
+```bash
+node tools/golden/_coverage.mjs        # 看还差哪些属性没人用过
+node tools/golden/mk-business.mjs      # 重新生成 fixtures/templates/biz-*.json（幂等，种子固定）
+```
+
+| 样本 | 对着的 CHANGELOG 条目 | 覆盖的空洞 |
+|---|---|---|
+| biz-delivery-note | 多行表头 / 汇总行错位 | `colspan`+`rowspan` 两行表头、`tableSummary`、`tableFooterRepeat:'last'`、`upperCase` |
+| biz-payslip | 每页固定行数、末页补空行 | `maxRows`、`autoCompletion`、`tableTextType:'sequence'` |
+| biz-inspection | 页脚在第一页/奇偶页不同 | `firstPaperFooter`/`oddPaperFooter`/`evenPaperFooter`、`rowStyler`、`leftSpaceRemoved` |
+| biz-waybill | 多面板页码错、表格列条码 | `paperNumberContinue`、列级 `tableTextType:'barcode'`+`showCodeTitle`、`barAutoWidth`、水印 |
+| biz-work-order | 旋转文字、A4/A5 混排 | `transform:90`、`rect` 边框、跨尺寸面板 |
+| biz-edge-dirty | 空白表格卡死、脏数据 | 0 行 + `autoCompletion`、null/空串/字符串数字/负数、`gridColumnsDirection`、`gridColumnsFooterFormatter` |
+
+这批样本挖出的 7 个真 bug 记在下面的「模拟样本挖出的真 bug」一节。边界也要写清楚：
+**模拟能覆盖的是「属性组合 + 已知 bug 复发」，覆盖不了真实模板里的尺寸直觉**
+（比如客户信息块和表格之间留多少、字号怎么搭），所以 S1 只能算「有据可依的替代」，不是等价物。
+
 
 ## 几何一致率（`npm run golden:diff`）
 
 偏差分三类严格统计：**坐标误差**（新引擎自己的问题，必须为 0）、**阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）、**有意修正**（旧引擎缺陷，明确不复刻；每项必须写清「为什么旧的是错的」，且只允许命中单个字段，避免用它掩盖整块错位）。
 
-当前（`--live` 同机双跑，旧引擎 vue-plugin-hiprint 0.0.62）：**可测样本 100.0%，可比 62 个元素，坐标误差 0，
-分页一致率 100%（15/15 个样本页数完全相同）**。
+当前（`--live` 同机双跑，旧引擎 vue-plugin-hiprint 0.0.62）：**可测样本 100.0%，可比 93 个元素，坐标误差 0，
+分页一致率 100%（21/21 个样本页数完全相同）**。
 
-| 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 页数 | 备注 |
-|---|---|---|---|---|---|---|
-| all-elements | 8 | 0 | 0 | **100%** | 1/1 | — |
-| codes-demo | 18 | 0 | 0 | **100%** | 1/1 | 1 处有意修正：barAutoWidth 单位换算 |
-| template1 | 20 | 0 | 0 | **100%** | 3/3 | 含跨页表格 + 跨页长文本 |
-| template2 | 0 | 0 | 0 | n/a（全为表格） | 1/1 | 20 行条码表，行高 53.33px（旧 53.31px） |
-| template4 | 4 | 0 | 0 | **100%** | 1/1 | 高度阻塞于 `renderFormatter`；表格 `tableHeaderRepeat:"none"` |
-| template5 | 3 | 0 | 0 | **100%** | 1/1 | — |
-| template7 | 0 | 0 | 0 | n/a（全为表格） | 8/8 | 每页 35 行，文字差异 0 页 |
-| template3/6/8 | 0 | 0 | 0 | n/a | 1/1 | — |
-| two-tables | — | — | — | 旧引擎无法渲染 | — | `pageNumber` 元素不在旧引擎类型派发里（已在 `LEGACY_UNSUPPORTED` 声明） |
+| 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 页数 | 文字差页 | 像素差 | 备注 |
+|---|---|---|---|---|---|---|---|---|
+| all-elements | 8 | 0 | 0 | **100%** | 1/1 | 1 | 3.16% | 有 1 个未实现元素（html 内的 datamatrix） |
+| biz-delivery-note | 9 | 0 | 0 | **100%** | 2/2 | 0 | 4.90% | 两行表头 + 汇总行 + 金额大写 |
+| biz-edge-dirty | 4 | 0 | 0 | **100%** | 1/1 | 1 | 4.11% | 0 行表 + 脏数据；差异见登记表 |
+| biz-inspection | 7 | 0 | 0 | **100%** | 2/2 | 0 | 3.05% | 三态页脚 + rowStyler |
+| biz-payslip | 2 | 0 | 0 | **100%** | 4/4 | 0 | 3.38% | maxRows 12 + 补空行 |
+| biz-waybill | 1 | 0 | 0 | **100%** | 4/4 | 2 | 18.62% | 条码图案本身（见登记表） |
+| biz-work-order | 8 | 0 | 0 | **100%** | 2/2 | 0 | 4.18% | A4+A5 混排 + 旋转文字 |
+| box-demo | 6 | 0 | 0 | **100%** | 1/1 | 0 | 2.43% | — |
+| codes-demo | 18 | 0 | 0 | **100%** | 1/1 | 1 | 12.29% | 1 处有意修正：barAutoWidth 单位换算 |
+| deco-demo | 4 | 0 | 0 | **100%** | 1/1 | 0 | 3.40% | — |
+| grid-demo / group-demo | 1 / 1 | 0 | 0 | **100%** | 1/1 | 0 | 1.68% / 6.00% | — |
+| template1 | 20 | 0 | 0 | **100%** | 3/3 | 3 | 11.64% | 跨页表格 + 跨页长文本 |
+| template2 | 0 | 0 | 0 | n/a（全为表格） | 1/1 | 0 | 32.16% | 20 行条码表，行高 53.33px（旧 53.31px） |
+| template4 | 4 | 0 | 2 | **100%** | 1/1 | 0 | 6.51% | 高度阻塞于 `renderFormatter`（Node 侧无量测） |
+| template5 | 3 | 0 | 0 | **100%** | 1/1 | 0 | 2.02% | — |
+| template7 | 0 | 0 | 0 | n/a（全为表格） | 8/8 | 0 | 4.39% | 每页 35 行，文字差异 0 页 |
+| template3/6/8 | 0 | 0 | 0 | n/a | 1/1 | 0 | 3.68 / 0.19 / 5.70% | — |
+| two-tables | — | — | — | 旧引擎无法渲染 | — | — | — | `pageNumber` 元素不在旧引擎类型派发里（已在 `LEGACY_UNSUPPORTED` 声明） |
 
 `fixed: true` 的元素几何误差完全为 0，说明 mm/pt 换算精确。
 
@@ -178,6 +219,14 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
 上限不写死在代码里，而是**逐样本登记**在 `tools/golden/visual-known.mjs`（含 `why`）：
 当前实现与旧引擎在若干处确知不同（见下表），一律当失败只会让闸门失去意义；
 登记后闸门只对**新样本**和**超出登记的样本**报警。未登记的样本默认上限是 2% 像素 + 0 页文字差异。
+上限取「本轮实测 + 1.5 个百分点」，**实测下降就要跟着收紧**，否则闸门会慢慢失效。
+
+差异归因的时候通常要看两边的原始 HTML（字符集合差异只报「多了哪几个字」，不告诉你为什么）：
+
+```bash
+HP_DUMP_HTML=1 npx vite-node tools/golden/diff.mts --only=biz-waybill   # 写 .tmp/html/<id>.{old,new}.html
+HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多打印几个差异字符（默认 40）
+```
 
 渲染层比对前后两轮抓到的真差异（详见 `visual-known.mjs` 的 `why`）：
 
@@ -188,6 +237,9 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
 | `tableHeaderRepeat: "none"` 被当成「默认」→ 多渲染一行 18pt 表头 | **新引擎 bug，已修** —— 旧引擎 `'none'` = 有数据就完全不显示表头 |
 | 条码列行高 30pt，旧引擎是 40pt（`margin: 5pt` 上下没算） | **已修** —— 每行矮 10pt，template2 的 20 行就整体上移 200pt |
 | 图片无 `src` 时渲染「无图片」占位符，旧引擎是破图图标 | 行为差异，未修 |
+| 长文本/文本的「标题：」前缀（含 `printElementType.title` 兜底） | **已修** —— 6 份模拟样本全部命中 |
+| 声明了 `tableBodyRowHeight` 时行高被单元格内容顶高 | **已修** —— 旧引擎是填完后强写 td 高度 |
+| 条码明文的 DOM 形态（旧引擎画成路径、我们用 `<text>`） | 有意保留：观感一致，可选中/可检索 |
 | 超高单行：旧引擎整行丢弃，新引擎保留并溢出裁切 | 旧引擎丢数据，倾向保留新实现 |
 | 元素标题前缀（`1 text 文本：…`）、列标题被渲染成可见文字 | 行为差异，未修 |
 | 条码图案本身（条宽取整、码值文字位置） | 渲染库差异，未修 —— template2 剩余 32% 像素差全在这里 |
@@ -276,10 +328,35 @@ td   { padding: 1px }
 | `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
 | ~~新旧 JSON 转换~~ | **不需要**：旧模板 JSON 直接作为文档模型（`LegacyTemplate`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
 | ~~行高模型不同~~ | **已对齐（按纸面）**：旧引擎的默认值来自 `print-lock.css` 在 **print 媒体**下的四条声明（9pt 字号、9.75pt 行高、`padding: 0 4pt`、`td { height: 18pt }`），模板里普遍不写 `fontSize` / `cellPadding`。我们先后错过两次：默认 8pt / 2pt 是**自己编的**、默认 12pt / 0.75pt 是**照 screen 草稿反推的**。现在按纸面取 9pt，行高 `max(18, 行数 × 9.75)`，实测逐行吻合：template2 旧 53.31px / 新 53.33px、template1 旧 3 页 / 新 3 页、template7 旧 8 页 / 新 8 页且文字差异 0 页 | ✅ 已完成 |
-| template2 旧引擎丢行 | 数据 40 行，旧引擎只输出 **20 行**（1 页）；我们输出全部 40 行（2 页）。与 `tall-row` 同源：旧引擎在多页表格场景会静默丢数据 | 不复刻 |
+| ~~template2 旧引擎丢行~~ | **已不成立**：40 行数据、旧引擎 40 个 `<tr>`、页数 1/1、文字 0 页差异。早期在 screen 判据下曾看到「旧 20 行 / 新 40 行」，切到 print 并把行高按纸面重定后再也复现不出来 —— 当时是我们的行高口径不对，不是旧引擎丢行。真正会丢行的是 `tall-row`（单行高于一页，旧引擎整行丢掉） | 撤销 |
 | ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
+| ~~未做像素 diff~~ | **已做**：逐页截图 + 逐页文本字符集合（`tools/golden/visual-diff.mjs`），上限逐样本登记在 `visual-known.mjs`，每条必须写 `why` | ✅ 已完成 |
+| 文字在框内的纵向基线 | 元素外框几何误差为 0，但同一条文字行的落点比旧引擎低 2~8pt（诊断项 `moved`，不计入判定）：旧引擎靠 `line-height` 撑行盒、我们靠 flex 居中，字号越大差得越多 | M3 视觉打磨 |
+| 条码明文的 DOM 形态 | 旧引擎的 bwip-js 把明文画成**路径**（DOM 里没有文字节点），我们用 `<text>`：观感一致，但文字比对会多出一份码值（biz-waybill / codes-demo / template2 的差异都含这一项） | 有意保留（可选中、可检索） |
 | PDF 矢量输出 | 当前是光栅：文字不可选中/搜索，放大发虚。矢量方案需要元素契约新增 `drawToPdf` 能力，作为增强项排期 | 增强 |
-| 未做像素 diff | 只能证明几何一致，不能证明观感一致；需等表格行高模型对齐后再上 | M1 之后 |
+
+## 模拟样本挖出的真 bug（7 个 bug + 2 个默认值错误）
+
+17 份官方样本抓不到、6 份模拟样本一上来就抓到的东西。全部是**输出差异**，不是性能或代码风格：
+
+| # | 现象 | 根因 | 证据 |
+|---|---|---|---|
+| 1 | `rowspan:2` 的列整列消失，挂在它上面的 `tableSummary` 一起失效 | `slots` 只取**最后一行**表头当数据列；旧引擎是「colspan 拆副本 → rowspan 往下一层原位插入 → field 自上而下继承」三步 | biz-delivery-note 表体少 3 格、整表矮 18.74pt，后面所有元素跟着差 18.74pt |
+| 2 | `rowStyler` 在旧模板里不生效、在我们这边乱生效 | 旧引擎签名是 `rowStyler(rowData, options)`，我们传了「行下标」；`o.xxx ? {...} : {}` 这类写法两边结果完全不同 | biz-inspection 整页背景差 19% 像素 |
+| 3 | 每张表比旧引擎矮一截 | tfoot 的 `<td>` 没写 `height`：旧引擎靠 `print-lock.css` 的 `td { height: 18pt }` 兜底，我们漏了这条；同时汇总行预留高度用了 `lineHeight+cellExtra`（9.75pt）而不是 18pt | 每表差 10pt，两页累计后文字整体上移 |
+| 4 | 0 行表格不出「补空行」 | 空表分支提前 return 了只有表头的一版，`autoCompletion` / 汇总 / tfoot 全跳过 | biz-edge-dirty Δy=60.73pt |
+| 5 | 并排元素（左客户信息 / 右单号日期）把高度差串到隔壁 | 高度补偿用了一个全局 `delta`；旧引擎按「每个元素自己的声明框」算，并排时不累加 | biz-delivery-note 每次 6.75→18.74→8.19→0.74 才算干净 |
+| 6 | 纸面上丢了「长文本：」「自定义文本：」前缀 | 标题取值只读 `options.title`，旧引擎是 `options.title \|\| printElementType.title`；模板里往往只有后者 | 6 份模拟样本全部命中；官方样本只有 template1（`长文：浙江在线…`） |
+| 7 | 声明了 `tableBodyRowHeight` 的表格一页少放一行 | 旧引擎填完单元格后**强写** `td { height: Npt }`，内容再高也不撑开；我们取 `max(声明值, 内容高)`，44pt 被条码列的 50pt 顶掉 | biz-waybill：旧 5 行 / 新 4 行，页数都是 4，只有「第几行落在哪页」错 |
+| 8 | 表头底色比旧引擎浅 | 默认值 `#f5f5f5` 是猜的；`print-lock.css` 里 `thead { background: #e8e8e8 }` | biz-inspection 表头整块色差 |
+| 9 | 表格外框缺失 | 旧引擎的 `<table>` 带 `border: 1px solid`（`-border-all` 类），我们只画了单元格线 | 每表 0.75pt，多表页面累积成可见位移 |
+
+教训有两条，都跟「凭印象定默认值」有关：
+
+- **默认值只能从旧引擎自己的样式表里读**（第 8、9 条）：`#f5f5f5`、`0.75pt` 这类数字看着合理，
+  但只要不是从 `print-lock.css` 抄来的，就一定有一批样本对不上。
+- **「看得见的结构」未必在最后一层**（第 1 条）：只看最后一行表头，正好把真实单据里最常见的
+  `rowspan` 布局排除在外；17 份官方样本里 `colspan/rowspan` 出现 0 次，所以这个洞一直没被 golden 抓到。
 
 ## 分页与落页模型（`layout.ts`）
 
@@ -305,7 +382,9 @@ td   { padding: 1px }
 掉落与告警：元素装不进当前页时整块掉到下一页；装不进任何一页时明确告警，不静默溢出。
 
 验证：`npx vite-node tools/overlap-check.mts` 输出每个样本的页数、重叠数、**越界数**。
-当前 10 个样本越界全为 0；template1 的 4 处重叠都是「线压文字」的设计意图。
+当前 22 个样本**越界全为 0**；重叠只剩「设计上就该压着」的那几处：template1 的 4 处线压文字、
+template4 的 2 处、two-tables 的 1 处、biz-work-order 的 rect 边框压文字/长文本 2 处、
+biz-delivery-note 的 hline 压长文本/文本 2 处（都是 2pt 的分隔线擦边）。
 
 ## 超高行的处理策略
 

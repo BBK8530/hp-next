@@ -285,8 +285,8 @@ function comparePages(oldLines, newLines) {
       page: p,
       oldLen: a.length,
       newLen: b.length,
-      onlyOld: onlyOld.slice(0, 30).join(''),
-      onlyNew: onlyNew.slice(0, 30).join(''),
+      onlyOld: onlyOld.slice(0, Number(process.env.HP_TEXT_CHARS || 30)).join(''),
+      onlyNew: onlyNew.slice(0, Number(process.env.HP_TEXT_CHARS || 30)).join(''),
       onlyOldCount: onlyOld.length,
       onlyNewCount: onlyNew.length,
     });

@@ -1,0 +1,428 @@
+{
+ "id": "biz-edge-dirty",
+ "name": "业务模拟 · 空表与脏数据边界",
+ "desc": "0 行表格 + null/空串/负数/字符串数字混排 + 一行三组横排填充 + 多组脚函数 + 汇总列合并",
+ "extendCss": "",
+ "json": {
+  "panels": [
+   {
+    "index": 0,
+    "name": 1,
+    "width": 210,
+    "height": 296.6,
+    "paperHeader": 26,
+    "paperFooter": 800,
+    "printElements": [
+     {
+      "options": {
+       "left": 20,
+       "top": 30,
+       "width": 555,
+       "height": 22,
+       "title": "边界样本：空表 / 脏数据",
+       "fontSize": 14,
+       "fontWeight": "700",
+       "textAlign": "center"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 64,
+       "width": 555,
+       "height": 14,
+       "title": "① 空数据表格（0 行）+ autoCompletion",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 82,
+       "width": 555,
+       "height": 110,
+       "field": "emptyRows",
+       "columns": [
+        [
+         {
+          "title": "序号",
+          "field": "",
+          "width": 50,
+          "checked": true,
+          "columnId": "序号",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "sequence",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "项目",
+          "field": "item",
+          "width": 200,
+          "checked": true,
+          "columnId": "item",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "数量",
+          "field": "qty",
+          "width": 100,
+          "checked": true,
+          "columnId": "qty",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "备注",
+          "field": "note",
+          "width": 205,
+          "checked": true,
+          "columnId": "note",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         }
+        ]
+       ],
+       "tableHeaderRepeat": "true",
+       "autoCompletion": true,
+       "maxRows": 3,
+       "tableBodyRowHeight": 20
+      },
+      "printElementType": {
+       "type": "table",
+       "title": "表格"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 206,
+       "width": 555,
+       "height": 14,
+       "title": "② 脏数据：null / 空串 / 字符串数字 / 负数 / 超长文本",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 224,
+       "width": 555,
+       "height": 200,
+       "field": "dirty",
+       "columns": [
+        [
+         {
+          "title": "编码",
+          "field": "code",
+          "width": 104.0625,
+          "checked": true,
+          "columnId": "code",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "名称",
+          "field": "name",
+          "width": 173.4375,
+          "checked": true,
+          "columnId": "name",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "数量",
+          "field": "qty",
+          "width": 80.9375,
+          "checked": true,
+          "columnId": "qty",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": "sum",
+          "tableSummaryNumFormat": "2"
+         },
+         {
+          "title": "单价",
+          "field": "price",
+          "width": 92.5,
+          "checked": true,
+          "columnId": "price",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": "sum",
+          "tableSummaryNumFormat": "2"
+         },
+         {
+          "title": "金额",
+          "field": "amount",
+          "width": 104.0625,
+          "checked": true,
+          "columnId": "amount",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": "sum",
+          "tableSummaryNumFormat": "2",
+          "tableSummaryText": "合计：",
+          "tableSummaryColspan": 2,
+          "tableSummaryAlign": "right"
+         }
+        ]
+       ],
+       "tableHeaderRepeat": "true",
+       "tableFooterRepeat": "last",
+       "tableBodyRowHeight": 20,
+       "rowStyler": "function(row){ if (row && row.qty === null) { return { color: \"#c0392b\" } } return {} }"
+      },
+      "printElementType": {
+       "type": "table",
+       "title": "表格"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 434,
+       "width": 555,
+       "height": 14,
+       "title": "③ 一行三组（横排填充）+ 组间 gutter + 多组脚函数",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 452,
+       "width": 555,
+       "height": 180,
+       "field": "dirty",
+       "columns": [
+        [
+         {
+          "title": "编码",
+          "field": "code",
+          "width": 64.03846153846153,
+          "checked": true,
+          "columnId": "code",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "名称",
+          "field": "name",
+          "width": 78.26923076923077,
+          "checked": true,
+          "columnId": "name",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "数量",
+          "field": "qty",
+          "width": 42.69230769230769,
+          "checked": true,
+          "columnId": "qty",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": "sum",
+          "tableSummaryNumFormat": "0",
+          "tableSummaryText": "小计：",
+          "tableSummaryAlign": "right"
+         }
+        ]
+       ],
+       "gridColumns": 3,
+       "gridColumnsGutter": 6,
+       "gridColumnsDirection": "horizontal",
+       "gridColumnsFooterFormatter": "function(options, rows, printData, pageRows){ var total = 0; (pageRows || rows || []).forEach(function(r){ total += Number(r.qty) || 0 }); return \"<div style=\\\"text-align:center;font-size:8pt\\\">本页合计 \" + total + \"</div>\" }",
+       "tableHeaderRepeat": "true",
+       "tableFooterRepeat": "no",
+       "tableBodyRowHeight": 18
+      },
+      "printElementType": {
+       "type": "table",
+       "title": "表格"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 650,
+       "width": 555,
+       "height": 60,
+       "field": "explain",
+       "fontSize": 8
+      },
+      "printElementType": {
+       "type": "longText",
+       "title": "长文本"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "printData": {
+  "emptyRows": [],
+  "dirty": [
+   {
+    "code": "A-001",
+    "name": "合格品",
+    "qty": 12,
+    "price": 8.5,
+    "note": ""
+   },
+   {
+    "code": "A-002",
+    "name": "",
+    "qty": null,
+    "price": 0,
+    "note": "缺名称"
+   },
+   {
+    "code": "A-003",
+    "name": "返修件",
+    "qty": "8",
+    "price": "12.00",
+    "note": "数字是字符串"
+   },
+   {
+    "code": null,
+    "name": "缺编码",
+    "qty": 3,
+    "note": "缺单价"
+   },
+   {
+    "code": "A-005",
+    "name": "超长名称超长名称超长名称超长名称超长名称超长名称",
+    "qty": 1,
+    "price": 999999.999,
+    "note": "超长文本测试换行与折行"
+   },
+   {
+    "code": "A-006",
+    "name": "零值",
+    "qty": 0,
+    "price": 0,
+    "note": 0
+   },
+   {
+    "code": "A-007",
+    "name": "负值",
+    "qty": -2,
+    "price": -15.5,
+    "note": "负数"
+   }
+  ],
+  "explain": "本样本不针对任何真实业务，只把「真实模板里一定会遇到、而官方 demo 一定不会出现」的输入集中放在一起：空数组、null、空字符串、数字写成字符串、负数、超长文本、0 值。检验标准是新旧引擎在这份输入上的输出是否一致 —— 一致就说明两边对脏数据的降级方式相同。"
+ }
+}

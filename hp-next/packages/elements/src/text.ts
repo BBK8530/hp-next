@@ -1,4 +1,4 @@
-import { defineElement, escapeHtml, LINE_RATIO, type RenderContext } from '@hp/core';
+import { defineElement, elementTitle, escapeHtml, LINE_RATIO, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
 import { applyUpperCase } from './uppercase.js';
 
@@ -366,8 +366,13 @@ export const textElement = defineElement({
         level: o.qrCodeLevel,
         hideTitle: !!o.hideTitle,
         barTextMode: o.barTextMode === undefined ? undefined : String(o.barTextMode),
-        // 二维码的标题在符号下方，格式是「标题：码值」
-        label: o.title && !o.hideTitle ? `${String(o.title)}：` : '',
+        /**
+         * **这条路径没有标题前缀**。旧引擎 `updateTargetText` 在 textType=barcode/qrcode 时
+         * 只把码值塞进 `.hibarcode_displayValue` / `.hiqrcode_displayValue`，
+         * 标题一个字都不打（对比独立的 qrcode 控件：那边才有「标题:码值」）。
+         * 我们原来给这里也加了「标题：」，于是字符集合凭空多出一段。
+         */
+        label: '',
         autoWidth: isAutoWidth(o.barAutoWidth),
         width: ctx.width,
         height: ctx.height,
@@ -382,19 +387,30 @@ export const textElement = defineElement({
     const rawValue = raw === undefined || raw === null ? '' : String(raw);
     // upperCase：数字转中文大写/金额（0-7 档），对 formatter 之后的文本生效
     const value = String(applyUpperCase(o.upperCase, rawValue) ?? '');
-    const title = o.title === undefined || o.title === null ? '' : String(o.title);
+    // 标题可能是元素自己的，也可能只在 printElementType 上（旧模板的常态）
+    const title = elementTitle(ctx).replace(/[\r\n\t]/g, '');
+    const bound = typeof o.field === 'string' && o.field.trim() !== '';
 
     /**
-     * 标题的两种角色（旧引擎实测）：
-     *   - 有值时：标题是前缀「标题：」，`hideTitle` 可关掉它
-     *     （template4「企业名称」hideTitle=true → 只输出「XXXX有限公司」）
-     *   - 无值时：标题**就是内容**，`hideTitle` 不起作用
+     * 标题的两种角色（旧引擎 `updateTargetText` 逐行对照）：
+     *
+     * ```js
+     * p = this.getField()
+     *   ? (getHideTitle() ? "" : (e ? e + "：" : "")) + toUpperCase(upperCase, 值)
+     *   : toUpperCase(upperCase, 标题)
+     * ```
+     *
+     *   - **绑了字段**：标题是前缀「标题：」，`hideTitle` 可关掉；正文是字段值。
+     *     判据是「有没有绑字段」，**不是「值空不空」** —— 值空时旧引擎照样打「标题：」。
+     *   - **没绑字段**：标题**就是内容**，`hideTitle` 不起作用
      *     （template4「订单备注」hideTitle=true 仍输出「订单备注」；
-     *       之前我们把它整块隐藏了，纯标题元素会变成空白）
+     *       之前我们把它整块隐藏了，纯标题元素会变成空白）。
+     *
+     * 我们原来用的是 `hasValue`（值非空）去判断，于是 biz-delivery-note 里
+     * 客户名称为空的那一联，旧引擎打「客户：」我们打「客户」—— 差一个冒号。
      */
-    const hasValue = value !== '';
-    const text = hasValue ? value : title;
-    const showTitle = hasValue && !o.hideTitle && title;
+    const text = bound ? value : title;
+    const showTitle = bound && !!title && !o.hideTitle;
     const vAlign = String(o.textContentVerticalAlign ?? 'middle');
 
     /**

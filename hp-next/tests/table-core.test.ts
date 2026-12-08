@@ -314,12 +314,28 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(thead).toContain('background:#eee');
   });
 
-  it('rowStyler 按行生效', async () => {
+  /**
+   * 旧引擎的签名是 `rowStyler(rowData, options)` —— 第二个参数是**表格 options**，
+   * 不是行下标（`hiprint.bundle.js` 的 `createRowTarget` 里写的是 `r(e, n)`）。
+   * 我们曾经传的是行下标，旧模板里 `rowStyler(r, o){ return o.xxx ? ... }` 两边结果完全不同。
+   * 行下标作为第三个参数给出（旧引擎没有，属兼容超集）。
+   */
+  it('rowStyler 第二参是 options，第三参才是行下标', async () => {
     const res = await mk(
       [{ title: '名', field: 'a', width: 200, checked: true }],
-      { rowStyler: 'function(row, i){ return i === 1 ? { background: "#fafafa" } : {} }' },
+      { rowStyler: 'function(row, opt, i){ return i === 1 ? { background: "#fafafa" } : {} }' },
     );
     expect(res.pages[0]!.elements[0]!.html).toContain('background:#fafafa');
+
+    // 第二个参数必须是 options：拿 options 上的字段做判断，应当生效
+    const res2 = await mk(
+      [{ title: '名', field: 'a', width: 200, checked: true }],
+      {
+        fontSize: 9,
+        rowStyler: 'function(row, opt){ return opt && opt.fontSize === 9 ? { background: "#f0f0f0" } : {} }',
+      },
+    );
+    expect(res2.pages[0]!.elements[0]!.html).toContain('background:#f0f0f0');
   });
 
   it('barcode 列输出矢量 SVG，且不再降级为文本', async () => {
@@ -565,10 +581,17 @@ describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () 
     expect(tfoot).not.toContain('border-left');
   });
 
-  it('不设置时保持旧版默认（表头 #f5f5f5 + 700）', async () => {
+  /**
+   * 表头背景的默认值取旧引擎**纸上实际渲染的颜色** `#e8e8e8`。
+   *
+   * `tableHeaderBackground` 这个 option 在旧引擎里没有默认值（config 只有声明），
+   * 不设时生效的是 print-lock.css 的 `thead { background: #e8e8e8 }`。
+   * 我们早期写 `#f5f5f5` 是凭手感编的，整条表头比旧引擎浅一档。
+   */
+  it('不设置时保持旧版默认（表头 #e8e8e8 + 700）', async () => {
     const h = await html();
     const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
-    expect(th).toContain('background:#f5f5f5');
+    expect(th).toContain('background:#e8e8e8');
     expect(th).toContain('font-weight:700');
   });
 });

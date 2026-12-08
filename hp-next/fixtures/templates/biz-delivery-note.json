@@ -1,0 +1,696 @@
+{
+ "id": "biz-delivery-note",
+ "name": "业务模拟 · 销售送货单",
+ "desc": "多行表头（colspan + rowspan）+ 金额汇总 + 表尾仅末页 + 金额大写；26 行跨 2 页",
+ "extendCss": "",
+ "json": {
+  "panels": [
+   {
+    "index": 0,
+    "name": 1,
+    "width": 210,
+    "height": 296.6,
+    "paperHeader": 30,
+    "paperFooter": 790,
+    "paperNumberFormat": "第 ${paperNo} 页 / 共 ${paperCount} 页",
+    "printElements": [
+     {
+      "options": {
+       "left": 20,
+       "top": 34,
+       "width": 320,
+       "height": 22,
+       "title": "杭州云枢智能科技有限公司",
+       "fontSize": 15,
+       "fontWeight": "700",
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 350,
+       "top": 32,
+       "width": 225,
+       "height": 26,
+       "title": "销售送货单",
+       "fontSize": 17,
+       "fontWeight": "700",
+       "textAlign": "right"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 350,
+       "top": 58,
+       "width": 225,
+       "height": 14,
+       "title": "DELIVERY NOTE",
+       "fontSize": 8,
+       "textAlign": "right",
+       "color": "#666666"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 78,
+       "width": 555,
+       "height": 8
+      },
+      "printElementType": {
+       "type": "hline"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 84,
+       "width": 330,
+       "height": 54,
+       "field": "customer",
+       "fontSize": 9
+      },
+      "printElementType": {
+       "type": "longText",
+       "title": "长文本"
+      }
+     },
+     {
+      "options": {
+       "left": 360,
+       "top": 84,
+       "width": 215,
+       "height": 18,
+       "field": "noteNo",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 360,
+       "top": 102,
+       "width": 215,
+       "height": 18,
+       "field": "date",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 360,
+       "top": 120,
+       "width": 215,
+       "height": 18,
+       "field": "maker",
+       "fontSize": 9,
+       "textAlign": "left"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 146,
+       "width": 555,
+       "height": 372,
+       "field": "items",
+       "columns": [
+        [
+         {
+          "title": "商品信息",
+          "field": "",
+          "width": 240,
+          "checked": true,
+          "columnId": "商品信息",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 3,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "数量",
+          "field": "qty",
+          "width": 70,
+          "checked": true,
+          "columnId": "qty",
+          "fixed": false,
+          "rowspan": 2,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "单价",
+          "field": "price",
+          "width": 80,
+          "checked": true,
+          "columnId": "price",
+          "fixed": false,
+          "rowspan": 2,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "金额",
+          "field": "amount",
+          "width": 95,
+          "checked": true,
+          "columnId": "amount",
+          "fixed": false,
+          "rowspan": 2,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": "sum",
+          "tableSummaryNumFormat": "2",
+          "tableSummaryAlign": "right",
+          "tableSummaryColspan": 3
+         },
+         {
+          "title": "备注",
+          "field": "",
+          "width": 70,
+          "checked": true,
+          "columnId": "备注",
+          "fixed": false,
+          "rowspan": 2,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         }
+        ],
+        [
+         {
+          "title": "商品名称",
+          "field": "name",
+          "width": 277.5,
+          "checked": true,
+          "columnId": "name",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "left",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "规格型号",
+          "field": "spec",
+          "width": 161.875,
+          "checked": true,
+          "columnId": "spec",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         },
+         {
+          "title": "单位",
+          "field": "unit",
+          "width": 115.625,
+          "checked": true,
+          "columnId": "unit",
+          "fixed": false,
+          "rowspan": 1,
+          "colspan": 1,
+          "align": "center",
+          "tableColumnHeight": "30",
+          "tableTextType": "text",
+          "tableBarcodeMode": "CODE128A",
+          "tableQRCodeLevel": 0,
+          "tableSummaryTitle": true,
+          "tableSummary": ""
+         }
+        ]
+       ],
+       "tableHeaderRepeat": "true",
+       "tableFooterRepeat": "last",
+       "tableHeaderRowHeight": 22,
+       "tableBodyRowHeight": 21,
+       "tableHeaderBackground": "#eeeeee"
+      },
+      "printElementType": {
+       "type": "table",
+       "title": "表格"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 530,
+       "width": 400,
+       "height": 18,
+       "field": "total",
+       "fontSize": 9,
+       "textAlign": "left",
+       "upperCase": "5"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "文本"
+      }
+     },
+     {
+      "options": {
+       "left": 430,
+       "top": 530,
+       "width": 145,
+       "height": 18,
+       "title": "（金额人民币大写）",
+       "fontSize": 8,
+       "textAlign": "right",
+       "color": "#666666"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 556,
+       "width": 555,
+       "height": 34,
+       "field": "remark",
+       "fontSize": 8
+      },
+      "printElementType": {
+       "type": "longText",
+       "title": "长文本"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 700,
+       "width": 150,
+       "height": 4
+      },
+      "printElementType": {
+       "type": "hline"
+      }
+     },
+     {
+      "options": {
+       "left": 215,
+       "top": 700,
+       "width": 150,
+       "height": 4
+      },
+      "printElementType": {
+       "type": "hline"
+      }
+     },
+     {
+      "options": {
+       "left": 410,
+       "top": 700,
+       "width": 150,
+       "height": 4
+      },
+      "printElementType": {
+       "type": "hline"
+      }
+     },
+     {
+      "options": {
+       "left": 20,
+       "top": 706,
+       "width": 150,
+       "height": 16,
+       "title": "制单",
+       "fontSize": 9,
+       "textAlign": "center"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 215,
+       "top": 706,
+       "width": 150,
+       "height": 16,
+       "title": "审核",
+       "fontSize": 9,
+       "textAlign": "center"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     },
+     {
+      "options": {
+       "left": 410,
+       "top": 706,
+       "width": 150,
+       "height": 16,
+       "title": "收货人签字",
+       "fontSize": 9,
+       "textAlign": "center"
+      },
+      "printElementType": {
+       "type": "text",
+       "title": "自定义文本"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "printData": {
+  "noteNo": "交货单编号：DN20261208-0037",
+  "date": "交货日期：2026-12-08",
+  "maker": "制单人：王海涛",
+  "customer": "客户：宁波华晟精密机械有限公司\n联系人：李经理    电话：0574-8812-3344\n地址：浙江省宁波市北仑区港城大道 588 号",
+  "items": [
+   {
+    "no": 1,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 22,
+    "price": 135.83,
+    "amount": 2988.26,
+    "remark": ""
+   },
+   {
+    "no": 2,
+    "name": "伺服电机 750W",
+    "spec": "220V 带刹车",
+    "unit": "台",
+    "qty": 23,
+    "price": 879.28,
+    "amount": 20223.44,
+    "remark": ""
+   },
+   {
+    "no": 3,
+    "name": "同步带 HTD-5M",
+    "spec": "周长1500 宽15",
+    "unit": "条",
+    "qty": 36,
+    "price": 39.34,
+    "amount": 1416.24,
+    "remark": ""
+   },
+   {
+    "no": 4,
+    "name": "导轨滑块 HGH20",
+    "spec": "行程1200",
+    "unit": "个",
+    "qty": 14,
+    "price": 340.72,
+    "amount": 4770.08,
+    "remark": "急需，随车发"
+   },
+   {
+    "no": 5,
+    "name": "联轴器 D40",
+    "spec": "孔径12-20",
+    "unit": "件",
+    "qty": 27,
+    "price": 431,
+    "amount": 11637,
+    "remark": ""
+   },
+   {
+    "no": 6,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 23,
+    "price": 512.91,
+    "amount": 11796.93,
+    "remark": ""
+   },
+   {
+    "no": 7,
+    "name": "伺服电机 750W",
+    "spec": "220V 带刹车",
+    "unit": "台",
+    "qty": 15,
+    "price": 661.96,
+    "amount": 9929.4,
+    "remark": ""
+   },
+   {
+    "no": 8,
+    "name": "同步带 HTD-5M",
+    "spec": "周长1500 宽15",
+    "unit": "条",
+    "qty": 16,
+    "price": 739.08,
+    "amount": 11825.28,
+    "remark": ""
+   },
+   {
+    "no": 9,
+    "name": "导轨滑块 HGH20",
+    "spec": "行程1200",
+    "unit": "个",
+    "qty": 4,
+    "price": 905.1,
+    "amount": 3620.4,
+    "remark": ""
+   },
+   {
+    "no": 10,
+    "name": "联轴器 D40",
+    "spec": "孔径12-20",
+    "unit": "件",
+    "qty": 10,
+    "price": 398.52,
+    "amount": 3985.2,
+    "remark": ""
+   },
+   {
+    "no": 11,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 28,
+    "price": 630.47,
+    "amount": 17653.16,
+    "remark": "急需，随车发"
+   },
+   {
+    "no": 12,
+    "name": "伺服电机 750W",
+    "spec": "220V 带刹车",
+    "unit": "台",
+    "qty": 17,
+    "price": 613.23,
+    "amount": 10424.91,
+    "remark": ""
+   },
+   {
+    "no": 13,
+    "name": "同步带 HTD-5M",
+    "spec": "周长1500 宽15",
+    "unit": "条",
+    "qty": 28,
+    "price": 551.4,
+    "amount": 15439.2,
+    "remark": ""
+   },
+   {
+    "no": 14,
+    "name": "导轨滑块 HGH20",
+    "spec": "行程1200",
+    "unit": "个",
+    "qty": 37,
+    "price": 319.95,
+    "amount": 11838.15,
+    "remark": ""
+   },
+   {
+    "no": 15,
+    "name": "联轴器 D40",
+    "spec": "孔径12-20",
+    "unit": "件",
+    "qty": 8,
+    "price": 911.84,
+    "amount": 7294.72,
+    "remark": ""
+   },
+   {
+    "no": 16,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 19,
+    "price": 390.3,
+    "amount": 7415.7,
+    "remark": ""
+   },
+   {
+    "no": 17,
+    "name": "伺服电机 750W",
+    "spec": "220V 带刹车",
+    "unit": "台",
+    "qty": 29,
+    "price": 910.05,
+    "amount": 26391.45,
+    "remark": ""
+   },
+   {
+    "no": 18,
+    "name": "同步带 HTD-5M",
+    "spec": "周长1500 宽15",
+    "unit": "条",
+    "qty": 35,
+    "price": 906.85,
+    "amount": 31739.75,
+    "remark": "急需，随车发"
+   },
+   {
+    "no": 19,
+    "name": "导轨滑块 HGH20",
+    "spec": "行程1200",
+    "unit": "个",
+    "qty": 18,
+    "price": 679.04,
+    "amount": 12222.72,
+    "remark": ""
+   },
+   {
+    "no": 20,
+    "name": "联轴器 D40",
+    "spec": "孔径12-20",
+    "unit": "件",
+    "qty": 14,
+    "price": 328.05,
+    "amount": 4592.7,
+    "remark": ""
+   },
+   {
+    "no": 21,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 18,
+    "price": 269.11,
+    "amount": 4843.98,
+    "remark": ""
+   },
+   {
+    "no": 22,
+    "name": "伺服电机 750W",
+    "spec": "220V 带刹车",
+    "unit": "台",
+    "qty": 24,
+    "price": 99.66,
+    "amount": 2391.84,
+    "remark": ""
+   },
+   {
+    "no": 23,
+    "name": "同步带 HTD-5M",
+    "spec": "周长1500 宽15",
+    "unit": "条",
+    "qty": 2,
+    "price": 202.64,
+    "amount": 405.28,
+    "remark": ""
+   },
+   {
+    "no": 24,
+    "name": "导轨滑块 HGH20",
+    "spec": "行程1200",
+    "unit": "个",
+    "qty": 19,
+    "price": 495.59,
+    "amount": 9416.21,
+    "remark": ""
+   },
+   {
+    "no": 25,
+    "name": "联轴器 D40",
+    "spec": "孔径12-20",
+    "unit": "件",
+    "qty": 35,
+    "price": 296.73,
+    "amount": 10385.55,
+    "remark": "急需，随车发"
+   },
+   {
+    "no": 26,
+    "name": "精密轴承 6205-2RS",
+    "spec": "内径25 外径52",
+    "unit": "套",
+    "qty": 28,
+    "price": 695.96,
+    "amount": 19486.88,
+    "remark": ""
+   }
+  ],
+  "total": 274134.43,
+  "remark": "说明：1) 货物到达后请于 3 个工作日内验收，逾期视为验收合格；2) 如有质量问题请保留原包装并及时联系我司售后；3) 本单据一式两联，白联留存、红联随货。"
+ }
+}

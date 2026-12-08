@@ -15,69 +15,109 @@
  *   - `pixel`：不一致像素占比上限（百分比，如 8 表示 8%）
  *   - `content`：文字内容对不上的页数上限（0 = 这页的字必须一个不多一个不少）
  *
+ * 取值方法：**本轮实测 + 1.5 个百分点余量**（`content` 用实测值 —— 文字是硬指标，
+ * 字符集合与位置无关、换机器也不会变，所以不留余量）。每轮改动后如果实测值下降，
+ * 上限要跟着收紧，否则闸门会慢慢失效。
+ *
  * 更新记录：
  *   - 2026-12-08 首次建立（基线在 screen 媒体下，表格 12pt）
  *   - 2026-12-08 二次重定：判据整体切到 print 媒体，表格/文本/长文本默认值改为纸面的
  *     9pt / 9.75pt / 行高 18pt。**这一轮把「字号口径」这个系统性偏差消掉了**：
  *     template7 的文字差异从 9 页降到 0 页、template1 从 4 页降到 3 页，多数样本的
  *     像素差异同步下降。剩下的都是具体实现差异，不再是「两套字号」。
- *     取值 = 本轮实测 + 1.5 个百分点余量（`content` 用实测值 —— 文字是硬指标，
- *     字符集合与位置无关、换机器也不会变，所以不留余量）。
+ *   - 2026-12-08 三次重定：加入 6 份模拟业务样本（`tools/golden/mk-business.mjs`）。
+ *     这批样本挖出的**五个真 bug**（多行表头 rowspan 丢列 / rowStyler 参数顺序 /
+ *     tfoot 少 18pt / 空表跳过 autoCompletion / 并排元素高度串味）修完后，
+ *     全表实测普降：all-elements 4.5→3.16、template1 11.7→11.64、
+ *     template7 4.37→4.36、biz-inspection 19%→3.05。
+ *     同时补上两处**纸面内容缺失**：长文本/文本的「标题：」前缀（旧引擎
+ *     `getTitle() = options.title || printElementType.title`，模板里通常只写后者）、
+ *     表格声明了 `tableBodyRowHeight` 时行高被内容顶高的偏差（旧引擎是强写 td 高度）。
  */
 export const VISUAL_KNOWN = {
   'all-elements': {
-    pixel: 7.5,
+    pixel: 4.5,
     content: 1,
     why: '旧引擎会渲染元素标题前缀（"1 text 文本：…"），新引擎不渲染；且该样本的 renderFormatter 旧引擎算出 NaN、新引擎算出真实合计 —— 那一页的字符集合必然不同',
   },
+  'biz-delivery-note': {
+    pixel: 6.5,
+    content: 0,
+    why: '两行表头（colspan+rowspan）、tableSummary 汇总行、tableFooterRepeat:"last"、upperCase 金额大写全部对齐；剩余像素差来自表格分隔线与单元格文字的水平取整（亚像素），文字逐页一致',
+  },
+  'biz-edge-dirty': {
+    pixel: 5.5,
+    content: 1,
+    why: 'gridColumnsFooterFormatter 的脚注值不同：旧引擎在「一行三组横排填充」这条路径上，第 4 个参数传进去的不是行对象（按组分块的结构），模板里 `r.qty` 一律取到 undefined，合计恒为 0；新引擎传本页的行数组，算出 22。旧引擎的传参形状缺陷，不复刻',
+  },
+  'biz-inspection': {
+    pixel: 4.5,
+    content: 0,
+    why: '三态页脚（firstPaperFooter/oddPaperFooter/evenPaperFooter）+ rowStyler + 长文本倒页全部对齐；剩余像素差来自表头字号 10pt 下单元格文字的水平取整',
+  },
+  'biz-payslip': {
+    pixel: 5,
+    content: 0,
+    why: 'maxRows:12 + autoCompletion + tableTextType:"sequence" 的 45 行跨 4 页分配与旧引擎一致，文字逐页一致；剩余像素差为分隔线亚像素',
+  },
+  'biz-waybill': {
+    pixel: 20,
+    content: 2,
+    why: '条码元素（barTextMode:"svg" + barAutoWidth）的图案本身：旧引擎的 bwip-js 把明文画成路径（DOM 里没有文字节点），我们用 <text> 画，于是文字比对里多出一份码值；加上条宽取整不同，整块符号占满标签，像素差被放大到 19%',
+  },
+  'biz-work-order': {
+    pixel: 5.5,
+    content: 0,
+    why: 'A4 + A5 混排、transform:90 旋转文字、rect 边框全部对齐；剩余像素差来自旋转文字的基线取整',
+  },
   'box-demo': {
-    pixel: 4,
+    pixel: 3.5,
     content: 0,
     why: '文本元素基线差 1.5~2.6pt：旧引擎靠 line-height 撑行盒、新引擎用 flex 居中，同样 9.75pt 行高下基线仍差一点；不影响分页与内容',
   },
   'codes-demo': {
-    pixel: 15.5,
+    pixel: 13.5,
     content: 1,
-    why: '该样本含 5 种旧引擎有、新引擎未实现的元素（条码/二维码/图片等），且条码图案的条宽取整与旧引擎不同；另有文本元素把标签值拼成一段，字符数比旧引擎多',
+    why: '整页都是码：① 条码明文的落法不同（旧引擎画进 bwip 的 SVG 路径，我们用 <text>），有些码值我们多渲染一处；② 该样本的二维码旧引擎取不到值就不出「标题:码值」，我们取到了（回落 testData/title），于是多出一段；③ barAutoWidth 见 diff.mts 的 INTENTIONAL（旧引擎单位换算错，只撑到 80pt）',
   },
   'deco-demo': {
-    pixel: 5,
+    pixel: 4.5,
     content: 0,
     why: '水印/旋转元素的文字基线偏移 1~11pt（旋转角度的取整口径不同）',
   },
   'grid-demo': {
-    pixel: 4.5,
+    pixel: 3,
     content: 0,
     why: '表格表头文字水平偏移 7~24pt：列宽按 pt 取整后与旧引擎的 px 取整不同',
   },
   'group-demo': {
-    pixel: 9,
+    pixel: 7.5,
     content: 0,
     why: '分组行的表头文字水平偏移 15~44pt（同 grid-demo，列宽取整口径）；内容一致',
   },
   'tall-row': {
-    pixel: 30,
+    pixel: 28,
     content: 1,
     why: '单行内容超过一页：旧引擎把这一行整行丢掉（只渲染前两行），新引擎保留并溢出裁切 —— 旧引擎丢数据，这一页的字数必然对不上（旧 30 字 / 新 3791 字）',
   },
   template1: {
-    pixel: 16,
+    pixel: 13,
     content: 3,
-    why: '图片无 src 时新引擎渲染「无图片」占位符、旧引擎渲染破图图标；长文本的断页位置随之略有不同（表格字号已在本轮对齐，不再是差异来源）',
+    why: '图片无 src 时新引擎渲染「无图片」占位符、旧引擎渲染破图图标；长文本的断页位置随之略有不同（表格字号已对齐，不再是差异来源）',
   },
   template2: {
-    pixel: 34,
+    pixel: 33.5,
     content: 0,
     why: '整页都是条码列：行高已对齐（旧 53.31px / 新 53.33px），差异来自条码图案本身（bwip-js 与旧引擎的条宽取整、码值文字位置不同）；字符集合一致',
   },
   template3: {
-    pixel: 8,
+    pixel: 5,
     content: 0,
     why: '长文本断页位置不同导致行内重排；字符集合一致',
   },
   template4: {
     pixel: 8,
-    content: 1,
+    content: 0,
     why: 'renderFormatter 阻塞（旧引擎算出 NaN）+ 新引擎多渲染「类型」等标签文字；表格已按 tableHeaderRepeat:"none" 不再出表头，页数与旧引擎一致',
   },
   template5: {
@@ -86,17 +126,17 @@ export const VISUAL_KNOWN = {
     why: '不可见 html 元素（datamatrix svg）的落点差 22pt，内容一致',
   },
   template6: {
-    pixel: 1.5,
+    pixel: 2,
     content: 0,
     why: 'echarts 说明文字的换行位置不同，内容一致',
   },
   template7: {
-    pixel: 7.5,
+    pixel: 5.5,
     content: 0,
-    why: '43 行数据在 8 页上的分配与旧引擎完全一致（本轮字号对齐后文字差异降到 0 页）；剩余像素差来自表格分隔线的亚像素取整与单元格文字的水平取整',
+    why: '43 行数据在 8 页上的分配与旧引擎完全一致（字号对齐后文字差异为 0 页）；剩余像素差来自表格分隔线的亚像素取整与单元格文字的水平取整',
   },
   template8: {
-    pixel: 7.5,
+    pixel: 7,
     content: 0,
     why: '长表格的行高亚像素差 0.02pt/行累积到 40 行后形成可见偏移，内容一致',
   },

@@ -303,6 +303,11 @@ async function main() {
         rows.push({ id, status: '新引擎无输出', reason: firstLine(nr.error) });
         continue;
       }
+      if (process.env.HP_DUMP_HTML) {
+        await fs.mkdir(path.join(ROOT, '.tmp/html'), { recursive: true });
+        await fs.writeFile(path.join(ROOT, '.tmp/html', `${id}.old.html`), oldHtml ?? '');
+        await fs.writeFile(path.join(ROOT, '.tmp/html', `${id}.new.html`), nr.html);
+      }
       neu = (nr.boxes[0] ?? []).map((b) => ({
         type: b.type,
         x: round(b.x),
@@ -592,8 +597,8 @@ async function main() {
           `  第 ${c.page + 1} 页文字对不上（旧 ${c.oldLen} 字 / 新 ${c.newLen} 字）：` +
             `旧有新无 ${c.onlyOldCount} 字，新有旧无 ${c.onlyNewCount} 字`,
         );
-        if (c.onlyOld) console.log(`    旧有新无：${c.onlyOld.slice(0, 40)}`);
-        if (c.onlyNew) console.log(`    新有旧无：${c.onlyNew.slice(0, 40)}`);
+        if (c.onlyOld) console.log(`    旧有新无：${c.onlyOld.slice(0, Number(process.env.HP_TEXT_CHARS || 40))}`);
+        if (c.onlyNew) console.log(`    新有旧无：${c.onlyNew.slice(0, Number(process.env.HP_TEXT_CHARS || 40))}`);
       }
       if (dom.maxShift > 0) {
         console.log(`  最大落点偏差 ${dom.maxShift.toFixed(1)}pt（${dom.movedCount} 段超 1pt，属排版差异）`);

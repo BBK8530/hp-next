@@ -85,6 +85,30 @@ export interface RenderContext {
   measureRows?: (tableHtml: string, width: number, fontSize?: number) => number[] | undefined;
 }
 
+/**
+ * 元素标题（旧引擎 `getTitle()`）：`options.title`，没设时退回元素类型的标题。
+ *
+ * 退回这一步不是可选的礼貌行为，而是旧模板的实际依赖：设计器导出的模板里
+ * 大多数元素**不写** `options.title`，标题只存在于 `printElementType.title`
+ * （拖一个长文本进去就是 `{type:'longText', title:'长文本'}`）。旧引擎
+ * `getTitle() = options.title || printElementType.title`，于是纸面上真的会打出
+ * 「长文本：」「自定义文本：」这类前缀 —— 官方样本 template1 的快照里就是
+ * `长文：浙江在线3月29日讯…`，template4 是 `自定义文本：`。
+ *
+ * 我们原来只读 `options.title`，结果是：**凡是靠元素类型标题的元素，前缀一律丢失**。
+ * 只在模拟样本上暴露过（biz-* 六个样本全部命中），17 份历史样本里只有 template1
+ * 一个受影响，所以一直没被 golden 抓到。
+ *
+ * 注意 `text` 元素的旧引擎还会把标题里的换行/制表符去掉（`replaceEnterAndNewlineAndTab`），
+ * 长文本不会 —— 这个差异保留在各元素自己处理。
+ */
+export function elementTitle(ctx: RenderContext): string {
+  const own = ctx.options.title;
+  const typeLevel = ctx.typeOptions?.title;
+  const raw = own === undefined || own === null || own === '' ? typeLevel : own;
+  return raw === undefined || raw === null ? '' : String(raw);
+}
+
 export interface RenderResult {
   /** 元素内部 HTML（不含外层定位容器） */
   html: string;

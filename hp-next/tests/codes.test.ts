@@ -110,16 +110,22 @@ describe('barTextMode 明文位置', () => {
   });
 });
 
-describe('二维码标题（旧引擎放在符号下方，不是上方）', () => {
-  it('未 hideTitle 时输出「标题：码值」', async () => {
+describe('二维码明文（text 元素走 textType 这条路）', () => {
+  /**
+   * 旧引擎 `updateTargetText()` 在 textType=qrcode 时**不打标题**：
+   * `a.append('<div class="hiqrcode_displayValue">' + 码值 + '</div>')`，只有码值。
+   * 只有独立的 qrcode 控件才有「标题:码值」（半角冒号）。
+   */
+  it('未 hideTitle 时只有码值，没有标题前缀', async () => {
     const r = await htmlOf(textEl({ textType: 'qrcode', title: '二维码', field: 'url' }), { url: 'https://a.com' });
-    expect(r.html).toContain('二维码：');
+    expect(r.html).not.toContain('二维码：');
+    expect(r.html).not.toContain('二维码:');
     expect(r.html).toContain('https://a.com');
   });
 
   it('hideTitle 时只剩符号', async () => {
     const r = await htmlOf(textEl({ textType: 'qrcode', title: '二维码', field: 'url', hideTitle: true }), { url: 'https://a.com' });
-    expect(r.html).not.toContain('二维码：');
+    expect(r.html).not.toContain('https://a.com');
   });
 
   it('二维码始终是正方形（取宽高较小者）', async () => {
