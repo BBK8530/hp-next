@@ -82,6 +82,96 @@ function ensureHost(): HTMLElement {
 }
 
 /**
+ * HTML 里 `border-collapse:collapse` 会把相邻单元格共用的边合并成一条；
+ * html2canvas 却按每个单元格各画一次，于是内部边线在 PDF 里接近双倍粗。
+ * 同时 html2canvas 还会把 `<tr>` 的横线画穿 rowspan 合并区域。
+ *
+ * 这里统一改 PDF 离屏 DOM：
+ *  1. 每行只保留「左边 + 上边」两个方向的边框（内部线只画一次）；
+ *  2. 表格最右列补右边、最后一行补下边，外框不丢；
+ *  3. 行线不再放在 `<tr>` 上，避免穿透合并单元格文字。
+ * 只改 PDF 输出用的 DOM，不改 renderHTML 的 HTML，避免影响 golden/浏览器打印。
+ */
+function normalizeTableBordersForPdf(root: HTMLElement): void {
+  for (const table of root.querySelectorAll<HTMLTableElement>('table')) {
+    // 用 table.rows 而不是 querySelectorAll('tr')：避免把单元格里嵌套表的行算进来。
+    const rows = Array.from(table.rows);
+    if (!rows.length) continue;
+
+    const colgroupCols = table.querySelectorAll(':scope > colgroup > col').length;
+    const rowCols = rows.map((tr) =>
+      Array.from(tr.children).reduce(
+        (n, el) => n + (el instanceof HTMLTableCellElement ? Math.max(1, el.colSpan || 1) : 0),
+        0,
+      ),
+    );
+    const colCount = Math.max(colgroupCols, ...rowCols, 1);
+    const grid: Array<Array<HTMLTableCellElement | null>> = rows.map(() => Array(colCount).fill(null));
+
+    interface PlacedCell {
+      cell: HTMLTableCellElement;
+      row: number;
+      col: number;
+      rowSpan: number;
+      colSpan: number;
+      left: string;
+      right: string;
+      top: string;
+      bottom: string;
+    }
+    const placed: PlacedCell[] = [];
+
+    rows.forEach((tr, r) => {
+      const trStyle = tr.style;
+      const trEdge = trStyle.border || '';
+      let c = 0;
+      for (const child of Array.from(tr.children)) {
+        if (!(child instanceof HTMLTableCellElement)) continue;
+        while (c < colCount && grid[r]![c]) c++;
+        const rowSpan = Math.max(1, child.rowSpan || 1);
+        const colSpan = Math.max(1, child.colSpan || 1);
+        placed.push({
+          cell: child,
+          row: r,
+          col: c,
+          rowSpan,
+          colSpan,
+          // 边框可能写在单元格上，也可能写在 tr 上（rowBorder），简写也要取到。
+          left: child.style.borderLeft || trStyle.borderLeft || trEdge,
+          right: child.style.borderRight || trStyle.borderRight || trEdge,
+          top: child.style.borderTop || trStyle.borderTop || trEdge,
+          bottom: child.style.borderBottom || trStyle.borderBottom || trEdge,
+        });
+        for (let rr = r; rr < Math.min(r + rowSpan, rows.length); rr++) {
+          for (let cc = c; cc < Math.min(c + colSpan, colCount); cc++) grid[rr]![cc] = child;
+        }
+        c += colSpan;
+      }
+      // tr 上的四边全部清掉：横线交给单元格后才不会穿 rowspan，竖线也不会重复画。
+      trStyle.border = '';
+      trStyle.borderLeft = '';
+      trStyle.borderRight = '';
+      trStyle.borderTop = '';
+      trStyle.borderBottom = '';
+    });
+
+    for (const p of placed) {
+      const s = p.cell.style;
+      s.border = '';
+      s.borderLeft = '';
+      s.borderRight = '';
+      s.borderTop = '';
+      s.borderBottom = '';
+      // 内部线统一由「左/上」两条边承担，避免 collapse 在 html2canvas 下画两遍。
+      if (p.left) s.borderLeft = p.left;
+      if (p.top) s.borderTop = p.top;
+      if (p.col + p.colSpan === colCount && p.right) s.borderRight = p.right;
+      if (Math.min(p.row + p.rowSpan, rows.length) === rows.length && p.bottom) s.borderBottom = p.bottom;
+    }
+  }
+}
+
+/**
  * 把渲染好的 HTML 转成 PDF Blob。
  * @param html renderHTML() 的输出（内含 .hp-page）
  * @param pageSize 单页尺寸（pt），来自 layout 结果
@@ -97,6 +187,7 @@ export async function renderPdf(
   const notes: string[] = [];
   const host = ensureHost();
   host.innerHTML = `<style>${opts.css ?? BASE_CSS}</style>${html}`;
+  normalizeTableBordersForPdf(host);
 
   try {
     // 字体与图片就绪后再光栅化，否则首屏可能是空白
