@@ -64,15 +64,23 @@ export class PropertyPanel {
 
   /** 选中元素变化时重绘面板；传数组表示多选批量面板 */
   show(handle: ElementHandle | null | ElementHandle[]): void {
-    if (Array.isArray(handle)) {
-      this.currentAll = handle;
-      this.current = handle.length ? handle[handle.length - 1]! : null;
-    } else {
-      this.current = handle;
-      this.currentAll = handle ? [handle] : [];
+    const nextAll = Array.isArray(handle) ? handle : handle ? [handle] : [];
+    const next = Array.isArray(handle)
+      ? (handle.length ? nextAll[nextAll.length - 1]! : null)
+      : handle;
+
+    // 同一批元素重复 show（属性写回、拖动/缩放落盘都经 doc.onChange 走到这里）时
+    // 保留 Tab 与列选中；只在选中集合真的变了才重置，否则改个属性就被甩回第 0 个 Tab。
+    const prev = new Set(this.currentAll.map((h) => h.element));
+    const same =
+      nextAll.length === prev.size && nextAll.every((h) => prev.has(h.element));
+
+    this.currentAll = nextAll;
+    this.current = next;
+    if (!same) {
+      this.selectedCol = -1;
+      this.activeTab = 0;
     }
-    this.selectedCol = -1; // 换元素就清列选中，避免张冠李戴
-    this.activeTab = 0;
     this.render();
   }
 
