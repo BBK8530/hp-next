@@ -53,6 +53,58 @@ function evalCode(
   }
 }
 
+/** 按 'a.b.c' 写值，与 getField 的点路径读取对称（field 允许嵌套路径）。 */
+function setField(data: PrintData, field: string, value: unknown): void {
+  const keys = field.split('.');
+  let cur: Record<string, unknown> = data;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i]!;
+    if (cur[k] === null || typeof cur[k] !== 'object') cur[k] = {};
+    cur = cur[k] as Record<string, unknown>;
+  }
+  cur[keys[keys.length - 1]!] = value;
+}
+
+/**
+ * 设计态数据（对齐旧引擎 design() 的行为）。
+ *
+ * 旧引擎 `PrintTemplate.design()` 不接收打印数据：画布上每个元素各自 `getData()`，
+ * 走无参分支 `options.testData || printElementType.getData() || ''`，**从不读真实
+ * printData**。表格单独走 `TablePrintElement.getData()`，把 `options.testData`
+ * （JSON 字符串）解析成行数组，缺省 `[{}]`。
+ *
+ * 新版设计器入口此前把真实 printData 传进画布，导致绑定字段的元素显示真实值
+ * （如「姓名：黄磊」），与旧版（「姓名：古力娜扎」）不符。这里只覆盖当前元素
+ * 绑定的 field：有 testData 用 testData，没有就写空串（同样不读真实数据）；
+ * 其余顶层字段保留，供 formatter/styler 里引用别的字段时使用。
+ */
+function designDataOf(
+  el: LegacyPrintElement,
+  type: string,
+  external: PrintData | undefined,
+): { data: PrintData; field: string | undefined } {
+  const data: PrintData = { ...(external ?? {}) };
+  const rawField = el.options.field;
+  const field = typeof rawField === 'string' && rawField.trim() !== '' ? rawField.trim() : undefined;
+  if (!field) return { data, field };
+
+  const typeData = (el.printElementType as { data?: unknown } | undefined)?.data;
+  let value: unknown;
+  if (type === 'table') {
+    const td = el.options.testData ?? typeData ?? '[{}]';
+    try {
+      value = JSON.parse(typeof td === 'string' ? td : String(td));
+    } catch {
+      value = [{}];
+    }
+    if (!Array.isArray(value)) value = [{}];
+  } else {
+    value = el.options.testData ?? typeData ?? '';
+  }
+  setField(data, field, value);
+  return { data, field };
+}
+
 /**
  * 渲染单个元素的设计态内部 HTML。
  * formatter/styler 用 compileSync 同步求值（设计态改动频繁，性能足够）。
@@ -73,16 +125,17 @@ export function renderDesignElement(
     };
   }
 
-  const raw = getField(opts.data, el.options.field as string | undefined);
-  const formatted = evalCode(el.options.formatter, [raw, el.options, opts.data]);
+  const { data: designData, field } = designDataOf(el, type, opts.data);
+  const raw = getField(designData, field);
+  const formatted = evalCode(el.options.formatter, [raw, el.options, designData]);
   const value = formatted === undefined ? raw : formatted;
-  const styleObj = evalCode(el.options.styler, [raw, el.options, undefined, opts.data]);
+  const styleObj = evalCode(el.options.styler, [raw, el.options, undefined, designData]);
   const style = styleObj ? cssToInline(styleObj) : '';
 
   const ownFont = typeof el.options.fontFamily === 'string' ? el.options.fontFamily.trim() : '';
   const ctx: RenderContext = {
     value,
-    data: opts.data,
+    data: designData,
     options,
     width: pt(num(el.options.width, 100)),
     height: pt(num(el.options.height, 20)),

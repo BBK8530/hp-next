@@ -402,6 +402,27 @@ pageNumber / table 六种元素。
 验证：浏览器里选中 text 元素后，新版「字号」下拉的选项与旧版逐项一致（默认 + 6…21.75pt），
 typecheck / 283 单测 / golden / 属性矩阵全部无回归。
 
+## 设计态画布：绑定字段 / testdata 取值对齐旧版
+
+旧引擎 `PrintTemplate.design()` **不接收打印数据**：画布上每个元素各自 `getData()`，
+走无参分支 `options.testData || printElementType.getData() || ''`，从不读真实 printData；
+表格单独走 `TablePrintElement.getData()`，把 `options.testData`（JSON 字符串）解析成行数组，
+缺省 `[{}]`。所以设计态看到的是「测试数据占位」，真实数据只在打印/预览时填入。
+
+新引擎入口此前把真实 `printData` 传进画布，画布上绑定字段的元素显示真实值
+（template1「姓名：黄磊」），而旧版显示「姓名：古力娜扎」，肉眼对比不一致。
+
+改动只在设计态渲染（`packages/designer/src/render.ts` 的 `designDataOf`）：
+- 绑定 field 的元素，用**自身 testData** 覆盖该 field 的值；无 testData 写空串（同样不读真实数据）。
+- 表格的 testData 按 JSON 解析成行数组（`[{}]` 兜底）。
+- field 支持 `a.b` 点路径（与 `getField` 读取对称的 `setField` 写入）。
+- formatter / styler 的 data 参数也改用这份设计态数据。
+- **打印渲染路径（`renderTemplate` / `layout`）完全不动**，仍用真实 printData。
+
+改 testData 属性走正常写回链路（SetOptionCommand → doc.onChange → canvas.render）后画布即时反映新值，
+无需额外逻辑。真实浏览器对比 + 单测（新增 7 项）均验证：文本/表格/嵌套字段/即时更新与旧版一致，
+真实值不再出现在设计画布。
+
 ## 设计器：表格列增删（右键菜单）
 
 入口与旧引擎一致：**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列 / 删除列」**

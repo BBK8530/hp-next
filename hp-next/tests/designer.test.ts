@@ -47,6 +47,7 @@ import {
   snapRect,
   pxToPt,
   ptToPx,
+  renderDesignElement,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -940,5 +941,88 @@ describe('页眉/页脚线拖动钳制', () => {
     expect(clampLineTop('header', 900, bare)).toBeCloseTo(841.89 - 10, 1);
     // paperHeader 未设置 → 0 作参照
     expect(clampLineTop('footer', -5, bare)).toBe(10);
+  });
+});
+
+describe('设计态画布取值：绑定字段/testdata 对齐旧版 design()', () => {
+  const render = (el: any, data: Record<string, unknown>) =>
+    renderDesignElement(el, { registry: defaultRegistry, data });
+
+  it('绑定字段的文本：画布显示 testData，不读真实 printData', () => {
+    const el = {
+      options: { left: 0, top: 0, width: 120, height: 14, field: 'name', testData: '古力娜扎', title: '姓名' },
+      printElementType: { type: 'text' },
+    };
+    const r = render(el, { name: '黄磊' });
+    expect(r.html).toContain('姓名：');
+    expect(r.html).toContain('古力娜扎');
+    expect(r.html).not.toContain('黄磊');
+  });
+
+  it('改 testData 后重新渲染即时反映（同一次编辑链路）', () => {
+    const el = {
+      options: { left: 0, top: 0, width: 120, height: 14, field: 'name', testData: '甲', title: '姓名' },
+      printElementType: { type: 'text' },
+    };
+    expect(render(el, { name: '真实' }).html).toContain('甲');
+    el.options.testData = '乙';
+    const r2 = render(el, { name: '真实' });
+    expect(r2.html).toContain('乙');
+    expect(r2.html).not.toContain('甲');
+  });
+
+  it('绑定字段但无 testData：画布写空串，不回落到真实 printData', () => {
+    const el = {
+      options: { left: 0, top: 0, width: 120, height: 14, field: 'name', title: '姓名' },
+      printElementType: { type: 'text' },
+    };
+    const r = render(el, { name: '黄磊' });
+    expect(r.html).toContain('姓名：');
+    expect(r.html).not.toContain('黄磊');
+  });
+
+  it('未绑定字段：仍显示 title，不受测试数据逻辑影响', () => {
+    const el = {
+      options: { left: 0, top: 0, width: 120, height: 14, title: '纯标题' },
+      printElementType: { type: 'text' },
+    };
+    const r = render(el, { name: '黄磊' });
+    expect(r.html).toContain('纯标题');
+  });
+
+  it('表格：testData(JSON 字符串)解析成行，画布不读真实数据', () => {
+    const el = {
+      options: {
+        left: 0, top: 0, width: 400, height: 120, field: 'table',
+        testData: JSON.stringify([{ id: 'T1', name: '测试列' }]),
+        columns: [[{ title: '编号', field: 'id' }, { title: '名称', field: 'name' }]],
+      },
+      printElementType: { type: 'table' },
+    };
+    const r = render(el, { table: [{ id: 'R1', name: '真实行' }] });
+    expect(r.html).toContain('测试列');
+    expect(r.html).not.toContain('真实行');
+  });
+
+  it('表格无 testData：缺省一行空表，不读真实数据', () => {
+    const el = {
+      options: {
+        left: 0, top: 0, width: 400, height: 120, field: 'table',
+        columns: [[{ title: '编号', field: 'id' }]],
+      },
+      printElementType: { type: 'table' },
+    };
+    const r = render(el, { table: [{ id: 'R1' }] });
+    expect(r.html).not.toContain('R1');
+  });
+
+  it('嵌套点路径 field：testData 按 a.b 写入，画布正确取到', () => {
+    const el = {
+      options: { left: 0, top: 0, width: 120, height: 14, field: 'user.name', testData: '测试姓名', title: '姓名' },
+      printElementType: { type: 'text' },
+    };
+    const r = render(el, { user: { name: '真实姓名' } });
+    expect(r.html).toContain('测试姓名');
+    expect(r.html).not.toContain('真实姓名');
   });
 });
