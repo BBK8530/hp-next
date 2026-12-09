@@ -277,6 +277,47 @@ interface PagePrims { texts: TextRun[]; rects: RectPrim[]; lines: LinePrim[]; pa
 
 const PX_TO_PT = 0.75;
 
+/** 供裁剪用的最小线段结构（PDF pt 坐标） */
+export interface ClipLine { x1: number; y1: number; x2: number; y2: number }
+/** 遮挡矩形：x 区间 + PDF y 区间（yLo < yHi，原点左下） */
+export interface ClipRect { x1: number; x2: number; yLo: number; yHi: number }
+
+/**
+ * 挖掉被遮挡矩形覆盖的水平线段内部。
+ *
+ * 回归场景：border-collapse 表格里 `<tr>` 有整行横线，但跨行单元格（rowspan>1）
+ * 的不透明背景会盖住这段线；抄录器把背景与线条分组绘制，线画在背景之上，
+ * 于是 `<tr>` 横线穿过「数量/单价/金额/备注」这类跨行表头文字。
+ * 这里按遮挡矩形把横线切成多段，保留两端、挖掉中间。
+ * 竖线与非水平线原样保留；正好落在矩形上下边界的线也保留（那是单元格自身的框）。
+ */
+export function clipHorizontalLines<T extends ClipLine>(lines: T[], rects: ClipRect[]): T[] {
+  if (!rects.length) return lines;
+  const out: T[] = [];
+  for (const l of lines) {
+    if (Math.abs(l.y1 - l.y2) > 0.01) { out.push(l); continue; }
+    const lx1 = Math.min(l.x1, l.x2), lx2 = Math.max(l.x1, l.x2);
+    const ly = l.y1;
+    let segments: Array<[number, number]> = [[lx1, lx2]];
+    for (const r of rects) {
+      const EPS = 0.4;
+      const next: Array<[number, number]> = [];
+      for (const [sx, ex] of segments) {
+        if (ly <= r.yLo + EPS || ly >= r.yHi - EPS) { next.push([sx, ex]); continue; }
+        if (ex <= r.x1 || sx >= r.x2) { next.push([sx, ex]); continue; }
+        if (sx < r.x1) next.push([sx, r.x1]);
+        if (ex > r.x2) next.push([r.x2, ex]);
+      }
+      segments = next;
+    }
+    for (const [sx, ex] of segments) {
+      if (ex - sx < 0.1) continue;
+      out.push({ ...l, x1: sx, x2: ex });
+    }
+  }
+  return out;
+}
+
 function rgbOf(color: string): [number, number, number] | null {
   const m = color.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
   if (m) return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
@@ -347,10 +388,15 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
   }
 
   // --- HTML 元素：背景 + 四边边框 ---
+  // 跨行单元格（rowspan>1）覆盖的矩形，用于裁掉内部横线。
+  // 浏览器里 border-collapse 下 <tr> 的边被跨行单元格的不透明背景盖住，
+  // 但本抄录器把背景与线条分组绘制（先背景后线），会露出这段线、切穿表头文字。
+  const rowSpanRects: DOMRect[] = [];
   for (const el of pageEl.querySelectorAll<HTMLElement>('*')) {
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
     const cs = getComputedStyle(el);
+    if ('rowSpan' in el && (el as HTMLTableCellElement).rowSpan > 1) rowSpanRects.push(rect);
     const bg = rgbOf(cs.backgroundColor);
     const hasBg = bg && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
     if (hasBg) {
@@ -420,6 +466,16 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
         pxW: img.naturalWidth || 1, pxH: img.naturalHeight || 1,
       });
     }
+  }
+
+  // 裁掉跨行单元格内部的横线（见 clipHorizontalLines 注释）
+  if (rowSpanRects.length) {
+    const masks: ClipRect[] = rowSpanRects.map((r) => ({
+      x1: toX(r.left), x2: toX(r.right),
+      // PDF 原点左下：top 的 y 值大，bottom 的 y 值小
+      yLo: toY(r.bottom), yHi: toY(r.top),
+    }));
+    prims.lines = clipHorizontalLines(prims.lines, masks);
   }
 
   return prims;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create as createFont } from 'fontkit';
-import { allocateCids, toPdfBaseFont } from '@hp/render-html';
+import { allocateCids, clipHorizontalLines, toPdfBaseFont } from '@hp/render-html';
 import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
@@ -35,6 +35,41 @@ describe('矢量 PDF：CID 分配（视觉正确性的关键）', () => {
 
   it('字体里没有的字形不登记，避免多个字符共用一个 CID', () => {
     expect([...allocateCids(['中', '𐀀'], true, { '中': 42 })]).toEqual([['中', 42]]);
+  });
+});
+
+describe('矢量 PDF：跨行单元格横线裁剪', () => {
+  // 回归：border-collapse 表格里 <tr> 的横线被抄录后穿过 rowspan 表头文字
+  // （数量/单价/金额/备注），必须挖掉遮挡区内的那段线。
+  const mask = { x1: 100, x2: 200, yLo: 10, yHi: 30 };
+
+  it('横线穿过遮挡矩形：切成左右两段', () => {
+    const lines = [{ x1: 0, y1: 20, x2: 300, y2: 20, color: 'k', width: 1 }];
+    const out = clipHorizontalLines(lines, [mask]);
+    expect(out).toHaveLength(2);
+    expect(out[0]!.x1).toBe(0);
+    expect(out[0]!.x2).toBe(100);
+    expect(out[1]!.x1).toBe(200);
+    expect(out[1]!.x2).toBe(300);
+  });
+
+  it('整条横线都在遮挡区内：完全挖掉', () => {
+    const lines = [{ x1: 120, y1: 20, x2: 180, y2: 20 }];
+    expect(clipHorizontalLines(lines, [mask])).toHaveLength(0);
+  });
+
+  it('横线在遮挡区上下边界之外：原样保留', () => {
+    const lines = [
+      { x1: 0, y1: 10, x2: 300, y2: 10 },  // 等于下边界
+      { x1: 0, y1: 30, x2: 300, y2: 30 },  // 等于上边界
+      { x1: 0, y1: 40, x2: 300, y2: 40 },  // 区外
+    ];
+    expect(clipHorizontalLines(lines, [mask])).toEqual(lines);
+  });
+
+  it('竖线不受影响', () => {
+    const lines = [{ x1: 150, y1: 0, x2: 150, y2: 40 }];
+    expect(clipHorizontalLines(lines, [mask])).toEqual(lines);
   });
 });
 
