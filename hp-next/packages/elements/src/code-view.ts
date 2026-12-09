@@ -40,6 +40,12 @@ export interface CodeViewInput {
   fontSize?: number;
   lineHeight?: number;
   textAlign?: string;
+  /** 明文字重（旧面板 `fontWeight`；之前声明了但没传给明文，改了没反应） */
+  fontWeight?: string | number;
+  /** 明文字间距，pt（同上） */
+  letterSpacing?: number;
+  /** 明文颜色（旧面板 `color`）：与符号颜色 `barcolor` 是两回事 */
+  plainColor?: string;
   /** 额外内联样式 */
   style?: string;
 }
@@ -79,7 +85,15 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
   const lineHeight = n(i.lineHeight, 0);
   const titleLine = lineHeight > 0 ? lineHeight : fontSize * 1.5;
   const align = i.textAlign ?? 'center';
-  const textCss = `font-size:${fontSize}pt;line-height:${titleLine}pt;text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+  /**
+   * 明文的字形样式。旧面板给了 `fontWeight` / `letterSpacing` / `color` 三个控件，
+   * 但旧引擎把明文交给 bwip 画（`includetext`），bwip 只认字体大小 —— 于是这三个
+   * 控件在旧引擎里是**摆设**。我们自己的 `<text>` / div 可以真正做到，就做实。
+   */
+  const fw = i.fontWeight === undefined || i.fontWeight === '' ? '' : `;font-weight:${i.fontWeight}`;
+  const lsp = i.letterSpacing && i.letterSpacing > 0 ? `;letter-spacing:${i.letterSpacing}pt` : '';
+  const fg = i.plainColor ? `;color:${i.plainColor}` : '';
+  const textCss = `font-size:${fontSize}pt;line-height:${titleLine}pt;text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis${fw}${lsp}${fg}`;
 
   const showPlain = !i.hideTitle || !!i.showCodeTitle;
   /**
@@ -139,7 +153,9 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
     barcolor: i.barcolor,
     includeText: inSvg,
     textRowPt: inSvg ? titleLine : 0,
-    textColor: i.barcolor,
+    textColor: i.plainColor ?? i.barcolor,
+    fontWeight: i.fontWeight,
+    letterSpacing: i.letterSpacing,
     textAlign: (i.textAlign as 'left' | 'center' | 'right') ?? 'center',
     heightPt: inSvg ? Math.max(4, i.height - titleLine) : bodyH,
   });

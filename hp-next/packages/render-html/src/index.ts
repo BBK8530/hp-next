@@ -27,7 +27,7 @@ export const BASE_CSS = `
 
 export function renderPage(page: LayoutPage): string {
   const els = page.elements
-    .map((el) => `${elementBoxTag(el)}${el.html}</div>`)
+    .map((el) => `${elementBoxTag(el, el.idx === undefined ? undefined : { attrs: ` data-hp-i="${el.idx}"` })}${el.html}</div>`)
     .join('');
   // 水印层放在最前面，保证元素都压在它上面
   const wm = page.watermark ?? '';

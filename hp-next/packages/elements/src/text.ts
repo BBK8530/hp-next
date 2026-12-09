@@ -379,6 +379,10 @@ export const textElement = defineElement({
         fontSize: n(o.fontSize, 9),
         lineHeight: n(o.lineHeight, 0),
         textAlign: String(o.textAlign ?? 'center'),
+        // 明文样式：面板给了控件就要生效（旧引擎交给 bwip，这三个其实不生效）
+        fontWeight: o.fontWeight as string | number | undefined,
+        letterSpacing: n(o.letterSpacing, 0),
+        plainColor: o.color === undefined ? undefined : String(o.color),
         style: ctx.style,
       });
       return { html: view.html, ...(view.width ? { width: view.width as typeof ctx.width } : {}) };

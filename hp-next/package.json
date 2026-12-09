@@ -15,7 +15,10 @@
     "typecheck": "tsc -b",
     "golden:check": "vite-node tools/golden/diff.mts --strict",
     "golden:check:offline": "vite-node tools/golden/diff.mts --from-snapshot --strict",
-    "verify": "npm run typecheck && npm test && npm run golden:check"
+    "props:catalog": "vite-node tools/props/catalog.mts",
+    "props:matrix": "vite-node tools/props/matrix.mts",
+    "props:check": "vite-node tools/props/matrix.mts --strict",
+    "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

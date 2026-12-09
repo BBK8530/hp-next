@@ -6,7 +6,7 @@ M2 收尾中（属性面板的保存前校验、设计器开关）与 M4（代�
 ## 提交前必跑
 
 ```bash
-npm run verify     # = typecheck + 全部单测 + golden:check
+npm run verify     # = typecheck + 全部单测 + golden:check + props:check
 ```
 
 `npm test` 固定串行（`vitest run --no-file-parallelism`）：并行跑文件时若写 ssr 缓存失败，
@@ -78,6 +78,9 @@ tools/
   golden/snapshot.mjs       生成缓存快照
   golden/mk-business.mjs    生成 6 份模拟业务模板（见「模拟业务样本」）
   golden/_coverage.mjs      诊断：旧引擎声明过的属性里，哪些样本从没用过
+  props/catalog.mts         递归 schema -> 属性清单（每个元素 × 每个可改属性）
+  props/audit.mts           静态审计：面板能改、渲染源码从不读的「死属性」
+  props/matrix.mts          逐属性扰动 + 真实 DOM/计算样式/截图比对（见「属性矩阵」）
 ```
 
 ## 模拟业务样本（S1 的替代物）
@@ -357,6 +360,73 @@ td   { padding: 1px }
   但只要不是从 `print-lock.css` 抄来的，就一定有一批样本对不上。
 - **「看得见的结构」未必在最后一层**（第 1 条）：只看最后一行表头，正好把真实单据里最常见的
   `rowspan` 布局排除在外；17 份官方样本里 `colspan/rowspan` 出现 0 次，所以这个洞一直没被 golden 抓到。
+
+## 属性矩阵：逐个属性验证「面板能改 = 渲染认」
+
+设计器面板由 schema 驱动：schema 声明了控件，用户就能改。但**「能改」不等于「改完渲染认」**——
+属性声明了、渲染端没读，面板照样给控件，用户点完毫无反应，而且单元测试也测不出来
+（单测只覆盖写过的路径，没写过的路径天然绿）。这一节要解决的正是「随手编辑几个属性没生效」。
+
+### 判据：三层，从弱到强
+
+对每个「元素 × 属性」，把默认值换成一个合法扰动值，用 **同一份模板跑两遍真实渲染**，
+再比三样东西（任一变化即判该属性「生效」）：
+
+| 层 | 看什么 | 能抓到什么 |
+|---|---|---|
+| `dom` | 元素子树、`data-*`、HTML 长度、内联样式 | 结构 / 内联样式变化 |
+| `style` | 浏览器 `getComputedStyle`（30+ 属性） | 写进 HTML 但被 CSS 覆盖的情况 |
+| `visual` | 逐页整页 PNG 的 SHA1 | 指纹没动、但绘制层确实变了的情况 |
+
+再加一维**分页证据**：被测元素落在第几页（`data-page`）、渲染成几段。这是 `fixed` /
+`pageBreak` / `showInPage` 这类属性的唯一可见证据——它们在单页上无论取什么值都一模一样。
+
+三层 + 分页全不动 = 该属性对这个元素**完全无效**，这是唯一的 FAIL 判据。
+每个属性只做「改一个值」的 A/B，基线是同元素默认值，所以失败项的含义很明确：
+「把默认值改成一个合法值，输出一点没动」。截图左=默认值、右=改动后，直接进 HTML 报告。
+
+### 怎么让每个属性都有东西可作用
+
+属性的可观测量取决于场景：「字号 9→24」在空文本上看不出来，所以每个元素都带真实内容进场
+（长文本真的带四个前导空格，否则 `leftSpaceRemoved` 无从体现）；码类先切到条码/二维码模式再测条宽；
+表格带 8 行 3 列 + 汇总列；分组 / 跨页 / 合并各有 `byKey` 专用场景。
+
+分页类属性用**双元素模板**：占位元素（很长的长文本）在前撑出多页，被测元素在后用
+`data-hp-i` 精确定位——否则多页模板里同类元素混在一起，两组指纹永远比不出差异。
+`paperFooter` 压小到 300，因为分页容量由页脚决定，跟元素 `height` 无关。
+
+### 重跑
+
+```bash
+npm run props:catalog                          # schema 变了才需要：重建属性清单
+npm run props:matrix                           # 全量，写 .tmp/props/report.{json,html}
+npm run props:check                            # 同上，但有 FAIL 就退出码 1（verify 用这条）
+npm run props:matrix -- --only=table           # 只看某类元素
+npm run props:matrix -- --key=fontSize         # 只看某个属性
+```
+
+当前基线：13 类元素、**196 项属性生效、0 项无效、16 项跳过**（跳过的是布局类 left/top/width/height/
+rotate、设计器交互轴、以及只在无打印数据时兜底的 testData——都有逐条理由写进报告），出错 0。
+报告在 `.tmp/props/report.html`（含前后截图对比），机器可读结果在 `report.json`。
+审计「面板能改、渲染源码从不读」的死属性用 `vite-node tools/props/audit.mts`。
+
+### 本轮矩阵挖出的真 bug
+
+这些全是**面板给了控件、改了没反应**的属性，单元测试和 golden 样本都漏掉了：
+
+| # | 属性 | 现象 | 根因 |
+|---|---|---|---|
+| 1 | 各元素 `fixed` | 勾了「位置固定」纸面毫无变化 | 属性完全没实现；补上后还要兼容设计器存的 `String(fixed)==='true'` |
+| 2 | `pageBreak` | 「强制分页」是摆设 | 同上，分页算法里缺这一支 |
+| 3 | `showInPage`/`unShowInPage` | 显示/隐藏规则无效 | 同上，未移植旧引擎 `showInPage` 的逐页判定 |
+| 4 | 图片 `field`/`formatter` | 只能手填 URL，绑字段/格式化都不动 | 只读 `options.src`，没走旧引擎「绑字段取字段值、否则取 src、formatter 最后一道」的取值顺序 |
+| 5 | 码类 `title`/明文字体 | 改标题/字重/字间距/颜色无反应 | 取值用 `??` 而非 `||`（空串穿不过去）；明文样式没传给 bwip 之外的 `<text>` |
+| 6 | 表格分组函数 | 面板设了 group 函数，表格毫无反应 | 分组配置写在 `printElementType` 上，渲染只读 `options`；且 `printElementType` 上的函数源码没进编译表 |
+| 7 | 表格 `styler`/`rowsColumnsMerge`/`rowOverflow` | 样式函数、合并、溢出开关无效 | styler 没落到表格根节点；合并与溢出的场景/签名不对 |
+| 8 | 码类 `textContentVerticalAlign` | 控件存在但永远无效 | 旧引擎交给 bwip 自己决定明文位置，本就不生效——直接删掉这个误导控件 |
+
+教训：**schema 里声明一个属性只需一行，让它真正生效却要在取值、编译、布局、渲染四处都接上**。
+任何一处漏接，用户看到的都是「改了没反应」。属性矩阵把这件事变成可重跑的硬闸门。
 
 ## 分页与落页模型（`layout.ts`）
 

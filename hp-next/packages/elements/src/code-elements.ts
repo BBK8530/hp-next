@@ -7,8 +7,14 @@ const num = (v: unknown, d: number) => {
 };
 
 const valueText = (ctx: RenderContext) => {
-  // 无 field 时回落到 testData / title，与旧引擎的取值顺序一致
-  const raw = ctx.value ?? ctx.options.testData ?? ctx.options.title;
+  /**
+   * 码值的优先级用 `||` 而不是 `??`。
+   *
+   * 旧引擎是 `text: text || options.testData || options.title` —— 空串会**穿过去**
+   * 取下一个。用 `??` 时空串是"有值"，title 永远不生效：面板里改「标题」看不出
+   * 任何变化（矩阵测出来的正是这一条）。
+   */
+  const raw = ctx.value || ctx.options.testData || ctx.options.title;
   return raw === undefined || raw === null ? '' : String(raw);
 };
 
@@ -138,16 +144,8 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            {
-              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '默认', value: '' },
-                  { label: '垂直居中', value: 'middle' },
-                  { label: '底部', value: 'bottom' },
-                ],
-              },
-            },
+            // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
+            // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -228,6 +226,9 @@ export const barcodeElement = defineElement({
       fontSize: num(o.fontSize, 10),
       lineHeight: num(o.lineHeight, 0),
       textAlign: String(o.textAlign ?? 'center'),
+      fontWeight: o.fontWeight as string | number | undefined,
+      letterSpacing: num(o.letterSpacing, 0),
+      plainColor: o.color === undefined ? undefined : String(o.color),
       style: ctx.style,
     });
     return { html: view.html, ...(view.width ? { width: view.width as typeof ctx.width } : {}) };
@@ -324,16 +325,8 @@ export const qrcodeElement = defineElement({
                 ],
               },
             },
-            {
-              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '默认', value: '' },
-                  { label: '垂直居中', value: 'middle' },
-                  { label: '底部', value: 'bottom' },
-                ],
-              },
-            },
+            // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
+            // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -421,6 +414,9 @@ export const qrcodeElement = defineElement({
       fontSize: num(o.fontSize, 10),
       lineHeight: num(o.lineHeight, 0),
       textAlign: String(o.textAlign ?? 'center'),
+      fontWeight: o.fontWeight as string | number | undefined,
+      letterSpacing: num(o.letterSpacing, 0),
+      plainColor: o.color === undefined ? undefined : String(o.color),
       style: ctx.style,
     });
     return { html: view.html };

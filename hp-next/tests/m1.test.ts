@@ -321,13 +321,15 @@ describe('字体：元素 → 面板 的两级继承', () => {
 
   it('元素没设字体时写 inherit（才能继承面板）', async () => {
     const html = await build('Microsoft YaHei');
-    const el = html.match(/class="hp-el[^"]*" style="([^"]*)"/)![1]!;
+    // 按 data-hp-i 精确定位被测元素：模板元素带这个标记，自动页码等装饰元素不带。
+    // 不能用 /class="hp-el.." style=/ —— 新插入的 data-hp-i 属性会让它误匹配到页码。
+    const el = html.match(/data-hp-i="0"[^>]*style="([^"]*)"/)![1]!;
     expect(el).toContain('font-family:inherit');
   });
 
   it('元素自己设了就用元素值，面板不再影响它', async () => {
     const html = await build('Microsoft YaHei', 'SimSun');
-    const el = html.match(/class="hp-el[^"]*" style="([^"]*)"/)![1]!;
+    const el = html.match(/data-hp-i="0"[^>]*style="([^"]*)"/)![1]!;
     expect(el).toContain('font-family:SimSun');
     expect(el).not.toContain('inherit');
   });

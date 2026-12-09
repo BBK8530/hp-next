@@ -110,13 +110,39 @@ export const imageElement = defineElement({
     },
   ],
   render(ctx: RenderContext) {
-    const src = String(ctx.options.src ?? '');
+    const o = ctx.options;
+    /**
+     * 图片来源有两条路（旧引擎 `image.getData`）：
+     *
+     * ```js
+     * f = getField()
+     * e = t ? (f ? f.split('.').reduce(...) : options.src) : options.src
+     * n && (e = n(e, options, data))      // formatter 总是最后一道
+     * ```
+     *
+     * 也就是「绑了字段就用字段值，没绑就用 src」，formatter 对两种情况都生效。
+     * 之前这里只读 `options.src`，面板里的「绑定字段」「格式化函数」改了都没反应 ——
+     * 图片地址只能靠手填 URL，动态单据根本用不了。
+     */
+    const bound = typeof o.field === 'string' && o.field.trim() !== '';
+    let src = bound ? String(ctx.value ?? '') : String(o.src ?? '');
+    if (!bound) {
+      // 绑了字段时，layout 的预取阶段已经把 formatter 应用过一次，这里不能再套一遍
+      const fn = typeof o.formatter === 'string' ? ctx.compile?.(o.formatter) : undefined;
+      if (fn) {
+        try {
+          src = String(fn(o.src ?? '', o, ctx.data) ?? src);
+        } catch {
+          /* 格式化失败就退回原始 src，不阻断打印 */
+        }
+      }
+    }
     if (!src) {
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
-    const fit = String(ctx.options.fit ?? 'contain');
+    const fit = String(o.fit ?? 'contain');
     // 旧引擎 borderRadius 是图片圆角（pt）
-    const radius = n(ctx.options.borderRadius, 0);
+    const radius = n(o.borderRadius, 0);
     const round = radius > 0 ? `border-radius:${radius}pt;` : '';
     return {
       html: `<img src="${escapeHtml(src)}" style="width:100%;height:100%;object-fit:${fit};${round}${ctx.style}" alt="" />`,

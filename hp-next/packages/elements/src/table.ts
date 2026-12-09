@@ -563,10 +563,24 @@ function toGroupHtml(out: unknown, colTotal: number): GroupHtml | undefined {
  */
 function planGroups(
   rows: Record<string, unknown>[],
-  o: Record<string, unknown>,
+  oRaw: Record<string, unknown>,
   ctx: RenderContext,
   colTotal: number,
 ): GroupPlan[] | null {
+  /**
+   * 分组配置在旧模板里挂在 `printElementType` 上，不在 `options` 上。
+   *
+   * 面板侧（`TYPE_OPTION_KEYS`）按同一规则把 groupFields / groupFormatter /
+   * groupFooterFormatter / groupFieldsFormatter 写进 printElementType —— 这里只读
+   * `options` 就等于读了个不存在的位置：用户设了分组函数，表格毫无反应。
+   * 两处都认（options 优先，兼容老的自定义调用），但主路径是 typeOptions。
+   */
+  const to = (ctx.typeOptions ?? {}) as Record<string, unknown>;
+  const o: Record<string, unknown> = { ...oRaw };
+  for (const k of ['groupFields', 'groupFieldsFormatter', 'groupFormatter', 'groupFooterFormatter']) {
+    if (to[k] !== undefined && o[k] === undefined) o[k] = to[k];
+  }
+
   let fields: string[] = [];
   const fieldsFn = typeof o.groupFieldsFormatter === 'string' ? ctx.compile?.(o.groupFieldsFormatter) : undefined;
   if (fieldsFn) {
@@ -2110,8 +2124,20 @@ export const tableElement = defineElement({
         bodyHPerGroup + padRows * rowUnit + (withHeader ? b.m.headerHeight : 0) + withFooterH + gridFooterH + b.frameH;
       const height = b.lHeight !== undefined && isLast ? Math.max(measuredH, b.lHeight) : measuredH;
 
+      /**
+       * 元素级 styler 的落点。
+       *
+       * `styler` 编译出的 CSS 由 core 放进 `ctx.style`，别的元素都把它拼在自己的根节点上；
+       * 表格之前完全没用它，于是「样式函数」这个控件对表格是死的。
+       * 只在非空时包一层容器，避免给所有表格加一层 DOM、影响既有输出。
+       */
+      const inner = withGridFooter(mainHtml, gridFooter);
+      const html = ctx.style
+        ? `<div style="width:100%;height:100%;${ctx.style}">${inner}</div>`
+        : inner;
+
       return {
-        html: withGridFooter(mainHtml, gridFooter),
+        html,
         height: pt(height),
         warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
       };

@@ -23,6 +23,14 @@ import { boxStyleOf, formatPageNumber, watermarkHtml, type WatermarkOptions } fr
 export interface PlacedElement {
   key: string;
   type: string;
+  /**
+   * 元素在所属面板里的下标。
+   *
+   * 渲染时会写成 `data-hp-i`，让「这段 HTML 属于模板里第几个元素」在 DOM 里可查。
+   * 设计器靠 `key` 已经能定位；但打印产物（尤其单元素调试、以及把多元素模板拆开
+   * 比对时）只拿得到 HTML，没有这个标记就无法区分同类元素。
+   */
+  idx?: number;
   x: Pt;
   y: Pt;
   w: Pt;
@@ -124,6 +132,15 @@ export async function layoutTemplate(
         sites.push({ key, prop: 'styler', src: el.options.styler, args: [raw, el.options, undefined, data] });
       }
       collectCodeSources(el.options, innerSources);
+      /**
+       * `printElementType` 上也有代码型属性 —— 而且是最常被设计器写到那里的一批：
+       * 分组函数（groupFields / groupFormatter / groupFooterFormatter /
+       * groupFieldsFormatter）、合并函数（rowsColumnsMerge）、多组脚函数
+       * （gridColumnsFooterFormatter）。只扫 `options` 时这些源码进不了编译表，
+       * `ctx.compile` 一律返回 undefined，元素那边 `if (fn)` 直接跳过 ——
+       * 面板里设了函数、纸面毫无变化，且没有任何报错。矩阵测试就是被这条绊住的。
+       */
+      collectCodeSources(el.printElementType, innerSources);
     });
   });
 
@@ -241,7 +258,11 @@ export async function layoutTemplate(
     const zones: Zone[] = els.map((el) => {
       const def = registry.get(el.printElementType?.type ?? 'unknown');
       if (def?.repeat === 'each') return 'each';
-      if (el.options.fixed === true) return 'fixed';
+      /**
+       * `fixed` 的真值判断要宽松：设计器是下拉框，存下来的是字符串 `'true'`；
+       * 存量模板里也大量是字符串。只认布尔 `true` 时，面板选了「是」也照样不生效。
+       */
+      if (el.options.fixed === true || String(el.options.fixed) === 'true') return 'fixed';
       const top = numOr(el.options.top, 0);
       const h = numOr(el.options.height, 0);
       if ((header as number) > 0 && top + Math.max(h, 1) <= (header as number) + 0.5) return 'header';
@@ -309,6 +330,20 @@ export async function layoutTemplate(
         cursorPage += 1;
         delta = bodyTop - declaredTop;
       };
+
+      /**
+       * 强制分页（面板「强制分页」/ 旧属性 `pageBreak`）。
+       *
+       * 旧引擎在 `getHtml2` 里把该元素直接顶到 `paperHeader`，并把后续元素
+       * 的参照高度归零 —— 效果就是「这个元素和它后面的所有东西，从新的一页开始」。
+       * 已经贴在正文区顶部时不做处理（否则会凭空多出一张空白页）。
+       *
+       * 之前这个属性**完全没实现**：面板里勾了「是」，纸面毫无变化，也没有告警。
+       */
+      const wantBreak = el.options.pageBreak === true || String(el.options.pageBreak) === 'true';
+      if (wantBreak && declaredTop + delta > bodyTop + 0.5) {
+        breakPage();
+      }
 
       if (!def) {
         const h = Math.max(declaredH, 1);
@@ -464,6 +499,8 @@ export async function layoutTemplate(
           y = idx === 0 ? (firstYOf.get(key) ?? y) : (header as number);
         } else {
           // 页眉带 / 页脚带 / fixed：每页都在声明位置重复，只取首段
+          // 但「显示规则 / 隐藏规则」会按页把它们排掉（旧引擎在 fillPaperHeaderAndFooter 里也是这么筛的）
+          if (!visibleInPage(el.options, p, pageCount)) continue;
           seg = segs[0];
         }
         if (!seg) continue;
@@ -475,6 +512,7 @@ export async function layoutTemplate(
 
         page.elements.push({
           key,
+          idx: ei,
           type: el.printElementType?.type ?? 'unknown',
           x: pt(numOr(el.options.left, 0) + offsetX),
           y: pt(y + offsetY),
@@ -592,6 +630,41 @@ export async function layoutTemplate(
 }
 
 /** 盒样式与换行模式（空值不写，避免污染 DOM）；设计器与打印共用同一套 */
+/**
+ * 「显示规则 / 隐藏规则」判定 —— 旧引擎 `BasePrintElement.prototype.showInPage` 的逐行移植。
+ *
+ * 语义（`pageIndex` 从 0 起）：
+ *   showInPage = 'none'   → 始终隐藏
+ *   showInPage = 'first'  → 第一页
+ *   showInPage = 'odd'    → 第 1、3、5… 页（0-based 偶数下标）
+ *   showInPage = 'even'   → 第 2、4、6… 页（0-based 奇数下标）
+ *   showInPage = 'last'   → 末页
+ *   unShowInPage = 'first' / 'last' → 在上述结果上再排掉首页 / 末页
+ *
+ * 两个特例必须照抄，否则「奇数页 + 隐藏首页」会得到自相矛盾的结果：
+ *   - `odd` 且 `unShowInPage='first'` 时首页本来就被排掉了；
+ *   - `showInPage` 有值但命中 `last` 分支之前，要先过一道「末页且 unShowLast」的排除。
+ *
+ * 这个属性此前完全没有实现：面板能选、模板能存，渲染端一个字都没读。
+ */
+export function visibleInPage(
+  options: Record<string, unknown>,
+  pageIndex: number,
+  totalPages: number,
+): boolean {
+  const show = String(options.showInPage ?? '');
+  const hide = String(options.unShowInPage ?? '');
+  if (show === 'none') return false;
+  if (show) {
+    if (show === 'first') return pageIndex === 0;
+    if (pageIndex === totalPages - 1 && hide === 'last') return false;
+    if (show === 'odd') return (pageIndex !== 0 || hide !== 'first') && pageIndex % 2 === 0;
+    if (show === 'even') return pageIndex % 2 === 1;
+    if (show === 'last') return pageIndex === totalPages - 1;
+  }
+  return (pageIndex !== 0 || hide !== 'first') && (pageIndex !== totalPages - 1 || hide !== 'last');
+}
+
 export function elementBoxStyleOf(
   options: Record<string, unknown>,
   type: string,

@@ -88,6 +88,10 @@ export interface CodeOptions {
   textRowPt?: number;
   /** 明文颜色，默认跟随条码色 */
   textColor?: string;
+  /** 明文字重（旧面板 fontWeight） */
+  fontWeight?: string | number;
+  /** 明文字间距 pt（旧面板 letterSpacing） */
+  letterSpacing?: number;
   /** 明文水平对齐，默认居中 */
   textAlign?: 'left' | 'center' | 'right';
   /** 条码本体高度（pt，不含明文那一行）。旧引擎按 `元素高 − 标题行高` 算 */
@@ -196,10 +200,12 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
     const anchor = opts.textAlign === 'left' ? 'start' : opts.textAlign === 'right' ? 'end' : 'middle';
     const tx = opts.textAlign === 'left' ? 0 : opts.textAlign === 'right' ? box.w : box.w / 2;
     const fill = opts.textColor ?? opts.barcolor ?? '#000000';
+    const fw = opts.fontWeight === undefined || opts.fontWeight === '' ? '' : ` font-weight="${opts.fontWeight}"`;
+    const lsp = opts.letterSpacing && opts.letterSpacing > 0 ? ` letter-spacing="${opts.letterSpacing}"` : '';
     const label = escapeXml(text);
     const node =
       `<text x="${tx.toFixed(2)}" y="${(box.h + row * 0.82).toFixed(2)}" text-anchor="${anchor}" ` +
-      `font-family="monospace" font-size="${fs.toFixed(2)}" fill="${fill}">${label}</text>`;
+      `font-family="monospace" font-size="${fs.toFixed(2)}" fill="${fill}"${fw}${lsp}>${label}</text>`;
     raw = raw
       .replace(/viewBox="[^"]*"/, `viewBox="0 0 ${box.w} ${totalH}"`)
       .replace(/<\/svg>\s*$/, `${node}</svg>`);
