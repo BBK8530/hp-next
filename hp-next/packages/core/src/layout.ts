@@ -182,6 +182,8 @@ export async function layoutTemplate(
     el: { options: Record<string, unknown>; printElementType?: Record<string, unknown> };
     def: NonNullable<ReturnType<ElementRegistry['get']>>;
     key: string;
+    /** 元素在面板里的下标，渲染成 data-hp-i（与正文流元素保持一致） */
+    idx: number;
     offsetX: number;
     offsetY: number;
   }> = [];
@@ -529,7 +531,7 @@ export async function layoutTemplate(
         if (zones[ei] !== 'each') continue;
         const def = registry.get(els[ei]!.printElementType?.type ?? 'unknown');
         if (!def) continue;
-        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}`, offsetX, offsetY });
+        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}`, idx: ei, offsetX, offsetY });
       }
 
       if (page.warnings.length) warnings.push(...page.warnings.map((w) => `panel[${pi}] ${w}`));
@@ -579,6 +581,7 @@ export async function layoutTemplate(
       if (res.width && res.width > ctx.width + 0.01) eachWidth.set(d.key, res.width);
       d.page.elements.push({
         key: d.key,
+        idx: d.idx,
         type: d.def.type,
         x: pt(numOr(el.options.left, 0) + d.offsetX),
         y: pt(numOr(el.options.top, 0) + d.offsetY),

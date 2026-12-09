@@ -405,10 +405,31 @@ npm run props:matrix -- --only=table           # 只看某类元素
 npm run props:matrix -- --key=fontSize         # 只看某个属性
 ```
 
-当前基线：13 类元素、**196 项属性生效、0 项无效、16 项跳过**（跳过的是布局类 left/top/width/height/
-rotate、设计器交互轴、以及只在无打印数据时兜底的 testData——都有逐条理由写进报告），出错 0。
-报告在 `.tmp/props/report.html`（含前后截图对比），机器可读结果在 `report.json`。
-审计「面板能改、渲染源码从不读」的死属性用 `vite-node tools/props/audit.mts`。
+schema 属性之外还有一组**外框几何专项**：`left/top/width/height/transform` 不在任何元素的
+schema 里（它们是模板层的元素定位，由 `layoutTemplate` 统一写进 `PlacedElement`），所以
+schema 循环扫不到。矩阵对每类元素单独构造模板逐项改这 5 个值，用 `bbox`（geometry 层）和
+`computedStyle.transform`（style 层）判定——这就是"布局类"真正被验证的地方。截图裁剪会跟着
+元素漂移，但判据根本不看截图内容，所以不受影响。
+
+`height` 有两项按设计跳过：`longText`/`table` 是 breakable 元素，高度由内容决定
+（渲染返回 `res.height`），声明的 `height` 只是分页容量上限，改它不会改变最终盒高——
+与旧引擎一致，不是 bug。页码元素（repeat='each'）曾因 layout 没给分支写 `data-hp-i` 而
+定位不到、5 项全被误判"无效"；现已补齐，与正文流元素一致。
+
+当前基线：**259 项生效、0 项无效、18 项跳过、0 出错**（其中外框几何专项 63 项生效，
+2 项 breakable height 按设计跳过）。
+
+**跳过的 18 项**（都有逐条理由写进报告，且都不是渲染 bug）：`testData`×5（只在无打印数据时
+兜底，渲染期永远有 printData，与旧引擎一致）、`axis`×9（设计器拖拽方向约束，不进渲染）、
+`columns`（columns-editor 是配置列用的复合控件，不是单一可扰动值；列子属性各自在表格项里已测）、
+外框几何的 `longText.height`/`table.height`×2（见上）、
+`__columnProps`（列编辑器内部哨兵，不是真实模板字段）。
+注意：外框几何早期在 SKIP 里挂过 `left/top/...` 几条，但那些是**死配置**（key 不在 schema，
+永远命不中）；现在由几何专项真正覆盖，SKIP 里已删除。
+
+报告在 `.tmp/props/report.html`（含前后截图对比，外框几何项标注在「外框几何」tab），
+机器可读结果在 `report.json`。审计「面板能改、渲染源码从不读」的死属性用
+`vite-node tools/props/audit.mts`。
 
 ### 本轮矩阵挖出的真 bug
 

@@ -240,12 +240,9 @@ const SCENES: Record<string, Scene> = {
  * 明确不测的属性，附理由。**每加一条都要写清楚为什么不是 bug。**
  */
 const SKIP: Record<string, string> = {
-  // 布局类由 core 统一处理，改的是整页几何，单元素场景里必然生效（且会移动截图区）
-  left: '布局属性，core 统一处理；矩阵固定外框以免截图区漂移',
-  top: '布局属性，同 left',
-  width: '布局属性，同 left',
-  height: '布局属性，同 left',
-  rotate: '布局属性，改的是外层 transform，已在几何比对里覆盖',
+  // 外框几何（left/top/width/height/transform）不在元素 schema 里 —— 它们是模板层的
+  // 元素定位，由 layoutTemplate 统一处理，不经 defineElement。所以不会出现在 catalog，
+  // 也不走下面的 schema 循环；改由「外框几何专项」单独逐项测（见 geometrySection）。
   // 交互/设计器专用
   axis: '设计器拖拽方向约束，不进渲染（旧引擎同样只在拖拽时读）',
   draggable: '设计器交互属性，不进渲染',
@@ -814,6 +811,78 @@ async function main() {
     total.pass += pass; total.dead += dead; total.skipped += skipped; total.error += error;
     console.log(`[${type}] 生效 ${pass} / 无效 ${dead} / 跳过 ${skipped} / 出错 ${error}  （共 ${props.length} 项）`);
   }
+
+  /* ---------------------------------------------------------------- *
+   * 外框几何专项
+   *
+   * left/top/width/height/transform 不在任何元素的 schema 里：它们是模板层的
+   * 元素定位，由 layoutTemplate 统一写进 PlacedElement，再经 elementBoxTag 变成
+   * CSS left/top/width/height 与 transform。所以 schema 循环永远扫不到它们，
+   * 旧的 SKIP 里那几条也只是死配置 —— 这里才是它们真正被逐项验证的地方。
+   *
+   * 判据仍然复用 shot + diffFp：几何类看 bbox（geometry 层），旋转看 computed
+   * style 的 transform（style 层）。截图裁剪会跟着元素漂移，但判定根本不看截图
+   * 内容，所以不影响结论。
+   * ---------------------------------------------------------------- */
+  interface GeomProp { key: string; label: string; pick: (base: number) => number[] }
+  const GEOM_PROPS: GeomProp[] = [
+    { key: 'left', label: 'X 坐标 (left)', pick: (b) => [b + 40] },
+    { key: 'top', label: 'Y 坐标 (top)', pick: (b) => [b + 30] },
+    { key: 'width', label: '宽度 (width)', pick: (b) => [Math.max(20, b + 60)] },
+    { key: 'height', label: '高度 (height)', pick: (b) => [Math.max(20, b + 24)] },
+    { key: 'transform', label: '旋转 (transform)', pick: () => [15] },
+  ];
+  let geomPass = 0, geomDead = 0, geomErr = 0, geomSkipped = 0, geomTypes = 0;
+  const geomDeadList: string[] = [];
+  /** breakable 元素（longText/table）的高度由内容决定，声明 height 只是分页容量上限，不改最终盒高 */
+  const CONTENT_HEIGHT = new Set(['longText', 'table']);
+  for (const el of catalog.elements) {
+    const type: string = el.type;
+    if (ONLY_TYPE && type !== ONLY_TYPE) continue;
+    const scene = SCENES[type];
+    if (!scene) continue;
+    geomTypes++;
+    for (const gp of GEOM_PROPS) {
+      if (ONLY_KEY && gp.key !== ONLY_KEY) continue;
+      if (CONTENT_HEIGHT.has(type) && gp.key === 'height') {
+        geomSkipped++;
+        rows.push({
+          type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'skip',
+          why: 'breakable 元素：高度由内容决定（渲染返回 res.height），声明 height 只是分页容量上限，不改最终盒高——与旧引擎一致',
+        });
+        continue;
+      }
+      const baseOpts = { ...scene.options };
+      const baseVal = Number(baseOpts[gp.key] ?? 0);
+      const base = await shot(type, scene, baseOpts, undefined, 840, 0);
+      if (!base.ok) {
+        geomErr++;
+        rows.push({ type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'error', error: `基线渲染失败：${base.error}` });
+        continue;
+      }
+      const results: any[] = [];
+      for (const v of gp.pick(baseVal)) {
+        const opts = { ...baseOpts, [gp.key]: v };
+        const got = await shot(type, scene, opts, undefined, 840, 0);
+        if (!got.ok) { results.push({ variant: v, status: 'error', error: got.error }); continue; }
+        const d = diffFp(base.fingerprint, got.fingerprint);
+        results.push({ variant: v, status: d.levels.length ? 'pass' : 'dead', levels: d.levels, detail: d.detail, pngData: got.pngData });
+      }
+      const best = results.find((r) => r.status === 'pass') ?? results[0]!;
+      if (best.status === 'pass') geomPass++;
+      else if (best.status === 'error') geomErr++;
+      else { geomDead++; geomDeadList.push(`${type}.${gp.key}`); }
+      rows.push({
+        type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry',
+        status: best.status, levels: best.levels ?? [], detail: best.detail ?? '',
+        variants: results.map((r) => ({ value: r.variant, status: r.status, levels: r.levels })),
+        basePngData: base.pngData, pngData: best.pngData,
+      });
+    }
+  }
+  total.pass += geomPass; total.dead += geomDead; total.error += geomErr; total.skipped += geomSkipped;
+  console.log(`[外框几何] 生效 ${geomPass} / 无效 ${geomDead} / 跳过 ${geomSkipped} / 出错 ${geomErr}  （${geomTypes} 类 × ${ONLY_KEY ? 1 : GEOM_PROPS.length} 项）`);
+  if (geomDeadList.length) console.log(`  无效项: ${geomDeadList.join(', ')}`);
 
   await sess.close?.();
 
