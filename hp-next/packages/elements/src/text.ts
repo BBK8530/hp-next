@@ -1,6 +1,13 @@
 import { defineElement, elementTitle, escapeHtml, LINE_RATIO, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
 import { applyUpperCase } from './uppercase.js';
+import {
+  borderWidthOptions,
+  paddingOptions,
+  fontSizeOptions,
+  letterSpacingOptions,
+  lineHeightOptions,
+} from './legacy-controls.js';
 
 const n = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -68,7 +75,7 @@ export const textElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 200, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             {
               kind: 'field', key: 'fontWeight', label: '字重',
               control: {
@@ -79,7 +86,7 @@ export const textElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             {
@@ -127,7 +134,7 @@ export const textElement = defineElement({
             },
             {
               kind: 'field', key: 'lineHeight', label: '行高',
-              control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 },
+              control: { type: 'select', options: lineHeightOptions },
             },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -179,12 +186,12 @@ export const textElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'number', suffix: 'pt', min: 0, max: 10, step: 0.25 } },
+            { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'select', options: borderWidthOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'contentPaddingLeft', label: '左内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
-            { kind: 'field', key: 'contentPaddingTop', label: '上内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
-            { kind: 'field', key: 'contentPaddingRight', label: '右内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
-            { kind: 'field', key: 'contentPaddingBottom', label: '下内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 50, step: 0.75 } },
+            { kind: 'field', key: 'contentPaddingLeft', label: '左内边距', control: { type: 'select', options: paddingOptions } },
+            { kind: 'field', key: 'contentPaddingTop', label: '上内边距', control: { type: 'select', options: paddingOptions } },
+            { kind: 'field', key: 'contentPaddingRight', label: '右内边距', control: { type: 'select', options: paddingOptions } },
+            { kind: 'field', key: 'contentPaddingBottom', label: '下内边距', control: { type: 'select', options: paddingOptions } },
           ],
         },
         {

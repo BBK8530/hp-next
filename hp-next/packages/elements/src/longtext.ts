@@ -1,4 +1,5 @@
 import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
+import { fontSizeOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -154,7 +155,7 @@ export const longTextElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 72, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             {
               kind: 'field', key: 'fontWeight', label: '字重',
               control: {
@@ -165,7 +166,7 @@ export const longTextElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             {
               kind: 'field', key: 'textAlign', label: '对齐',
               control: {
@@ -176,7 +177,7 @@ export const longTextElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             {
               kind: 'field', key: 'longTextIndent', label: '首行缩进',

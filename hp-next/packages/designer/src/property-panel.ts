@@ -554,10 +554,23 @@ export class PropertyPanel {
           o.textContent = opt.label;
           sel.appendChild(o);
         }
-        sel.value = String(value ?? '');
+        // 当前值不在档位里（模板里手写了非档位值，如 fontSize=12.5）：
+        // 旧引擎 setValue 会 prepend 一个 option 保住原值，这里做同样的事，
+        // 否则 sel.value 落空会把用户模板的值悄悄显示成第一项、一改就丢原值。
+        // 这个增强对所有 select 都安全：仅在值确实不在列表里时才插入。
+        const currentStr = value === undefined || value === null ? '' : String(value);
+        if (currentStr !== '' && !control.options.some((o) => String(o.value) === currentStr)) {
+          const extra = document.createElement('option');
+          extra.value = currentStr;
+          extra.textContent = `${currentStr}（自定义）`;
+          sel.insertBefore(extra, sel.firstChild);
+        }
+        sel.value = currentStr;
         sel.addEventListener('change', () => {
           const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;
-          commit(raw);
+          // 空值项（value=""）= 未设置：commit undefined，让渲染回到元素默认，
+          // 对齐旧引擎 getValue 对空选项返回 undefined 的行为。
+          commit(raw === '' ? undefined : raw);
         });
         return sel;
       }

@@ -1,0 +1,156 @@
+[
+  {
+    "id": "all-elements",
+    "name": "全元素覆盖",
+    "desc": "自造样本：官方 8 个模板缺 barcode / qrcode / oval，这里补齐 13 种 printElementType，用于验证元素渲染分发是否完整",
+    "panels": 1,
+    "elements": 13
+  },
+  {
+    "id": "biz-delivery-note",
+    "name": "业务模拟 · 销售送货单",
+    "desc": "多行表头（colspan + rowspan）+ 金额汇总 + 表尾仅末页 + 金额大写；26 行跨 2 页",
+    "panels": 1,
+    "elements": 18
+  },
+  {
+    "id": "biz-edge-dirty",
+    "name": "业务模拟 · 空表与脏数据边界",
+    "desc": "0 行表格 + null/空串/负数/字符串数字混排 + 一行三组横排填充 + 多组脚函数 + 汇总列合并",
+    "panels": 1,
+    "elements": 8
+  },
+  {
+    "id": "biz-inspection",
+    "name": "业务模拟 · 质检报告",
+    "desc": "长文本跨页 + 三态页脚（首页/奇数页/偶数页）+ 表格 rowStyler 斑马纹 + 表头字号覆盖",
+    "panels": 1,
+    "elements": 12
+  },
+  {
+    "id": "biz-payslip",
+    "name": "业务模拟 · 工资条",
+    "desc": "每页最多 12 行（maxRows）+ 末页补空行撑满（autoCompletion）+ 全列汇总；45 人跨 4 页",
+    "panels": 1,
+    "elements": 4
+  },
+  {
+    "id": "biz-waybill",
+    "name": "业务模拟 · 快递面单（双联）",
+    "desc": "两个 100×150mm 面板 + 条码元素 + 二维码 + 表格条码列（showCodeTitle）+ 水印；显式 paperNumberContinue",
+    "panels": 2,
+    "elements": 18
+  },
+  {
+    "id": "biz-work-order",
+    "name": "业务模拟 · 生产工单（A4 + A5 混排）",
+    "desc": "A4 主单 + A5 流转卡两个面板 + 旋转 90° 的侧栏文字 + rect 外框；两个面板共用同一份数据",
+    "panels": 2,
+    "elements": 15
+  },
+  {
+    "id": "box-demo",
+    "name": "盒样式（背景/边框/内边距/圆角/换行）",
+    "desc": "自造样本：验证 backgroundColor / 四边边框 / contentPadding / borderRadius / textContentWrap / textDecoration / zIndex / longTextIndent",
+    "panels": 1,
+    "elements": 9
+  },
+  {
+    "id": "codes-demo",
+    "name": "条码细项",
+    "desc": "自造样本：barWidth / barColor / barTextMode / barAutoWidth / qrCodeLevel / upperCase / showCodeTitle / tableBarcodeMode",
+    "panels": 1,
+    "elements": 24
+  },
+  {
+    "id": "deco-demo",
+    "name": "水印/旋转/页码格式",
+    "desc": "自造样本：面板级水印 + 自定义页码格式 + 元素旋转 15 度",
+    "panels": 1,
+    "elements": 4
+  },
+  {
+    "id": "grid-demo",
+    "name": "一行多组（gridColumns: 3）",
+    "desc": "自造样本：12 条数据按 3 组并排，验证 gridColumns 的横向铺开与数据分配顺序",
+    "panels": 1,
+    "elements": 2
+  },
+  {
+    "id": "group-demo",
+    "name": "分组小计",
+    "desc": "自造样本：按部门分组。旧引擎要求 groupFields 在 printElementType、格式化函数在 options —— 这条坑已记录",
+    "panels": 1,
+    "elements": 2
+  },
+  {
+    "id": "tall-row",
+    "name": "单行超一页",
+    "desc": "自造边界样本：表格第 3 个数据行的备注极长，行高超过整页可用高度",
+    "panels": 1,
+    "elements": 2
+  },
+  {
+    "id": "template1",
+    "name": "默认模板",
+    "desc": "这是模板说明",
+    "panels": 1,
+    "elements": 33
+  },
+  {
+    "id": "template2",
+    "name": "一行多组",
+    "desc": "条码、标签A4纸铺满打印demo",
+    "panels": 1,
+    "elements": 1
+  },
+  {
+    "id": "template3",
+    "name": "合并示例",
+    "desc": "首列合并示例",
+    "panels": 1,
+    "elements": 1
+  },
+  {
+    "id": "template4",
+    "name": "自定义渲染表格",
+    "desc": "不一样的表格显示效果",
+    "panels": 1,
+    "elements": 13
+  },
+  {
+    "id": "template5",
+    "name": "DM码实现",
+    "desc": "通过HTML元素实现DM码",
+    "panels": 1,
+    "elements": 7
+  },
+  {
+    "id": "template6",
+    "name": "Echarts实现",
+    "desc": "通过HTML元素实现Echarts-svg",
+    "panels": 1,
+    "elements": 6
+  },
+  {
+    "id": "template7",
+    "name": "多列行合并示例",
+    "desc": "动态数据多列行合并示例",
+    "panels": 1,
+    "elements": 1
+  },
+  {
+    "id": "template8",
+    "name": "自定义表格",
+    "desc": "通过HTML元素实现自定义表格",
+    "panels": 1,
+    "elements": 3
+  },
+  {
+    "id": "two-tables",
+    "name": "上下两表格（跨页）",
+    "desc": "验收场景：上下两个表格跨多页，验证表头重复、序号续接、合计行只在末页",
+    "panels": 1,
+    "elements": 5
+  }
+]

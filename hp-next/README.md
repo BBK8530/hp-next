@@ -51,8 +51,62 @@ npm run fixtures         # 官方 demo 模板 -> fixtures/templates/
 npm run golden:diff      # 同机双跑：几何 + 分页 + 渲染层（约 1 分钟）
 npm run golden:diff -- --diff-png       # 顺带把差异图写到 .tmp/golden-diff/
 npm run golden:diff -- --no-visual      # 只比几何，跳过截图（快一半）
-npm test                 # 274 个单测（纯 Node 环境，9 个文件）
-npm run dev              # http://localhost:5178 playground
+npm test                 # 283 个单测（纯 Node 环境，9 个文件）
+npm run dev              # http://localhost:5178 playground（新版渲染页）
+npm run compare          # 设计器对比工作台：新版 vs 旧版，同步切换测试数据（见下）
+```
+
+## 设计器对比工作台（`npm run compare`）
+
+一条命令把**新版设计器**和**旧版设计器**并排拉起来，用同一份测试数据肉眼对比。
+
+```bash
+npm run compare
+# 打开 http://127.0.0.1:5188/compare/index.html （脚本会尝试自动开浏览器）
+# PORT=xxxx npm run compare  自定义端口
+# NO_OPEN=1 npm run compare  不自动开浏览器
+```
+
+页面结构：
+
+- **顶部**：测试数据下拉（22 份 fixture）、上/下一个、布局切换（并排 / 仅新版 / 仅旧版）、
+  「单独打开新版 / 旧版」链接；切换下拉时两个设计器**同时整页重载**到同一模板。
+- **左栏**：新版设计器 `/designer.html?fixture=<id>` —— Vite 编译的 ESM，`@hp/designer`。
+- **右栏**：旧版设计器 `/compare/legacy-designer.html?fixture=<id>` —— 真正的旧引擎，
+  不是截图、不是模拟：官方 UMD 构建 `vue-plugin-hiprint@0.0.62` + 其全部运行时依赖，
+  走 `hiprint.PrintTemplate().design()`，有组件库、拖拽、标尺、属性面板。
+
+两个设计器放在**不同 iframe**（同源），因此旧引擎写入的 `window.$` / `window.jQuery` /
+`window.hiprint` 和新版互不污染，CSS 也天然隔离。顶部状态灯显示各自的加载/就绪状态。
+
+`?fixture=<id>` 是可分享的入口：两个设计器和对比页都认这个参数，刷新后停在同一模板。
+
+### 旧版设计器的资源来源（都离线内置，无需互联网）
+
+| 资源 | 位置 | 说明 |
+| --- | --- | --- |
+| UMD 主包 + 依赖 | `compare/legacy/vendor/` | jquery 3.8 / JsBarcode / bwip-js / nzh / minicolors / socket.io / canvg / jspdf |
+| 设计器样式 + 字体 | `compare/legacy/css/`、`fonts/` | hiprint.css / bootstrap.min.css / print-lock.css + glyphicons |
+| 引擎配置 | `compare/legacy/hiprint.config.js` | `HIPRINT_CONFIG`，与 golden harness 同一份 |
+| 测试数据索引 | `fixtures/templates/_all.json` | 由 `tools/compare-index.mjs` 生成，`npm run compare` 每次自动刷新 |
+
+**两个必须记住的坑**（都已固化在上面资源里，别改错）：
+
+1. 必须用**官方 UMD 构建** `vue-plugin-hiprint.js`，不能用 `golden/vendor/hiprint.legacy.js`——
+   后者是 esbuild 为渲染裁剪过的 IIFE，拖拽插件 `$.fn.hidraggable` 没挂到全局，`design()` 会崩。
+2. 必须配 **jQuery 3.x**（这里用 3.8.0），不能用仓库 root 的 jQuery 4.x——
+   jQuery 4 移除了 `$.trim()`，旧引擎 `hiprintparser.parseOptions` 会报 `c.trim is not a function`。
+
+相关文件：
+
+```
+compare/
+  index.html                 对比工作台（下拉同步 / 布局切换 / 单独打开）
+  legacy-designer.html       旧版设计器宿主页（UMD 初始化 + 组件库 + design()）
+  legacy/{vendor,css,fonts}/ 旧引擎离线资源
+tools/
+  compare-serve.mjs          一键启动（Vite createServer，同源服务新旧两版）
+  compare-index.mjs          生成 fixtures/templates/_all.json
 ```
 
 ## 目录
@@ -81,6 +135,10 @@ tools/
   props/catalog.mts         递归 schema -> 属性清单（每个元素 × 每个可改属性）
   props/audit.mts           静态审计：面板能改、渲染源码从不读的「死属性」
   props/matrix.mts          逐属性扰动 + 真实 DOM/计算样式/截图比对（见「属性矩阵」）
+  compare-serve.mjs         一键启动设计器对比工作台（见上）
+  compare-index.mjs         生成对比页共享的测试数据索引 _all.json
+compare/                    设计器对比工作台（新版 ESM vs 旧版 UMD，iframe 并排）
+  index.html / legacy-designer.html / legacy/（离线资源）
 ```
 
 ## 模拟业务样本（S1 的替代物）
@@ -294,6 +352,38 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 4. **template5 的 4 个 formatter 直接操作 `document`**（动态加载 datamatrix/bwip-js），
    所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。据此 `WorkerRunner` 已确定不做（PLAN C2 已裁），
    `CodeRunner` 只保留 `InlineRunner` 一档实现。
+
+## 属性面板：控件形态与旧版对齐
+
+旧引擎的数值型属性几乎都是**固定档位下拉**（`<select>`），新引擎早期一律用自由
+`number` 输入框，配置手感差异很大（最典型：字号旧版是 6pt/6.75pt/…/21.75pt 的下拉，
+新版是一个可任意输入的框）。现已把这类属性统一改成与旧版一致的下拉：
+
+| 属性 | 控件 | 档位 |
+| --- | --- | --- |
+| `fontSize` / `tableHeaderFontSize` | select | 默认 + 6pt ~ 21.75pt（步长 0.75） |
+| `lineHeight` / `letterSpacing` / `tableBodyRowHeight` / `tableHeaderRowHeight` | select | 默认 + 6pt ~ 35.25pt / 0.75pt ~ 12pt |
+| `borderWidth` | select | 默认 + 0.75pt ~ 6pt |
+| `contentPadding*` | select | 默认 + 0.75pt ~ 21.75pt |
+| `tableHeaderBorder` / `tableBodyRowBorder` / `tableFooterBorder` | select | 默认 + 8 档边框枚举 |
+| `tableHeaderCellBorder` / `tableBodyCellBorder` / `tableFooterCellBorder` | select | 默认 + 有/无边框 |
+
+档位集中定义在 `packages/elements/src/legacy-controls.ts`，逐字抄自旧引擎各 optionItem
+的 `createTarget`，是唯一的档位事实来源。涉及 text / longText / barcode / qrcode /
+pageNumber / table 六种元素。
+
+配套改了 select 控件的两个边界行为（`packages/designer/src/property-panel.ts`）：
+
+- 空值项（`value=""`）提交 `undefined`，让渲染回到元素默认值 —— 对齐旧版 `getValue`。
+- 当前值不在档位里（模板手写了 `fontSize=19` 这类非档位值）时，动态插入一个
+  `N（自定义）` 选项保住原值，否则下拉会落回第一项、一改就丢 —— 对齐旧版 `setValue` 的 prepend。
+
+**有意保留的差异**（不是遗漏）：`color` 等用 color picker（比旧版 `input:text` 好用）、
+`field` 用 field-picker、`columns` 用专门的列编辑器；布尔项继续用 checkbox（比二态下拉直观）；
+`lHeight` / `borderRadius` 无固定档位仍用数字输入。
+
+验证：浏览器里选中 text 元素后，新版「字号」下拉的选项与旧版逐项一致（默认 + 6…21.75pt），
+typecheck / 283 单测 / golden / 属性矩阵全部无回归。
 
 ## 设计器：表格列增删（右键菜单）
 

@@ -1,5 +1,12 @@
 import { renderCodeView } from './code-view.js';
 import {
+  fontSizeOptions,
+  lineHeightOptions,
+  tableBorderOptions,
+  tableCellBorderOptions,
+  tableHeaderFontSizeOptions,
+} from './legacy-controls.js';
+import {
   defineElement,
   escapeHtml,
   wrapLines,
@@ -1623,7 +1630,7 @@ export const tableElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             {
               kind: 'field', key: 'lineHeight', label: '行高',
               control: {
@@ -1694,11 +1701,11 @@ export const tableElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'tableHeaderBorder', label: '表头行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
-            { kind: 'field', key: 'tableHeaderCellBorder', label: '表头单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
-            { kind: 'field', key: 'tableHeaderRowHeight', label: '表头行高', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'tableHeaderBorder', label: '表头行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableHeaderCellBorder', label: '表头单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
+            { kind: 'field', key: 'tableHeaderRowHeight', label: '表头行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'tableHeaderBackground', label: '表头背景', control: { type: 'color' } },
-            { kind: 'field', key: 'tableHeaderFontSize', label: '表头字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            { kind: 'field', key: 'tableHeaderFontSize', label: '表头字号', control: { type: 'select', options: tableHeaderFontSizeOptions } },
             {
               kind: 'field', key: 'tableHeaderFontWeight', label: '表头字重',
               control: {
@@ -1709,11 +1716,11 @@ export const tableElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'tableBodyRowHeight', label: '正文行高', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
-            { kind: 'field', key: 'tableBodyRowBorder', label: '正文行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
-            { kind: 'field', key: 'tableBodyCellBorder', label: '正文单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
-            { kind: 'field', key: 'tableFooterBorder', label: '表尾行边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
-            { kind: 'field', key: 'tableFooterCellBorder', label: '表尾单元格边框', control: { type: 'text', placeholder: 'solid / dashed / dotted / none' } },
+            { kind: 'field', key: 'tableBodyRowHeight', label: '正文行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'tableBodyRowBorder', label: '正文行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableBodyCellBorder', label: '正文单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
+            { kind: 'field', key: 'tableFooterBorder', label: '表尾行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableFooterCellBorder', label: '表尾单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
             { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
           ],
         },

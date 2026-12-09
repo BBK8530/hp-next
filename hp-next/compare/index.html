@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>设计器对比工作台 · 新版 vs 旧版</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #eceff3; display: flex; flex-direction: column; overflow: hidden; }
+
+    .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 14px; background: #fff; border-bottom: 1px solid #dfe3e8; box-shadow: 0 1px 3px rgba(0,0,0,.04); z-index: 2; }
+    .bar h1 { font-size: 14px; font-weight: 600; margin: 0; }
+    .bar .sep { width: 1px; height: 22px; background: #e3e6ea; }
+    .bar label { font-size: 12px; color: #57606a; }
+    .bar select, .bar button { font: inherit; font-size: 12px; padding: 5px 9px; border: 1px solid #d5d9de; border-radius: 6px; background: #fff; cursor: pointer; }
+    .bar select { min-width: 260px; }
+    .bar button:hover { border-color: #9aa4b2; }
+    .bar button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    .bar .spacer { flex: 1; }
+    .bar a { font-size: 12px; color: #1f6feb; text-decoration: none; }
+    .bar a:hover { text-decoration: underline; }
+    .bar .meta { font-size: 11px; color: #8b949e; }
+    .bar .meta.err { color: #c0392b; }
+
+    .panes { flex: 1 1 auto; display: flex; min-height: 0; gap: 1px; background: #d5d9de; }
+    .pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+    .pane-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fafbfc; border-bottom: 1px solid #e3e6ea; }
+    .pane-head .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .pane-head.new .dot { background: #1f6feb; }
+    .pane-head.old .dot { background: #8a6d3b; }
+    .pane-head strong { font-size: 12px; font-weight: 600; }
+    .pane-head .tag { font-size: 11px; color: #8b949e; }
+    .pane-head .state { margin-left: auto; font-size: 11px; color: #2da44e; }
+    .pane-head .state.pending { color: #b7791f; }
+    .pane-head .state.err { color: #c0392b; }
+    .pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: #f4f6f8; }
+
+    body.layout-new .pane.old, body.layout-old .pane.new { display: none; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1>设计器对比工作台</h1>
+    <span class="sep"></span>
+    <label for="fixture">测试数据</label>
+    <select id="fixture" title="选择要对比的模板（两版同步切换）"></select>
+    <button id="prev" title="上一个模板">◀</button>
+    <button id="next" title="下一个模板">▶</button>
+    <span class="sep"></span>
+    <button class="layout-btn active" data-layout="both">并排</button>
+    <button class="layout-btn" data-layout="new">仅新版</button>
+    <button class="layout-btn" data-layout="old">仅旧版</button>
+    <span class="spacer"></span>
+    <span class="meta" id="meta">—</span>
+    <a id="openNew" href="#" target="_blank">单独打开新版 ↗</a>
+    <a id="openOld" href="#" target="_blank">单独打开旧版 ↗</a>
+  </div>
+
+  <div class="panes">
+    <div class="pane new">
+      <div class="pane-head new">
+        <span class="dot"></span><strong>新版设计器</strong>
+        <span class="tag">hp-next · ESM</span>
+        <span class="state pending" id="stateNew">加载中…</span>
+      </div>
+      <iframe id="frameNew" title="新版设计器"></iframe>
+    </div>
+    <div class="pane old">
+      <div class="pane-head old">
+        <span class="dot"></span><strong>旧版设计器</strong>
+        <span class="tag">hiprint 0.0.62 · 官方 UMD</span>
+        <span class="state pending" id="stateOld">加载中…</span>
+      </div>
+      <iframe id="frameOld" title="旧版设计器"></iframe>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var fixtureSel = document.getElementById('fixture');
+      var frameNew = document.getElementById('frameNew');
+      var frameOld = document.getElementById('frameOld');
+      var stateNew = document.getElementById('stateNew');
+      var stateOld = document.getElementById('stateOld');
+      var meta = document.getElementById('meta');
+      var openNew = document.getElementById('openNew');
+      var openOld = document.getElementById('openOld');
+      var list = [];
+
+      function currentId() { return fixtureSel.value || (list[0] && list[0].id); }
+      function find(id) { return list.find(function (f) { return f.id === id; }); }
+
+      function fillSelect() {
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          var f = list[i];
+          html += '<option value="' + f.id + '">' + f.id + (f.name ? ' · ' + f.name : '') + '</option>';
+        }
+        fixtureSel.innerHTML = html;
+      }
+
+      function setPending() {
+        stateNew.className = 'state pending'; stateNew.textContent = '加载中…';
+        stateOld.className = 'state pending'; stateOld.textContent = '加载中…';
+      }
+
+      function load(id) {
+        if (!id) return;
+        setPending();
+        var q = '?fixture=' + encodeURIComponent(id);
+        frameNew.src = '/designer.html' + q;
+        frameOld.src = '/compare/legacy-designer.html' + q;
+        openNew.href = '/designer.html' + q;
+        openOld.href = '/compare/legacy-designer.html' + q;
+        var f = find(id);
+        meta.textContent = f
+          ? (f.panels + ' 页 / ' + f.elements + ' 元素')
+          : '';
+        meta.className = 'meta' + (f && f.desc ? '' : '');
+        fixtureSel.title = f && f.desc ? f.desc : '';
+        // 地址栏记录当前 fixture，便于分享/刷新
+        history.replaceState(null, '', location.pathname + q);
+      }
+
+      // 两个设计器加载完成后回调（各自页面 __ready）
+      window.__onDesignerReady = function (which) {
+        var el = which === 'new' ? stateNew : stateOld;
+        el.className = 'state'; el.textContent = '就绪';
+      };
+      window.__onDesignerError = function (which, err) {
+        var el = which === 'new' ? stateNew : stateOld;
+        el.className = 'state err'; el.textContent = '失败：' + (err || '未知错误');
+      };
+
+      fixtureSel.addEventListener('change', function () { load(fixtureSel.value); });
+      document.getElementById('prev').addEventListener('click', function () {
+        var i = list.findIndex(function (f) { return f.id === currentId(); });
+        load(list[(i - 1 + list.length) % list.length].id);
+      });
+      document.getElementById('next').addEventListener('click', function () {
+        var i = list.findIndex(function (f) { return f.id === currentId(); });
+        load(list[(i + 1) % list.length].id);
+      });
+      var layoutBtns = document.querySelectorAll('.layout-btn');
+      layoutBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          layoutBtns.forEach(function (x) { x.classList.remove('active'); });
+          b.classList.add('active');
+          document.body.className = b.dataset.layout === 'both' ? '' : 'layout-' + b.dataset.layout;
+        });
+      });
+
+      // 监听 iframe 的 ready 信号
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (!d || d.source !== 'hp-designer') return;
+        if (d.event === 'ready') window.__onDesignerReady(d.which);
+        if (d.event === 'error') window.__onDesignerError(d.which, d.error);
+      });
+
+      fetch('/fixtures/templates/_all.json')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+          list = data;
+          fillSelect();
+          var requested = new URLSearchParams(location.search).get('fixture');
+          var id = (requested && find(requested)) ? requested : (list[0] && list[0].id);
+          fixtureSel.value = id;
+          load(id);
+        })
+        .catch(function (e) {
+          meta.textContent = '测试数据索引加载失败：' + (e.message || e);
+          meta.className = 'meta err';
+        });
+    })();
+  </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { defineElement, elementTitle, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
+import { fontSizeOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -119,7 +120,7 @@ export const barcodeElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 200, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             {
               kind: 'field', key: 'fontWeight', label: '字重',
               control: {
@@ -130,7 +131,7 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
@@ -146,7 +147,7 @@ export const barcodeElement = defineElement({
             },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
             // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 } },
+            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
@@ -300,7 +301,7 @@ export const qrcodeElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 1, max: 200, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             {
               kind: 'field', key: 'fontWeight', label: '字重',
               control: {
@@ -311,7 +312,7 @@ export const qrcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+            { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
@@ -327,7 +328,7 @@ export const qrcodeElement = defineElement({
             },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
             // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'number', suffix: 'pt', min: 1, max: 100, step: 0.75 } },
+            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },

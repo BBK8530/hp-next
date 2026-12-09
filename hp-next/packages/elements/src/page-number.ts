@@ -1,4 +1,5 @@
 import { defineElement, escapeHtml, type RenderContext } from '@hp/core';
+import { fontSizeOptions } from './legacy-controls.js';
 
 /**
  * 页码元素：repeat='each'，由引擎在算出总页数后逐页渲染。
@@ -35,7 +36,7 @@ export const pageNumberElement = defineElement({
         {
           title: '样式',
           children: [
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'number', suffix: 'pt', min: 4, max: 24, step: 0.5 } },
+            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             {
               kind: 'field', key: 'textAlign', label: '对齐',

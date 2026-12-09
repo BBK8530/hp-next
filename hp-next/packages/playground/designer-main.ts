@@ -18,7 +18,10 @@ const list = Object.entries(fixtures)
   .map(([p, m]) => ({ path: p, ...m.default }))
   .sort((a, b) => a.id.localeCompare(b.id));
 
-let current = list[0]!;
+// 对比工作台通过 ?fixture=<id> 指定要加载的模板；无参数时回退到第一项。
+// 整页用同一份 fixture 参数即可让新旧设计器同步加载，避免 importTemplate 不带 printData/extendCss 的半切换问题。
+const requestedId = new URLSearchParams(location.search).get('fixture');
+let current = (requestedId ? list.find((f) => f.id === requestedId) : undefined) ?? list[0]!;
 const container = document.getElementById('designer-root')!;
 
 const runner = new InlineRunner();
@@ -80,8 +83,28 @@ previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
     .then(() => { status.textContent = 'PDF 已生成'; });
 });
 
+document.title = `新版设计器 · ${current.id}`;
+
 console.table(list.map((f) => f.id));
 
+type CompareGlobals = {
+  __designerTemplate?: LegacyTemplate;
+  __designer?: typeof designer;
+  __fixtures?: Array<{ id: string; name: string }>;
+  __fixtureId?: string;
+  __ready?: boolean;
+};
+const g = window as unknown as CompareGlobals;
+
 // 调试/验收入口：暴露实时模板引用与 designer 实例，便于自动化断言属性写回
-(window as unknown as { __designerTemplate?: LegacyTemplate; __designer?: typeof designer }).__designerTemplate = designer.template;
-(window as unknown as { __designer?: typeof designer }).__designer = designer;
+g.__designerTemplate = designer.template;
+g.__designer = designer;
+// 对比工作台共享入口
+g.__fixtures = list.map((f) => ({ id: f.id, name: f.name }));
+g.__fixtureId = current.id;
+g.__ready = true;
+
+// 通知对比工作台（同源 iframe）；单独打开时 parent === window，无副作用
+try {
+  window.parent?.postMessage({ source: 'hp-designer', which: 'new', event: 'ready' }, '*');
+} catch { /* 忽略跨源限制 */ }
