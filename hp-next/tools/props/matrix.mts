@@ -460,6 +460,57 @@ function variantsFor(key: string, control: any, current: unknown): Variant[] {
       );
       break;
     }
+    case 'columns-editor': {
+      /**
+       * 列编辑器是复合控件：值是 ColDef[][]（二维表头，第一层是表头行）。
+       *
+       * 外层 eq 用 String() 比较，而 String([{...}]) 恒为 "[object Object]..."，
+       * 「改了标题的 3 列」会和「原 3 列」判成同一个值、全被去重掉 —— 这正是
+       * 它一直被跳过的原因。这里改用 JSON 深比较单独构造扰动。
+       *
+       * 每个扰动都是合法的列配置，且必然在 DOM 上留下证据：
+       *   ① 改首列标题 → 表头文字变（text/inner 层）
+       *   ② 删到一列   → 表头/表体少列（text/inner/geometry 层）
+       *   ③ 加序号列   → 多一列（tableTextType=sequence 不需要数据字段）
+       *   ④ 末列改绑字段 → 该列单元格内容变（text 层）
+       */
+      const j = (v: unknown) => JSON.stringify(v ?? null);
+      const cp = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+      const raw: any[] =
+        Array.isArray(current) && current.length ? (current as any[]) : [{ title: '列1', field: 'name', checked: true }];
+      // 兼容一维 def（schema 默认）与二维场景（COLS）：统一成二维表头
+      const base: any[][] = Array.isArray(raw[0]) ? (raw as any[][]) : [raw as any[]];
+      const row: any[] = base[0]!;
+      const locals: Array<{ value: unknown; why: string }> = [];
+      const add = (value: unknown, why: string) => {
+        if (j(value) === j(current)) return;
+        if (locals.some((o) => j(o.value) === j(value))) return;
+        locals.push({ value, why });
+      };
+
+      if (row[0]) {
+        const v = cp(base);
+        v[0]![0] = { ...v[0]![0]!, title: '列头探针XYZ' };
+        add(v, '改首列标题 → 表头文字变');
+      }
+      if (row.length > 1) {
+        const v = cp(base);
+        v[0] = cp(row).slice(0, 1);
+        add(v, '删列 → 表头/表体少一列');
+      }
+      {
+        const v = cp(base);
+        v[0] = [...cp(row), { title: '序号', tableTextType: 'sequence', checked: true }];
+        add(v, '加序号列 → 多一列');
+      }
+      if (row.length > 1) {
+        const v = cp(base);
+        const last = v[0]!.length - 1;
+        v[0]![last] = { ...v[0]![last]!, field: 'name' };
+        add(v, '末列改绑 name → 单元格内容变');
+      }
+      return locals;
+    }
     default:
       return [];
   }
