@@ -7,7 +7,7 @@
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type LegacyTemplate } from '@hp/core';
 import '@hp/elements';
 import { createDesigner } from '@hp/designer';
-import { downloadPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
+import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
   string,
@@ -39,7 +39,8 @@ previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;marg
   <strong style="font-weight:600">预览</strong>
   <button data-p="close">关闭</button>
   <button data-p="print">打印</button>
-  <button data-p="pdf">PDF</button>
+  <button data-p="pdf">PDF(光栅)</button>
+  <button data-p="pdf-vector">PDF(矢量)</button>
   <span data-p="status" style="font-size:12px;color:#6b7280"></span>
 </div><div data-p="stage"></div>`;
 document.body.appendChild(previewBox);
@@ -81,6 +82,17 @@ previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
   status.textContent = '生成中…';
   void downloadPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf`, css: lastCss })
     .then(() => { status.textContent = 'PDF 已生成'; });
+});
+
+previewBox.querySelector('[data-p="pdf-vector"]')!.addEventListener('click', () => {
+  if (!previewHtml) return;
+  const status = previewBox.querySelector('[data-p="status"]')!;
+  status.textContent = '矢量 PDF 生成中…';
+  void downloadVectorPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, {
+    filename: `${current.id}-vector.pdf`, css: lastCss,
+  })
+    .then((r) => { status.textContent = `矢量 PDF 已生成：${r.pages} 页 / ${Math.round(r.bytes / 1024)} KB`; })
+    .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
 });
 
 document.title = `新版设计器 · ${current.id}`;

@@ -8,6 +8,9 @@ hp-next/tools/golden/vendor/
 hp-next/fixtures/golden/**/*.png
 hp-next/fixtures/golden/_console.log
 
+# 矢量 PDF 的可选中文字体子集：由 `npm run font:subset` 生成，可重建
+# 字体子集需入库：矢量 PDF 默认内嵌它，否则导出的是空白 PDF。
+
 # 第三方参考源码：自己 clone 得到（LGPL），不入库
 hiprint-src/
 
@@ -19,3 +22,6 @@ hiprint-src/
 .DS_Store
 *.log
 npm-debug.log*
+
+# TypeScript 增量构建缓存
+hp-next/tsconfig.tsbuildinfo

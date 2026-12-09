@@ -117,3 +117,5 @@ ${opts.css ?? ''}
 
 export { renderPdf, downloadPdf } from './pdf.js';
 export type { PdfOptions, PdfPageSize, PdfResult } from './pdf.js';
+export { renderVectorPdf, downloadVectorPdf, toPdfBaseFont, allocateCids } from './pdf-vector.js';
+export type { VectorPdfOptions } from './pdf-vector.js';

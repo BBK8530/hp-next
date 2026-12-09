@@ -20,13 +20,19 @@
     "props:catalog": "vite-node tools/props/catalog.mts",
     "props:matrix": "vite-node tools/props/matrix.mts",
     "props:check": "vite-node tools/props/matrix.mts --strict",
-    "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check"
+    "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check",
+    "font:subset": "node tools/font-subset.mjs",
+    "pdf:visual": "node tools/pdf-visual-check.mjs"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^0.1.100",
     "esbuild": "^0.28.2",
+    "fontkit": "^2.0.4",
     "jquery": "^4.1.0",
     "lodash": "^4.17.21",
+    "pdfjs-dist": "^4.10.38",
     "puppeteer-core": "^23.11.1",
+    "subset-font": "^2.10.0",
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"

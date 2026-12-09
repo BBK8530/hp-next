@@ -1,7 +1,7 @@
 # hp-next
 
 hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）+ M2（13 类元素 + 设计器）已完成**；
-M2 收尾中（属性面板的保存前校验、设计器开关）与 M4（代码型属性、矢量 PDF）未做。
+M2 收尾中（属性面板的保存前校验、设计器开关）；M4 矢量 PDF 已完成（默认内嵌字形、静默下载），代码型属性未做。
 
 ## 提交前必跑
 
@@ -487,7 +487,7 @@ td   { padding: 1px }
 | ~~未做像素 diff~~ | **已做**：逐页截图 + 逐页文本字符集合（`tools/golden/visual-diff.mjs`），上限逐样本登记在 `visual-known.mjs`，每条必须写 `why` | ✅ 已完成 |
 | 文字在框内的纵向基线 | 元素外框几何误差为 0，但同一条文字行的落点比旧引擎低 2~8pt（诊断项 `moved`，不计入判定）：旧引擎靠 `line-height` 撑行盒、我们靠 flex 居中，字号越大差得越多 | M3 视觉打磨 |
 | 条码明文的 DOM 形态 | 旧引擎的 bwip-js 把明文画成**路径**（DOM 里没有文字节点），我们用 `<text>`：观感一致，但文字比对会多出一份码值（biz-waybill / codes-demo / template2 的差异都含这一项） | 有意保留（可选中、可检索） |
-| PDF 矢量输出 | 当前是光栅：文字不可选中/搜索，放大发虚。矢量方案需要元素契约新增 `drawToPdf` 能力，作为增强项排期 | 增强 |
+| PDF 矢量输出 | ✅ `renderVectorPdf` / `downloadVectorPdf`：文字可选中/搜索、静默下载、默认内嵌字形子集；不重写排版，靠 DOM 抄录 | 已完成 |
 
 ## 模拟样本挖出的真 bug（7 个 bug + 2 个默认值错误）
 
@@ -769,8 +769,48 @@ await downloadPdf(html, { widthPt: 595.28, heightPt: 841.89 }, { filename: 'a.pd
 
 - **默认实现是光栅**：每页 html2canvas → JPEG → jsPDF，和屏幕像素一致，但文字不可选中。
 - `scale`：2 ≈ 192dpi（约 200KB/页），3 ≈ 288dpi（约 400KB/页）。
-- 矢量 PDF 作为增强项：需要元素契约新增 `drawToPdf`，尚未排期。
 - 验证：`node tools/pdf-check.mjs`（拦截下载，校验 `%PDF` 文件头与页数）。
+
+### 矢量 PDF（`renderVectorPdf` / `downloadVectorPdf`，静默下载）
+
+不经过系统打印对话框，直接生成**文字可选中/可搜索**的矢量 PDF，无需服务端：
+
+```ts
+import { renderVectorPdf, downloadVectorPdf } from '@hp/render-html';
+
+await downloadVectorPdf(html, { widthPt: 595.28, heightPt: 841.89 }, {
+  filename: 'a-vector.pdf', css: lastCss,
+});
+```
+
+实现要点（详见 `packages/render-html/src/pdf-vector.ts`）：
+
+- **不重写排版**：把 `renderTemplate` 的 HTML 挂到离屏 DOM，用 `Range.getClientRects()`
+  抄录文字精确坐标、元素的边框/背景、SVG 条码/二维码 path、图片，再拼成 PDF 内容流。
+  排版精度与 golden 的判据同源（同一块浏览器、同一套字体）。
+- **自己拼 PDF 对象**：jsPDF 的 `addFont()` 会把 TTF 写进 `/FontFile2`（内嵌字形），
+  无法干净关掉；这里只用到 PDF 基础操作符（BT/Tj、re、m/l），可控且稳定。
+- **默认内嵌轻量子集字形**：早期版本默认不嵌字形（只写 `/BaseFont` + `/ToUnicode`），
+  实测**画面上中文整片消失**——Identity-H 下按出现顺序分配的 CID 无法映射到系统字形。
+  文本提取看着正常，所以只验 `getTextContent()` 的测试完全发现不了。现在默认会自动
+  加载构建期生成的 `font-subset.generated.ts`（思源黑体 SIL OFL，现约 926 字 / 495KB，
+  base64 约 660KB），PDF 约 1MB/3 页，任何机器显示一致。新增模板字库之外的新字时跑
+  `npm run font:subset -- --text "额外字符"` 重新生成并提交。
+- **CID 必须等于真实 GID**：`CIDFontType2` + `/CIDToGIDMap /Identity` 下，CID 直接当作
+  TTF 的 glyph id 查表。子集化会重排 GID（实测「姓」=10、「名」=9），所以子集生成时
+  用 fontkit 导出 `FONT_SUBSET_GLYPHS`，`allocateCids()` 按它分配 CID。漏掉这一步的
+  版本画面是**随机 ASCII 符号**（同样文本提取正常）。`tests/vector-pdf.test.ts`
+  直接断言映射表与字体 cmap 一致，防止回归。
+- `embedGlyphs: false` 保留为显式选项，但除非你有自己的 BaseFont/CMap 方案，否则
+  中文不会显示；不传 `fontSubset` 时默认自动带上内置子集。自定义子集必须同时传
+  `glyphMap`，否则直接抛错（避免静默产出乱的 PDF）。
+- **如何验证「视觉正确」而不只是「文本可提取」**：`getTextContent()` 只验证 ToUnicode，
+  必须把 PDF 真正渲染成图片。回归时用 `pdfjs-dist` + `@napi-rs/canvas` 逐页渲染，
+  对照同名 HTML 截图；PDF 全页只有表格线、文字消失，或文字变成随机符号，都属于失败。
+- **可重跑视觉检查**：`npm run pdf:visual`（需 5188 服务在跑）会自动生成默认 PDF、
+  用 pdfjs 逐页渲染到 `.tmp/pdf-visual/page-*.png`，并断言墨迹占比与字形解析无错。
+  这一步能抓到「文字整片消失 / 变成随机符号」，单靠文本提取测试抓不到。
+- Playground 与设计器预览都有「PDF（矢量·可选中）」按钮可直接对比。
 
 ## 怎么验证渲染没出血
 
