@@ -7,6 +7,7 @@
  *
  * 前置：5188 端口的开发服务（npm run dev -- --port 5188，或用对比工作台）。
  * 用法：npm run pdf:visual
+ *       PDF_FIXTURE=biz-delivery-note npm run pdf:visual   # 指定模板
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,7 +20,8 @@ globalThis.Image = Image;
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE = process.env.PDF_CHECK_BASE ?? 'http://127.0.0.1:5188';
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const OUT = path.join(ROOT, '.tmp/pdf-visual');
+const FIXTURE = process.env.PDF_FIXTURE ?? 'template1';
+const OUT = path.join(ROOT, '.tmp/pdf-visual', FIXTURE);
 
 class CanvasFactory {
   create(width, height) {
@@ -42,7 +44,7 @@ try {
   const page = await browser.newPage();
   await page.goto(`${BASE}/index.html`, { waitUntil: 'networkidle0' });
   await page.evaluate(() => document.fonts.ready);
-  const fx = await (await fetch(`${BASE}/fixtures/templates/template1.json`)).json();
+  const fx = await (await fetch(`${BASE}/fixtures/templates/${FIXTURE}.json`)).json();
   const out = await page.evaluate(async (fx) => {
     const { renderTemplate, renderVectorPdf } = await import('/packages/render-html/src/index.ts');
     const { CanvasMeasurer, DomHtmlMeasurer, InlineRunner } = await import('/packages/core/src/index.ts');
@@ -55,8 +57,9 @@ try {
     // 先在临时 DOM 上量锚点文字的真实 y（pt，原点左下）。renderVectorPdf 会清空
     // 它自己的 host，所以必须在调用前测。回归：曾多翻转一次 Y 导致整页上下颠倒，
     // 但文本提取和墨迹占比都正常，只有位置核对能抓到。
-    const anchorTexts = ['HiPrint', '计数', '页眉线'];
-    const anchors = {};
+    // 通用锚点：取 DOM 第一页里 y 最大（最靠上）和最小（最靠下）的若干独特文字。
+    // 不写死具体文字，任意模板都能验证"上下没颠倒"。
+    const anchors = [];
     const probe = document.createElement('div');
     probe.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
     probe.innerHTML = `<style>${res.css}</style>${res.html}`;
@@ -67,15 +70,17 @@ try {
         const pr = pg.getBoundingClientRect();
         const walker = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT);
         let n;
+        const seen = new Set();
         while ((n = walker.nextNode())) {
           const t = (n.textContent ?? '').trim();
-          const key = anchorTexts.find((a) => t.includes(a));
-          if (!key || anchors[key] !== undefined) continue;
+          // 足够长（能在 PDF 文本里唯一匹配）、非纯数字编号
+          if (t.length < 4 || seen.has(t)) continue;
+          seen.add(t);
           const r = document.createRange();
           r.setStart(n, 0);
           r.setEnd(n, 1);
           const rr = r.getBoundingClientRect();
-          anchors[key] = (pr.bottom - (rr.top + rr.height * 0.8)) * 0.75;
+          anchors.push({ text: t, y: (pr.bottom - (rr.top + rr.height * 0.8)) * 0.75 });
         }
       }
     } finally { probe.remove(); }
@@ -128,8 +133,9 @@ for (let i = 1; i <= doc.numPages; i++) {
     if (data[p] < 200 || data[p + 1] < 200 || data[p + 2] < 200) ink++;
   }
   const ratio = ink / (width * height);
-  // 只有表格线/边框时墨迹占比极低；有整页文字时明显更高。
-  if (ratio < 0.01) problems.push(`第 ${i} 页墨迹占比 ${(ratio * 100).toFixed(2)}%，疑似没有文字`);
+  // 阈值只抓「整片空白」（如 template1 文字消失时）。尾部签字页本就稀疏（~0.4%），
+  // 属正常；位置/字形由锚点和 glyphWarnings 单独校验。
+  if (ratio < 0.002) problems.push(`第 ${i} 页墨迹占比 ${(ratio * 100).toFixed(2)}%，疑似整页空白`);
   console.log(`第 ${i} 页：墨迹 ${(ratio * 100).toFixed(2)}% → ${png}`);
 }
 console.warn = origWarn;
@@ -142,23 +148,36 @@ if (glyphWarnings.length) {
 // 直接抓「Y 多翻转一次 → 整页上下颠倒」——那种情况下文本提取、墨迹占比都正常。
 const page1 = await doc.getPage(1);
 const tc = await page1.getTextContent();
-const actualAnchors = {};
-for (const item of tc.items) {
-  for (const [key, label] of Object.entries({ HiPrint: 'HiPrint', 计数: '计数', 页眉线: '页眉线' })) {
-    if (actualAnchors[key] !== undefined || !item.str.includes(label)) continue;
-    actualAnchors[key] = item.transform[5]; // PDF y，原点左下
+const pdfItems = tc.items.filter((it) => it.str?.trim());
+
+// 从 DOM 锚点里取最靠上和最靠下的各 2 个（通用，不写死文字）
+const sorted = [...expectedAnchors].sort((a, b) => b.y - a.y);
+// 只取最靠上 2 个 + 最靠下 2 个；跳过太短的（容易误匹配）
+const edge = [sorted[0], sorted[1], sorted[sorted.length - 2], sorted[sorted.length - 1]]
+  .filter((a) => a && a.text.length >= 8);
+let checked = 0;
+for (const pick of edge) {
+  const needle = pick.text.slice(0, 12);
+  // 先精确前缀匹配；不成再用更短的前 6 字包含匹配（应对 PDF 里被拆开的文本）
+  let match = pdfItems.find((it) => it.str.trim().startsWith(needle));
+  if (!match && pick.text.length >= 6) {
+    const short = pick.text.slice(0, 6);
+    match = pdfItems.find((it) => it.str.includes(short));
   }
-}
-for (const [key, expected] of Object.entries(expectedAnchors)) {
-  const actual = actualAnchors[key];
-  if (actual === undefined) {
-    problems.push(`PDF 里找不到锚点文字「${key}」`);
-  } else if (Math.abs(actual - expected) > 15) {
-    problems.push(`锚点「${key}」Y 错位 ${(actual - expected).toFixed(1)}pt（DOM ${expected.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标偏移`);
+  if (!match) {
+    console.log(`  锚点「${pick.text.slice(0, 16)}」在 PDF 文本里未匹配（跳过）`);
+    continue;
+  }
+  checked++;
+  const actual = match.transform[5]; // PDF y，原点左下
+  const diff = Math.abs(actual - pick.y);
+  if (diff > 15) {
+    problems.push(`锚点「${pick.text.slice(0, 16)}」Y 偏差 ${diff.toFixed(1)}pt（DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标错位`);
   } else {
-    console.log(`锚点「${key}」Y 对齐：DOM ${expected.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
+    console.log(`锚点「${pick.text.slice(0, 16)}」Y 对齐：DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
   }
 }
+if (checked === 0) problems.push('没有任何锚点能在 PDF 文本里匹配，无法核对位置');
 if (problems.length) {
   console.error('PDF 视觉检查失败：\n- ' + problems.join('\n- '));
   process.exit(1);
