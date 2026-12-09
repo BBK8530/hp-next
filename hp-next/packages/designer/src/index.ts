@@ -55,6 +55,7 @@ export {
   SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
+export { insertTableColumn } from './property-panel.js';
 export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
 export { snapRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';

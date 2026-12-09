@@ -631,10 +631,6 @@ export class PropertyPanel {
     const wrap = document.createElement('div');
     wrap.className = 'hp-designer-cols';
     const cols = leafColumnsOf(value);
-    if (!cols.length) {
-      wrap.innerHTML = '<div class="hp-designer-code-tip">暂无列定义</div>';
-      return wrap;
-    }
 
     const list = document.createElement('ul');
     list.className = 'hp-designer-col-list';
@@ -707,9 +703,28 @@ export class PropertyPanel {
     });
 
     wrap.appendChild(list);
+
+    /**
+     * 添加列：对齐旧引擎右键菜单「向右方插入列」——插到当前选中列右侧，
+     * 没有选中列时追加到末尾。新设计器不做右键菜单，因此把入口放这里。
+     * 新列结构对齐旧引擎 TableColumn：title/field 留空、width 继承相邻列、
+     * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
+     */
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'hp-designer-col-add';
+    add.textContent = '+ 添加列';
+    add.addEventListener('click', () => {
+      const { columns, index } = insertTableColumn(value, this.selectedCol);
+      this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, columns));
+      this.selectedCol = index; // 自动选中新列，直接接着编辑它的列属性
+      this.render();
+    });
+    wrap.appendChild(add);
+
     const tip = document.createElement('div');
     tip.className = 'hp-designer-code-tip';
-    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性';
+    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性；+ 添加列';
     wrap.appendChild(tip);
     return wrap;
   }
@@ -869,6 +884,31 @@ function withLeafColumns(value: unknown, leaf: Record<string, unknown>[]): unkno
   return leaf;
 }
 
+/**
+ * 添加一列，返回写回后的完整 columns 结构与新列位置。
+ *
+ * 语义对齐旧引擎右键菜单「向右方插入列」：
+ *   - 选中的是第 `afterIndex` 列 → 新列插到它右侧（afterIndex + 1）；
+ *   - `afterIndex` 无效（无选中）→ 追加到末尾；
+ *   - 新列 title/field 留空、checked=true，width 继承参考列（旧引擎 TableColumn 默认）。
+ * 单层与嵌套表头都支持：只往叶子行插入，外层表头形状保持不变。
+ * 纯函数、不碰文档，供属性面板按钮调用也便于单测。
+ */
+export function insertTableColumn(
+  value: unknown,
+  afterIndex: number,
+): { columns: unknown[]; index: number; column: Record<string, unknown> } {
+  const cols = leafColumnsOf(value);
+  const valid = afterIndex >= 0 && afterIndex < cols.length;
+  // width 继承：优先用参考列，否则用最后一列；都没有走旧引擎默认 100
+  const ref = cols[valid ? afterIndex : cols.length - 1];
+  const column: Record<string, unknown> = { title: '', field: '', width: ref?.width ?? 100, checked: true };
+  const index = valid ? afterIndex + 1 : cols.length;
+  const next = cols.slice();
+  next.splice(index, 0, column);
+  return { columns: withLeafColumns(value, next), index, column };
+}
+
 export const PROPS_CSS = `
 .hp-designer-props { width: 260px; flex: 0 0 260px; overflow: auto; padding: 10px; background: #fff; border-left: 1px solid #e3e6ea; font-size: 12px; }
 .hp-designer-pane-title { font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
@@ -915,6 +955,9 @@ export const PROPS_CSS = `
 .hp-designer-col-item.is-drop-target { border-top: 2px solid #1f6feb; }
 .hp-designer-col-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .hp-designer-col-del { border: none; background: none; color: #e5484d; cursor: pointer; font-size: 14px; padding: 0 4px; }
+.hp-designer-col-add { width: 100%; margin-top: 2px; padding: 5px; border: 1px dashed #1f6feb; color: #1f6feb;
+  background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }
+.hp-designer-col-add:hover { background: #e8f0fe; }
 /* 列属性 */
 .hp-designer-col-props { flex: 1; min-width: 0; margin: 6px 0; }
 .hp-designer-col-props-head { font-weight: 600; color: #1f6feb; margin-bottom: 8px; padding: 4px 6px; background: #e8f0fe; border-radius: 4px; }

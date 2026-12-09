@@ -35,6 +35,7 @@ import {
   clampLineTop,
   SetColumnOptionCommand,
   SetColumnsCommand,
+  insertTableColumn,
   COLUMN_PROPS_SCHEMA,
   boundsOf,
   alignRects,
@@ -576,6 +577,47 @@ describe('表格列属性命令', () => {
     expect(((el.options.columns as unknown[][])[0] as Record<string, unknown>[])[0]!.title).toBe('b');
     stack.undo();
     expect(el.options.columns).toBe(from);
+  });
+
+  it('insertTableColumn 对齐旧引擎：插到选中列右侧、title/field 留空、width 继承', () => {
+    const { doc, stack, el } = mkTable();
+    const from = el.options.columns as Record<string, unknown>[];
+    // 选中第 0 列（名称/name），新列应插到它右侧（index 1）
+    const { columns, index, column } = insertTableColumn(from, 0);
+    expect(index).toBe(1);
+    const arr = columns as Record<string, unknown>[];
+    expect(arr).toHaveLength(3);
+    expect(arr[0]).toBe(from[0]); // 原列引用不变
+    expect(arr[2]).toBe(from[1]);
+    expect(column).toMatchObject({ title: '', field: '', checked: true });
+    // 旧引擎新列 width 继承选中列宽；测试列没显式 width，回退默认 100
+    expect(column.width).toBe(100);
+    // 走命令栈可撤销
+    stack.execute(new SetColumnsCommand(doc, el, from, columns));
+    expect((el.options.columns as unknown[])).toHaveLength(3);
+    stack.undo();
+    expect(el.options.columns).toBe(from);
+  });
+
+  it('insertTableColumn 无选中列时追加末尾，width 继承最后一列', () => {
+    const cols = [
+      { title: 'A', width: 80 },
+      { title: 'B', width: 130 },
+    ];
+    const { columns, index, column } = insertTableColumn(cols, -1);
+    expect(index).toBe(2);
+    expect(column.width).toBe(130); // 继承最后一列
+    expect((columns as unknown[])[2]).toBe(column);
+  });
+
+  it('insertTableColumn 保留嵌套表头形状：只往叶子行加列', () => {
+    const nested = [[{ title: '组', colspan: 2 }], [{ title: 'a' }, { title: 'b' }]];
+    const { columns, index } = insertTableColumn(nested, 1);
+    const rows = columns as unknown[][];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual([{ title: '组', colspan: 2 }]); // 外层表头不动
+    expect(rows[1]).toHaveLength(3); // 叶子行多一列
+    expect(index).toBe(2);
   });
 });
 

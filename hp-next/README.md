@@ -295,6 +295,22 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
    所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。据此 `WorkerRunner` 已确定不做（PLAN C2 已裁），
    `CodeRunner` 只保留 `InlineRunner` 一档实现。
 
+## 设计器：给表格添加列
+
+旧引擎的入口是**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列」**（`hiprint.legacy.js`
+的 `initContext` / `insertColumn`）。新设计器按既定取舍**不做右键菜单**（见 `designer/src/index.ts`
+顶部说明），因此把入口放在属性面板「列」Tab 的列表底部：**「+ 添加列」按钮**。
+
+对齐旧引擎的语义（纯函数 `insertTableColumn`，`designer/src/property-panel.ts` 导出）：
+
+- **插入位置**：选中第 N 列时插到它**右侧**（对齐旧引擎「向右方插入列」），无选中则追加末尾；
+- **新列结构**：`title` / `field` 留空、`checked: true`、`width` 继承参考列（都没有则旧引擎默认 100）；
+- **嵌套表头**：只往叶子行插，外层表头（colspan/rowspan）形状不变；
+- **可撤销**：走 `SetColumnsCommand` 整体替换 `options.columns`，加完自动选中新列接着编辑。
+
+验证：designer 单测覆盖插入位置/宽度继承/嵌套表头/撤销；另有真实浏览器脚本点按钮断言叶子列
+4→5、撤销回 4（验完即删的一次性脚本，不作为长期测试保留）。
+
 ## 表格的默认字号与内边距（别自己编，也别忘了媒体）
 
 旧模板里**普遍不写** `fontSize` / `cellPadding`（8 个官方模板一个都没设），旧引擎靠 CSS 生效。
