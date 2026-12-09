@@ -705,8 +705,8 @@ export class PropertyPanel {
     wrap.appendChild(list);
 
     /**
-     * 添加列：对齐旧引擎右键菜单「向右方插入列」——插到当前选中列右侧，
-     * 没有选中列时追加到末尾。新设计器不做右键菜单，因此把入口放这里。
+     * 添加列按钮：与画布右键菜单「向右方插入列」同一语义（插到选中列右侧、
+     * 无选中追加末尾），给习惯在属性面板操作的用户留一个入口。
      * 新列结构对齐旧引擎 TableColumn：title/field 留空、width 继承相邻列、
      * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
      */
@@ -724,7 +724,7 @@ export class PropertyPanel {
 
     const tip = document.createElement('div');
     tip.className = 'hp-designer-code-tip';
-    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性；+ 添加列';
+    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性；也可在画布表格单元格右键插入/删除列';
     wrap.appendChild(tip);
     return wrap;
   }
@@ -874,6 +874,11 @@ function leafColumnsOf(value: unknown): Record<string, unknown>[] {
   return Array.isArray(arr[0]) ? ((arr[arr.length - 1] as unknown[]) as Record<string, unknown>[]) : (arr as Record<string, unknown>[]);
 }
 
+/** 叶子列数量（单层 columns 的长度，或嵌套表头最后一行的长度） */
+export function countLeafColumns(value: unknown): number {
+  return leafColumnsOf(value).length;
+}
+
 /** 把新的叶子列数组写回 columns 结构（保持嵌套形状） */
 function withLeafColumns(value: unknown, leaf: Record<string, unknown>[]): unknown[] {
   if (Array.isArray(value) && value.length && Array.isArray(value[0])) {
@@ -885,28 +890,53 @@ function withLeafColumns(value: unknown, leaf: Record<string, unknown>[]): unkno
 }
 
 /**
- * 添加一列，返回写回后的完整 columns 结构与新列位置。
+ * 插入一列，返回写回后的完整 columns 结构与新列位置。
  *
- * 语义对齐旧引擎右键菜单「向右方插入列」：
- *   - 选中的是第 `afterIndex` 列 → 新列插到它右侧（afterIndex + 1）；
- *   - `afterIndex` 无效（无选中）→ 追加到末尾；
+ * 语义对齐旧引擎右键菜单「向左方插入列 / 向右方插入列」：
+ *   - `side='right'`（默认）：新列插到第 `atIndex` 列右侧（atIndex + 1）；
+ *   - `side='left'`：新列插到第 `atIndex` 列左侧（atIndex）；
+ *   - `atIndex` 无效（无选中）→ 追加到末尾；
  *   - 新列 title/field 留空、checked=true，width 继承参考列（旧引擎 TableColumn 默认）。
  * 单层与嵌套表头都支持：只往叶子行插入，外层表头形状保持不变。
- * 纯函数、不碰文档，供属性面板按钮调用也便于单测。
+ * 纯函数、不碰文档，供属性面板按钮与画布右键菜单共用，也便于单测。
  */
 export function insertTableColumn(
   value: unknown,
-  afterIndex: number,
+  atIndex: number,
+  side: 'left' | 'right' = 'right',
 ): { columns: unknown[]; index: number; column: Record<string, unknown> } {
   const cols = leafColumnsOf(value);
-  const valid = afterIndex >= 0 && afterIndex < cols.length;
+  const valid = atIndex >= 0 && atIndex < cols.length;
   // width 继承：优先用参考列，否则用最后一列；都没有走旧引擎默认 100
-  const ref = cols[valid ? afterIndex : cols.length - 1];
+  const ref = cols[valid ? atIndex : cols.length - 1];
   const column: Record<string, unknown> = { title: '', field: '', width: ref?.width ?? 100, checked: true };
-  const index = valid ? afterIndex + 1 : cols.length;
+  const index = valid ? (side === 'left' ? atIndex : atIndex + 1) : cols.length;
   const next = cols.slice();
   next.splice(index, 0, column);
   return { columns: withLeafColumns(value, next), index, column };
+}
+
+/**
+ * 删除一列，返回写回后的完整 columns 结构与删除后的选中列位置。
+ *
+ * 语义对齐旧引擎右键菜单「删除列」：删掉第 `atIndex` 个叶子列。
+ * 只有一列时拒绝删除（对齐旧引擎 `columns.length <= 1` 时菜单禁用），
+ * 返回 `ok:false` 且 columns 保持原样。
+ * 单层与嵌套表头都支持：只删叶子行的一列，外层表头形状保持不变。
+ */
+export function deleteTableColumn(
+  value: unknown,
+  atIndex: number,
+): { columns: unknown[]; index: number; ok: boolean } {
+  const cols = leafColumnsOf(value);
+  if (atIndex < 0 || atIndex >= cols.length || cols.length <= 1) {
+    return { columns: Array.isArray(value) ? value : [], index: -1, ok: false };
+  }
+  const next = cols.slice();
+  next.splice(atIndex, 1);
+  // 删后选中：优先原位置的下一列（现 atIndex），没有则退到最后一列
+  const index = Math.min(atIndex, next.length - 1);
+  return { columns: withLeafColumns(value, next), index, ok: true };
 }
 
 export const PROPS_CSS = `

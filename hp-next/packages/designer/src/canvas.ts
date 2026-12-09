@@ -294,8 +294,45 @@ export class DesignerCanvas {
   /** 选中变化回调，由外层接属性面板（多选时显示批量面板） */
   onSelectionChange?: (handle: ElementHandle | null) => void;
 
+  /**
+   * 右键命中列定位：叶子表头行才有 data-col（见 table.ts 表头渲染）。
+   * 1) 直接右键 th[data-col] → 取它的下标；
+   * 2) 右键在 td/其它单元格 → 用鼠标 X 落在该表格叶子行各 th 的水平范围反推列；
+   * 3) 都没命中（合并表头/空白）→ -1，由外层决定禁用列菜单项。
+   */
+  private columnIndexAt(target: HTMLElement, clientX: number): number {
+    const th = target.closest<HTMLElement>('th[data-col]');
+    if (th) {
+      const idx = Number(th.dataset.col);
+      if (Number.isFinite(idx)) return idx;
+    }
+    const table = target.closest('table');
+    if (!table) return -1;
+    const leafThs = Array.from(table.querySelectorAll<HTMLElement>('thead tr:last-child th[data-col]'));
+    for (const leafTh of leafThs) {
+      const rect = leafTh.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right) {
+        const idx = Number(leafTh.dataset.col);
+        if (Number.isFinite(idx)) return idx;
+      }
+    }
+    return -1;
+  }
+
   /** 点表格表头选中某列（对齐旧引擎点 thead td → 列属性） */
   onColumnSelect?: (colIndex: number) => void;
+
+  /**
+   * 在表格单元格上右键（对齐旧引擎 initContext 菜单入口）。
+   * colIndex 已定位到叶子列；无命中列（如右键落在合并表头上）时为 -1。
+   * 菜单 UI 由外层创建，这里只负责命中与定位。
+   */
+  onColumnContextMenu?: (info: {
+    handle: ElementHandle;
+    colIndex: number;
+    clientX: number;
+    clientY: number;
+  }) => void;
 
   /** 单击自动页码：打开面板级设置（对齐旧引擎 click 事件） */
   onPageNumberClick?: () => void;
@@ -624,6 +661,20 @@ export class DesignerCanvas {
         multiCurrent: multiFrom?.map((r) => ({ ...r })),
       };
       e.preventDefault();
+    });
+
+    // 表格单元格右键 → 列菜单（对齐旧引擎 initContext：向左/向右插入列、删除列）
+    this.layerEl.addEventListener('contextmenu', (e) => {
+      const target = e.target as HTMLElement;
+      const keyEl = target.closest<HTMLElement>('[data-key]');
+      if (!keyEl) return; // 空白处让浏览器原生菜单
+      const handle = this.doc.findByKey(keyEl.dataset.key!);
+      if (!handle || handle.element.printElementType?.type !== 'table') return;
+      const colIndex = this.columnIndexAt(target, e.clientX);
+      this.select(handle);
+      e.preventDefault();
+      e.stopPropagation();
+      this.onColumnContextMenu?.({ handle, colIndex, clientX: e.clientX, clientY: e.clientY });
     });
 
     // 缩放 / 旋转手柄起点（overlay 层）

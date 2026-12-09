@@ -36,6 +36,8 @@ import {
   SetColumnOptionCommand,
   SetColumnsCommand,
   insertTableColumn,
+  deleteTableColumn,
+  countLeafColumns,
   COLUMN_PROPS_SCHEMA,
   boundsOf,
   alignRects,
@@ -618,6 +620,69 @@ describe('表格列属性命令', () => {
     expect(rows[0]).toEqual([{ title: '组', colspan: 2 }]); // 外层表头不动
     expect(rows[1]).toHaveLength(3); // 叶子行多一列
     expect(index).toBe(2);
+  });
+
+  it('insertTableColumn side=left：插到选中列左侧（含第 0 列）', () => {
+    const cols = [{ title: 'A', width: 70 }, { title: 'B', width: 130 }];
+    const r = insertTableColumn(cols, 0, 'left');
+    expect(r.index).toBe(0);
+    const arr = r.columns as Record<string, unknown>[];
+    expect(arr).toHaveLength(3);
+    expect(arr[0]).toBe(r.column); // 新列在最前
+    expect(arr[1]).toBe(cols[0]);
+    expect(r.column.width).toBe(70); // 继承第 0 列宽
+    // 插中间列左侧
+    const r2 = insertTableColumn(cols, 1, 'left');
+    expect(r2.index).toBe(1);
+    expect((r2.columns as unknown[])[1]).toBe(r2.column);
+    expect((r2.columns as unknown[])[2]).toBe(cols[1]);
+  });
+
+  it('deleteTableColumn 对齐旧引擎：删指定列、选中退到相邻列、可撤销', () => {
+    const { doc, stack, el } = mkTable();
+    const from = el.options.columns as Record<string, unknown>[];
+    const r = deleteTableColumn(from, 0);
+    expect(r.ok).toBe(true);
+    expect(r.index).toBe(0); // 删第 0 列后选中第 0 列（原第 1 列）
+    expect(r.columns).toHaveLength(1);
+    expect((r.columns as unknown[])[0]).toBe(from[1]);
+    stack.execute(new SetColumnsCommand(doc, el, from, r.columns));
+    expect(el.options.columns).toHaveLength(1);
+    stack.undo();
+    expect(el.options.columns).toBe(from);
+  });
+
+  it('deleteTableColumn 删中间列：选中退到下一列', () => {
+    const cols = [{ title: 'A' }, { title: 'B' }, { title: 'C' }];
+    const r = deleteTableColumn(cols, 1);
+    expect(r.index).toBe(1); // 下一列（原 C）
+    expect((r.columns as unknown[]).map((c) => (c as { title: string }).title)).toEqual(['A', 'C']);
+  });
+
+  it('deleteTableColumn 只剩一列时拒绝删除（对齐旧引擎菜单禁用）', () => {
+    const cols = [{ title: 'only' }];
+    const r = deleteTableColumn(cols, 0);
+    expect(r.ok).toBe(false);
+    expect(r.columns).toBe(cols); // 原样返回
+    // 越界索引同样拒绝
+    expect(deleteTableColumn([{ title: 'A' }, { title: 'B' }], 5).ok).toBe(false);
+  });
+
+  it('deleteTableColumn 保留嵌套表头形状：只删叶子行一列', () => {
+    const nested = [[{ title: '组', colspan: 2 }], [{ title: 'a' }, { title: 'b' }, { title: 'c' }]];
+    const r = deleteTableColumn(nested, 1);
+    expect(r.ok).toBe(true);
+    const rows = r.columns as unknown[][];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual([{ title: '组', colspan: 2 }]); // 外层不动
+    expect((rows[1] as unknown[]).map((c) => (c as { title: string }).title)).toEqual(['a', 'c']);
+  });
+
+  it('countLeafColumns 单层/嵌套/边界', () => {
+    expect(countLeafColumns([{ title: 'A' }, { title: 'B' }])).toBe(2);
+    expect(countLeafColumns([[{ title: '组', colspan: 2 }], [{ title: 'a' }, { title: 'b' }]])).toBe(2);
+    expect(countLeafColumns(undefined)).toBe(0);
+    expect(countLeafColumns([])).toBe(0);
   });
 });
 

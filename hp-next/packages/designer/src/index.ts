@@ -6,7 +6,8 @@
  * 组件库复用 registry.list()。新增元素依然只写一个 defineElement(...)。
  *
  * 第一版垂直切片：拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 /
- * 删除 / 撤销重做 / 保存预览。不做多选、对齐分布、标尺、右键菜单。
+ * 删除 / 撤销重做 / 保存预览。不做多选、对齐分布、标尺。
+ * 表格单元格右键提供「向左/向右插入列、删除列」菜单（对齐旧引擎 initContext）。
  */
 import {
   defaultRegistry,
@@ -25,11 +26,12 @@ import {
   RemovePanelCommand,
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
+  SetColumnsCommand,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { Palette, PALETTE_CSS } from './palette.js';
-import { PropertyPanel, PROPS_CSS } from './property-panel.js';
+import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
 import type { AlignMode, Axis } from './align.js';
 
@@ -55,7 +57,7 @@ export {
   SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
-export { insertTableColumn } from './property-panel.js';
+export { insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
 export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
 export { snapRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
@@ -255,6 +257,72 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // 点自动页码 → 展示页面级设置（对齐旧引擎 click 事件）
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
 
+  // 表格单元格右键菜单（对齐旧引擎 initContext）：向左/向右插入列、删除列。
+  // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
+  const ctxMenu = document.createElement('div');
+  ctxMenu.className = 'hp-designer-ctxmenu';
+  ctxMenu.style.display = 'none';
+  (document.body ?? root).appendChild(ctxMenu);
+  const closeCtxMenu = (): void => { ctxMenu.style.display = 'none'; ctxMenu.innerHTML = ''; };
+  let ctxMenuCtx: Parameters<NonNullable<typeof canvas.onColumnContextMenu>>[0] | null = null;
+
+  const runColumns = (nextColumns: unknown[], selectIndex: number): void => {
+    if (!ctxMenuCtx) return;
+    const el = ctxMenuCtx.handle.element;
+    const from = el.options.columns;
+    stack.execute(new SetColumnsCommand(doc, el, from, nextColumns));
+    if (selectIndex >= 0) props.selectColumn(selectIndex);
+    closeCtxMenu();
+  };
+
+  canvas.onColumnContextMenu = (info) => {
+    ctxMenuCtx = info;
+    ctxMenu.innerHTML = '';
+    const value = info.handle.element.options.columns;
+    const leafCount = countLeafColumns(value);
+    const canTouch = info.colIndex >= 0 && leafCount > 0;
+    const canDelete = canTouch && leafCount > 1; // 对齐旧引擎：只剩一列时禁用删除
+
+    const addItem = (label: string, enabled: boolean, act: () => void) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.disabled = !enabled;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        act();
+      });
+      ctxMenu.appendChild(btn);
+    };
+    addItem('向左方插入列', canTouch, () => {
+      const r = insertTableColumn(value, info.colIndex, 'left');
+      runColumns(r.columns, r.index);
+    });
+    addItem('向右方插入列', canTouch, () => {
+      const r = insertTableColumn(value, info.colIndex, 'right');
+      runColumns(r.columns, r.index);
+    });
+    addItem('删除列', canDelete, () => {
+      const r = deleteTableColumn(value, info.colIndex);
+      if (r.ok) runColumns(r.columns, r.index);
+    });
+
+    ctxMenu.style.display = 'block';
+    // 先显示再测量，定位在鼠标处并夹在视口内
+    const rect = ctxMenu.getBoundingClientRect();
+    const left = Math.min(info.clientX, window.innerWidth - rect.width - 4);
+    const top = Math.min(info.clientY, window.innerHeight - rect.height - 4);
+    ctxMenu.style.left = `${Math.max(4, left)}px`;
+    ctxMenu.style.top = `${Math.max(4, top)}px`;
+  };
+
+  const onCtxClose = (e: MouseEvent): void => {
+    if (!ctxMenu.contains(e.target as Node)) closeCtxMenu();
+  };
+  const onCtxKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeCtxMenu(); };
+  window.addEventListener('mousedown', onCtxClose);
+  window.addEventListener('keydown', onCtxKey);
+
   // 属性面板删除按钮 -> 画布删除（复用画布的选中态处理）
   props.onDelete = () => canvas.deleteSelected();
   // 属性面板批量改属性：多选时每个元素一条 SetOptionCommand
@@ -367,6 +435,9 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     onPreview: undefined,
     destroy: () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onCtxClose);
+      window.removeEventListener('keydown', onCtxKey);
+      ctxMenu.remove();
       root.remove();
     },
     el: root,
@@ -506,4 +577,12 @@ export const TOOLBAR_CSS = `
 /* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
 .hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
 .hp-designer-body { display: flex; flex: 1; min-height: 0; }
+/* 表格单元格右键菜单（挂 body，避免被画布 overflow 裁剪） */
+.hp-designer-ctxmenu { position: fixed; z-index: 10000; min-width: 128px; padding: 4px;
+  background: #fff; border: 1px solid #d7dce3; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14);
+  font: 12px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; }
+.hp-designer-ctxmenu button { display: block; width: 100%; text-align: left; padding: 5px 10px;
+  border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
+.hp-designer-ctxmenu button:hover:not(:disabled) { background: #e8f0fe; color: #1f6feb; }
+.hp-designer-ctxmenu button:disabled { color: #b6bcc6; cursor: default; }
 `;

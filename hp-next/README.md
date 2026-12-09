@@ -295,21 +295,28 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
    所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。据此 `WorkerRunner` 已确定不做（PLAN C2 已裁），
    `CodeRunner` 只保留 `InlineRunner` 一档实现。
 
-## 设计器：给表格添加列
+## 设计器：表格列增删（右键菜单）
 
-旧引擎的入口是**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列」**（`hiprint.legacy.js`
-的 `initContext` / `insertColumn`）。新设计器按既定取舍**不做右键菜单**（见 `designer/src/index.ts`
-顶部说明），因此把入口放在属性面板「列」Tab 的列表底部：**「+ 添加列」按钮**。
+入口与旧引擎一致：**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列 / 删除列」**
+（`hiprint.legacy.js` 的 `initContext` / `insertColumn` / `deleteColums`）。早期版本曾以"不做右键菜单"
+为由把入口放在属性面板「列」Tab 的「+ 添加列」按钮，现已推翻——右键菜单是主入口，属性面板按钮
+保留为补充入口，两者共用同一套逻辑。
 
-对齐旧引擎的语义（纯函数 `insertTableColumn`，`designer/src/property-panel.ts` 导出）：
+右键命中（`designer/src/canvas.ts` 的 `columnIndexAt`）：优先取 `th[data-col]`（叶子表头行才有该
+属性）；右键落在数据格 `td` 上时，用鼠标 X 落在同表叶子行各 `th` 的水平范围反推列；都未命中
+（合并表头/空白）则禁用菜单项。菜单 DOM 挂 `body` 避免被画布 overflow 裁剪，点击外部或 Esc 关闭。
 
-- **插入位置**：选中第 N 列时插到它**右侧**（对齐旧引擎「向右方插入列」），无选中则追加末尾；
+对齐旧引擎的语义（纯函数 `insertTableColumn` / `deleteTableColumn`，`property-panel.ts` 导出）：
+
+- **插入位置**：`side='right'` 插到第 N 列右侧（默认）、`side='left'` 插到左侧；无选中追加末尾；
 - **新列结构**：`title` / `field` 留空、`checked: true`、`width` 继承参考列（都没有则旧引擎默认 100）；
-- **嵌套表头**：只往叶子行插，外层表头（colspan/rowspan）形状不变；
+- **删除列**：删指定叶子列，选中退到相邻列；只剩一列时拒绝（对齐旧引擎菜单禁用条件）；
+- **嵌套表头**：增删只作用于叶子行，外层表头（colspan/rowspan）形状不变；
 - **可撤销**：走 `SetColumnsCommand` 整体替换 `options.columns`，加完自动选中新列接着编辑。
 
-验证：designer 单测覆盖插入位置/宽度继承/嵌套表头/撤销；另有真实浏览器脚本点按钮断言叶子列
-4→5、撤销回 4（验完即删的一次性脚本，不作为长期测试保留）。
+验证：designer 单测覆盖左/右插入、删除、宽度继承、边界（单列拒绝/越界）、嵌套表头、撤销；
+另有真实浏览器脚本在表头 `th` 和数据格 `td` 上右键，断言菜单弹出、向左/向右插入使叶子列 4→5、
+删除回 4、撤销回 5（验完即删的一次性脚本，不作为长期测试保留）。
 
 ## 表格的默认字号与内边距（别自己编，也别忘了媒体）
 
