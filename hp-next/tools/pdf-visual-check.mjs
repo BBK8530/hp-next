@@ -40,6 +40,7 @@ const browser = await puppeteer.launch({ executablePath: CHROME, headless: true,
 let pdfBytes;
 let pageCountExpected;
 let expectedAnchors;
+let expectedGraphics;
 try {
   const page = await browser.newPage();
   await page.goto(`${BASE}/index.html`, { waitUntil: 'networkidle0' });
@@ -85,21 +86,39 @@ try {
       }
     } finally { probe.remove(); }
 
+    // 采集图形统计：DOM 里有 SVG path / img，PDF 里必须有对应图元。
+    // 回归：(1) SVG 的 Y 变换因运算符优先级 bug 把路径压成横线；(2) 图片
+    // data:image/svg+xml 被当 JPEG 嵌入导致解码失败。两者文字/锚点都正常。
+    const gp = document.createElement('div');
+    gp.style.cssText = 'position:fixed;left:-10000px;top:0';
+    gp.innerHTML = `<style>${res.css}</style>${res.html}`;
+    document.body.appendChild(gp);
+    let domSvgPaths = 0, domImages = 0;
+    try {
+      domSvgPaths = gp.querySelectorAll('svg path,svg rect,svg line').length;
+      domImages = gp.querySelectorAll('img').length;
+    } finally { gp.remove(); }
+    const graphicStats = { svgPaths: domSvgPaths, images: domImages };
+
     // 不传任何字体参数：验证「默认按钮」路径。
     const pdf = await renderVectorPdf(res.html, {
       widthPt: pan.width * 72 / 25.4, heightPt: pan.height * 72 / 25.4,
     }, { css: res.css });
     const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
     let bin = ''; for (const x of bytes) bin += String.fromCharCode(x);
-    return { b64: btoa(bin), pages: pdf.pages, anchors, html: res.html, css: res.css };
+    return { b64: btoa(bin), pages: pdf.pages, anchors, graphicStats, html: res.html, css: res.css };
   }, fx);
   pdfBytes = new Uint8Array(Buffer.from(out.b64, 'base64'));
   pageCountExpected = out.pages;
   expectedAnchors = out.anchors;
+  expectedGraphics = out.graphicStats;
   await fs.writeFile(path.join(OUT, 'default.pdf'), pdfBytes);
 } finally {
   await browser.close(); // 只关自己启动的实例，绝不 taskkill chrome
 }
+
+// pdfjs.getDocument 会 transfer/detach pdfBytes 的底层 buffer，后续字节级检查要用副本。
+const rawBytes = pdfBytes.slice();
 
 const doc = await pdfjs.getDocument({
   data: pdfBytes, canvasFactory: new CanvasFactory(), useSystemFonts: true,
@@ -107,10 +126,14 @@ const doc = await pdfjs.getDocument({
 
 const problems = [];
 const glyphWarnings = [];
+const imageWarnings = [];
 const origWarn = console.warn;
 console.warn = (...args) => {
   const s = args.map(String).join(' ');
   if (s.includes('getPathGenerator') && s.includes('ignoring character')) glyphWarnings.push(s);
+  // 图片解码失败（如把 SVG/PNG 当 JPEG 塞进 DCTDecode）会让图片整块丢失，
+  // 但文字/锚点/墨迹仍可能过关，必须单独抓 warning。
+  else if (/Unable to decode image|SOI not found|Dependent image/i.test(s)) imageWarnings.push(s);
   else origWarn(...args);
 };
 
@@ -140,8 +163,68 @@ for (let i = 1; i <= doc.numPages; i++) {
 }
 console.warn = origWarn;
 
+if (imageWarnings.length) {
+  problems.push(`有 ${imageWarnings.length} 个图片解码失败（图片会整块丢失）: ${imageWarnings[0]}`);
+}
+
+// PDF 里的 DCTDecode 图片流必须以 JPEG SOI(FFD8) 开头。若把 data:image/svg+xml / png
+ // 原样塞进去，pdfjs worker 会报 "SOI not found" 且图片丢失；worker 的 warning 不经过
+ // 主线程 console.warn，所以直接查字节更可靠。
+if (expectedGraphics?.images > 0) {
+  const latin = Buffer.from(rawBytes).toString('latin1');
+  const dctIdx = latin.indexOf('/Filter /DCTDecode');
+  if (dctIdx >= 0) {
+    const after = latin.slice(dctIdx);
+    const streamAt = after.indexOf('stream');
+    if (streamAt >= 0) {
+      let p = dctIdx + streamAt + 6;
+      if (latin[p] === '\r') p++;
+      if (latin[p] === '\n') p++;
+      const b0 = rawBytes[p], b1 = rawBytes[p + 1];
+      console.log(`图形：DOM ${expectedGraphics.images} 个 img / PDF DCTDecode 首字节 ${b0?.toString(16)}${b1?.toString(16)}`);
+      if (b0 !== 0xff || b1 !== 0xd8) {
+        problems.push(`PDF 图片流不是合法 JPEG（首字节 ${b0?.toString(16)}${b1?.toString(16)}，应为 ffd8）——SVG/PNG 未转成 JPEG，图片会丢失`);
+      }
+    }
+  }
+}
+
 if (glyphWarnings.length) {
   problems.push(`有 ${glyphWarnings.length} 个字形解析失败（画面会缺字）: ${glyphWarnings[0]}`);
+}
+
+// SVG 路径健康度：DOM 里有 SVG 图形，PDF 的路径点必须有足够的 y 跨度。
+// 回归：SVG Y 变换写成 `(vb.height || sr.height - y)` 时 y 被 || 吃掉，
+// 所有路径点压成同一 y —— 条码只剩横线、二维码消失，但文字/锚点仍过关。
+if (expectedGraphics?.svgPaths > 4) {
+  // 统计「单个路径操作内部有垂直跨度」的数量。压平 bug 时每个条码竖线两端
+  // y 相同，该值骤降（codes-demo 好版本 87 / 坏版本 29），比全局 y 集合更灵敏。
+  let pathPoints = 0, pathsWithVerticalSpan = 0;
+  const ys = new Set();
+  for (let i = 1; i <= doc.numPages; i++) {
+    const ops = await (await doc.getPage(i)).getOperatorList();
+    for (let j = 0; j < ops.fnArray.length; j++) {
+      if (ops.fnArray[j] !== pdfjs.OPS.constructPath) continue;
+      const args = ops.argsArray[j];
+      const py = [];
+      for (let k = 1; k < args.length; k++) {
+        const a = args[k];
+        if (!Array.isArray(a)) continue;
+        for (let m = 1; m < a.length; m += 2) {
+          ys.add(Math.round(a[m])); py.push(a[m]); pathPoints++;
+        }
+      }
+      if (py.length >= 2 && Math.max(...py) - Math.min(...py) > 1) pathsWithVerticalSpan++;
+    }
+  }
+  const minSpan = Math.max(10, Math.floor(expectedGraphics.svgPaths * 0.8));
+  console.log(`图形：DOM ${expectedGraphics.svgPaths} 个 SVG 图元 / PDF ${pathPoints} 路径点、${ys.size} 个不同 y、${pathsWithVerticalSpan} 个有垂直跨度的路径`);
+  if (pathsWithVerticalSpan < minSpan) {
+    problems.push(`SVG 路径疑似被压平：仅 ${pathsWithVerticalSpan} 个路径有垂直跨度（期望 ≥${minSpan}，DOM 有 ${expectedGraphics.svgPaths} 个 SVG 图元）——检查 SVG → PDF 的 Y 坐标变换`);
+  }
+  if (pathPoints < expectedGraphics.svgPaths) {
+    problems.push(`SVG 路径点过少：PDF ${pathPoints} / DOM 图元 ${expectedGraphics.svgPaths}，可能有路径未被抄录`);
+  }
 }
 
 // 位置核对：PDF 里锚点文字的 y 必须接近离屏 DOM 里的真实 y。

@@ -807,12 +807,22 @@ await downloadVectorPdf(html, { widthPt: 595.28, heightPt: 841.89 }, {
 - **如何验证「视觉正确」而不只是「文本可提取」**：`getTextContent()` 只验证 ToUnicode，
   必须把 PDF 真正渲染成图片。回归时用 `pdfjs-dist` + `@napi-rs/canvas` 逐页渲染，
   对照同名 HTML 截图；PDF 全页只有表格线、文字消失，或文字变成随机符号，都属于失败。
+- **条码 / 二维码 / 图片都支持**：
+  - 条码、二维码是矢量 SVG（`<path>`/`<rect>`/`stroke-width`），抄录成 PDF 矢量路径，
+    放大不糊、颜色（如红/蓝条码）保留。`codes-demo` 实测 3 条码 + 2 二维码 +
+    表格内嵌码全部正常。曾因 `Y = ... (vb.height || sr.height - y)` 的 `||` 优先级
+    bug 把所有 SVG 点压成同一 y（条码只剩横杠、二维码消失），已修。
+  - 图片统一经 canvas 转 JPEG 再以 `DCTDecode` 嵌入。`data:image/svg+xml` / PNG / WebP
+    不能原样塞进 JPEG 流（pdfjs 报 `SOI not found`、图片整块丢失），已修。`all-elements`
+    实测 SVG base64 图片正常显示。
 - **可重跑视觉检查**：`npm run pdf:visual`（需 5188 服务在跑）会自动生成默认 PDF、
   用 pdfjs 逐页渲染到 `.tmp/pdf-visual/<模板>/page-*.png`，并断言：①每页非空白
-  ②字形解析无错 ③**文字 y 坐标与离屏 DOM 一致**（锚点误差 >15pt 失败）。
-  第三项是专门防「整页上下翻转」——那种 bug 下文本提取、字形、墨迹占比全部正常。
+  ②字形解析无错 ③**文字 y 坐标与离屏 DOM 一致**（锚点误差 >15pt 失败）
+  ④**SVG 路径未被压平**（单个路径的垂直跨度数量）⑤**图片流是合法 JPEG**（首字节 ffd8）
+  ⑥跨行单元格横线被裁剪（`clipHorizontalLines` 单测）。
+  第③④⑤项专门防「文本/锚点/墨迹都正常但画面错」的图形类 bug。
   指定模板：`PDF_FIXTURE=biz-delivery-note npm run pdf:visual`。
-  实测 template1（3 页）与 biz-delivery-note（2 页）都通过。
+  实测 template1（3 页）、biz-delivery-note（2 页）、codes-demo、all-elements 都通过。
 - Playground 与设计器预览都有「PDF（矢量·可选中）」按钮可直接对比。
 
 ## 怎么验证渲染没出血

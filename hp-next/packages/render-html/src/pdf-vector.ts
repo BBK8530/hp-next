@@ -431,26 +431,41 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     const sr = svg.getBoundingClientRect();
     if (!sr.width || !sr.height) continue;
     const vb = svg.viewBox?.baseVal;
-    const sx = (sr.width * PX_TO_PT) / (vb?.width || sr.width);
-    const sy = (sr.height * PX_TO_PT) / (vb?.height || sr.height);
-    // SVG 内坐标 (x,y) → PDF：页面坐标原点左下
-    const X = (x: number) => toX(sr.left) + x * sx;
-    const Y = (y: number) => toY(sr.bottom) + (vb?.height || sr.height - (vb?.y || 0) - y) * sy;
-    for (const shape of svg.querySelectorAll<SVGPathElement | SVGRectElement>('path,rect')) {
+    // 注意 || 优先级：必须先把 viewBox 尺寸取出来再算，否则 `(vb.height || sr.height - y)`
+    // 会在 vb.height 存在时把 `- y` 吃掉，导致所有 SVG 点被压成同一条水平线
+    // （条码只剩两道横杠、二维码完全消失）。回归见 codes-demo。
+    const vbW = vb?.width || sr.width;
+    const vbH = vb?.height || sr.height;
+    const vbX = vb?.x || 0;
+    const vbY = vb?.y || 0;
+    const sx = (sr.width * PX_TO_PT) / vbW;
+    const sy = (sr.height * PX_TO_PT) / vbH;
+    // SVG 内坐标 (x,y)（y 向下）→ PDF（原点左下，y 向上）
+    const X = (x: number) => toX(sr.left) + (x - vbX) * sx;
+    const Y = (y: number) => toY(sr.bottom) + (vbH - (y - vbY)) * sy;
+    for (const shape of svg.querySelectorAll<SVGPathElement | SVGRectElement | SVGLineElement>('path,rect,line')) {
       const fill = svgFillOf(shape);
       const stroke = shape.getAttribute('stroke');
       const rgb = rgbOf(fill ?? stroke ?? '#000') ?? [0, 0, 0];
+      // stroke-width 是 viewBox 单位，需换算到 PDF pt；描边至少 0.3pt 保证可见。
+      const sw = parseFloat(shape.getAttribute('stroke-width') ?? '1');
+      const lineWidth = Math.max(0.3, (Number.isFinite(sw) ? sw : 1) * Math.min(sx, sy));
       let ops = '';
-      if (shape.tagName.toLowerCase() === 'rect') {
+      const tag = shape.tagName.toLowerCase();
+      if (tag === 'rect') {
         const x = Number(shape.getAttribute('x') ?? 0);
         const y = Number(shape.getAttribute('y') ?? 0);
         const w = Number(shape.getAttribute('width') ?? 0);
         const h = Number(shape.getAttribute('height') ?? 0);
         ops = `${X(x).toFixed(2)} ${Y(y + h).toFixed(2)} ${(w * sx).toFixed(2)} ${(h * sy).toFixed(2)} re`;
+      } else if (tag === 'line') {
+        const x1 = Number(shape.getAttribute('x1') ?? 0), y1 = Number(shape.getAttribute('y1') ?? 0);
+        const x2 = Number(shape.getAttribute('x2') ?? 0), y2 = Number(shape.getAttribute('y2') ?? 0);
+        ops = `${X(x1).toFixed(2)} ${Y(y1).toFixed(2)} m ${X(x2).toFixed(2)} ${Y(y2).toFixed(2)} l`;
       } else {
         ops = svgPathToPdf(shape.getAttribute('d') ?? '', X, Y, sx, sy);
       }
-      if (ops) prims.paths.push({ ops, color: rgbStr(rgb), fill: !!fill && fill !== 'none', lineWidth: 0.3 });
+      if (ops) prims.paths.push({ ops, color: rgbStr(rgb), fill: !!fill && fill !== 'none', lineWidth });
     }
   }
 
@@ -535,12 +550,17 @@ function svgPathToPdf(
 
 function imgToDataUrl(img: HTMLImageElement): string | null {
   try {
-    if (img.src.startsWith('data:')) return img.src;
+    // 统一经 canvas 转 JPEG：PDF 用 DCTDecode 直接嵌入 JPEG 字节。
+    // 不能把 data:image/svg+xml / png / webp 原样塞进去（pdfjs 报 "SOI not found"，图片丢失）。
+    const w = img.naturalWidth || Math.round(img.getBoundingClientRect().width) || 1;
+    const h = img.naturalHeight || Math.round(img.getBoundingClientRect().height) || 1;
     const c = document.createElement('canvas');
-    c.width = img.naturalWidth || 1;
-    c.height = img.naturalHeight || 1;
-    c.getContext('2d')!.drawImage(img, 0, 0);
-    // JPEG 便于直接作为 PDF 的 DCTDecode XObject，避免再解 PNG
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h); // SVG/透明 PNG 的背景填白，避免 JPEG 变黑
+    ctx.drawImage(img, 0, 0, w, h);
     return c.toDataURL('image/jpeg', 0.92);
   } catch {
     return null;
