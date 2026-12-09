@@ -271,7 +271,14 @@ class FontBook {
 interface TextRun { text: string; x: number; y: number; fontSize: number; color: string; font: string }
 interface RectPrim { x: number; y: number; w: number; h: number; fill?: string; stroke?: string; lineWidth: number }
 interface LinePrim { x1: number; y1: number; x2: number; y2: number; color: string; width: number }
-interface PathPrim { ops: string; color: string; fill: boolean; lineWidth: number }
+interface PathPrim {
+  ops: string;
+  fill?: string;
+  stroke?: string;
+  fillRule: 'nonzero' | 'evenodd';
+  lineWidth: number;
+}
+
 interface ImagePrim { url: string; x: number; y: number; w: number; h: number; pxW: number; pxH: number }
 interface PagePrims { texts: TextRun[]; rects: RectPrim[]; lines: LinePrim[]; paths: PathPrim[]; images: ImagePrim[] }
 
@@ -316,6 +323,11 @@ export function clipHorizontalLines<T extends ClipLine>(lines: T[], rects: ClipR
     }
   }
   return out;
+}
+
+/** SVG fill-rule → PDF 填充操作符。bwip-js 的二维码路径用 evenodd，必须译成 f*。 */
+export function svgFillRuleToPdfOp(fillRule?: string | null): 'f' | 'f*' {
+  return fillRule === 'evenodd' ? 'f*' : 'f';
 }
 
 function rgbOf(color: string): [number, number, number] | null {
@@ -444,12 +456,24 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     const X = (x: number) => toX(sr.left) + (x - vbX) * sx;
     const Y = (y: number) => toY(sr.bottom) + (vbH - (y - vbY)) * sy;
     for (const shape of svg.querySelectorAll<SVGPathElement | SVGRectElement | SVGLineElement>('path,rect,line')) {
-      const fill = svgFillOf(shape);
-      const stroke = shape.getAttribute('stroke');
-      const rgb = rgbOf(fill ?? stroke ?? '#000') ?? [0, 0, 0];
+      // 关键：SVG 的 fill/stroke 默认来自 CSS，不是“有属性才算”。
+      // bwip-js 的二维码 path 既没有 fill 也没有 stroke 属性——浏览器里默认
+      // fill:black 画成实心矩阵；旧抄录器把它当描边，二维码就变成线条轮廓。
+      // 反过来条码的 path 只有 stroke，不能因为默认 fill:black 就错误地填充。
+      const cs = getComputedStyle(shape);
+      const fillAttr = svgPaintOf(shape, 'fill', cs.fill);
+      const strokeAttr = svgPaintOf(shape, 'stroke', cs.stroke);
+      const fillRgb = fillAttr && fillAttr !== 'none' ? rgbOf(fillAttr) : null;
+      const strokeRgb = strokeAttr && strokeAttr !== 'none' ? rgbOf(strokeAttr) : null;
+      if (!fillRgb && !strokeRgb) continue;
+      const fill = fillRgb ? rgbStr(fillRgb) : undefined;
+      const stroke = strokeRgb ? rgbStr(strokeRgb) : undefined;
       // stroke-width 是 viewBox 单位，需换算到 PDF pt；描边至少 0.3pt 保证可见。
-      const sw = parseFloat(shape.getAttribute('stroke-width') ?? '1');
+      const sw = parseFloat(shape.getAttribute('stroke-width') ?? cs.strokeWidth ?? '1');
       const lineWidth = Math.max(0.3, (Number.isFinite(sw) ? sw : 1) * Math.min(sx, sy));
+      const fillRule = (shape.getAttribute('fill-rule') ?? cs.fillRule ?? 'nonzero') === 'evenodd'
+        ? 'evenodd'
+        : 'nonzero';
       let ops = '';
       const tag = shape.tagName.toLowerCase();
       if (tag === 'rect') {
@@ -465,7 +489,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       } else {
         ops = svgPathToPdf(shape.getAttribute('d') ?? '', X, Y, sx, sy);
       }
-      if (ops) prims.paths.push({ ops, color: rgbStr(rgb), fill: !!fill && fill !== 'none', lineWidth });
+      if (ops) prims.paths.push({ ops, fill, stroke, fillRule, lineWidth });
     }
   }
 
@@ -496,12 +520,12 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
   return prims;
 }
 
-function svgFillOf(el: Element): string | null {
-  const attr = el.getAttribute('fill');
-  if (attr) return attr;
-  const style = el.getAttribute('style') ?? '';
-  const m = style.match(/fill:\s*([^;]+)/);
-  return m ? m[1]!.trim() : null;
+/** 取 SVG 绘图的 fill/stroke：优先显式属性，其余用浏览器计算值（含 inherited / 默认值）。 */
+function svgPaintOf(el: Element, name: 'fill' | 'stroke', computed: string): string | null {
+  const attr = el.getAttribute(name);
+  // currentColor / inherit 等关键字让浏览器解析，比直接读属性字符串可靠。
+  if (attr && !/^(currentcolor|inherit)$/i.test(attr)) return attr;
+  return computed || null;
 }
 
 /** SVG path d → PDF 路径操作符（支持 M/mL/l/H/h/V/v/Z/z/C/c，条码主要用 M/L/H/V） */
@@ -586,8 +610,9 @@ function contentStream(prims: PagePrims, book: FontBook, images: Array<{ num: nu
     if (r.fill) parts.push(`${r.fill} rg ${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re f`);
   }
   for (const p of prims.paths) {
-    if (p.fill) parts.push(`${p.color} rg ${p.ops} f`);
-    else parts.push(`${p.lineWidth.toFixed(2)} w ${p.color} RG ${p.ops} S`);
+    // fill / stroke 可以并存（例如带描边的方块）；bwip 二维码只有 fill + evenodd。
+    if (p.fill) parts.push(`${p.fill} rg ${p.ops} ${svgFillRuleToPdfOp(p.fillRule)}`);
+    if (p.stroke) parts.push(`${p.lineWidth.toFixed(2)} w ${p.stroke} RG ${p.ops} S`);
   }
   for (const l of prims.lines) {
     parts.push(`${l.width.toFixed(2)} w ${l.color} RG ${l.x1.toFixed(2)} ${l.y1.toFixed(2)} m ${l.x2.toFixed(2)} ${l.y2.toFixed(2)} l S`);

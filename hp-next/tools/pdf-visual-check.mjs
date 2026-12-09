@@ -93,12 +93,21 @@ try {
     gp.style.cssText = 'position:fixed;left:-10000px;top:0';
     gp.innerHTML = `<style>${res.css}</style>${res.html}`;
     document.body.appendChild(gp);
-    let domSvgPaths = 0, domImages = 0;
+    let domSvgPaths = 0, domImages = 0, domEvenOddFilledPaths = 0;
     try {
       domSvgPaths = gp.querySelectorAll('svg path,svg rect,svg line').length;
       domImages = gp.querySelectorAll('img').length;
+      // bwip-js 的二维码 path 没有 fill 属性，靠 CSS 默认 fill:black + fill-rule:evenodd。
+      // 旧抄录器只读属性，把它当描边 → 二维码变成线条轮廓。这里把"必须填充"的路径数带出来。
+      for (const p of gp.querySelectorAll('svg path')) {
+        const cs = getComputedStyle(p);
+        const attr = p.getAttribute('fill');
+        const fill = attr && !/^(currentcolor|inherit)$/i.test(attr) ? attr : cs.fill;
+        const rule = p.getAttribute('fill-rule') ?? cs.fillRule;
+        if (fill && fill !== 'none' && rule === 'evenodd') domEvenOddFilledPaths++;
+      }
     } finally { gp.remove(); }
-    const graphicStats = { svgPaths: domSvgPaths, images: domImages };
+    const graphicStats = { svgPaths: domSvgPaths, images: domImages, evenOddFilledPaths: domEvenOddFilledPaths };
 
     // 不传任何字体参数：验证「默认按钮」路径。
     const pdf = await renderVectorPdf(res.html, {
@@ -199,11 +208,13 @@ if (glyphWarnings.length) {
 if (expectedGraphics?.svgPaths > 4) {
   // 统计「单个路径操作内部有垂直跨度」的数量。压平 bug 时每个条码竖线两端
   // y 相同，该值骤降（codes-demo 好版本 87 / 坏版本 29），比全局 y 集合更灵敏。
-  let pathPoints = 0, pathsWithVerticalSpan = 0;
+  let pathPoints = 0, pathsWithVerticalSpan = 0, pdfEoFills = 0;
   const ys = new Set();
   for (let i = 1; i <= doc.numPages; i++) {
     const ops = await (await doc.getPage(i)).getOperatorList();
     for (let j = 0; j < ops.fnArray.length; j++) {
+      // f*（evenodd 填充）是二维码能否画成实心矩阵的关键；S（描边）会变成线条轮廓。
+      if (ops.fnArray[j] === pdfjs.OPS.eoFill) pdfEoFills++;
       if (ops.fnArray[j] !== pdfjs.OPS.constructPath) continue;
       const args = ops.argsArray[j];
       const py = [];
@@ -224,6 +235,12 @@ if (expectedGraphics?.svgPaths > 4) {
   }
   if (pathPoints < expectedGraphics.svgPaths) {
     problems.push(`SVG 路径点过少：PDF ${pathPoints} / DOM 图元 ${expectedGraphics.svgPaths}，可能有路径未被抄录`);
+  }
+  if (expectedGraphics.evenOddFilledPaths > 0) {
+    console.log(`图形：DOM ${expectedGraphics.evenOddFilledPaths} 个 evenodd 填充路径 / PDF ${pdfEoFills} 次 f* 填充`);
+    if (pdfEoFills < expectedGraphics.evenOddFilledPaths) {
+      problems.push(`二维码被描边而非填充：DOM 有 ${expectedGraphics.evenOddFilledPaths} 个 evenodd 路径，PDF 只用了 ${pdfEoFills} 次 f*（f* 写成 S 会让二维码变成线条轮廓）`);
+    }
   }
 }
 

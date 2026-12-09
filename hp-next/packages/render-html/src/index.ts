@@ -117,5 +117,5 @@ ${opts.css ?? ''}
 
 export { renderPdf, downloadPdf } from './pdf.js';
 export type { PdfOptions, PdfPageSize, PdfResult } from './pdf.js';
-export { renderVectorPdf, downloadVectorPdf, toPdfBaseFont, allocateCids, clipHorizontalLines } from './pdf-vector.js';
+export { renderVectorPdf, downloadVectorPdf, toPdfBaseFont, allocateCids, clipHorizontalLines, svgFillRuleToPdfOp } from './pdf-vector.js';
 export type { VectorPdfOptions, ClipLine, ClipRect } from './pdf-vector.js';

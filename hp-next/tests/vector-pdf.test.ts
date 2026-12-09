@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create as createFont } from 'fontkit';
-import { allocateCids, clipHorizontalLines, toPdfBaseFont } from '@hp/render-html';
+import { allocateCids, clipHorizontalLines, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
 import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
@@ -70,6 +70,18 @@ describe('矢量 PDF：跨行单元格横线裁剪', () => {
   it('竖线不受影响', () => {
     const lines = [{ x1: 150, y1: 0, x2: 150, y2: 40 }];
     expect(clipHorizontalLines(lines, [mask])).toEqual(lines);
+  });
+});
+
+describe('矢量 PDF：SVG fill-rule → PDF 填充操作符', () => {
+  it('bwip-js 二维码的 evenodd 必须译成 f*（否则定位角会被填实）', () => {
+    expect(svgFillRuleToPdfOp('evenodd')).toBe('f*');
+  });
+
+  it('默认 / 未知规则沿用 nonzero 填充', () => {
+    expect(svgFillRuleToPdfOp('nonzero')).toBe('f');
+    expect(svgFillRuleToPdfOp(undefined)).toBe('f');
+    expect(svgFillRuleToPdfOp(null)).toBe('f');
   });
 });
 
