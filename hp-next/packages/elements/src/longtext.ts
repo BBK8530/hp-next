@@ -1,5 +1,5 @@
 import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
-import { fontSizeOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
+import { fontSizeOptions, fontWeightOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -156,16 +156,7 @@ export const longTextElement = defineElement({
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
-            {
-              kind: 'field', key: 'fontWeight', label: '字重',
-              control: {
-                type: 'select', options: [
-                  { label: '常规', value: '400' },
-                  { label: '中粗', value: '600' },
-                  { label: '加粗', value: '700' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             {
               kind: 'field', key: 'textAlign', label: '对齐',
@@ -193,8 +184,8 @@ export const longTextElement = defineElement({
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
-                  { label: '是', value: 'true' },
-                  { label: '否', value: 'false' },
+                  { label: '移除', value: 'true' },
+                  { label: '不移除', value: 'false' },
                 ],
               },
             },

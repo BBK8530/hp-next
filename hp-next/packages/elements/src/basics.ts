@@ -1,4 +1,5 @@
 import { defineElement, escapeHtml, type RenderContext, type SchemaNode } from '@hp/core';
+import { borderStyleOptions, fitOptions } from './legacy-controls.js';
 
 const n = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -20,16 +21,7 @@ export const imageElement = defineElement({
           children: [
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
             { kind: 'field', key: 'src', label: '图片地址', control: { type: 'text', placeholder: 'https:// 或 base64' } },
-            {
-              kind: 'field', key: 'fit', label: '填充方式',
-              control: {
-                type: 'select', options: [
-                  { label: '完整显示', value: 'contain' },
-                  { label: '铺满裁切', value: 'cover' },
-                  { label: '拉伸', value: 'fill' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'fit', label: '填充方式', control: { type: 'select', options: fitOptions } },
             {
               kind: 'field', key: 'showInPage', label: '显示规则',
               control: {
@@ -199,16 +191,7 @@ export const lineElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '线宽',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            {
-              kind: 'field', key: 'borderStyle', label: '线型',
-              control: {
-                type: 'select', options: [
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dashed' },
-                  { label: '点线', value: 'dotted' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -294,16 +277,7 @@ export const vlineElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '线宽',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            {
-              kind: 'field', key: 'borderStyle', label: '线型',
-              control: {
-                type: 'select', options: [
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dashed' },
-                  { label: '点线', value: 'dotted' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -389,16 +363,7 @@ export const rectElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '边框宽度',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            {
-              kind: 'field', key: 'borderStyle', label: '线型',
-              control: {
-                type: 'select', options: [
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dashed' },
-                  { label: '点线', value: 'dotted' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '填充颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
@@ -487,16 +452,7 @@ export const ovalElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '边框宽度',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            {
-              kind: 'field', key: 'borderStyle', label: '线型',
-              control: {
-                type: 'select', options: [
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dashed' },
-                  { label: '点线', value: 'dotted' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '填充颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },

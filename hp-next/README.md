@@ -362,8 +362,9 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 | 属性 | 控件 | 档位 |
 | --- | --- | --- |
 | `fontSize` / `tableHeaderFontSize` | select | 默认 + 6pt ~ 21.75pt（步长 0.75） |
-| `lineHeight` / `letterSpacing` / `tableBodyRowHeight` / `tableHeaderRowHeight` | select | 默认 + 6pt ~ 35.25pt / 0.75pt ~ 12pt |
-| `borderWidth` | select | 默认 + 0.75pt ~ 6pt |
+| `lineHeight` / `tableBodyRowHeight` / `tableHeaderRowHeight` | select | 默认 + 6pt ~ 36pt（步长 0.75） |
+| `letterSpacing` | select | 默认 + 0.75pt ~ 12pt |
+| `borderWidth` | select | 默认 + 0.75pt ~ 6.75pt |
 | `contentPadding*` | select | 默认 + 0.75pt ~ 21.75pt |
 | `tableHeaderBorder` / `tableBodyRowBorder` / `tableFooterBorder` | select | 默认 + 8 档边框枚举 |
 | `tableHeaderCellBorder` / `tableBodyCellBorder` / `tableFooterCellBorder` | select | 默认 + 有/无边框 |
@@ -371,6 +372,22 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 档位集中定义在 `packages/elements/src/legacy-controls.ts`，逐字抄自旧引擎各 optionItem
 的 `createTarget`，是唯一的档位事实来源。涉及 text / longText / barcode / qrcode /
 pageNumber / table 六种元素。
+
+**选项内容对齐**（控件形态对齐后的第二轮）：不止控件类型，`select` 的**选项值/标签**
+也逐项对齐旧版。新增的共享档位：`fontWeight` / `tableHeaderFontWeight`（默认 / 更细 /
+粗体 / 粗体+ / 100~900，共 13 档）、`textAlign`、`barWidth`、`barTextMode`、
+`qrCodeLevel`、`fit`、`borderStyle`、`gridColumns`、`textBorder`；表格边框标签改为旧版
+的「有边框 / 无边框 / 左边框 …」；`tableFooterRepeat` 补上旧版四态（默认/不显示/每页显示/
+最后显示，`no` 档渲染本就支持，此前面板漏给）；`tableBorder` 删掉新引擎自造且渲染无效的
+`hborder`，`no-border` 改回旧版值 `noBorder`。
+
+**有意保留的选项差异**（不是遗漏，强行对齐会破坏新版）：`barcodeType` / `qrcodeType`
+支持 DataMatrix、PDF417 等旧版没有的码制；`unShowInPage` 多奇偶页；`upperCase` 多 8 档
+中文金额大写；`longTextIndent` 用「缩进两字符」语义；`rowOverflow` 是新版分页策略；
+`lineHeight` 的 13.5pt 档标签新版写「13.5pt」（旧版写成「13pt」是笔误）。
+
+逐项比对方式：解析两版 `select`/optionItem 的选项值集合做交叉校验。对齐前 34 项差异，
+对齐后只剩上述 7 项有意差异。
 
 配套改了 select 控件的两个边界行为（`packages/designer/src/property-panel.ts`）：
 

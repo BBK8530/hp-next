@@ -1,10 +1,13 @@
 import { renderCodeView } from './code-view.js';
 import {
   fontSizeOptions,
+  gridColumnsOptions,
   lineHeightOptions,
   tableBorderOptions,
   tableCellBorderOptions,
+  tableHeaderFontWeightOptions,
   tableHeaderFontSizeOptions,
+  textAlignOptions,
 } from './legacy-controls.js';
 import {
   defineElement,
@@ -1615,9 +1618,10 @@ export const tableElement = defineElement({
               kind: 'field', key: 'tableFooterRepeat', label: '表尾重复',
               control: {
                 type: 'select', options: [
-                  { label: '仅末页', value: '' },
-                  { label: '每页', value: 'page' },
-                  { label: '末页', value: 'last' },
+                  { label: '默认', value: '' },
+                  { label: '不显示', value: 'no' },
+                  { label: '每页显示', value: 'page' },
+                  { label: '最后显示', value: 'last' },
                 ],
               },
             },
@@ -1642,15 +1646,7 @@ export const tableElement = defineElement({
             },
             {
               kind: 'field', key: 'textAlign', label: '左右对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '默认', value: '' },
-                  { label: '居左', value: 'left' },
-                  { label: '居中', value: 'center' },
-                  { label: '居右', value: 'right' },
-                  { label: '两端对齐', value: 'justify' },
-                ],
-              },
+              control: { type: 'select', options: textAlignOptions },
             },
             {
               kind: 'field', key: 'rowOverflow', label: '超高行',
@@ -1666,12 +1662,7 @@ export const tableElement = defineElement({
               kind: 'field', key: 'gridColumns', label: '一行多组',
               control: {
                 type: 'select',
-                options: [
-                  { label: '1 组', value: 1 },
-                  { label: '2 组', value: 2 },
-                  { label: '3 组', value: 3 },
-                  { label: '4 组', value: 4 },
-                ],
+                options: gridColumnsOptions,
               },
             },
             {
@@ -1679,8 +1670,8 @@ export const tableElement = defineElement({
               control: {
                 type: 'select',
                 options: [
-                  { label: '顺序填充（先填满一列）', value: '' },
-                  { label: '横排填充（从左上往右）', value: 'horizontal' },
+                  { label: '顺序填充', value: '' },
+                  { label: '横排填充', value: 'horizontal' },
                 ],
               },
               when: (o) => Number(o.gridColumns ?? 1) > 1,
@@ -1694,10 +1685,9 @@ export const tableElement = defineElement({
               kind: 'field', key: 'tableBorder', label: '表格边框',
               control: {
                 type: 'select', options: [
-                  { label: '默认(全边框)', value: '' },
-                  { label: '全边框', value: 'border' },
-                  { label: '无边框', value: 'no-border' },
-                  { label: '仅横向', value: 'hborder' },
+                  { label: '默认', value: '' },
+                  { label: '有边框', value: 'border' },
+                  { label: '无边框', value: 'noBorder' },
                 ],
               },
             },
@@ -1706,16 +1696,7 @@ export const tableElement = defineElement({
             { kind: 'field', key: 'tableHeaderRowHeight', label: '表头行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'tableHeaderBackground', label: '表头背景', control: { type: 'color' } },
             { kind: 'field', key: 'tableHeaderFontSize', label: '表头字号', control: { type: 'select', options: tableHeaderFontSizeOptions } },
-            {
-              kind: 'field', key: 'tableHeaderFontWeight', label: '表头字重',
-              control: {
-                type: 'select', options: [
-                  { label: '默认(粗)', value: '' },
-                  { label: '常规', value: 'normal' },
-                  { label: '粗体', value: 'bold' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'tableHeaderFontWeight', label: '表头字体粗细', control: { type: 'select', options: tableHeaderFontWeightOptions } },
             { kind: 'field', key: 'tableBodyRowHeight', label: '正文行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'tableBodyRowBorder', label: '正文行边框', control: { type: 'select', options: tableBorderOptions } },
             { kind: 'field', key: 'tableBodyCellBorder', label: '正文单元格边框', control: { type: 'select', options: tableCellBorderOptions } },

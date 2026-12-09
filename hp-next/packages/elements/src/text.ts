@@ -2,11 +2,18 @@ import { defineElement, elementTitle, escapeHtml, LINE_RATIO, type RenderContext
 import { isAutoWidth, renderCodeView } from './code-view.js';
 import { applyUpperCase } from './uppercase.js';
 import {
+  barTextModeOptions,
+  barWidthOptions,
   borderWidthOptions,
+  fitOptions,
   paddingOptions,
   fontSizeOptions,
+  fontWeightOptions,
   letterSpacingOptions,
   lineHeightOptions,
+  qrCodeLevelOptions,
+  textAlignOptions,
+  textBorderOptions,
 } from './legacy-controls.js';
 
 const n = (v: unknown, d: number) => {
@@ -76,16 +83,7 @@ export const textElement = defineElement({
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
-            {
-              kind: 'field', key: 'fontWeight', label: '字重',
-              control: {
-                type: 'select', options: [
-                  { label: '常规', value: '400' },
-                  { label: '中粗', value: '600' },
-                  { label: '加粗', value: '700' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
@@ -95,22 +93,12 @@ export const textElement = defineElement({
                 type: 'select', options: [
                   { label: '默认', value: '' },
                   { label: '下划线', value: 'underline' },
-                  { label: '删除线', value: 'line-through' },
                   { label: '上划线', value: 'overline' },
+                  { label: '穿梭线', value: 'line-through' },
                 ],
               },
             },
-            {
-              kind: 'field', key: 'textAlign', label: '左右对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '左', value: 'left' },
-                  { label: '中', value: 'center' },
-                  { label: '右', value: 'right' },
-                  { label: '两端', value: 'justify' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             {
               kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
               control: {
@@ -144,47 +132,19 @@ export const textElement = defineElement({
           children: [
             {
               kind: 'field', key: 'borderLeft', label: '左边框',
-              control: {
-                type: 'select', options: [
-                  { label: '否', value: '' },
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dotted' },
-                  { label: '点线', value: 'dashed' },
-                ],
-              },
+              control: { type: 'select', options: textBorderOptions },
             },
             {
               kind: 'field', key: 'borderTop', label: '上边框',
-              control: {
-                type: 'select', options: [
-                  { label: '否', value: '' },
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dotted' },
-                  { label: '点线', value: 'dashed' },
-                ],
-              },
+              control: { type: 'select', options: textBorderOptions },
             },
             {
               kind: 'field', key: 'borderRight', label: '右边框',
-              control: {
-                type: 'select', options: [
-                  { label: '否', value: '' },
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dotted' },
-                  { label: '点线', value: 'dashed' },
-                ],
-              },
+              control: { type: 'select', options: textBorderOptions },
             },
             {
               kind: 'field', key: 'borderBottom', label: '下边框',
-              control: {
-                type: 'select', options: [
-                  { label: '否', value: '' },
-                  { label: '实线', value: 'solid' },
-                  { label: '虚线', value: 'dotted' },
-                  { label: '点线', value: 'dashed' },
-                ],
-              },
+              control: { type: 'select', options: textBorderOptions },
             },
             { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'select', options: borderWidthOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
@@ -229,45 +189,14 @@ export const textElement = defineElement({
               },
               when: (o) => String(o.textType ?? 'text') === 'barcode',
             },
-            {
-              kind: 'field', key: 'barWidth', label: '条宽',
-              control: {
-                type: 'select', options: [
-                  { label: '1', value: 1 },
-                  { label: '2', value: 2 },
-                  { label: '3', value: 3 },
-                  { label: '4', value: 4 },
-                ],
-              },
-              when: (o) => String(o.textType ?? 'text') === 'barcode',
-            },
-            {
-              kind: 'field', key: 'barTextMode', label: '明文位置',
-              control: {
-                type: 'select', options: [
-                  { label: '单独文本', value: 'text' },
-                  { label: '画进条码', value: 'svg' },
-                ],
-              },
-              when: (o) => String(o.textType ?? 'text') === 'barcode',
-            },
+            { kind: 'field', key: 'barWidth', label: '条宽', control: { type: 'select', options: barWidthOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
+            { kind: 'field', key: 'barTextMode', label: '明文位置', control: { type: 'select', options: barTextModeOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
             {
               kind: 'field', key: 'barAutoWidth', label: '自动增宽',
               control: { type: 'switch' },
               when: (o) => String(o.textType ?? 'text') === 'barcode',
             },
-            {
-              kind: 'field', key: 'qrCodeLevel', label: '容错率',
-              control: {
-                type: 'select', options: [
-                  { label: '7% L', value: 1 },
-                  { label: '15% M', value: 0 },
-                  { label: '25% Q', value: 3 },
-                  { label: '30% H', value: 2 },
-                ],
-              },
-              when: (o) => String(o.textType ?? 'text') === 'qrcode',
-            },
+            { kind: 'field', key: 'qrCodeLevel', label: '容错率', control: { type: 'select', options: qrCodeLevelOptions }, when: (o) => String(o.textType ?? 'text') === 'qrcode' },
             {
               kind: 'field', key: 'barColor', label: '码颜色',
               control: { type: 'color' },

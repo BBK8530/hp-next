@@ -1,6 +1,15 @@
 import { defineElement, elementTitle, type RenderContext } from '@hp/core';
 import { isAutoWidth, renderCodeView } from './code-view.js';
-import { fontSizeOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
+import {
+  barTextModeOptions,
+  barWidthOptions,
+  fontSizeOptions,
+  fontWeightOptions,
+  letterSpacingOptions,
+  lineHeightOptions,
+  qrCodeLevelOptions,
+  textAlignOptions,
+} from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -72,28 +81,9 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            {
-              kind: 'field', key: 'barWidth', label: '条宽',
-              control: {
-                type: 'select', options: [
-                  { label: '1', value: 1 },
-                  { label: '2', value: 2 },
-                  { label: '3', value: 3 },
-                  { label: '4', value: 4 },
-                ],
-              },
-            },
+            { kind: 'field', key: 'barWidth', label: '条宽', control: { type: 'select', options: barWidthOptions } },
             { kind: 'field', key: 'barAutoWidth', label: '自动增宽', control: { type: 'switch' } },
-            {
-              kind: 'field', key: 'barTextMode', label: '明文位置',
-              control: {
-                type: 'select', options: [
-                  { label: '单独文本', value: 'text' },
-                  { label: '画进条码', value: 'svg' },
-                ],
-              },
-              when: (o) => !hiddenOf(o),
-            },
+            { kind: 'field', key: 'barTextMode', label: '明文位置', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示',
               control: {
@@ -121,30 +111,12 @@ export const barcodeElement = defineElement({
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
-            {
-              kind: 'field', key: 'fontWeight', label: '字重',
-              control: {
-                type: 'select', options: [
-                  { label: '常规', value: '400' },
-                  { label: '中粗', value: '600' },
-                  { label: '加粗', value: '700' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
-            {
-              kind: 'field', key: 'textAlign', label: '左右对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '左', value: 'left' },
-                  { label: '中', value: 'center' },
-                  { label: '右', value: 'right' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
             // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
@@ -264,17 +236,7 @@ export const qrcodeElement = defineElement({
                 ],
               },
             },
-            {
-              kind: 'field', key: 'qrCodeLevel', label: '容错率',
-              control: {
-                type: 'select', options: [
-                  { label: '7% L', value: 1 },
-                  { label: '15% M', value: 0 },
-                  { label: '25% Q', value: 3 },
-                  { label: '30% H', value: 2 },
-                ],
-              },
-            },
+            { kind: 'field', key: 'qrCodeLevel', label: '容错率', control: { type: 'select', options: qrCodeLevelOptions } },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示',
               control: {
@@ -302,30 +264,12 @@ export const qrcodeElement = defineElement({
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
-            {
-              kind: 'field', key: 'fontWeight', label: '字重',
-              control: {
-                type: 'select', options: [
-                  { label: '常规', value: '400' },
-                  { label: '中粗', value: '600' },
-                  { label: '加粗', value: '700' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
-            {
-              kind: 'field', key: 'textAlign', label: '左右对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '左', value: 'left' },
-                  { label: '中', value: 'center' },
-                  { label: '右', value: 'right' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
             // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
