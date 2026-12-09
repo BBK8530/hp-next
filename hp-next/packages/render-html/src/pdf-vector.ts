@@ -333,8 +333,10 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       const text = line.map((c) => c.c).join('');
       if (!text.trim()) continue;
       const first = line[0]!;
-      // 基线：行框 top + 0.8em（px），翻到 PDF 坐标
-      const baselinePx = first.top + (fontSize / PX_TO_PT) * 0.8;
+      // 基线估算：用字符盒 bottom 减去 descent（约 0.2em）。
+      // 之前用 top + 0.8em 在行高≠字号时会偏高，导致多行文本行间挤压重叠。
+      const fontPx = fontSize / PX_TO_PT;
+      const baselinePx = first.bottom - fontPx * 0.2;
       prims.texts.push({
         text,
         x: toX(first.left),
