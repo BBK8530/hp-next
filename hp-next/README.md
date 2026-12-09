@@ -808,8 +808,11 @@ await downloadVectorPdf(html, { widthPt: 595.28, heightPt: 841.89 }, {
   必须把 PDF 真正渲染成图片。回归时用 `pdfjs-dist` + `@napi-rs/canvas` 逐页渲染，
   对照同名 HTML 截图；PDF 全页只有表格线、文字消失，或文字变成随机符号，都属于失败。
 - **可重跑视觉检查**：`npm run pdf:visual`（需 5188 服务在跑）会自动生成默认 PDF、
-  用 pdfjs 逐页渲染到 `.tmp/pdf-visual/page-*.png`，并断言墨迹占比与字形解析无错。
-  这一步能抓到「文字整片消失 / 变成随机符号」，单靠文本提取测试抓不到。
+  用 pdfjs 逐页渲染到 `.tmp/pdf-visual/<模板>/page-*.png`，并断言：①每页非空白
+  ②字形解析无错 ③**文字 y 坐标与离屏 DOM 一致**（锚点误差 >15pt 失败）。
+  第三项是专门防「整页上下翻转」——那种 bug 下文本提取、字形、墨迹占比全部正常。
+  指定模板：`PDF_FIXTURE=biz-delivery-note npm run pdf:visual`。
+  实测 template1（3 页）与 biz-delivery-note（2 页）都通过。
 - Playground 与设计器预览都有「PDF（矢量·可选中）」按钮可直接对比。
 
 ## 怎么验证渲染没出血
