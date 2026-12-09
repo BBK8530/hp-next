@@ -338,7 +338,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       prims.texts.push({
         text,
         x: toX(first.left),
-        y: pageHeightPt - toY(baselinePx),
+        y: toY(baselinePx),
         fontSize, color, font,
       });
     }
@@ -353,7 +353,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     const hasBg = bg && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
     if (hasBg) {
       prims.rects.push({
-        x: toX(rect.left), y: pageHeightPt - toY(rect.bottom),
+        x: toX(rect.left), y: toY(rect.bottom),
         w: rect.width * PX_TO_PT, h: rect.height * PX_TO_PT,
         fill: rgbStr(bg!), lineWidth: 0,
       });
@@ -370,8 +370,8 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       const rgb = rgbOf(cStr);
       if (w > 0 && rgb && cStr !== 'rgba(0, 0, 0, 0)') {
         prims.lines.push({
-          x1: toX(s.x1), y1: pageHeightPt - toY(s.y1),
-          x2: toX(s.x2), y2: pageHeightPt - toY(s.y2),
+          x1: toX(s.x1), y1: toY(s.y1),
+          x2: toX(s.x2), y2: toY(s.y2),
           color: rgbStr(rgb), width: Math.max(0.1, w * PX_TO_PT),
         });
       }
@@ -387,7 +387,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     const sy = (sr.height * PX_TO_PT) / (vb?.height || sr.height);
     // SVG 内坐标 (x,y) → PDF：页面坐标原点左下
     const X = (x: number) => toX(sr.left) + x * sx;
-    const Y = (y: number) => pageHeightPt - toY(sr.bottom) + (vb?.height || sr.height - (vb?.y || 0) - y) * sy;
+    const Y = (y: number) => toY(sr.bottom) + (vb?.height || sr.height - (vb?.y || 0) - y) * sy;
     for (const shape of svg.querySelectorAll<SVGPathElement | SVGRectElement>('path,rect')) {
       const fill = svgFillOf(shape);
       const stroke = shape.getAttribute('stroke');
@@ -413,7 +413,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     const url = imgToDataUrl(img);
     if (url) {
       prims.images.push({
-        url, x: toX(rect.left), y: pageHeightPt - toY(rect.bottom),
+        url, x: toX(rect.left), y: toY(rect.bottom),
         w: rect.width * PX_TO_PT, h: rect.height * PX_TO_PT,
         pxW: img.naturalWidth || 1, pxH: img.naturalHeight || 1,
       });

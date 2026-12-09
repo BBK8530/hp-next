@@ -37,6 +37,7 @@ await fs.mkdir(OUT, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 let pdfBytes;
 let pageCountExpected;
+let expectedAnchors;
 try {
   const page = await browser.newPage();
   await page.goto(`${BASE}/index.html`, { waitUntil: 'networkidle0' });
@@ -51,16 +52,45 @@ try {
       htmlMeasurer: new DomHtmlMeasurer(fx.json?.extendCss), extendCss: fx.json?.extendCss,
     });
     const pan = fx.json.panels[0];
+    // 先在临时 DOM 上量锚点文字的真实 y（pt，原点左下）。renderVectorPdf 会清空
+    // 它自己的 host，所以必须在调用前测。回归：曾多翻转一次 Y 导致整页上下颠倒，
+    // 但文本提取和墨迹占比都正常，只有位置核对能抓到。
+    const anchorTexts = ['HiPrint', '计数', '页眉线'];
+    const anchors = {};
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
+    probe.innerHTML = `<style>${res.css}</style>${res.html}`;
+    document.body.appendChild(probe);
+    try {
+      const pg = probe.querySelector('.hp-page');
+      if (pg) {
+        const pr = pg.getBoundingClientRect();
+        const walker = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) {
+          const t = (n.textContent ?? '').trim();
+          const key = anchorTexts.find((a) => t.includes(a));
+          if (!key || anchors[key] !== undefined) continue;
+          const r = document.createRange();
+          r.setStart(n, 0);
+          r.setEnd(n, 1);
+          const rr = r.getBoundingClientRect();
+          anchors[key] = (pr.bottom - (rr.top + rr.height * 0.8)) * 0.75;
+        }
+      }
+    } finally { probe.remove(); }
+
     // 不传任何字体参数：验证「默认按钮」路径。
     const pdf = await renderVectorPdf(res.html, {
       widthPt: pan.width * 72 / 25.4, heightPt: pan.height * 72 / 25.4,
     }, { css: res.css });
     const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
     let bin = ''; for (const x of bytes) bin += String.fromCharCode(x);
-    return { b64: btoa(bin), pages: pdf.pages, html: res.html, css: res.css };
+    return { b64: btoa(bin), pages: pdf.pages, anchors, html: res.html, css: res.css };
   }, fx);
   pdfBytes = new Uint8Array(Buffer.from(out.b64, 'base64'));
   pageCountExpected = out.pages;
+  expectedAnchors = out.anchors;
   await fs.writeFile(path.join(OUT, 'default.pdf'), pdfBytes);
 } finally {
   await browser.close(); // 只关自己启动的实例，绝不 taskkill chrome
@@ -106,6 +136,28 @@ console.warn = origWarn;
 
 if (glyphWarnings.length) {
   problems.push(`有 ${glyphWarnings.length} 个字形解析失败（画面会缺字）: ${glyphWarnings[0]}`);
+}
+
+// 位置核对：PDF 里锚点文字的 y 必须接近离屏 DOM 里的真实 y。
+// 直接抓「Y 多翻转一次 → 整页上下颠倒」——那种情况下文本提取、墨迹占比都正常。
+const page1 = await doc.getPage(1);
+const tc = await page1.getTextContent();
+const actualAnchors = {};
+for (const item of tc.items) {
+  for (const [key, label] of Object.entries({ HiPrint: 'HiPrint', 计数: '计数', 页眉线: '页眉线' })) {
+    if (actualAnchors[key] !== undefined || !item.str.includes(label)) continue;
+    actualAnchors[key] = item.transform[5]; // PDF y，原点左下
+  }
+}
+for (const [key, expected] of Object.entries(expectedAnchors)) {
+  const actual = actualAnchors[key];
+  if (actual === undefined) {
+    problems.push(`PDF 里找不到锚点文字「${key}」`);
+  } else if (Math.abs(actual - expected) > 15) {
+    problems.push(`锚点「${key}」Y 错位 ${(actual - expected).toFixed(1)}pt（DOM ${expected.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标偏移`);
+  } else {
+    console.log(`锚点「${key}」Y 对齐：DOM ${expected.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
+  }
 }
 if (problems.length) {
   console.error('PDF 视觉检查失败：\n- ' + problems.join('\n- '));
