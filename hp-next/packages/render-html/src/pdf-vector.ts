@@ -52,6 +52,11 @@ export interface VectorPdfOptions {
    * 显示成随机符号；ToUnicode 仍然正确，所以文本提取检查发现不了。
    */
   glyphMap?: Record<string, number>;
+  /**
+   * 字符 → 字形宽度（1000 单位制），与 glyphMap 配套。
+   * 不传则 CIDFont 用默认 DW 1000，英文/数字会被当全角拉散。
+   */
+  glyphWidths?: Record<string, number>;
   /** 逐页进度回调 */
   onProgress?: (page: number, total: number) => void;
   /** 兜底字体（CSS 字体名无法映射时用），默认 SimSun */
@@ -182,7 +187,12 @@ class FontBook {
   private groups = new Map<string, Set<string>>();
   private fonts = new Map<string, PdfFont>();
 
-  constructor(private fallback: string, private embedName: string, private glyphMap?: Record<string, number>) {}
+  constructor(
+    private fallback: string,
+    private embedName: string,
+    private glyphMap?: Record<string, number>,
+    private glyphWidths?: Record<string, number>,
+  ) {}
 
   mark(cssFamily: string | undefined, text: string): void {
     if (!text) return;
@@ -205,6 +215,10 @@ class FontBook {
           return `<${c}> <${uni}>`;
         })
         .join('\n');
+      // /W：逐 CID 写真实字宽。缺失时退回 1000，但内嵌模式下 glyphWidths 一定有值。
+      const widthArray = embedGlyphs && fontSubset && this.glyphWidths
+        ? `/W [${[...cids].map(([ch, cid]) => `${cid} [${this.glyphWidths![ch] ?? 1000}]`).join(' ')}] `
+        : '';
       const cmap =
         `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n` +
         `/CIDSystemInfo <</Registry (Adobe)/Ordering (UCS)/Supplement 0>> def\n` +
@@ -213,7 +227,7 @@ class FontBook {
         // 未嵌字形时 pdfjs 提取会带前导 \\u0000，实测是它把 2 字节 CID 按单字节
         // 读的解析行为（嵌字形后同一份 CMap 提取就干净），与此处起点无关。
         `1 begincodespacerange\n<0001> <FFFF>\nendcodespacerange\n` +
-        `${sorted.length} beginbfchar\n${bfchar}\nendbfchar\nendcmap\n` +
+        `${cids.size} beginbfchar\n${bfchar}\nendbfchar\nendcmap\n` +
         `CMapName currentdict /CMap defineresource pop\nend\nend`;
       const cmapNum = doc.addStream(cmap);
 
@@ -230,12 +244,12 @@ class FontBook {
         cidFontDict =
           `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} ` +
           `/CIDSystemInfo <</Registry (Adobe)/Ordering (Identity)/Supplement 0>> ` +
-          `/FontDescriptor ${descriptorNum} 0 R /CIDToGIDMap /Identity /DW 1000 >>`;
+          `/FontDescriptor ${descriptorNum} 0 R /CIDToGIDMap /Identity /DW 1000 ${widthArray}>>`;
       } else {
         cidFontDict =
           `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} ` +
           `/CIDSystemInfo <</Registry (Adobe)/Ordering (Identity)/Supplement 0>> ` +
-          `/CIDToGIDMap /Identity /DW 1000 >>`;
+          `/CIDToGIDMap /Identity /DW 1000 ${widthArray}>>`;
       }
       const cidFontNum = doc.add(cidFontDict);
       const objNum = doc.add(
@@ -557,11 +571,13 @@ export async function renderVectorPdf(
   const embedGlyphs = opts.embedGlyphs ?? true;
   let fontSubset = opts.fontSubset;
   let glyphMap = opts.glyphMap;
+  let glyphWidths = opts.glyphWidths;
   if (embedGlyphs && !fontSubset) {
     // 默认自动带上构建期生成的轻量子集，调用方无需关心字体字节。
     const builtin = await import('./font-subset.generated.js');
     fontSubset = builtin.FONT_SUBSET_BASE64;
     glyphMap = builtin.FONT_SUBSET_GLYPHS;
+    glyphWidths = builtin.FONT_SUBSET_WIDTHS;
   }
   if (embedGlyphs && fontSubset && !glyphMap) {
     throw new Error('embedGlyphs 必须同时提供 glyphMap（字符→子集字体 GID），否则中文会显示成随机符号');
@@ -581,7 +597,7 @@ export async function renderVectorPdf(
     if (!pageEls.length) throw new Error('renderVectorPdf: 没有可输出的页面');
 
     // 第一遍：抄录 + 登记字体
-    const book = new FontBook(opts.fallbackFont ?? 'SimSun', opts.fontSubsetName ?? 'HpVectorFont', glyphMap);
+    const book = new FontBook(opts.fallbackFont ?? 'SimSun', opts.fontSubsetName ?? 'HpVectorFont', glyphMap, glyphWidths);
     const prims = pageEls.map((el) => collectPage(el, pageSize.heightPt));
     for (const p of prims) for (const t of p.texts) book.mark(t.font, t.text);
 

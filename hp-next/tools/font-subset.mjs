@@ -59,6 +59,11 @@ async function pickFont() {
     return p;
   }
   const candidates = [
+    // 思源黑体（SIL OFL）可自由分发，默认用它。
+    // 若内网已有 Microsoft YaHei 授权，可用 `node tools/ttc-extract.mjs
+    // C:/Windows/Fonts/msyh.ttc fonts/MicrosoftYaHei.ttf` 提取后放到 fonts/ 下，
+    // 排在思源黑体之前即可让 PDF 字形与页面完全一致（不入库商业字体）。
+    path.join(ROOT, 'fonts/MicrosoftYaHei.ttf'),
     path.join(ROOT, 'fonts/NotoSansSC-Regular.ttf'),
     path.join(ROOT, 'fonts/SourceHanSansSC-Regular.otf'),
     'C:/Windows/Fonts/NotoSansSC-VF.ttf',
@@ -85,11 +90,17 @@ const b64 = Buffer.from(subset).toString('base64');
 // 发现不了。
 const font = createFont(subset);
 const glyphMap = {};
+// 字形真实宽度（1000 单位制）。PDF 的 CIDFontType2 若不写 /W，默认 DW 1000，
+// 会把英文/数字全部当全角，画面上 "4 2 0" 被拉散 —— 和页面排版差十万八千里。
+const glyphWidths = {};
+const upm = font.unitsPerEm || 1000;
 let missing = 0;
 for (const ch of chars) {
-  const gid = font.glyphsForString(ch)[0]?.id ?? 0;
+  const glyph = font.glyphsForString(ch)[0];
+  const gid = glyph?.id ?? 0;
   if (!gid) missing++;
   glyphMap[ch] = gid;
+  glyphWidths[ch] = glyph ? Math.round((glyph.advanceWidth / upm) * 1000) : 1000;
 }
 const out = path.join(ROOT, 'packages/render-html/src/font-subset.generated.ts');
 await fs.writeFile(
@@ -97,7 +108,8 @@ await fs.writeFile(
   `// 由 tools/font-subset.mjs 生成，勿手改。\n` +
   `// 字形来源：${path.basename(fontPath)} · ${chars.length} 字符 · ${Math.round(subset.length / 1024)} KB\n` +
   `export const FONT_SUBSET_BASE64 = '${b64}';\n` +
-  `export const FONT_SUBSET_GLYPHS: Record<string, number> = ${JSON.stringify(glyphMap)};\n`,
+  `export const FONT_SUBSET_GLYPHS: Record<string, number> = ${JSON.stringify(glyphMap)};\n` +
+  `export const FONT_SUBSET_WIDTHS: Record<string, number> = ${JSON.stringify(glyphWidths)};\n`,
   'utf8',
 );
 console.log(`字体: ${fontPath}`);
