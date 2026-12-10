@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create as createFont } from 'fontkit';
-import { allocateCids, clipHorizontalLines, imageDrawRect, objectPositionOf, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
+import { allocateCids, clipHorizontalLines, fitImageIntoBox, imageDrawRect, objectPositionOf, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
 import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
@@ -100,6 +100,55 @@ describe('矢量 PDF：内置字体子集与 GID 映射表', () => {
     for (const [ch, gid] of Object.entries(FONT_SUBSET_GLYPHS)) {
       expect(font.glyphsForString(ch)[0]?.id, `GID 不匹配: ${ch}`).toBe(gid);
     }
+  });
+});
+
+describe('图片 object-fit：坐标系无关核心（矢量与光栅共用）', () => {
+  // y 从盒子顶向下，与 CSS / canvas 一致；源图 200×100 放进 160×160 盒
+  it('contain：等比完整放入、居中、不溢出', () => {
+    const r = fitImageIntoBox(200, 100, 160, 160, 'contain');
+    expect(r.width).toBeCloseTo(160, 2);
+    expect(r.height).toBeCloseTo(80, 2);
+    expect(r.x).toBeCloseTo(0, 2);
+    expect(r.y).toBeCloseTo(40, 2);
+    expect(r.overflow).toBe(false);
+  });
+
+  it('cover：等比铺满盒子，标记溢出（调用方裁剪）', () => {
+    const r = fitImageIntoBox(200, 100, 160, 160, 'cover');
+    expect(r.width).toBeCloseTo(320, 2);
+    expect(r.height).toBeCloseTo(160, 2);
+    expect(r.x).toBeCloseTo(-80, 2);
+    expect(r.y).toBeCloseTo(0, 2);
+    expect(r.overflow).toBe(true);
+  });
+
+  it('none：原始尺寸居中，大图标记溢出', () => {
+    const r = fitImageIntoBox(200, 100, 160, 160, 'none');
+    expect(r.width).toBe(200);
+    expect(r.height).toBe(100);
+    expect(r.x).toBe(-20);
+    expect(r.y).toBe(30);
+    expect(r.overflow).toBe(true);
+  });
+
+  it('fill / 空值 / 未知：拉伸铺满盒子', () => {
+    for (const fit of ['fill', '', 'stretch']) {
+      expect(fitImageIntoBox(200, 100, 160, 160, fit)).toEqual({ x: 0, y: 0, width: 160, height: 160, overflow: false });
+    }
+  });
+
+  it('scale-down：小图不放大', () => {
+    const r = fitImageIntoBox(50, 25, 160, 160, 'scale-down');
+    expect(r.width).toBe(50);
+    expect(r.height).toBe(25);
+    expect(r.overflow).toBe(false);
+  });
+
+  it('object-position 改变锚点：left top 贴左上', () => {
+    const r = fitImageIntoBox(200, 100, 160, 160, 'contain', 0, 0);
+    expect(r.x).toBeCloseTo(0, 2);
+    expect(r.y).toBeCloseTo(0, 2);
   });
 });
 

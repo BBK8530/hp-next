@@ -21,6 +21,7 @@
  * 排版精度与 golden 判据同源。
  */
 import type { PdfPageSize, PdfResult } from './pdf.js';
+import { fitImageIntoBox, objectPositionOf as objectPositionCore } from './image-fit.js';
 
 // ---------------------------------------------------------------------------
 // 配置
@@ -316,64 +317,20 @@ export function imageDrawRect(
   posX = 0.5,
   posY = 0.5,
 ): ImageDrawRect {
-  const iw = Math.max(1, pxW) * PX_TO_PT;
-  const ih = Math.max(1, pxH) * PX_TO_PT;
-  const bw = box.w, bh = box.h;
-  let dw = iw, dh = ih;
-  switch (fit) {
-    case 'contain': {
-      const s = Math.min(bw / iw, bh / ih);
-      dw = iw * s; dh = ih * s;
-      break;
-    }
-    case 'cover': {
-      const s = Math.max(bw / iw, bh / ih);
-      dw = iw * s; dh = ih * s;
-      break;
-    }
-    case 'none':
-      break;
-    case 'scale-down': {
-      const s = Math.min(1, bw / iw, bh / ih);
-      dw = iw * s; dh = ih * s;
-      break;
-    }
-    default: // fill / '' / 未知值：拉伸铺满
-      return { ...box };
-  }
-  // object-position 的 y 从盒顶向下算；PDF 原点在左下，故翻一次。
-  const ox = (bw - dw) * posX;
-  const oy = (bh - dh) * posY;
+  // 核心用 CSS 坐标（y 向下）算，这里换算到 PDF（y 向上、原点左下）。
+  const r = fitImageIntoBox(pxW * PX_TO_PT, pxH * PX_TO_PT, box.w, box.h, fit, posX, posY);
   const draw: ImageDrawRect = {
-    x: box.x + ox,
-    y: box.y + bh - oy - dh,
-    w: dw,
-    h: dh,
+    x: box.x + r.x,
+    y: box.y + box.h - r.y - r.height,
+    w: r.width,
+    h: r.height,
   };
-  // 只有图片超出盒子才裁剪：ox/oy 为正表示往盒内偏移（contain 居中留白），
-  // 为负才是溢出；用 dw>bw / dh>bh 判定更直接（posX/posY 已归一化到 0..1）。
-  if (dw > bw + 0.01 || dh > bh + 0.01) draw.clip = { ...box };
+  if (r.overflow) draw.clip = { ...box };
   return draw;
 }
 
-/** 把 CSS object-position 解析成 0..1 的比例（支持百分比、px、left/center/right 等） */
 export function objectPositionOf(raw: string | undefined, boxW: number, boxH: number): [number, number] {
-  const parts = (raw || '').trim().split(/\s+/).filter(Boolean);
-  const parse = (v: string | undefined, size: number, fallback: number): number => {
-    if (!v) return fallback;
-    if (v.endsWith('%')) {
-      const n = parseFloat(v);
-      return Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : fallback;
-    }
-    if (v === 'left' || v === 'top') return 0;
-    if (v === 'right' || v === 'bottom') return 1;
-    if (v === 'center') return 0.5;
-    const n = parseFloat(v);
-    return Number.isFinite(n) && size > 0 ? Math.min(1, Math.max(0, n / size)) : fallback;
-  };
-  // CSS 单值：center → 两轴居中；left/right/百分比/px → 第二轴仍居中（规范默认 center）
-  const second = parts[1] ?? (parts[0] === 'center' ? 'center' : undefined);
-  return [parse(parts[0], boxW, 0.5), parse(second, boxH, 0.5)];
+  return objectPositionCore(raw, boxW, boxH);
 }
 
 /** 供裁剪用的最小线段结构（PDF pt 坐标） */

@@ -9,6 +9,7 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { BASE_CSS } from './index.js';
+import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
 
 export interface PdfPageSize {
   /** 页宽，pt */
@@ -172,6 +173,60 @@ function normalizeTableBordersForPdf(root: HTMLElement): void {
 }
 
 /**
+ * html2canvas 不实现 object-fit：四种值全部按拉伸填满处理（实测 2:1 图塞进
+ * 1:1 盒子比例恒为 1）。这与矢量 PDF 曾有的 bug 一样，但那是两套绘制链路，
+ * 修矢量不会自动修光栅。
+ *
+ * 做法：光栅化前把每张图按 computed object-fit / object-position 预渲染成
+ * 「盒子像素尺寸、内容已 fit 好」的位图，替换 src 并把 object-fit 改成 fill。
+ * 这样 html2canvas 只做原样搬运，不需要理解 object-fit。
+ *
+ * 只改 PDF 离屏 DOM，不影响浏览器打印 / golden；跨域图 drawImage 会污染画布，
+ * toDataURL 抛错时保留原图（至少能显示，退回拉伸行为）。
+ */
+async function normalizeImageFitForRasterPdf(root: HTMLElement, rasterScale: number): Promise<void> {
+  // 替换 src 后必须等新 dataURL 解码完成，否则 html2canvas 会画旧图/空图。
+  const pending: Promise<void>[] = [];
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img'))) {
+    const natW = img.naturalWidth, natH = img.naturalHeight;
+    if (!natW || !natH) continue;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+
+    const cs = getComputedStyle(img);
+    const fit = cs.objectFit || 'fill';
+    const [posX, posY] = objectPositionOf(cs.objectPosition || undefined, rect.width, rect.height);
+    // 预渲染分辨率跟光栅倍率一致，避免二次放大发虚；上限 3 防止大图爆画布。
+    const factor = Math.max(1, Math.min(3, rasterScale));
+    const r = fitImageIntoBox(natW, natH, rect.width, rect.height, fit, posX, posY);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(rect.width * factor));
+    canvas.height = Math.max(1, Math.round(rect.height * factor));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    try {
+      // 白底与 html2canvas 的 backgroundColor:'#ffffff' 一致；contain 留白处为白。
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // 超出盒子的部分（cover / none 大图）被画布边界自然裁掉，等效 PDF 裁剪路径。
+      ctx.drawImage(img, r.x * factor, r.y * factor, r.width * factor, r.height * factor);
+      const dataUrl = canvas.toDataURL('image/png');
+      img.style.objectFit = 'fill';
+      // 先挂 onload 再改 src，避免同步 dataURL 加载漏掉事件。
+      pending.push(new Promise<void>((resolve) => {
+        img.onload = img.onerror = () => resolve();
+        img.src = dataUrl;
+        if (img.complete && img.naturalWidth) resolve();
+      }));
+    } catch {
+      // 跨域图片污染画布：保留原 src，退回拉伸（至少图片还在）
+    }
+  }
+  await Promise.all(pending);
+}
+
+/**
  * 把渲染好的 HTML 转成 PDF Blob。
  * @param html renderHTML() 的输出（内含 .hp-page）
  * @param pageSize 单页尺寸（pt），来自 layout 结果
@@ -215,6 +270,9 @@ export async function renderPdf(
       scale = LARGE_DOC_SCALE;
       notes.push(`${pages.length} 页大文档，已自动把光栅倍率降到 ${LARGE_DOC_SCALE}（可传 scale 覆盖）`);
     }
+
+    // html2canvas 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
+    await normalizeImageFitForRasterPdf(host, scale);
 
     const clampedPages: number[] = [];
 

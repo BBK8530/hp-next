@@ -119,3 +119,5 @@ export { renderPdf, downloadPdf } from './pdf.js';
 export type { PdfOptions, PdfPageSize, PdfResult } from './pdf.js';
 export { renderVectorPdf, downloadVectorPdf, toPdfBaseFont, allocateCids, clipHorizontalLines, svgFillRuleToPdfOp, imageDrawRect, objectPositionOf } from './pdf-vector.js';
 export type { VectorPdfOptions, ClipLine, ClipRect, ImageBox, ImageDrawRect } from './pdf-vector.js';
+export { fitImageIntoBox } from './image-fit.js';
+export type { FitImageRect } from './image-fit.js';
