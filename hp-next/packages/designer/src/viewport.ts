@@ -37,8 +37,33 @@ export interface SnapTarget {
 }
 
 /**
+ * 画布边缘的"同侧配对"吸附目标。
+ *
+ * 画布边缘（0 / 宽 / 高）不能像其它元素那样和移动盒的任意一条线全连接——
+ * 否则元素中线会吸到画布左边缘、底边会吸到画布上边缘，把整个元素拽出画布。
+ * 合法的只有同侧配对：
+ *   - 移动盒左边   ↔ 画布左边缘 0 / 中线
+ *   - 移动盒中线   ↔ 画布中线
+ *   - 移动盒右边   ↔ 画布中线 / 右边缘 canvas.width
+ * 垂直方向同理（top↔0、中线↔中线、bottom↔canvas.height）。
+ * 中线参与配对，用于元素在画布里居中；但任一"边"都不吸到对侧画布边缘。
+ */
+function canvasEdgeTargets(
+  axis: 'x' | 'y',
+  side: 0 | 1 | 2, // 0=起始边(左/上) 1=中线 2=结束边(右/下)
+  canvas: { width: number; height: number },
+): number[] {
+  const start = 0;
+  const mid = (axis === 'x' ? canvas.width : canvas.height) / 2;
+  const end = axis === 'x' ? canvas.width : canvas.height;
+  if (side === 0) return [start, mid];
+  if (side === 1) return [mid];
+  return [mid, end];
+}
+
+/**
  * 拖动/缩放后的吸附：把移动盒的 6 条对齐线（左/中/右、上/中/下）
- * 与参考盒的对齐线 + 画布边界比较，最近且小于阈值的方向吸附过去。
+ * 与参考盒的对齐线比较，画布边界则按"同侧配对"参与，最近且小于阈值的方向吸附过去。
  *
  * @param moving 移动后的候选盒
  * @param others 其它元素盒（不含自己）
@@ -57,19 +82,22 @@ export function snapRect(
   const movingX = [left, left + moving.width / 2, left + moving.width];
   const movingY = [top, top + moving.height / 2, top + moving.height];
 
-  const targetX: number[] = [0, canvas.width / 2, canvas.width];
-  const targetY: number[] = [0, canvas.height / 2, canvas.height];
+  // 其它元素：任意线全连接（元素之间允许任意边/中线互相对齐）
+  const otherX: number[] = [];
+  const otherY: number[] = [];
   for (const o of others) {
-    targetX.push(o.left, o.left + o.width / 2, o.left + o.width);
-    targetY.push(o.top, o.top + o.height / 2, o.top + o.height);
+    otherX.push(o.left, o.left + o.width / 2, o.left + o.width);
+    otherY.push(o.top, o.top + o.height / 2, o.top + o.height);
   }
 
-  // 水平方向：每个 movingX 找最近的 targetX，取位移最小的一个
+  // 水平方向：移动盒每条线只用"自己的目标集"——其它元素全部 + 同侧画布边缘
   let bestDx = 0;
   let bestDxAbs = threshold + 1;
   let bestGx: number | undefined;
-  for (const mx of movingX) {
-    for (const tx of targetX) {
+  for (let side = 0; side < 3; side++) {
+    const mx = movingX[side]!;
+    const targets = [...otherX, ...canvasEdgeTargets('x', side as 0 | 1 | 2, canvas)];
+    for (const tx of targets) {
       const d = tx - mx;
       const a = Math.abs(d);
       if (a <= threshold && a < bestDxAbs) {
@@ -87,8 +115,10 @@ export function snapRect(
   let bestDy = 0;
   let bestDyAbs = threshold + 1;
   let bestGy: number | undefined;
-  for (const my of movingY) {
-    for (const ty of targetY) {
+  for (let side = 0; side < 3; side++) {
+    const my = movingY[side]!;
+    const targets = [...otherY, ...canvasEdgeTargets('y', side as 0 | 1 | 2, canvas)];
+    for (const ty of targets) {
       const d = ty - my;
       const a = Math.abs(d);
       if (a <= threshold && a < bestDyAbs) {
@@ -140,11 +170,11 @@ export function snapResizeRect(
   let { left, top, width, height } = moved;
   const MIN = 8;
 
-  const targetX: number[] = [0, canvas.width / 2, canvas.width];
-  const targetY: number[] = [0, canvas.height / 2, canvas.height];
+  const otherX: number[] = [];
+  const otherY: number[] = [];
   for (const o of others) {
-    targetX.push(o.left, o.left + o.width / 2, o.left + o.width);
-    targetY.push(o.top, o.top + o.height / 2, o.top + o.height);
+    otherX.push(o.left, o.left + o.width / 2, o.left + o.width);
+    otherY.push(o.top, o.top + o.height / 2, o.top + o.height);
   }
   const nearest = (v: number, ts: number[]): number | undefined => {
     let best: number | undefined;
@@ -161,11 +191,14 @@ export function snapResizeRect(
   const hasN = dir.includes('n');
   const hasS = dir.includes('s');
 
-  // 水平：右边界固定时吸附左边；左边界固定时吸附右边
+  // 水平：右边界固定时吸附左边；左边界固定时吸附右边。
+  // 画布边缘按"同侧配对"参与：拖左边只用 [0, 中线]，拖右边只用 [中线, W]，
+  // 避免拖左边却吸到画布右边缘把元素拉长到画布外（垂直同理）。
   if (hasW || hasE) {
     const right = left + width;
     const edge = hasW ? left : right;
-    const hit = nearest(edge, targetX);
+    const targets = [...otherX, ...canvasEdgeTargets('x', hasW ? 0 : 2, canvas)];
+    const hit = nearest(edge, targets);
     if (hit !== undefined) {
       guides.push({ axis: 'x', pos: hit });
       if (hasW) {
@@ -178,11 +211,12 @@ export function snapResizeRect(
     }
   }
 
-  // 垂直：下边界固定时吸附上边；上边界固定时吸附下边
+  // 垂直：下边界固定时吸附上边；上边界固定时吸附下边（同侧配对）
   if (hasN || hasS) {
     const bottom = top + height;
     const edge = hasN ? top : bottom;
-    const hit = nearest(edge, targetY);
+    const targets = [...otherY, ...canvasEdgeTargets('y', hasN ? 0 : 2, canvas)];
+    const hit = nearest(edge, targets);
     if (hit !== undefined) {
       guides.push({ axis: 'y', pos: hit });
       if (hasN) {

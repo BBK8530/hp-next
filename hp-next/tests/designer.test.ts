@@ -160,6 +160,43 @@ describe('视口换算与吸附', () => {
     expect(r.left).toBe(100);
     expect(r.guides).toHaveLength(0);
   });
+
+  // —— 画布边缘"同侧配对"：不能让中线/对边吸附到画布边界，把元素拽出画布 ——
+  const canvas = { width: 595, height: 842 };
+
+  it('元素中线靠近画布左边缘：不吸附，元素不被拽出画布', () => {
+    // 宽 200，中线 = -98 + 100 = 2，距画布左边缘 0 只有 2pt。
+    // 旧实现会把中线吸到 0 → left=-100，整个元素几乎完全出画布。
+    const r = snapRect({ left: -98, top: 300, width: 200, height: 20 }, [], canvas, 3);
+    expect(r.left).toBe(-98);
+    expect(r.guides).toHaveLength(0);
+  });
+
+  it('元素中线靠近画布右边缘：不吸附', () => {
+    // 中线 = 595-102+100 = 593，距右边缘 595 为 2pt。
+    const r = snapRect({ left: canvas.width - 102, top: 300, width: 200, height: 20 }, [], canvas, 3);
+    expect(r.left).toBe(canvas.width - 102);
+  });
+
+  it('元素底边靠近画布上边缘 / 顶边靠近下边缘：不吸附出界', () => {
+    // 底边 = -18+20 = 2，距上边缘 2pt；旧实现 top → -20。
+    const top = snapRect({ left: 300, top: -18, width: 100, height: 20 }, [], canvas, 3);
+    expect(top.top).toBe(-18);
+    // 顶边 = 842-2 = 840，距下边缘 2pt；旧实现 top → 842（整块在画布外）。
+    const bottom = snapRect({ left: 300, top: canvas.height - 2, width: 100, height: 20 }, [], canvas, 3);
+    expect(bottom.top).toBe(canvas.height - 2);
+  });
+
+  it('同侧边缘仍正确吸附画布边界，中线仍可居中', () => {
+    // 左边缘贴左边界
+    expect(snapRect({ left: 2, top: 300, width: 100, height: 20 }, [], canvas, 3).left).toBe(0);
+    // 右边缘贴右边界
+    expect(snapRect({ left: canvas.width - 102, top: 300, width: 100, height: 20 }, [], canvas, 3).left)
+      .toBe(canvas.width - 100);
+    // 中线居中
+    const center = snapRect({ left: canvas.width / 2 - 52, top: 300, width: 100, height: 20 }, [], canvas, 3);
+    expect(center.left + 100 / 2).toBeCloseTo(canvas.width / 2, 6);
+  });
 });
 
 describe('resize 吸附：锚定对边，位置不漂移', () => {
@@ -230,6 +267,31 @@ describe('resize 吸附：锚定对边，位置不漂移', () => {
     const r = snapResizeRect(moved, 'e', [{ left: 299, top: 0, width: 1, height: 1 }], canvas, 3);
     expect(r.width).toBeGreaterThanOrEqual(8);
     expect(r.left).toBe(298);
+  });
+
+  // —— resize 画布边缘"同侧配对"：拖左边只吸左边界，拖右边只吸右边界 ——
+  it('拖左边( w )：左边靠画布右边缘时不吸附，不把元素拉长到画布外', () => {
+    // left=593 距右边缘 595 为 2pt；旧实现把 left 吸到 W，宽度异常拉长。
+    const r = snapResizeRect({ left: canvas.width - 2, top: 300, width: 100, height: 20 }, 'w', [], canvas, 3);
+    expect(r.left).toBe(canvas.width - 2);
+    expect(r.left + r.width).toBe(canvas.width + 98); // right 锚定不变
+  });
+
+  it('拖右边( e )：右边靠画布左边缘时不吸附，不把宽度压到最小', () => {
+    // right = -100+102 = 2，距左边缘 2pt；旧实现把 right 吸到 0。
+    const r = snapResizeRect({ left: -100, top: 300, width: 102, height: 20 }, 'e', [], canvas, 3);
+    expect(r.width).toBe(102);
+  });
+
+  it('resize 同侧边缘仍正确吸附画布边界', () => {
+    // 拖左边贴左边界：left=2 → 0，right 固定
+    const w = snapResizeRect({ left: 2, top: 100, width: 300, height: 20 }, 'w', [], canvas, 3);
+    expect(w.left).toBe(0);
+    expect(w.left + w.width).toBe(302);
+    // 拖右边贴右边界：right=W-2 → W，left 固定
+    const e = snapResizeRect({ left: 100, top: 100, width: canvas.width - 102, height: 20 }, 'e', [], canvas, 3);
+    expect(e.left + e.width).toBe(canvas.width);
+    expect(e.left).toBe(100);
   });
 });
 
