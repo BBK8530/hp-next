@@ -419,6 +419,47 @@ pageNumber / table 六种元素。
 验证：浏览器里选中 text 元素后，新版「字号」下拉的选项与旧版逐项一致（默认 + 6…21.75pt），
 typecheck / 283 单测 / golden / 属性矩阵全部无回归。
 
+## 图片元素：选文件 + 压缩 + 外部回填
+
+图片元素的 `src` 属性现在是「地址输入框 + 选择图片…按钮」。点按钮弹系统文件框，
+填什么地址由两条通道决定，写入都走 `SetOptionCommand`（可撤销）：
+
+**默认（零配置）**：选中本地图片后在浏览器内用 canvas 等比压缩成 base64 dataURL
+写回 `src`。默认最长边 1600px、JPEG 质量 0.82；PNG/WebP 输出 PNG 保留透明；
+不放大、JPEG 铺白底。参数可在 `createDesigner({ imageCompressOptions })` 覆盖。
+压缩工具是纯函数 + 浏览器函数分离：`fitImageSize` / `outputMimeOf` 可在 Node 单测，
+`compressImageFile` 只在调用时碰 DOM。
+
+**外部接管**（上传到对象存储 / 内网图床 / 自定义压缩时）：传 `onImageChoose`，
+设计器只负责拿到 `File`，地址由外部回填。回调上下文 `ImagePickContext` 给出三条路：
+
+```ts
+createDesigner({
+  container,
+  onImageChoose: async (ctx) => {
+    // ctx.file 用户选中的原始文件；ctx.element 当前图片元素；ctx.currentSrc 原地址
+    // 方式 1（最常用）：return 地址，支持 Promise（异步上传）
+    const url = await uploadToOss(ctx.file);
+    return url;
+
+    // 方式 2：异步多次回填，调用 ctx.setUrl(url)（如分片上传、回调式 API）
+    // upload(ctx.file, (url) => ctx.setUrl(url)); return; // 不 return 即走这条
+
+    // 方式 3：复用内置压缩（先用 base64 预览，再决定是否上传）
+    // const base64 = await ctx.toDataUrl({ maxEdge: 1200, quality: 0.7 });
+    // return base64;
+  },
+});
+```
+
+回填优先级：`return 非空字符串` > `ctx.setUrl(url)` > 都不给（视为取消，不改 src）。
+`ctx.toDataUrl(options)` 把内置压缩暴露给外部，不必重复实现 canvas。异步回填期间若用户
+已切换选中元素，过期结果不会写回。压缩/上传失败走 `designer.onError`。
+
+对比旧引擎：旧版 `onImageChooseClick` 把控件实例交给外部、外部自己 `setValue` 回填，
+签名原始且无类型；新版把选文件留在设计器内，只把「File -> URL」这一段交给外部，
+两条回填通道都类型明确、可撤销。
+
 ## 设计态画布：绑定字段 / testdata 取值对齐旧版
 
 旧引擎 `PrintTemplate.design()` **不接收打印数据**：画布上每个元素各自 `getData()`，

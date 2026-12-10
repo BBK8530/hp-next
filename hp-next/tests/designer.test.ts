@@ -49,6 +49,9 @@ import {
   pxToPt,
   ptToPx,
   renderDesignElement,
+  fitImageSize,
+  outputMimeOf,
+  DEFAULT_MAX_EDGE,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -1096,5 +1099,45 @@ describe('设计态画布取值：绑定字段/testdata 对齐旧版 design()', 
     const r = render(el, { user: { name: '真实姓名' } });
     expect(r.html).toContain('测试姓名');
     expect(r.html).not.toContain('真实姓名');
+  });
+});
+
+describe('图片压缩：等比尺寸与输出类型（纯函数，Node 可测）', () => {
+  it('小于上限不缩放、不放大', () => {
+    expect(fitImageSize(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+  });
+
+  it('超过上限按最长边等比缩放', () => {
+    const r = fitImageSize(3200, 1600, 1600);
+    expect(r).toEqual({ width: 1600, height: 800 });
+  });
+
+  it('竖图按高度等比缩放', () => {
+    const r = fitImageSize(900, 2700, 1600);
+    expect(r.height).toBe(1600);
+    expect(r.width).toBe(533); // round(900 * 1600/2700)
+  });
+
+  it('极窄图缩放后最短边至少 1px', () => {
+    const r = fitImageSize(10000, 1, 100);
+    expect(r.width).toBe(100);
+    expect(r.height).toBe(1);
+  });
+
+  it('非法尺寸/上限走安全回退', () => {
+    expect(fitImageSize(0, 100, 1600)).toEqual({ width: 0, height: 0 });
+    expect(fitImageSize(NaN, 100, 1600)).toEqual({ width: 0, height: 0 });
+    // 上限非法 -> 用默认上限
+    expect(fitImageSize(3200, 3200, 0)).toEqual({
+      width: DEFAULT_MAX_EDGE, height: DEFAULT_MAX_EDGE,
+    });
+  });
+
+  it('输出类型：auto 保留透明源，显式覆盖', () => {
+    expect(outputMimeOf('image/png', 'auto')).toBe('image/png');
+    expect(outputMimeOf('image/webp', 'auto')).toBe('image/png');
+    expect(outputMimeOf('image/jpeg', 'auto')).toBe('image/jpeg');
+    expect(outputMimeOf('image/png', 'image/jpeg')).toBe('image/jpeg');
+    expect(outputMimeOf('image/jpeg', 'image/png')).toBe('image/png');
   });
 });

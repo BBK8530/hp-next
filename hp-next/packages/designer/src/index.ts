@@ -33,10 +33,15 @@ import { DesignerDocument, type DesignerConfig, type ElementHandle } from './doc
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
+import type { ImagePickHandler } from './image-pick.js';
+import type { ImageCompressOptions } from './image-compress.js';
 import type { AlignMode, Axis } from './align.js';
 
 export { applySchemaOverride } from './config.js';
 export type { SchemaOverride, SchemaOverrides } from './config.js';
+export { fitImageSize, outputMimeOf, compressImageFile, DEFAULT_MAX_EDGE, DEFAULT_QUALITY } from './image-compress.js';
+export type { ImageCompressOptions, CompressedImage } from './image-compress.js';
+export type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 
 /** 纸张预设（mm），与旧引擎 demo 的 paperTypes 一致 */
 export const PAPER_PRESETS: Record<string, { width: number; height: number }> = {
@@ -74,8 +79,14 @@ export interface CreateDesignerOptions extends DesignerConfig {
   fontList?: string[];
   /** 运行时 schema 改写（旧引擎 setConfig） */
   schemaOverrides?: SchemaOverrides;
-  /** 图片选择回调（旧引擎 onImageChooseClick）：返回 URL 写回当前图片元素的 src */
-  onImageChoose?: () => string | null | Promise<string | null>;
+  /**
+   * 图片选择回调（旧引擎 onImageChooseClick 的增强版）。
+   * 不传时：属性面板内置「选文件 -> 压缩 -> base64 写回」。
+   * 传入时：把选中的 File 交给外部，外部用 return 或 ctx.setUrl 回填图片地址。
+   */
+  onImageChoose?: ImagePickHandler;
+  /** 图片压缩默认参数（maxEdge/quality/outputType） */
+  imageCompressOptions?: ImageCompressOptions;
 }
 
 export interface Designer {
@@ -197,6 +208,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     fontList: options.fontList,
     schemaOverrides: overrides,
     onImageChoose: options.onImageChoose,
+    imageCompressOptions: options.imageCompressOptions,
+    onImageError: (e) => designer.onError?.(e),
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;

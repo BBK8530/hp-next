@@ -20,6 +20,8 @@ import {
 } from './commands.js';
 import { applySchemaOverride, type SchemaOverrides } from './config.js';
 import { COLUMN_PROPS_SCHEMA } from './column-props.js';
+import { compressImageFile, type ImageCompressOptions } from './image-compress.js';
+import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 
 /** 少数旧属性实际写在 printElementType 上（如分组函数），面板按 key 决定写入位置 */
@@ -42,8 +44,16 @@ export interface PropertyPanelOptions {
   fontList?: string[];
   /** 运行时 schema 改写（旧引擎 setConfig）：隐藏/重写/新增属性项 */
   schemaOverrides?: SchemaOverrides;
-  /** 图片选择回调（旧引擎 onImageChooseClick）：返回图片 URL 写回 src */
-  onImageChoose?: () => string | null | Promise<string | null>;
+  /**
+   * 图片选择回调（旧引擎 onImageChooseClick 增强版）。
+   * 不选时属性面板内置「选文件 -> 压缩 -> base64 写回」；选了则把 File 交给外部，
+   * 外部用 return 或 ctx.setUrl 回填地址。详见 ImagePickHandler。
+   */
+  onImageChoose?: ImagePickHandler;
+  /** 图片压缩默认参数（maxEdge/quality/outputType），无回调或 ctx.toDataUrl() 时生效 */
+  imageCompressOptions?: ImageCompressOptions;
+  /** 图片压缩/外部处理失败时通知外部（否则只 console.error） */
+  onImageError?: (error: unknown) => void;
   /** 属性面板删除按钮 -> 交给画布执行（负责选中态与相邻选中） */
   onDelete?: (handle: ElementHandle) => void;
   /** 多选批量改属性：外层用 MultiSetOptionCommand 落盘 */
@@ -59,6 +69,8 @@ export class PropertyPanel {
   private current: ElementHandle | null = null;
   private currentAll: ElementHandle[] = [];
   private fontListSeq = 0;
+  /** 图片选择序号：异步回填时用于判定用户是否已切换选中元素 */
+  private imagePickSeq = 0;
   /** 当前选中的表格列下标（列属性面板编辑目标） */
   private selectedCol = -1;
   /** 当前激活的 Tab 序号（schema 里有 tabs 时用） */
@@ -449,6 +461,16 @@ export class PropertyPanel {
 
     switch (control.type) {
       case 'text':
+        // 图片地址：输入框 + 选文件按钮（默认压缩写回，或交给外部回调回填）
+        if (key === 'src') {
+          return this.imageSrcControlOf(
+            value,
+            'placeholder' in control ? control.placeholder : undefined,
+            handle,
+            commit,
+          );
+        }
+      // falls through
       case 'textarea':
       case 'code': {
         const isCode = control.type === 'code';
@@ -486,29 +508,6 @@ export class PropertyPanel {
           }
           commit(v);
         });
-        // 图片 src：宿主提供 onImageChoose 时加"选择"按钮（旧引擎 onImageChooseClick）
-        if (key === 'src' && this.opts.onImageChoose) {
-          const wrap = document.createElement('div');
-          wrap.className = 'hp-designer-src-wrap';
-          wrap.appendChild(input);
-          const pick = document.createElement('button');
-          pick.type = 'button';
-          pick.className = 'hp-designer-pick';
-          pick.textContent = '选择…';
-          pick.addEventListener('click', async () => {
-            try {
-              const url = await this.opts.onImageChoose!();
-              if (url) {
-                (input as HTMLInputElement).value = url;
-                commit(url);
-              }
-            } catch (e) {
-              this.opts.stack && console.error('图片选择失败', e);
-            }
-          });
-          wrap.appendChild(pick);
-          return wrap;
-        }
         return input;
       }
       case 'number': {
@@ -637,6 +636,107 @@ export class PropertyPanel {
         return this.columnPropsOf(handle);
       }
     }
+  }
+
+  /**
+   * 图片地址控件：地址输入框 + 「选择图片」按钮。
+   * 零配置：选文件 -> 内置压缩 -> base64 写回；配置了 onImageChoose：交给外部，
+   * 外部通过 return / ctx.setUrl 回填。两条路都经过 commit（SetOptionCommand，可撤销）。
+   */
+  private imageSrcControlOf(
+    value: unknown,
+    placeholder: string | undefined,
+    handle: ElementHandle,
+    commit: (v: unknown) => void,
+  ): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'hp-designer-src-wrap';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value === undefined || value === null ? '' : String(value);
+    if (placeholder) input.placeholder = placeholder;
+    input.addEventListener('change', () => commit(input.value));
+    wrap.appendChild(input);
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.style.display = 'none';
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'hp-designer-pick';
+    pick.textContent = '选择图片…';
+    pick.title = '选择本地图片：默认压缩为 base64；也可由外部回调处理';
+
+    // 每次「发起选择」分配一个序号；异步回填时若用户已切到别的元素/别的选择，判定过期不写回
+    let seq = -1;
+    // seq 取到的是自增前的值，分配后 imagePickSeq = seq+1；
+    // 若期间又发起新的选择，imagePickSeq 会继续增长，> seq+1 即为过期。
+    const isStale = () => seq < 0 || this.imagePickSeq > seq + 1 || this.current !== handle;
+    const setStatus = (text: string, busy = false) => {
+      pick.textContent = text;
+      pick.disabled = busy;
+    };
+    const apply = (url: string) => {
+      if (typeof url !== 'string' || !url || isStale()) return;
+      input.value = url;
+      commit(url);
+    };
+
+    pick.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = ''; // 允许重复选同一文件
+      if (!file) return;
+
+      seq = this.imagePickSeq++; // 本次选择分配序号，异步回填据此判定是否过期
+      const currentSrc = input.value;
+      const ctx: ImagePickContext = {
+        file,
+        element: handle.element as unknown as ImagePickContext['element'],
+        currentSrc,
+        setUrl: apply,
+        toDataUrl: (options?: ImageCompressOptions) => compressImageFile(file, options ?? this.opts.imageCompressOptions)
+          .then((r) => r.dataUrl),
+      };
+
+      const handler = this.opts.onImageChoose;
+      if (!handler) {
+        // 默认路径：内置压缩 -> base64 写回
+        setStatus('压缩中…', true);
+        void ctx.toDataUrl()
+          .then((url) => { setStatus('选择图片…'); apply(url); })
+          .catch((e: unknown) => {
+            setStatus('选择图片…');
+            console.error('图片压缩失败', e);
+            this.opts.onImageError?.(e);
+          });
+        return;
+      }
+
+      // 外部接管：return 优先，未返回时用 ctx.setUrl 异步回填；都不给则取消
+      setStatus('处理中…', true);
+      try {
+        void Promise.resolve(handler(ctx))
+          .then((url) => {
+            setStatus('选择图片…');
+            if (typeof url === 'string' && url) apply(url);
+            // 否则外部可能已调用 ctx.setUrl；都没调就是取消
+          })
+          .catch((e: unknown) => {
+            setStatus('选择图片…');
+            console.error('图片处理失败', e);
+            this.opts.onImageError?.(e);
+          });
+      } catch (e) {
+        setStatus('选择图片…');
+        this.opts.onImageError?.(e);
+      }
+    });
+
+    wrap.append(input, fileInput, pick);
+    return wrap;
   }
 
   /** 列列表：复选（checked）+ 拖拽排序 + 点击行选中该列 */

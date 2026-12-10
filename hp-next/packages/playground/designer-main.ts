@@ -45,12 +45,29 @@ previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;marg
 </div><div data-p="stage"></div>`;
 document.body.appendChild(previewBox);
 
+// 图片回填演示：?imageDemo=return 用 async return 回填；?imageDemo=seturl 用 ctx.setUrl 回填。
+// 默认不启用 —— 走设计器内置「选文件 -> 压缩 -> base64」。仅供验收外部回填通道。
+const imageDemo = new URLSearchParams(location.search).get('imageDemo');
+const imageDemoOptions = imageDemo
+  ? {
+      onImageChoose: async (ctx: import('@hp/designer').ImagePickContext) => {
+        const base64 = await ctx.toDataUrl({ maxEdge: 800 });
+        if (imageDemo === 'seturl') {
+          ctx.setUrl(base64);
+          return; // 不 return，走 setUrl 通道
+        }
+        return base64; // return 通道
+      },
+    }
+  : {};
+
 const designer = createDesigner({
   container,
   template: JSON.parse(JSON.stringify(current.json)) as LegacyTemplate,
   data: current.printData,
   extendCss: current.extendCss,
   fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
+  ...imageDemoOptions,
 });
 
 async function renderPreview() {
