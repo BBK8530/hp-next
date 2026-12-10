@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>使用指南 · hp-next 文档</title>
+  <link rel="stylesheet" href="./docs.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">hp-<span>next</span> 文档</div>
+    <nav>
+      <a href="development.html">开发上手</a>
+      <a href="usage.html" class="active">使用指南</a>
+      <a href="/playground.html">Playground</a>
+      <a href="/designer.html">设计器</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="back" href="/">← 返回入口导航</a>
+  </div>
+
+  <div class="layout">
+    <aside class="toc">
+      <div class="toc-title">目录</div>
+      <a href="#quick">1. 快速开始</a>
+      <a href="#entries" class="sub">四个入口</a>
+      <a href="#playground">2. Playground</a>
+      <a href="#designer">3. 新版设计器</a>
+      <a href="#toolbar" class="sub">工具栏</a>
+      <a href="#canvas" class="sub">画布操作</a>
+      <a href="#props" class="sub">属性面板</a>
+      <a href="#table-col" class="sub">表格列操作</a>
+      <a href="#image" class="sub">图片属性</a>
+      <a href="#pages" class="sub">多页管理</a>
+      <a href="#shortcuts" class="sub">快捷键</a>
+      <a href="#export" class="sub">预览与导出</a>
+      <a href="#compare">4. 对比工作台</a>
+      <a href="#template">5. 模板 JSON 简介</a>
+      <a href="#faq">6. 常见问题</a>
+    </aside>
+
+    <main>
+      <header>
+        <h1><span class="kicker">GUIDE</span>使用指南</h1>
+        <p class="lead">面向使用者。这份文档假设你不想改代码，只想用页面渲染模板、设计打印模板、导出 PDF。跟着做即可上手。</p>
+      </header>
+
+      <h2 id="quick"><span class="num">1</span>快速开始</h2>
+      <p>如果是<strong>线上部署版</strong>，直接打开站点根路径的导航页即可；如果是<strong>本地</strong>，先在 <code>hp-next/</code> 下执行：</p>
+      <pre><code>npm install
+npm run dev
+<span class="cm"># 浏览器打开 http://localhost:5178/</span></code></pre>
+      <p>导航页汇总了全部入口，每个设计器类页面都支持 <code>?fixture=&lt;id&gt;</code> 参数来指定打开哪一份模板。</p>
+
+      <h3 id="entries">四个入口</h3>
+      <div class="cards">
+        <a class="card" href="/playground.html"><h4>🖨 Playground</h4><p>选模板、渲染、打印、导出光栅/矢量 PDF、注入印章。</p></a>
+        <a class="card" href="/designer.html"><h4>✏️ 新版设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、导出。</p></a>
+        <a class="card" href="/compare/index.html"><h4>🔍 对比工作台</h4><p>新旧设计器左右并排，同一模板同步切换，肉眼比对。</p></a>
+        <a class="card" href="/compare/legacy-designer.html"><h4>📜 旧版设计器</h4><p>官方 0.0.62 引擎，作为行为基准。</p></a>
+      </div>
+
+      <h2 id="playground"><span class="num">2</span>Playground（渲染与导出）</h2>
+      <p>顶部一条操作栏，从左到右：</p>
+      <table>
+        <thead><tr><th>控件</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><strong>模板下拉</strong></td><td>选择一份 fixture。切换后画布自动重绘，量测环境随模板的 <code>extendCss</code> 一起切换。</td></tr>
+          <tr><td><strong>渲染</strong></td><td>按当前模板 + 打印数据重新渲染，分页结果直接显示在下方画布。</td></tr>
+          <tr><td class="tag green" style="color:#fff">打印</td><td>调用浏览器打印对话框，样式与画布一致。</td></tr>
+          <tr><td><strong>PDF（光栅）</strong></td><td>逐页截图嵌入 PDF，兼容性好，体积较大（MB 级）。</td></tr>
+          <tr><td><strong>PDF（矢量·可选中）</strong></td><td>文字是真实字形、可选中可搜索，体积小（KB 级），静默下载。</td></tr>
+          <tr><td><strong>注入印章组件</strong></td><td>演示“加一个自定义元素”：点击后往模板塞一个电子印章对象并重绘，再点取消。印章位置固定在该模板示例坐标，仅作验收演示。</td></tr>
+        </tbody>
+      </table>
+      <p><strong>状态栏</strong>（右侧灰字）会告诉你：页数、渲染耗时（ms）、代码编译缓存数量；如果出现“代码属性错误”或“降级”提示，会一并列出，方便排查模板里的 formatter 或不支持的属性。</p>
+      <div class="callout tip"><span class="t">压测</span>在网址后加 <code>?rows=50</code>，会把模板里第一个对象数组字段替换成 50 行生成数据，用来快速验证表格跨页与性能。导出时若光栅 PDF 因画布上限自动降采样，状态栏会提示有几页被处理。</div>
+
+      <h2 id="designer"><span class="num">3</span>新版设计器</h2>
+      <p>打开 <code>/designer.html</code>，顶部可下拉切换模板；主体从左到右是<strong>组件库 → 画布 → 属性面板</strong>三栏。点右上角「预览/打印」会从右侧滑出预览面板。</p>
+
+      <h3 id="toolbar">工具栏</h3>
+      <table>
+        <thead><tr><th>分组</th><th>按钮</th></tr></thead>
+        <tbody>
+          <tr><td>历史</td><td>撤销、重做</td></tr>
+          <tr><td>对齐</td><td>左 / 水平居中 / 右 / 上 / 垂直居中 / 下对齐（选中 2 个以上时可用）</td></tr>
+          <tr><td>分布</td><td>横分散、纵分散（3 个以上）、横等距、纵等距（默认 10pt）</td></tr>
+          <tr><td>纸张</td><td>纸张预设下拉（A3/A4/A5/B3/B4/B5）、旋转纸张；复选框：网格、标尺、允许越界</td></tr>
+          <tr><td>文档</td><td>导入 JSON（粘贴模板）、清空（可撤销）、缩放 −/+</td></tr>
+          <tr><td>输出</td><td>预览/打印、保存 JSON（下载 <code>template.json</code>）</td></tr>
+        </tbody>
+      </table>
+      <p>“允许越界”默认开启；关掉后拖动或缩放元素时会被限制在纸张范围内。切换模板请用页面<strong>顶部的下拉</strong>，它会整页重载，保证模板、打印数据与样式一起切换。</p>
+
+      <h3 id="canvas">画布操作</h3>
+      <ul>
+        <li><strong>添加元素</strong>：从左侧组件库拖到画布，或双击组件项在画布中心新增。</li>
+        <li><strong>选中 / 移动</strong>：单击选中，拖动移动；按住 Shift 可多选。</li>
+        <li><strong>缩放</strong>：拖动元素四周把手。普通元素有多个把手；<strong>横线</strong>只有左右两个（<code>e/r</code>），<strong>竖线</strong>只有下侧两个（<code>s/r</code>）。拖动缩放时只吸附被拖的那条边、对边位置固定，不会带着元素“漂移”。</li>
+        <li><strong>微调</strong>：方向键每次 1.5pt，Shift + 方向键 15pt。</li>
+        <li><strong>吸附</strong>：靠近其他元素边缘或参考线时自动对齐。</li>
+      </ul>
+
+      <h3 id="props">属性面板</h3>
+      <p>选中元素后，右侧显示该元素的属性，按旧设计器的习惯分成若干 <strong>Tab</strong>：基础 / 样式 / 列 / 高级（依元素类型而异）。常见控件：</p>
+      <ul>
+        <li>文本、数字（可带 pt / mm / % / deg 单位）、下拉、颜色、开关、字体。</li>
+        <li><strong>字段选择</strong>（field-picker）：从此模板的打印数据字段里挑一个绑定到元素。画布上绑定字段的元素显示的是 <code>testData</code>（没有就显示空），与旧设计器一致——不会把真实业务数据画到设计画布上。</li>
+        <li><strong>代码属性</strong>（code）：编辑 formatter 等 JS 片段。</li>
+      </ul>
+      <p>多选元素时面板显示“批量修改”，可在多个元素上一次改同一属性；修改可整体撤销。属性变更是实时双向预览的：面板改动即时反映到画布，画布拖动也会更新面板数值，但只有松开鼠标 / 失焦时才写入文档和撤销栈。</p>
+
+      <h3 id="table-col">表格：右键插入 / 删除列</h3>
+      <p>和旧引擎一致，<strong>在表格单元格上点鼠标右键</strong>会弹出菜单：</p>
+      <ul>
+        <li>向左方插入列</li>
+        <li>向右方插入列</li>
+        <li>删除列（只剩一列时禁用）</li>
+      </ul>
+      <p>也可以点表头进入该列的“列属性”面板，编辑列级属性（如列宽、对齐、文本类型、条码设置等）。多级表头的列数按<strong>叶子列</strong>计算。</p>
+
+      <h3 id="image">图片属性</h3>
+      <p>图片元素的地址输入框旁边有「选择文件」按钮：默认流程是<strong>选本地文件 → 自动压缩成 base64 → 写回图片地址</strong>，压缩参数（最长边 / 质量 / 输出类型）可配置。如果你的图片要上传到对象存储或内网图床，设计器宿主可以提供一个 <code>onImageChoose</code> 回调接管：选中文件后由你的代码上传到服务器，再把返回的 URL 回填。演示开关：</p>
+      <ul>
+        <li><code>?imageDemo=return</code>：回调 <code>return</code> 一个地址回填。</li>
+        <li><code>?imageDemo=seturl</code>：回调调用 <code>ctx.setUrl(...)</code> 回填（适合异步 / 多次回填）。</li>
+      </ul>
+      <p>图片在生成 PDF（矢量与光栅）时都会遵循 <code>object-fit</code> / <code>object-position</code> 配置，不会被拉伸变形。</p>
+
+      <h3 id="pages">多页管理</h3>
+      <p>画布区有页面管理器（<strong>默认收起</strong>，点开后可展开），支持在当前页后新增一页、删除指定页（至少保留一页）、切换当前页。纸张预设与旋转作用于当前页。页面级设置（页眉页脚、页码格式、水印等）在未选中元素时显示在属性面板。</p>
+
+      <h3 id="shortcuts">快捷键</h3>
+      <table>
+        <thead><tr><th>按键</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>Ctrl/⌘ + Z</code></td><td>撤销</td></tr>
+          <tr><td><code>Ctrl/⌘ + Shift + Z</code> / <code>Ctrl + Y</code></td><td>重做</td></tr>
+          <tr><td><code>Ctrl/⌘ + A</code> / <code>C</code> / <code>V</code></td><td>全选 / 复制 / 粘贴</td></tr>
+          <tr><td><code>Delete</code></td><td>删除选中元素</td></tr>
+          <tr><td><code>方向键</code> / <code>Shift + 方向键</code></td><td>微调 1.5pt / 15pt</td></tr>
+          <tr><td><code>Esc</code></td><td>关闭右键菜单</td></tr>
+        </tbody>
+      </table>
+
+      <h3 id="export">预览与导出</h3>
+      <p>点「预览/打印」后右侧滑出面板，顶部有：关闭、打印、PDF（光栅）、PDF（矢量），状态栏显示页数。导出的 PDF 都是<strong>静默下载</strong>，不会弹预览窗。设计器右上角「保存 JSON」会把当前模板下载下来，格式与旧引擎模板完全一致，可直接喂给旧引擎或后端。</p>
+
+      <h2 id="compare"><span class="num">4</span>对比工作台</h2>
+      <p><code>compare/index.html</code> 把新版与旧版设计器左右并排放在两个同源 iframe 里。顶部提供：</p>
+      <ul>
+        <li><strong>模板下拉</strong>与上/下一个：切换时两个设计器同时重载到同一模板，肉眼比对属性与画布。</li>
+        <li><strong>布局切换</strong>：并排 / 仅新版 / 仅旧版。</li>
+        <li><strong>单独打开链接</strong>：在新标签页打开某一版。</li>
+      </ul>
+      <p>两个设计器互不污染：旧引擎写入的全局 <code>$</code> / <code>hiprint</code> 与新版隔离，样式也天然隔离。顶部状态灯显示各自加载状态。本地也可一条命令拉起：<code>npm run compare</code>（默认 <code>http://localhost:5188/</code>）。</p>
+
+      <h2 id="template"><span class="num">5</span>模板 JSON 简介</h2>
+      <p>想导入 / 微调模板时，了解三层结构就够了：</p>
+      <pre><code>{
+  "panels": [                         <span class="cm">// 一页 = 一个 panel</span>
+    {
+      "width": 210, "height": 296.6,  <span class="cm">// 纸张尺寸，mm</span>
+      "paperHeader": 30, "paperFooter": 790,  <span class="cm">// 可打印区，pt</span>
+      "printElements": [
+        {
+          "options": {
+            "left": 20, "top": 34, "width": 320, "height": 22,  <span class="cm">// 位置尺寸，pt</span>
+            "field": "company",        <span class="cm">// 绑定的数据字段</span>
+            "testData": "示例科技有限公司",  <span class="cm">// 设计态显示值</span>
+            "fontSize": 15, "fontWeight": "700"
+          },
+          "printElementType": { "type": "text", "title": "文本" }
+        }
+      ]
+    }
+  ]
+}</code></pre>
+      <p>设计画布上字段元素显示 <code>testData</code>，真实打印用的是渲染时传入的打印数据（printData）。这两者刻意分开。</p>
+
+      <h2 id="faq"><span class="num">6</span>常见问题</h2>
+      <table>
+        <thead><tr><th>问题</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>画布上绑定字段显示为空？</td><td>正常。设计态只读 <code>testData</code>，没填就显示空串；真实值只在渲染 / 打印时出现。</td></tr>
+          <tr><td>矢量 PDF 能选中文字吗？</td><td>能。它用内嵌中文字形子集渲染真实字形，因此可搜索、可选中，体积也小。</td></tr>
+          <tr><td>旧版设计器连不上打印机服务？</td><td>线上页面已关闭自动连接本机 17521 服务，属预期行为。</td></tr>
+          <tr><td>表格怎么加列？</td><td>在单元格上点右键，选“向左 / 向右插入列”；点表头进入列属性。</td></tr>
+          <tr><td>横线 / 竖线把手太少？</td><td>这是刻意的：横线只需左右、竖线只需上下把手，避免误改位置。普通元素把手不变。</td></tr>
+          <tr><td>图片导出被拉伸？</td><td>检查图片元素的 <code>object-fit</code> 配置；两条 PDF 链路现在都会遵循它。</td></tr>
+        </tbody>
+      </table>
+
+      <p style="margin-top:28px">更多实现细节见 <a href="development.html">开发上手文档</a>，或仓库根目录的 <code>README.md</code>。</p>
+      <a class="back-top" href="#top">↑ 返回顶部</a>
+    </main>
+  </div>
+</body>
+</html>

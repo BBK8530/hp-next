@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>开发上手 · hp-next 文档</title>
+  <link rel="stylesheet" href="./docs.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">hp-<span>next</span> 文档</div>
+    <nav>
+      <a href="development.html" class="active">开发上手</a>
+      <a href="usage.html">使用指南</a>
+      <a href="/playground.html">Playground</a>
+      <a href="/designer.html">设计器</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="back" href="/">← 返回入口导航</a>
+  </div>
+
+  <div class="layout">
+    <aside class="toc">
+      <div class="toc-title">目录</div>
+      <a href="#overview">1. 这是什么</a>
+      <a href="#structure" class="sub">目录结构</a>
+      <a href="#setup">2. 环境准备</a>
+      <a href="#commands" class="sub">命令速查</a>
+      <a href="#architecture">3. 核心架构</a>
+      <a href="#define-element" class="sub">defineElement 契约</a>
+      <a href="#dataflow" class="sub">渲染数据流</a>
+      <a href="#design-data" class="sub">设计态 vs 打印态</a>
+      <a href="#new-element">4. 新增一个元素</a>
+      <a href="#designer-dev">5. 设计器扩展</a>
+      <a href="#pdf">6. PDF 两条链路</a>
+      <a href="#verification">7. 验证体系</a>
+      <a href="#deploy">8. 部署</a>
+      <a href="#conventions">9. 约定与坑</a>
+    </aside>
+
+    <main>
+      <header>
+        <h1><span class="kicker">DEV</span>开发上手</h1>
+        <p class="lead">面向第一次接触本仓库的开发者。读完你应该能跑起来、改一处代码、并用回归命令证明改动没破坏兼容性。</p>
+      </header>
+
+      <h2 id="overview"><span class="num">1</span>这是什么</h2>
+      <p><strong>hp-next 是对 hiprint（vue-plugin-hiprint 0.0.62）打印设计器的重写工程</strong>，目标是在保留旧模板 JSON 兼容的前提下，用现代化的 ESM 内核替换旧引擎。当前进度：<strong>S（黄金样本库）+ M0（契约）+ M1（布局分页）+ M2（元素与设计器）已完成，M4 矢量 PDF 已完成</strong>（静默下载、默认内嵌中文字形子集）。</p>
+      <p>它是 <strong>npm workspaces 单仓多包</strong>结构，根在 <code>hp-next/</code>；仓库顶层还有两份只读参考：<code>hiprint-src/</code>（自行 clone 的旧引擎源码，LGPL，不入库）与 <code>hiprint-rewrite/</code>（早期分析文档）。</p>
+
+      <h3 id="structure">目录结构</h3>
+      <table>
+        <thead><tr><th>路径</th><th>职责</th></tr></thead>
+        <tbody>
+          <tr><td><code>packages/core/</code></td><td>单位换算、模板模型、<code>defineElement</code>、CodeRunner、测量器、分页与布局内核</td></tr>
+          <tr><td><code>packages/elements/</code></td><td>具体元素插件：text / longText / table / image / line / rect / oval / barcode / qrcode / pageNumber / html / seal 等</td></tr>
+          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 核心</td></tr>
+          <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
+          <tr><td><code>packages/playground/</code></td><td>playground 与设计器宿主页的启动脚本（<code>main.ts</code> / <code>designer-main.ts</code>）</td></tr>
+          <tr><td><code>fixtures/templates/</code></td><td>22 份输入模板（官方 demo + 模拟业务样本），每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
+          <tr><td><code>fixtures/golden/</code></td><td>旧引擎快照缓存，<strong>是缓存不是判据</strong></td></tr>
+          <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层同机双跑比对</td></tr>
+          <tr><td><code>tools/props/</code></td><td>逐属性扰动 + 计算样式 / 截图比对（属性矩阵）</td></tr>
+          <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值 + 视觉回归</td></tr>
+          <tr><td><code>compare/</code></td><td>新版 / 旧版设计器对比工作台及旧版离线资源</td></tr>
+          <tr><td><code>index.html</code></td><td>根路径导航页；<code>playground.html</code> / <code>designer.html</code> 为各入口</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="setup"><span class="num">2</span>环境准备</h2>
+      <ol class="steps">
+        <li>安装 Node（仓库用 Node 22 验证过，Node 18+ 应可用）与 npm。</li>
+        <li><code>cd hp-next &amp;&amp; npm install</code>（workspaces 会一次装齐所有包）。</li>
+        <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。<div class="callout tip"><span class="t">注意</span>Vite 只监听 localhost（IPv6），请用 <code>localhost</code> 而不是 <code>127.0.0.1</code>，否则可能连不上。</div></li>
+        <li>需要跑黄金样本 / 视觉回归时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具按平台猜测常见安装路径。</li>
+      </ol>
+      <p>旧引擎源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
+      <pre><code>git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
+cd ../hiprint-src &amp;&amp; npm install --omit=dev
+cd - &amp;&amp; npm run golden:bundle   # 产物缺失时也可能自动触发</code></pre>
+
+      <h3 id="commands">命令速查</h3>
+      <table>
+        <thead><tr><th>命令</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>npm run dev</code></td><td>启动 Vite（5178），导航页与各入口</td></tr>
+          <tr><td><code>npm run compare</code></td><td>一键起新旧设计器对比工作台（5188），<code>PORT</code>/<code>NO_OPEN</code> 可配</td></tr>
+          <tr><td><code>npm run fixtures</code></td><td>从官方 demo 重新抽取模板到 <code>fixtures/templates/</code></td></tr>
+          <tr><td><code>npm run typecheck</code></td><td>全量 TypeScript 构建检查</td></tr>
+          <tr><td><code>npm test</code></td><td>单测（固定串行，避免并行写缓存失败导致静默漏跑）</td></tr>
+          <tr><td><code>npm run golden:diff</code></td><td>同机双跑：几何 + 分页 + 渲染层比对</td></tr>
+          <tr><td><code>npm run golden:check</code></td><td>硬闸门：坐标误差必须为 0、页数必须相同</td></tr>
+          <tr><td><code>npm run props:check</code></td><td>逐属性 DOM / 计算样式 / 截图比对（严格模式）</td></tr>
+          <tr><td><code>npm run pdf:visual</code></td><td>矢量 PDF 数值 + 渲染回归</td></tr>
+          <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + golden + props，提交前必跑</td></tr>
+          <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
+          <tr><td><code>npm run font:subset</code></td><td>生成矢量 PDF 可选中的中文字体子集</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="architecture"><span class="num">3</span>核心架构</h2>
+
+      <h3 id="define-element">defineElement 契约</h3>
+      <p>这是整个重构的核心价值。旧引擎加一个自定义元素要继承内部类 + 手写面板控件 + 改全局配置；新契约只要四样东西：一个对象、一个 <code>render</code> 纯函数、一个 <code>schema</code>、以及需要跨页时才给的 <code>paginate</code>。</p>
+      <pre><code><span class="kw">import</span> { defineElement } <span class="kw">from</span> <span class="st">'@hp/core'</span>;
+
+defineElement({
+  type: <span class="st">'myText'</span>,
+  name: <span class="st">'我的文本'</span>,
+  defaultOptions: { fontSize: 12 },
+  defaultSize: { width: 100, height: 20 },
+  schema: [{ kind: <span class="st">'field'</span>, key: <span class="st">'field'</span>, label: <span class="st">'绑定字段'</span>, control: { type: <span class="st">'field-picker'</span> } }],
+  <span class="cm">// render 返回 HTML 字符串，不碰全局、不返回活 DOM —— 因此能在 Node 里跑、能 diff、能塞给打印端</span>
+  render(ctx) {
+    <span class="kw">return</span> { html: <span class="st">`&lt;div&gt;${ctx.value ?? ''}&lt;/div&gt;`</span>, height: 20 };
+  },
+});</code></pre>
+      <p><code>RenderContext</code> 提供 <code>value</code>（已按 field 解析并格式化）、<code>data</code>（整份打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的唯一入口）等。需要测量高度的用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，不要让元素直接碰 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
+
+      <h3 id="dataflow">渲染数据流</h3>
+      <pre><code>模板 JSON (LegacyTemplate)
+  → layoutTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss })   <span class="cm">// 分页 + 测量</span>
+  → LayoutResult { pages, warnings, codeErrors, css }
+  → renderHTML(pages) → HTML 字符串
+  → renderTemplate(...) 一站式返回上面全部
+
+打印：printViaBrowser({ html, css, widthPt, heightPt, title })
+PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
+      downloadVectorPdf(...)     <span class="cm">// 矢量·可选中·静默下载</span></code></pre>
+      <p>单位约定：模板里 <code>panel.width/height</code> 是 <strong>mm</strong>，元素坐标 / 尺寸与 <code>paperHeader/Footer</code> 是 <strong>pt</strong>。测量必须在浏览器里进行（旧引擎表格行高是真实 DOM 量出来的），所以 golden 判据把新旧两套代码放进同一块无头 Chrome，字体、px→pt、排版引擎都一致，比出的才是代码差异。</p>
+
+      <h3 id="design-data">设计态 vs 打印态数据（重要）</h3>
+      <div class="callout warn"><span class="t">对齐旧版的关键约定</span>旧引擎设计器画布在“无参”渲染分支里读的是 <code>options.testData || printElementType.getData()</code>，<strong>从不读真实 printData</strong>；表格走 <code>TablePrintElement.getData()</code>。设计器必须照做，否则画布会显示真实值，与旧版不一致。</div>
+      <p>实现位于 <code>packages/designer/src/render.ts</code> 的 <code>designDataOf()</code>：有 <code>testData</code> 用 <code>testData</code>，没有就写空串（表格是 <code>[{}]</code>），同样不读真实数据。打印链路仍然使用 <code>printData</code>。改这块前先想清楚你改的是设计态还是打印态。</p>
+
+      <h2 id="new-element"><span class="num">4</span>新增一个元素</h2>
+      <ol class="steps">
+        <li>在 <code>packages/elements/src/</code> 新建文件，<code>defineElement({...})</code> 注册 type / name / defaultSize / schema / render。</li>
+        <li>在 <code>packages/elements/src/index.ts</code> 里 import 它，保证被打包时执行一次注册。</li>
+        <li>需要跨页分页时实现 <code>paginate(ctx, { usableHeight, continuationHeight, continuationHeightAt })</code>，返回每页一个 <code>ElementSegment</code>。</li>
+        <li>属性面板控件用 <code>schema</code> 描述；可用控件类型见 <code>Control</code>（text / number / select / color / switch / font / field-picker / code / columns-editor / column-props 等）。</li>
+        <li>补单测（<code>tests/*.test.ts</code>），再跑 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
+        <li>若要证明与旧引擎一致，把该元素加入 fixture 并跑 <code>npm run golden:check</code> 与 <code>npm run props:check</code>。</li>
+      </ol>
+      <p>验收锚点：加一个“电子印章”元素的全部成本，只是往注册表塞一个 <code>defineElement</code> 对象——它会自动出现在组件库、可拖入、改色、撤销、保存、打印，<code>designer-main.ts</code> 里没有任何印章专用代码。</p>
+
+      <h2 id="designer-dev"><span class="num">5</span>设计器扩展</h2>
+      <p>设计器是渲染内核 + 元素注册表的一个消费者：画布复用 <code>def.render</code>，面板复用 <code>schema</code>，组件库复用 <code>registry.list()</code>。入口 <code>createDesigner(options)</code> 常用选项：</p>
+      <table>
+        <thead><tr><th>选项</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code>registry</code></td><td>覆盖全局注册表（隔离测试 / 自定义元素集）</td></tr>
+          <tr><td><code>data</code></td><td>字段选择器的候选字段来源</td></tr>
+          <tr><td><code>schemaOverrides</code></td><td>运行时改写某类型的属性面板 schema（对齐旧引擎 setConfig）</td></tr>
+          <tr><td><code>fontList</code></td><td>字体控件下拉候选</td></tr>
+          <tr><td><code>onImageChoose</code></td><td>图片选择外部回填回调（见下）</td></tr>
+        </tbody>
+      </table>
+      <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，异步上传最常用）→ 用它；或调用 <code>ctx.setUrl(url)</code> → 用它（可在异步回调里多次调用）；两者都没给 → 视为取消、不改 src。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，外部可“先本地压缩预览、再异步上传”。不传回调时走默认“选文件 → 压缩 → base64 写回”。演示开关：<code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
+
+      <h2 id="pdf"><span class="num">6</span>PDF 两条链路</h2>
+      <table>
+        <thead><tr><th></th><th>光栅 PDF</th><th>矢量 PDF</th></tr></thead>
+        <tbody>
+          <tr><th>入口</th><td><code>downloadPdf</code></td><td><code>downloadVectorPdf</code></td></tr>
+          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>手写 PDF writer，文字为真实字形</td></tr>
+          <tr><th>文字可选中</th><td>否</td><td>是（Type0/CIDFontType2 + ToUnicode）</td></tr>
+          <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级）</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>两条链路都是<strong>静默下载</strong>，不弹预览对话框。</li>
+        <li>中文字形子集由 <code>npm run font:subset</code> 生成并入库（矢量 PDF 默认内嵌，否则导出空白）；“默认不嵌字形”是可选轻量模式。</li>
+        <li><code>object-fit</code>：html2canvas 不支持，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载；矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
+        <li>矢量 writer 细节：字体 CID/GID 映射、字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码靠 <code>f*</code>，不能只读成描边）、rowspan 横线裁剪、SVG 变换。</li>
+      </ul>
+
+      <h2 id="verification"><span class="num">7</span>验证体系</h2>
+      <p>四层验证，越往下越硬：<code>npm run verify</code> 串起前三层，PDF 另跑 <code>npm run pdf:visual</code>。</p>
+      <ul>
+        <li><strong>单测</strong>：纯 Node，覆盖元素渲染、分页、属性映射、把手收敛等。固定串行。</li>
+        <li><strong>黄金样本 golden</strong>：同机双跑新旧引擎，坐标误差必须为 0、页数必须相同。<code>full.html</code> 是缓存不是判据，<code>--from-snapshot</code> 只是无 Chrome 时的兜底。</li>
+        <li><strong>属性矩阵 props</strong>：对每个元素 × 每个可改属性做扰动，比对真实 DOM / 计算样式 / 截图，抓“面板能改但渲染不读”的死属性。</li>
+        <li><strong>PDF 视觉</strong>：用 <code>pdfjs-dist</code> + <code>@napi-rs/canvas</code> 做数值与截图断言。<div class="callout danger"><span class="t">教训（真实踩过）</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 里 y=26 是“距底部 26pt”，不是顶部。用户指出视觉 bug 时先写数值断言（DOM 锚点 y vs PDF 锚点 y，误差 &gt;15pt 即失败）再下结论，不要用观感自我说服。画面正确性分四步断言：能提取文本 / 渲染非空 / 字形 GID 映射对 / 锚点位置对。</div></li>
+      </ul>
+
+      <h2 id="deploy"><span class="num">8</span>部署</h2>
+      <p>部署到 Vercel：Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，输出 <code>dist/</code>。<code>vite.config.ts</code> 用多页入口把 <code>index / playground / designer / compare/index / compare/legacy-designer</code> 以及 <code>docs/development / docs/usage</code> 都打进 dist；构建插件 <code>closeBundle</code> 把 <code>fixtures/templates/</code> 与 <code>compare/legacy/{vendor,css,fonts}</code> 原样拷入，保证线上路径和开发时一致。<code>npm run preview</code>（4173）可本地验证产物。</p>
+
+      <h2 id="conventions"><span class="num">9</span>约定与坑</h2>
+      <div class="callout danger"><span class="t">请不要杀死 chrome 进程</span>回归脚本会自行管理它启动的无头浏览器；手动 kill chrome 会中断验证且影响他人会话。</div>
+      <ul>
+        <li>Vite dev 只监听 localhost（IPv6），请用 <code>http://localhost:5178</code>，不要用 <code>127.0.0.1</code>。</li>
+        <li>旧版设计器页设了 <code>autoConnect=false</code> 并 <code>disAutoConnect()</code>，避免线上尝试连接本机 17521 打印服务。</li>
+        <li>对比页必须用官方 UMD 构建（<code>compare/legacy/vendor/</code>），不能用 golden 的裁剪版 IIFE（拖拽插件没挂全局）；且必须配 jQuery 3.x（jQuery 4 移除了 <code>$.trim()</code>，旧引擎会崩）。</li>
+        <li>线元素把手收敛：<code>hline</code> 只有 <code>e/r</code>，<code>vline</code> 只有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
+        <li>页面管理器默认收起（<code>pagesCollapsed = true</code>）。</li>
+        <li>异步图片回填注意序号判断，避免过期回调覆盖新结果。</li>
+      </ul>
+
+      <a class="back-top" href="#top">↑ 返回顶部</a>
+    </main>
+  </div>
+</body>
+</html>

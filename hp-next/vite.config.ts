@@ -18,6 +18,8 @@ export default defineConfig({
         designer: fromRoot('designer.html'),
         compare: fromRoot('compare/index.html'),
         legacyDesigner: fromRoot('compare/legacy-designer.html'),
+        docsUsage: fromRoot('docs/usage.html'),
+        docsDevelopment: fromRoot('docs/development.html'),
       },
     },
   },

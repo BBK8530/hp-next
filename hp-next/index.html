@@ -23,6 +23,7 @@
     .tag.gray { background: #6b7280; }
     .tag.green { background: #2da44e; }
     .tag.orange { background: #bf8700; }
+    .tag.purple { background: #8250df; }
     .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
     .card p { margin: 0 0 14px; color: #57606a; font-size: 13px; min-height: 42px; }
     .card code { display: block; font-size: 12px; color: var(--brand); background: #f6f8fa;
@@ -65,9 +66,25 @@
       </a>
     </div>
 
+    <h2 style="margin:38px 0 14px;font-size:16px;font-weight:600">文档</h2>
+    <div class="grid">
+      <a class="card" href="/docs/usage.html">
+        <div class="top"><span class="tag green">使用</span><h2>使用指南</h2></div>
+        <p>面向使用者：渲染、打印、设计模板、表格列、图片、导出 PDF，跟着做即可上手。</p>
+        <code>/docs/usage.html</code>
+      </a>
+
+      <a class="card" href="/docs/development.html">
+        <div class="top"><span class="tag purple">开发</span><h2>开发上手</h2></div>
+        <p>面向开发者：目录结构、核心架构、新增元素、验证体系、部署与约定。</p>
+        <code>/docs/development.html</code>
+      </a>
+    </div>
+
     <div class="hint">
       <strong>本地开发：</strong><code>npm run dev</code> 起 Vite（5178），<code>npm run compare</code> 起对比服务（5188）。<br />
-      <strong>生产部署：</strong><code>npm run build</code> 生成 <code>dist/</code>，<code>npm run preview</code> 本地验证（4173）。
+      <strong>生产部署：</strong><code>npm run build</code> 生成 <code>dist/</code>，<code>npm run preview</code> 本地验证（4173）。<br />
+      <strong>文档：</strong><a href="/docs/usage.html">使用指南</a> · <a href="/docs/development.html">开发上手</a>
     </div>
   </div>
 </body>

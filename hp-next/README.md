@@ -66,8 +66,13 @@ npm run compare          # 设计器对比工作台：新版 vs 旧版，同步�
 | 新版设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现 |
 | 对比工作台 | `/compare/index.html?fixture=<id>` | 新旧设计器并排对比 |
 | 旧版设计器 | `/compare/legacy-designer.html?fixture=<id>` | hiprint 0.0.62 官方 UMD |
+| 使用指南 | `/docs/usage.html` | 面向使用者：渲染 / 打印 / 设计模板 / 导出 PDF |
+| 开发上手 | `/docs/development.html` | 面向开发者：架构 / 新增元素 / 验证 / 部署 |
 
-生产构建会把这五个 HTML 都打进 `dist/`，并把 `fixtures/templates/` 与 `compare/legacy/`
+两份文档在 `docs/` 下（`usage.html` / `development.html`，共享 `docs.css`），既可在仓库直接打开，
+也已纳入生产构建，部署后在导航页「文档」区和任一文档顶栏都能互相跳转。
+
+生产构建会把这些 HTML 都打进 `dist/`，并把 `fixtures/templates/` 与 `compare/legacy/`
 原样拷入，保证线上路径与开发时一致。
 
 ## 设计器对比工作台（`npm run compare`）
