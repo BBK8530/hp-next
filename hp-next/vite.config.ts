@@ -13,7 +13,8 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       input: {
-        main: fromRoot('index.html'),
+        nav: fromRoot('index.html'),
+        playground: fromRoot('playground.html'),
         designer: fromRoot('designer.html'),
         compare: fromRoot('compare/index.html'),
         legacyDesigner: fromRoot('compare/legacy-designer.html'),

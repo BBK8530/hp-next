@@ -52,9 +52,23 @@ npm run golden:diff      # 同机双跑：几何 + 分页 + 渲染层（约 1 �
 npm run golden:diff -- --diff-png       # 顺带把差异图写到 .tmp/golden-diff/
 npm run golden:diff -- --no-visual      # 只比几何，跳过截图（快一半）
 npm test                 # 283 个单测（纯 Node 环境，9 个文件）
-npm run dev              # http://localhost:5178 playground（新版渲染页）
+npm run dev              # http://localhost:5178/ 导航首页（见下）
 npm run compare          # 设计器对比工作台：新版 vs 旧版，同步切换测试数据（见下）
 ```
+
+## 入口导航页
+
+根路径 `/` 是统一导航页，汇总四个入口：
+
+| 入口 | 路径 | 说明 |
+| --- | --- | --- |
+| playground | `/playground.html` | 切 fixture / 渲染 / 打印 / 光栅或矢量 PDF / 注入印章组件 |
+| 新版设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现 |
+| 对比工作台 | `/compare/index.html?fixture=<id>` | 新旧设计器并排对比 |
+| 旧版设计器 | `/compare/legacy-designer.html?fixture=<id>` | hiprint 0.0.62 官方 UMD |
+
+生产构建会把这五个 HTML 都打进 `dist/`，并把 `fixtures/templates/` 与 `compare/legacy/`
+原样拷入，保证线上路径与开发时一致。
 
 ## 设计器对比工作台（`npm run compare`）
 
@@ -112,6 +126,9 @@ tools/
 ## 目录
 
 ```
+index.html         入口导航页（根路径 /）
+playground.html    playground 渲染页
+designer.html      新版设计器宿主页
 packages/
   core/         单位 · 模板模型 · defineElement · CodeRunner · measure · paginate · layout
   elements/     text / seal / longText / table / pageNumber / image / line / rect / oval / html

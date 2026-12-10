@@ -4,35 +4,71 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <title>hp-next playground</title>
+  <title>hp-next · 入口导航</title>
   <style>
-    :root { --bd: #e3e6ea; }
+    :root { --bd: #e3e6ea; --brand: #1f6feb; }
     * { box-sizing: border-box; }
-    body { margin: 0; font: 13px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #f4f6f8; }
-    .bar { position: sticky; top: 0; z-index: 10; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-           padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--bd); }
-    .bar select, .bar button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--bd); background: #fff; cursor: pointer; }
-    .bar button:hover { border-color: #9aa4b2; }
-    .bar button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
-    .status { margin-left: auto; font-size: 12px; color: #6b7280; }
-    .status .err { color: #c0392b; }
-    .status .warn { color: #b7791f; }
-    #stage { padding: 18px; }
-    .hp-page { box-shadow: 0 1px 3px rgba(0,0,0,.14) !important; margin-bottom: 18px !important; }
+    body { margin: 0; font: 14px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #f4f6f8; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 52px 20px 64px; }
+    header { margin-bottom: 30px; }
+    h1 { margin: 0 0 8px; font-size: 25px; font-weight: 600; letter-spacing: -.3px; }
+    .sub { color: #6b7280; font-size: 13px; }
+    .sub code { font-size: 12px; background: #eaeef2; padding: 1px 5px; border-radius: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+    a.card { display: block; padding: 20px 22px; background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+             text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s, transform .15s; }
+    a.card:hover { border-color: var(--brand); box-shadow: 0 5px 18px rgba(31,111,235,.12); transform: translateY(-2px); }
+    .top { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+    .tag { flex: 0 0 auto; font-size: 11px; color: #fff; background: var(--brand); padding: 2px 8px; border-radius: 10px; }
+    .tag.gray { background: #6b7280; }
+    .tag.green { background: #2da44e; }
+    .tag.orange { background: #bf8700; }
+    .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    .card p { margin: 0 0 14px; color: #57606a; font-size: 13px; min-height: 42px; }
+    .card code { display: block; font-size: 12px; color: var(--brand); background: #f6f8fa;
+                 padding: 7px 9px; border-radius: 5px; overflow-wrap: anywhere; }
+    .hint { margin-top: 30px; padding: 14px 16px; background: #fff; border: 1px dashed var(--bd);
+            border-radius: 8px; color: #6b7280; font-size: 12px; }
+    .hint strong { color: #1f2328; font-weight: 600; }
   </style>
 </head>
 <body>
-  <div class="bar">
-    <strong style="font-weight:500">hp-next</strong>
-    <select id="fixture"></select>
-    <button id="render">渲染</button>
-    <button id="print" class="primary">打印</button>
-    <button id="pdf">PDF（光栅）</button>
-    <button id="pdf-vector">PDF（矢量·可选中）</button>
-    <button id="seal">注入印章组件</button>
-    <span class="status" id="status"></span>
+  <div class="wrap">
+    <header>
+      <h1>hp-next 入口导航</h1>
+      <div class="sub">渲染引擎与新/旧设计器的统一入口。设计器类页面支持 <code>?fixture=&lt;id&gt;</code> 切换测试数据。</div>
+    </header>
+
+    <div class="grid">
+      <a class="card" href="/playground.html">
+        <div class="top"><span class="tag">渲染</span><h2>playground</h2></div>
+        <p>切 fixture、渲染、打印、光栅 / 矢量 PDF，以及注入印章组件。</p>
+        <code>/playground.html</code>
+      </a>
+
+      <a class="card" href="/designer.html">
+        <div class="top"><span class="tag green">设计器</span><h2>新版设计器</h2></div>
+        <p>hp-next ESM 实现，属性面板、画布右键菜单与字段绑定均对齐旧版。</p>
+        <code>/designer.html?fixture=&lt;id&gt;</code>
+      </a>
+
+      <a class="card" href="/compare/index.html">
+        <div class="top"><span class="tag orange">对比</span><h2>对比工作台</h2></div>
+        <p>新旧设计器左右并排，下拉同步 fixture，肉眼比对属性与画布。</p>
+        <code>/compare/index.html?fixture=&lt;id&gt;</code>
+      </a>
+
+      <a class="card" href="/compare/legacy-designer.html">
+        <div class="top"><span class="tag gray">旧版</span><h2>旧版设计器</h2></div>
+        <p>hiprint 0.0.62 官方 UMD 引擎，独立宿主页，作为行为基准。</p>
+        <code>/compare/legacy-designer.html?fixture=&lt;id&gt;</code>
+      </a>
+    </div>
+
+    <div class="hint">
+      <strong>本地开发：</strong><code>npm run dev</code> 起 Vite（5178），<code>npm run compare</code> 起对比服务（5188）。<br />
+      <strong>生产部署：</strong><code>npm run build</code> 生成 <code>dist/</code>，<code>npm run preview</code> 本地验证（4173）。
+    </div>
   </div>
-  <div id="stage"></div>
-  <script type="module" src="/packages/playground/main.ts"></script>
 </body>
 </html>
