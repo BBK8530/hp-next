@@ -45,6 +45,7 @@ import {
   spaceRects,
   applySchemaOverride,
   snapRect,
+  snapResizeRect,
   pxToPt,
   ptToPx,
   renderDesignElement,
@@ -154,6 +155,77 @@ describe('视口换算与吸附', () => {
     const r = snapRect(cand, [other], { width: 595, height: 842 }, 3);
     expect(r.left).toBe(100);
     expect(r.guides).toHaveLength(0);
+  });
+});
+
+describe('resize 吸附：锚定对边，位置不漂移', () => {
+  const canvas = { width: 595, height: 842 };
+
+  it('拖右下角(se)：left/top 固定，只吸附右边和下边', () => {
+    const moved = { left: 100, top: 100, width: 250, height: 120 }; // 右边 350 / 下边 220
+    // 参考线 x=352/y=222 命中右/下边；x=102/y=102 靠近锚定边但不得生效
+    const others = [
+      { left: 352, top: 222, width: 1, height: 1 },
+      { left: 102, top: 102, width: 1, height: 1 },
+    ];
+    const r = snapResizeRect(moved, 'se', others, canvas, 3);
+    expect(r.left).toBe(100); // 锚定边不动，不被 x=102 吸走
+    expect(r.top).toBe(100);
+    expect(r.width).toBe(352 - 100); // 吸附右边到 352
+    expect(r.height).toBe(222 - 100); // 吸附下边到 222
+    expect(r.guides.some((g) => g.axis === 'x' && g.pos === 352)).toBe(true);
+    expect(r.guides.some((g) => g.axis === 'y' && g.pos === 222)).toBe(true);
+  });
+
+  it('拖右边(e)：left 固定，锚定边附近的参考线不得平移盒子', () => {
+    // 参考线 x=102（距 left=100 为 2）——旧的 snapRect 会误吸 left
+    const others = [{ left: 102, top: 300, width: 5, height: 5 }];
+    const moved = { left: 200, top: 300, width: 130, height: 40 };
+    const r = snapResizeRect(moved, 'e', others, canvas, 3);
+    expect(r.left).toBe(200);
+    expect(r.top).toBe(300);
+    expect(r.width).toBe(130); // 右边 330 附近无线，不吸附
+    expect(r.guides).toHaveLength(0);
+  });
+
+  it('拖下边(s)：top 固定，不被 top 附近的参考线平移', () => {
+    const others = [{ left: 200, top: 302, width: 5, height: 5 }];
+    const moved = { left: 200, top: 300, width: 100, height: 70 };
+    const r = snapResizeRect(moved, 's', others, canvas, 3);
+    expect(r.top).toBe(300);
+    expect(r.height).toBe(70);
+    expect(r.guides).toHaveLength(0);
+  });
+
+  it('拖左上(nw)：right/bottom 固定，吸附左边和上边', () => {
+    // right=300、bottom=250 固定；参考线 x=102、y=102 距当前 left/top=100 为 2
+    const others = [{ left: 102, top: 102, width: 1, height: 1 }];
+    const moved = { left: 100, top: 100, width: 200, height: 150 };
+    const r = snapResizeRect(moved, 'nw', others, canvas, 3);
+    expect(r.left).toBe(102);
+    expect(r.left + r.width).toBe(300); // 右边锚定
+    expect(r.top).toBe(102);
+    expect(r.top + r.height).toBe(250); // 下边锚定
+  });
+
+  it('拖左边(w)：right 固定', () => {
+    const moved = { left: 100, top: 100, width: 200, height: 100 };
+    const r = snapResizeRect(moved, 'w', [], canvas, 3);
+    expect(r.left + r.width).toBe(300);
+  });
+
+  it('拖上边(n)：bottom 固定', () => {
+    const moved = { left: 100, top: 100, width: 200, height: 100 };
+    const r = snapResizeRect(moved, 'n', [], canvas, 3);
+    expect(r.top + r.height).toBe(200);
+  });
+
+  it('吸附不会把尺寸压到小于最小 8pt', () => {
+    // 参考线 x=299 距右边 300 为 1，但左边 298 —— 吸附后宽度仍需 >= 8
+    const moved = { left: 298, top: 100, width: 2, height: 100 };
+    const r = snapResizeRect(moved, 'e', [{ left: 299, top: 0, width: 1, height: 1 }], canvas, 3);
+    expect(r.width).toBeGreaterThanOrEqual(8);
+    expect(r.left).toBe(298);
   });
 });
 

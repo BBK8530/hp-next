@@ -59,7 +59,7 @@ export {
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
 export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
-export { snapRect, ptToPx, pxToPt } from './viewport.js';
+export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';
 export type { Command, OptionTarget, Rect } from './commands.js';

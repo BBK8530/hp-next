@@ -31,7 +31,7 @@ import {
 import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
-import { pxToPt, snapHalf, snapRect, type GuideLine } from './viewport.js';
+import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
 import { clampLineTop, isDraggable, settleRect } from './constraints.js';
 
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
@@ -751,8 +751,9 @@ export class DesignerCanvas {
     // 原版 willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
     // =false：越界则整次更新被拒绝（回到 from），与旧引擎 updateSizeAndPositionOptions 一致。
     const allowOutOfBounds = this.doc.willOutOfBounds;
+    const mode = this.drag.mode;
     let rect: Rect;
-    if (this.drag.mode === 'move') {
+    if (mode === 'move') {
       rect = settleRect({
         left: snapHalf(f.left + dx),
         top: snapHalf(f.top + dy),
@@ -760,18 +761,32 @@ export class DesignerCanvas {
         height: f.height,
       }, f, allowOutOfBounds, panel);
     } else {
-      rect = settleRect(resizeRect(f, this.drag.mode, dx, dy), f, allowOutOfBounds, panel);
+      rect = settleRect(resizeRect(f, mode, dx, dy), f, allowOutOfBounds, panel);
     }
 
-    // 吸附：与其它元素 + 画布边界对齐（多选时以主选中为吸附对象）
+    // 吸附：与其它元素 + 画布边界对齐（多选时以主选中为吸附对象）。
+    // 移动用 snapRect 整体平移；resize 必须用 snapResizeRect 只吸附被拖边、固定对边，
+    // 否则拖右下角时 left/top 会被一起挪走 —— 表现为"调尺寸时位置不规律漂移"。
     const others = (panel.printElements ?? [])
       .filter((el) => el !== this.drag!.handle.element)
       .map((el) => ({
         left: num(el.options.left, 0), top: num(el.options.top, 0),
         width: num(el.options.width, 100), height: num(el.options.height, 20),
       }));
-    const snapped = snapRect(rect, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
-    rect = { ...rect, left: snapHalf(snapped.left), top: snapHalf(snapped.top) };
+    let guides: GuideLine[];
+    if (mode === 'move') {
+      const snapped = snapRect(rect, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
+      rect = { ...rect, left: snapHalf(snapped.left), top: snapHalf(snapped.top) };
+      guides = snapped.guides;
+    } else {
+      // 旋转(mode='r')已在上方提前 return；这里只剩 resize 方向
+      const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
+      rect = {
+        left: snapHalf(snapped.left), top: snapHalf(snapped.top),
+        width: snapHalf(snapped.width), height: snapHalf(snapped.height),
+      };
+      guides = snapped.guides;
+    }
 
     // 拖动中只改 DOM 与 drag.current，不写文档、不 emit ——
     // 命令是唯一的文档写入路径，保证 Undo/Redo 语义干净。
@@ -790,9 +805,9 @@ export class DesignerCanvas {
           height: r.height,
         }, r, allowOutOfBounds, panel);
       });
-      this.previewMulti(this.drag.multiCurrent, snapped.guides);
+      this.previewMulti(this.drag.multiCurrent, guides);
     } else {
-      this.previewRect(rect, snapped.guides);
+      this.previewRect(rect, guides);
     }
   };
 
