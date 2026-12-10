@@ -279,10 +279,102 @@ interface PathPrim {
   lineWidth: number;
 }
 
-interface ImagePrim { url: string; x: number; y: number; w: number; h: number; pxW: number; pxH: number }
+interface ImagePrim {
+  url: string; x: number; y: number; w: number; h: number; pxW: number; pxH: number;
+  /** CSS object-fit（默认 fill：拉伸填满盒子） */
+  fit: string;
+  /** CSS object-position 归一化到 0..1，默认居中 */
+  posX: number; posY: number;
+}
 interface PagePrims { texts: TextRun[]; rects: RectPrim[]; lines: LinePrim[]; paths: PathPrim[]; images: ImagePrim[] }
 
 const PX_TO_PT = 0.75;
+
+/** 图片绘制盒（PDF pt，y 为底边，原点左下） */
+export interface ImageBox { x: number; y: number; w: number; h: number }
+/** 按 object-fit 算出的实际绘制矩形；clip 存在时表示需要裁到盒子内 */
+export interface ImageDrawRect extends ImageBox { clip?: ImageBox }
+
+/**
+ * 按 CSS object-fit 计算图片在盒子里的绘制矩形。
+ *
+ * 抄录器拿到的 img 盒是 CSS 盒（已按 object-fit 渲染），但 XObject 必须按
+ * 「原始像素 × 0.75」以正确比例铺进去；旧代码直接把图片拉伸到 CSS 盒尺寸，
+ * 于是 contain/cover/none 全部退化成 fill（2:1 的图塞进 1:1 盒子被压扁）。
+ *
+ * - fill（含 ''/未知）：拉伸铺满盒子（与旧行为一致）
+ * - contain：等比缩放完整放入，居中
+ * - cover：等比缩放铺满盒子，超出部分由 clip 裁掉
+ * - none：按原始像素尺寸绘制，超出部分裁掉
+ * - scale-down：取 contain 与 none 中较小的缩放
+ */
+export function imageDrawRect(
+  box: ImageBox,
+  pxW: number,
+  pxH: number,
+  fit: string,
+  posX = 0.5,
+  posY = 0.5,
+): ImageDrawRect {
+  const iw = Math.max(1, pxW) * PX_TO_PT;
+  const ih = Math.max(1, pxH) * PX_TO_PT;
+  const bw = box.w, bh = box.h;
+  let dw = iw, dh = ih;
+  switch (fit) {
+    case 'contain': {
+      const s = Math.min(bw / iw, bh / ih);
+      dw = iw * s; dh = ih * s;
+      break;
+    }
+    case 'cover': {
+      const s = Math.max(bw / iw, bh / ih);
+      dw = iw * s; dh = ih * s;
+      break;
+    }
+    case 'none':
+      break;
+    case 'scale-down': {
+      const s = Math.min(1, bw / iw, bh / ih);
+      dw = iw * s; dh = ih * s;
+      break;
+    }
+    default: // fill / '' / 未知值：拉伸铺满
+      return { ...box };
+  }
+  // object-position 的 y 从盒顶向下算；PDF 原点在左下，故翻一次。
+  const ox = (bw - dw) * posX;
+  const oy = (bh - dh) * posY;
+  const draw: ImageDrawRect = {
+    x: box.x + ox,
+    y: box.y + bh - oy - dh,
+    w: dw,
+    h: dh,
+  };
+  // 只有图片超出盒子才裁剪：ox/oy 为正表示往盒内偏移（contain 居中留白），
+  // 为负才是溢出；用 dw>bw / dh>bh 判定更直接（posX/posY 已归一化到 0..1）。
+  if (dw > bw + 0.01 || dh > bh + 0.01) draw.clip = { ...box };
+  return draw;
+}
+
+/** 把 CSS object-position 解析成 0..1 的比例（支持百分比、px、left/center/right 等） */
+export function objectPositionOf(raw: string | undefined, boxW: number, boxH: number): [number, number] {
+  const parts = (raw || '').trim().split(/\s+/).filter(Boolean);
+  const parse = (v: string | undefined, size: number, fallback: number): number => {
+    if (!v) return fallback;
+    if (v.endsWith('%')) {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : fallback;
+    }
+    if (v === 'left' || v === 'top') return 0;
+    if (v === 'right' || v === 'bottom') return 1;
+    if (v === 'center') return 0.5;
+    const n = parseFloat(v);
+    return Number.isFinite(n) && size > 0 ? Math.min(1, Math.max(0, n / size)) : fallback;
+  };
+  // CSS 单值：center → 两轴居中；left/right/百分比/px → 第二轴仍居中（规范默认 center）
+  const second = parts[1] ?? (parts[0] === 'center' ? 'center' : undefined);
+  return [parse(parts[0], boxW, 0.5), parse(second, boxH, 0.5)];
+}
 
 /** 供裁剪用的最小线段结构（PDF pt 坐标） */
 export interface ClipLine { x1: number; y1: number; x2: number; y2: number }
@@ -499,10 +591,17 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     if (!rect.width || !rect.height) continue;
     const url = imgToDataUrl(img);
     if (url) {
+      // 必须读计算值：元素可能靠 CSS 类或继承设置 object-fit/position，
+      // 只读属性会漏掉（和二维码 fill 的教训一样）。
+      const cs = getComputedStyle(img);
+      const [posX, posY] = objectPositionOf(
+        cs.objectPosition || undefined, rect.width, rect.height,
+      );
       prims.images.push({
         url, x: toX(rect.left), y: toY(rect.bottom),
         w: rect.width * PX_TO_PT, h: rect.height * PX_TO_PT,
-        pxW: img.naturalWidth || 1, pxH: img.naturalHeight || 1,
+        pxW: img.naturalWidth || rect.width, pxH: img.naturalHeight || rect.height,
+        fit: cs.objectFit || 'fill', posX, posY,
       });
     }
   }
@@ -637,7 +736,18 @@ function contentStream(prims: PagePrims, book: FontBook, images: Array<{ num: nu
   }
   for (const img of prims.images) {
     const xo = images.find((x) => x.url === img.url);
-    if (xo) parts.push(`q ${img.w.toFixed(2)} 0 0 ${img.h.toFixed(2)} ${img.x.toFixed(2)} ${img.y.toFixed(2)} cm /${xo.num} Do Q`);
+    if (!xo) continue;
+    const box: ImageBox = { x: img.x, y: img.y, w: img.w, h: img.h };
+    const draw = imageDrawRect(box, img.pxW, img.pxH, img.fit, img.posX, img.posY);
+    parts.push('q');
+    // cover / none 时图片超出盒子：先把盒子设为裁剪区域，再画图片。
+    // PDF 裁剪路径设置后固定在当前 CTM，随后的 cm 不会移动裁剪区。
+    if (draw.clip) {
+      const c = draw.clip;
+      parts.push(`${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.w.toFixed(2)} ${c.h.toFixed(2)} re W n`);
+    }
+    parts.push(`${draw.w.toFixed(2)} 0 0 ${draw.h.toFixed(2)} ${draw.x.toFixed(2)} ${draw.y.toFixed(2)} cm /${xo.num} Do`);
+    parts.push('Q');
   }
   parts.push('Q');
   return parts.join('\n');

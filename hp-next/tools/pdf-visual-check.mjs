@@ -94,9 +94,25 @@ try {
     gp.innerHTML = `<style>${res.css}</style>${res.html}`;
     document.body.appendChild(gp);
     let domSvgPaths = 0, domImages = 0, domEvenOddFilledPaths = 0;
+    const imageFits = [];
     try {
       domSvgPaths = gp.querySelectorAll('svg path,svg rect,svg line').length;
       domImages = gp.querySelectorAll('img').length;
+      // 等图片加载完再取 natural 尺寸；renderVectorPdf 内部也等，否则这里拿到 0 无法核对比例。
+      await Promise.all(Array.from(gp.querySelectorAll('img')).map((im) =>
+        im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; }),
+      ));
+      // 图片 fill 方式：旧代码忽略 object-fit，把图直接拉伸到 CSS 盒，
+      // 非正方形的 contain/cover/none 会被压扁。这里带出计算值供 PDF 侧核对。
+      for (const im of gp.querySelectorAll('img')) {
+        const r = im.getBoundingClientRect();
+        if (!r.width || !r.height) continue; // collectPage 也跳过零尺寸图，保持一致顺序
+        const cs = getComputedStyle(im);
+        imageFits.push({
+          fit: cs.objectFit || 'fill', natW: im.naturalWidth, natH: im.naturalHeight,
+          boxW: r.width, boxH: r.height,
+        });
+      }
       // bwip-js 的二维码 path 没有 fill 属性，靠 CSS 默认 fill:black + fill-rule:evenodd。
       // 旧抄录器只读属性，把它当描边 → 二维码变成线条轮廓。这里把"必须填充"的路径数带出来。
       for (const p of gp.querySelectorAll('svg path')) {
@@ -107,7 +123,7 @@ try {
         if (fill && fill !== 'none' && rule === 'evenodd') domEvenOddFilledPaths++;
       }
     } finally { gp.remove(); }
-    const graphicStats = { svgPaths: domSvgPaths, images: domImages, evenOddFilledPaths: domEvenOddFilledPaths };
+    const graphicStats = { svgPaths: domSvgPaths, images: domImages, evenOddFilledPaths: domEvenOddFilledPaths, imageFits };
 
     // 不传任何字体参数：验证「默认按钮」路径。
     const pdf = await renderVectorPdf(res.html, {
@@ -122,6 +138,27 @@ try {
   expectedAnchors = out.anchors;
   expectedGraphics = out.graphicStats;
   await fs.writeFile(path.join(OUT, 'default.pdf'), pdfBytes);
+
+  // 同模板的 HTML 对照截图：与 page-1.png 并排看，能直接发现图片被拉伸、
+  // 图形变形等「PDF 与页面不一致」的问题（光看 PDF 截图容易把 bug 当成设计）。
+  const htmlPage = await browser.newPage();
+  try {
+    await htmlPage.setViewport({ width: 1200, height: 1200 });
+    await htmlPage.setContent(`<style>${out.css}</style>${out.html}`, { waitUntil: 'networkidle0' });
+    await htmlPage.evaluate(async () => {
+      if (document.fonts) await document.fonts.ready;
+      await Promise.all(Array.from(document.querySelectorAll('img')).map((im) =>
+        im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; }),
+      ));
+    });
+    const first = await htmlPage.$('.hp-page');
+    if (first) {
+      await first.screenshot({ path: path.join(OUT, 'html-page-1.png') });
+      console.log(`HTML 对照截图 → ${path.join(OUT, 'html-page-1.png')}`);
+    }
+  } finally {
+    await htmlPage.close();
+  }
 } finally {
   await browser.close(); // 只关自己启动的实例，绝不 taskkill chrome
 }
@@ -240,6 +277,37 @@ if (expectedGraphics?.svgPaths > 4) {
     console.log(`图形：DOM ${expectedGraphics.evenOddFilledPaths} 个 evenodd 填充路径 / PDF ${pdfEoFills} 次 f* 填充`);
     if (pdfEoFills < expectedGraphics.evenOddFilledPaths) {
       problems.push(`二维码被描边而非填充：DOM 有 ${expectedGraphics.evenOddFilledPaths} 个 evenodd 路径，PDF 只用了 ${pdfEoFills} 次 f*（f* 写成 S 会让二维码变成线条轮廓）`);
+    }
+  }
+}
+
+// 图片比例核对：contain/cover/none 必须保持原始宽高比，fill 才允许拉伸。
+// 回归：抄录器曾把图片按 CSS 盒尺寸直接画（w 0 0 h cm），2:1 图塞进 1:1 盒子被压扁，
+// 而图片解码、墨迹占比、文字锚点全部正常 —— 只有核对绘制矩阵能抓到。
+if (expectedGraphics?.imageFits?.length) {
+  const fits = expectedGraphics.imageFits;
+  let idx = 0;
+  for (let i = 1; i <= doc.numPages; i++) {
+    const ops = await (await doc.getPage(i)).getOperatorList();
+    let lastTransform = null;
+    for (let j = 0; j < ops.fnArray.length; j++) {
+      if (ops.fnArray[j] === pdfjs.OPS.transform) lastTransform = ops.argsArray[j];
+      if (ops.fnArray[j] !== pdfjs.OPS.paintImageXObject) continue;
+      const info = fits[idx++];
+      if (!info || !lastTransform) continue;
+      const [a, , , d] = lastTransform;
+      const drawRatio = Math.abs(a) / Math.abs(d);
+      if (!info.natW || !info.natH || !Number.isFinite(drawRatio) || !d) continue;
+      const natRatio = info.natW / info.natH;
+      const boxRatio = info.boxW / info.boxH;
+      const expected = info.fit === 'fill' ? boxRatio : natRatio;
+      if (!Number.isFinite(expected) || expected <= 0) continue;
+      const diff = Math.abs(drawRatio - expected);
+      if (diff > 0.03) {
+        problems.push(`图片 #${idx} fit=${info.fit} 被拉伸：PDF 绘制宽高比 ${drawRatio.toFixed(2)}，期望 ${expected.toFixed(2)}（原图 ${natRatio.toFixed(2)} / 盒 ${boxRatio.toFixed(2)}）`);
+      } else {
+        console.log(`图片 #${idx} fit=${info.fit} 比例正确：${drawRatio.toFixed(2)}（原图 ${natRatio.toFixed(2)} / 盒 ${boxRatio.toFixed(2)}）`);
+      }
     }
   }
 }

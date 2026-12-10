@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create as createFont } from 'fontkit';
-import { allocateCids, clipHorizontalLines, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
+import { allocateCids, clipHorizontalLines, imageDrawRect, objectPositionOf, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
 import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
@@ -100,5 +100,74 @@ describe('矢量 PDF：内置字体子集与 GID 映射表', () => {
     for (const [ch, gid] of Object.entries(FONT_SUBSET_GLYPHS)) {
       expect(font.glyphsForString(ch)[0]?.id, `GID 不匹配: ${ch}`).toBe(gid);
     }
+  });
+});
+
+describe('矢量 PDF：图片 object-fit 绘制矩形', () => {
+  // 盒子 120×120pt；图片 200×100px → 原始 150×75pt（宽高比 2:1）
+  const box = { x: 20, y: 60, w: 120, h: 120 };
+  const pxW = 200, pxH = 100;
+
+  it('contain：等比放进盒子居中，保持 2:1，不裁剪', () => {
+    const r = imageDrawRect(box, pxW, pxH, 'contain');
+    expect(r.w).toBeCloseTo(120, 2);
+    expect(r.h).toBeCloseTo(60, 2);
+    expect(r.w / r.h).toBeCloseTo(2, 3);
+    // PDF y 原点左下：盒 y=60..180，绘制 y=90..150 居中
+    expect(r.x).toBeCloseTo(20, 2);
+    expect(r.y).toBeCloseTo(90, 2);
+    expect(r.clip).toBeUndefined();
+  });
+
+  it('cover：等比铺满盒子并裁剪，保持 2:1', () => {
+    const r = imageDrawRect(box, pxW, pxH, 'cover');
+    expect(r.w).toBeCloseTo(240, 2);
+    expect(r.h).toBeCloseTo(120, 2);
+    expect(r.w / r.h).toBeCloseTo(2, 3);
+    // 水平居中：x = 20 + (120-240)/2 = -40
+    expect(r.x).toBeCloseTo(-40, 2);
+    expect(r.y).toBeCloseTo(60, 2);
+    expect(r.clip).toEqual(box);
+  });
+
+  it('fill（含空值/未知）：拉伸铺满盒子，与旧行为一致', () => {
+    for (const fit of ['fill', '', 'stretch']) {
+      expect(imageDrawRect(box, pxW, pxH, fit)).toEqual(box);
+    }
+  });
+
+  it('none：按原始 150×75pt 居中绘制，超出部分裁剪', () => {
+    const r = imageDrawRect(box, pxW, pxH, 'none');
+    expect(r.w).toBeCloseTo(150, 2);
+    expect(r.h).toBeCloseTo(75, 2);
+    expect(r.x).toBeCloseTo(5, 2);
+    expect(r.y).toBeCloseTo(82.5, 2);
+    expect(r.clip).toEqual(box);
+  });
+
+  it('scale-down：小图不放大', () => {
+    const r = imageDrawRect(box, 50, 25, 'scale-down');
+    expect(r.w).toBeCloseTo(37.5, 2);
+    expect(r.h).toBeCloseTo(18.75, 2);
+    expect(r.clip).toBeUndefined();
+  });
+
+  it('object-position 影响偏移方向：left top 贴左上，right bottom 贴右下', () => {
+    const lt = imageDrawRect(box, pxW, pxH, 'contain', 0, 0);
+    expect(lt.x).toBeCloseTo(20, 2);
+    expect(lt.y).toBeCloseTo(120, 2); // 盒顶 180 - 60 = 120
+    const rb = imageDrawRect(box, pxW, pxH, 'contain', 1, 1);
+    expect(rb.x).toBeCloseTo(20, 2);  // 宽正好等于盒宽，x 不变
+    expect(rb.y).toBeCloseTo(60, 2);  // 贴底
+  });
+
+  it('object-position 解析：百分比 / px / 关键字 / 单值', () => {
+    expect(objectPositionOf('0% 100%', 120, 120)).toEqual([0, 1]);
+    expect(objectPositionOf('left top', 120, 120)).toEqual([0, 0]);
+    expect(objectPositionOf('center', 120, 120)).toEqual([0.5, 0.5]);
+    expect(objectPositionOf('left', 120, 120)).toEqual([0, 0.5]); // 单值 left → 垂直仍居中
+    expect(objectPositionOf('30px', 120, 120)).toEqual([0.25, 0.5]);
+    expect(objectPositionOf('30px 60px', 120, 120)).toEqual([0.25, 0.5]);
+    expect(objectPositionOf(undefined, 120, 120)).toEqual([0.5, 0.5]);
   });
 });
