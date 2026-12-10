@@ -14,6 +14,8 @@
     "compare": "node tools/compare-serve.mjs",
     "compare:index": "node tools/compare-index.mjs",
     "test": "vitest run --no-file-parallelism",
+    "build": "node tools/compare-index.mjs && vite build",
+    "preview": "vite preview --port 4173",
     "typecheck": "tsc -b",
     "golden:check": "vite-node tools/golden/diff.mts --strict",
     "golden:check:offline": "vite-node tools/golden/diff.mts --from-snapshot --strict",

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
   <title>旧版设计器 · hiprint 0.0.62</title>
   <link rel="stylesheet" href="/compare/legacy/css/bootstrap.min.css" />
   <link rel="stylesheet" href="/compare/legacy/css/hiprint.css" />
@@ -62,6 +63,13 @@
   <script src="/compare/legacy/vendor/canvg.js"></script>
   <script src="/compare/legacy/vendor/jspdf.umd.min.js"></script>
   <script src="/compare/legacy/vendor/vue-plugin-hiprint.js"></script>
+  <script>
+    // UMD 包在加载时会把 window.autoConnect 重置成 true，必须在这里再关一次。
+    window.autoConnect = false;
+    if (window['vue-plugin-hiprint'] && window['vue-plugin-hiprint'].disAutoConnect) {
+      window['vue-plugin-hiprint'].disAutoConnect();
+    }
+  </script>
   <script src="/compare/legacy/hiprint.config.js"></script>
   <script>
     (function () {
