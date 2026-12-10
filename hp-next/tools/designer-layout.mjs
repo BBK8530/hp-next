@@ -35,16 +35,10 @@ try {
     };
   });
 
-  // --- 缩略条收起/展开 ---
+  // --- 缩略条收起/展开（默认收起）---
   let s = await pagesState();
-  report('默认展开，缩略图可见', !s.collapsed && s.thumbs === 1 && s.caret.includes('▾'), JSON.stringify(s));
-  const expandedH = s.h;
-
-  await page.click('.hp-designer-pages-toggle');
-  await wait();
-  s = await pagesState();
-  report('点「▾ 页面」收起，缩略图隐藏', s.collapsed && s.thumbs === 0 && s.caret.includes('▸'), JSON.stringify(s));
-  report('收起后高度显著减小', s.h < expandedH / 2, `${expandedH}px -> ${s.h}px`);
+  report('默认收起，缩略图隐藏', s.collapsed && s.thumbs === 0 && s.caret.includes('▸'), JSON.stringify(s));
+  const collapsedH = s.h;
   report('收起态显示页码摘要', !!s.summary && s.summary.includes('1 / 1'), s.summary);
 
   // 收起态仍可新增页（按钮保留）
@@ -56,7 +50,13 @@ try {
   await page.click('.hp-designer-pages-toggle');
   await wait();
   s = await pagesState();
-  report('再点「▸ 页面」展开，缩略图恢复', !s.collapsed && s.thumbs === 2, JSON.stringify(s));
+  report('点「▸ 页面」展开，缩略图恢复', !s.collapsed && s.thumbs === 2 && s.caret.includes('▾'), JSON.stringify(s));
+  report('展开后高度显著增大', s.h > collapsedH * 2, `${collapsedH}px -> ${s.h}px`);
+
+  await page.click('.hp-designer-pages-toggle');
+  await wait();
+  s = await pagesState();
+  report('再点「▾ 页面」收起，缩略图隐藏', s.collapsed && s.thumbs === 0 && s.caret.includes('▸'), JSON.stringify(s));
 
   // --- 工具栏窄屏换行不压缩 ---
   await page.setViewport({ width: 1100, height: 900 });

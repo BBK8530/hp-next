@@ -113,8 +113,8 @@ export class DesignerCanvas {
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
-  /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认展开） */
-  private pagesCollapsed = false;
+  /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认收起） */
+  private pagesCollapsed = true;
   private panelIndex: number;
   /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
   private showGrid = false;

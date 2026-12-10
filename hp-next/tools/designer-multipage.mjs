@@ -29,7 +29,11 @@ try {
   const canvasEls = () => page.$$eval('.hp-designer-layer .hp-el', (els) => els.length);
 
   await wait();
-  report('初始只有一页缩略图', await thumbs() === 1);
+  // 页面管理器默认收起，先展开才能点缩略图切页
+  report('页面管理器默认收起', await page.$eval('.hp-designer-pages', (el) => el.classList.contains('is-collapsed')));
+  await page.click('.hp-designer-pages-toggle');
+  await wait();
+  report('展开后只有一页缩略图', await thumbs() === 1);
   report('初始第 1 页高亮', await active() === 0);
 
   await page.click('.hp-designer-page-add');
