@@ -67,6 +67,8 @@ export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraint
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';
+export { handlesForType } from './canvas.js';
+export type { HandleDir } from './canvas.js';
 export type { Command, OptionTarget, Rect } from './commands.js';
 export type { AlignMode, Axis, Bounds } from './align.js';
 export type { ElementHandle } from './document.js';

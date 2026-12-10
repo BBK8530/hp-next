@@ -52,6 +52,7 @@ import {
   fitImageSize,
   outputMimeOf,
   DEFAULT_MAX_EDGE,
+  handlesForType,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -1139,5 +1140,42 @@ describe('图片压缩：等比尺寸与输出类型（纯函数，Node 可测�
     expect(outputMimeOf('image/jpeg', 'auto')).toBe('image/jpeg');
     expect(outputMimeOf('image/png', 'image/jpeg')).toBe('image/jpeg');
     expect(outputMimeOf('image/jpeg', 'image/png')).toBe('image/png');
+  });
+});
+
+describe('设计器：线元素缩放把手对齐旧引擎', () => {
+  const ALL = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
+
+  it('横线只有右把手 + 旋转（旧引擎 ["e","r"]）', () => {
+    expect(handlesForType('hline')).toEqual(['e', 'r']);
+  });
+
+  it('竖线只有下把手 + 旋转（旧引擎 ["s","r"]）', () => {
+    expect(handlesForType('vline')).toEqual(['s', 'r']);
+  });
+
+  it('线元素不含左上角/四角等会改出斜线的把手', () => {
+    for (const type of ['hline', 'vline']) {
+      const dirs = handlesForType(type);
+      expect(dirs).not.toContain('nw');
+      expect(dirs).not.toContain('ne');
+      expect(dirs).not.toContain('sw');
+      // 横线不该有上下把手，竖线不该有左右把手
+      if (type === 'hline') {
+        expect(dirs).not.toContain('n');
+        expect(dirs).not.toContain('s');
+        expect(dirs).not.toContain('w');
+      } else {
+        expect(dirs).not.toContain('n');
+        expect(dirs).not.toContain('e');
+        expect(dirs).not.toContain('w');
+      }
+    }
+  });
+
+  it('其它元素保持全部 9 个把手，不回退', () => {
+    for (const type of ['text', 'longText', 'table', 'image', 'rect', 'oval', 'qrcode', 'barcode', undefined]) {
+      expect(handlesForType(type)).toEqual(ALL);
+    }
   });
 });

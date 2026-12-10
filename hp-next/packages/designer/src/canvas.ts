@@ -34,8 +34,25 @@ import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } fr
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
 import { clampLineTop, isDraggable, settleRect } from './constraints.js';
 
-type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
+export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
+
+/**
+ * 元素选中后显示哪些缩放把手 —— 对齐旧引擎 `getReizeableShowPoints()`。
+ *
+ * 线是一维元素：横线只有长度（宽）有意义、竖线只有长度（高）有意义，
+ * 给满 8 向把手既挤在一起又容易误拖改出斜线。旧引擎：
+ *   横线 hline → ['e', 'r']（右把手 + 旋转）
+ *   竖线 vline → ['s', 'r']（下把手 + 旋转）
+ * 其它元素保持全部把手，不改变既有行为。
+ */
+const TYPE_HANDLES: Record<string, HandleDir[]> = {
+  hline: ['e', 'r'],
+  vline: ['s', 'r'],
+};
+export function handlesForType(type: string | undefined): HandleDir[] {
+  return (type && TYPE_HANDLES[type]) || HANDLES;
+}
 
 /** 元素缺省尺寸（pt），仅当自定义组件没声明 defaultSize 时用 */
 const FALLBACK_SIZE: Record<string, { width: number; height: number }> = {
@@ -509,8 +526,10 @@ export class DesignerCanvas {
       const height = num(o.height, 20);
       const isPrimary = h.element === primary.element;
       const cls = isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary';
+      // 按元素类型决定把手（线元素只给必要把手，对齐旧引擎 getReizeableShowPoints）
+      const dirs = handlesForType(h.element.printElementType?.type);
       const handles = isPrimary
-        ? HANDLES.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
+        ? dirs.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
         : '';
       return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt">${handles}</div>`;
     });
