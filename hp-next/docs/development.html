@@ -73,7 +73,7 @@
         <li>安装 Node（仓库用 Node 22 验证过，Node 18+ 应可用）与 npm。</li>
         <li><code>cd hp-next &amp;&amp; npm install</code>（workspaces 会一次装齐所有包）。</li>
         <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。<div class="callout tip"><span class="t">注意</span>Vite 只监听 localhost（IPv6），请用 <code>localhost</code> 而不是 <code>127.0.0.1</code>，否则可能连不上。</div></li>
-        <li>需要跑黄金样本 / 视觉回归时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具按平台猜测常见安装路径。</li>
+        <li>需要跑黄金样本 / 视觉回归 / 设计器 e2e 时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具（含 <code>tools/chrome-path.mjs</code>）按平台猜测常见安装路径，Windows / macOS / Linux 均可自动探测。</li>
       </ol>
       <p>旧引擎源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
       <pre><code>git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
@@ -96,6 +96,8 @@ cd - &amp;&amp; npm run golden:bundle   # 产物缺失时也可能自动触发</
           <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + golden + props，提交前必跑</td></tr>
           <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
           <tr><td><code>npm run font:subset</code></td><td>生成矢量 PDF 可选中的中文字体子集</td></tr>
+          <tr><td><code>node tools/designer-layout.mjs</code></td><td>设计器布局 e2e：页面管理器收起/展开、工具栏窄屏换行（先起 dev）</td></tr>
+          <tr><td><code>node tools/designer-multipage.mjs</code></td><td>设计器多页 e2e：增页/切页/页面隔离/删页/撤销（先起 dev）</td></tr>
         </tbody>
       </table>
 

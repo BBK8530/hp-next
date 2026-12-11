@@ -2,9 +2,10 @@
  * 多页缩略条端到端验收：增页 / 切页 / 页面隔离 / 删页 / 撤销。
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html';
+const CHROME = findChrome();
+const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const results = [];

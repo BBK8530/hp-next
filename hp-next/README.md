@@ -40,6 +40,12 @@ cd - && npm run golden:bundle    # -> tools/golden/vendor/hiprint.legacy.js
 
 `golden:bundle` 会按需自动执行（产物缺失时）；新引擎的浏览器包 `vendor/hp.golden.js` 同样按需构建
 （源码改过会自动重建）。Chrome 由 `CHROME_PATH` 指定，未设置时按平台猜常见路径。
+所有基于 `puppeteer-core` 的脚本统一走 `tools/chrome-path.mjs` 的 `findChrome()`，Windows / macOS / Linux 均可自动探测，
+个别环境可显式指定：`CHROME_PATH="/path/to/chrome" node tools/designer-layout.mjs`。
+
+设计器交互端到端（先 `npm run dev`，再跑；`DESIGNER_URL` 可覆盖目标地址）：
+`node tools/designer-layout.mjs`（页面管理器收起/展开、工具栏窄屏换行）、
+`node tools/designer-multipage.mjs`（多页增删与撤销、切页）。两者默认连 `http://localhost:5178/designer.html`。
 
 ## 快速开始
 
