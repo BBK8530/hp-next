@@ -21,6 +21,48 @@ const n = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
+/** 参照的 dateFormat 记号：yyyy/yy、MM/M、dd/d、HH/H、mm/m、ss/s */
+function formatDateTime(value: unknown, format?: string): string {
+  const text = value === undefined || value === null ? '' : String(value);
+  if (!text) return text;
+  const d = value instanceof Date ? value : new Date(text);
+  if (Number.isNaN(d.getTime())) return text;
+  const pad = (v: number) => String(v).padStart(2, '0');
+  const parts: Record<string, string> = {
+    yyyy: String(d.getFullYear()),
+    yy: pad(d.getFullYear() % 100),
+    MM: pad(d.getMonth() + 1),
+    dd: pad(d.getDate()),
+    HH: pad(d.getHours()),
+    mm: pad(d.getMinutes()),
+    ss: pad(d.getSeconds()),
+    M: String(d.getMonth() + 1),
+    d: String(d.getDate()),
+    H: String(d.getHours()),
+    m: String(d.getMinutes()),
+    s: String(d.getSeconds()),
+  };
+  const f = format && format.trim() ? format : 'yyyy-MM-dd HH:mm:ss';
+  return f.replace(/yyyy|yy|MM|dd|HH|mm|ss|M|d|H|m|s/g, (token) => parts[token] ?? token);
+}
+
+/** dataType 的格式化：只在声明了类型时改变值，其他情况原样输出 */
+function formatDataType(value: unknown, spec: unknown): unknown {
+  if (!spec || typeof spec !== 'object') return value;
+  const { dataType, format } = spec as Record<string, unknown>;
+  if (dataType === 'datetime') return formatDateTime(value, typeof format === 'string' ? format : undefined);
+  if (dataType === 'boolean') {
+    const pair = String(format ?? 'true:false').split(':');
+    const yes = pair[0] || 'true';
+    const no = pair.length > 1 ? pair[1] : 'false';
+    const v = String(value ?? '').toLowerCase();
+    if (v === 'true' || v === '1' || v === 'yes') return yes;
+    if (v === 'false' || v === '0' || v === 'no') return no;
+    return value;
+  }
+  return value;
+}
+
 /**
  * 文本元素。
  *
@@ -276,7 +318,7 @@ export const textElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;
-    const raw = ctx.value;
+    const raw = formatDataType(ctx.value, o.dataType);
 
     /**
      * text 元素可通过 textType 直接画条码/二维码。
@@ -317,6 +359,7 @@ export const textElement = defineElement({
         fontWeight: o.fontWeight as string | number | undefined,
         letterSpacing: n(o.letterSpacing, 0),
         plainColor: o.color === undefined ? undefined : String(o.color),
+        textVerticalAlign: o.textContentVerticalAlign === undefined ? undefined : String(o.textContentVerticalAlign),
         style: ctx.style,
       });
       return { html: view.html, ...(view.width ? { width: view.width as typeof ctx.width } : {}) };

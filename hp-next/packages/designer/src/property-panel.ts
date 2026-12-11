@@ -389,18 +389,7 @@ export class PropertyPanel {
       return box;
     }
     if (node.kind === 'custom') {
-      const box = document.createElement('div');
-      box.className = 'hp-designer-field';
-      if (node.label) {
-        const lab = document.createElement('label');
-        lab.textContent = node.label;
-        box.appendChild(lab);
-      }
-      const tip = document.createElement('div');
-      tip.className = 'hp-designer-code-tip';
-      tip.textContent = '自定义控件（设计器暂不编辑）';
-      box.appendChild(tip);
-      return box;
+      return this.customNodeOf(node, handle);
     }
     if (node.kind === 'tabs') {
       // 嵌在 group 里的 tabs：按普通分组渲染全部子项（顶层 tabs 已在 render() 里分页）
@@ -427,11 +416,171 @@ export class PropertyPanel {
       // label 为空（如表格「列」Tab 的列属性面板）时不生成 label，
       // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
       const lab = document.createElement('label');
-      lab.textContent = node.label;
+      lab.textContent = node.label ?? '';
       row.appendChild(lab);
     }
     row.appendChild(this.controlOf(node.key, node.control, value, bag, handle));
     return row;
+  }
+
+  /**
+   * custom 节点按 component.kind 分发到具体编辑控件。
+   * coordinate / widthHeight / transform 写回基础布局字段，dataType 写回结构化值，
+   * optionsGroup 只标注分组入口 —— 对应字段仍由各自的 field 控件编辑。
+   */
+  private customNodeOf(node: Extract<SchemaNode, { kind: 'custom' }>, handle: ElementHandle): HTMLElement {
+    const kind = (node.component as { kind?: string } | undefined)?.kind ?? '';
+    if (kind === 'coordinate') return this.xyControl(node, handle, ['left', 'top'], ['X', 'Y']);
+    if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高']);
+    if (kind === 'transform') return this.transformControl(node, handle);
+    if (kind === 'dataType') return this.dataTypeControl(node, handle);
+
+    const box = document.createElement('div');
+    box.className = 'hp-designer-field';
+    if (node.label) {
+      const lab = document.createElement('label');
+      lab.textContent = node.label ?? '';
+      box.appendChild(lab);
+    }
+    const tip = document.createElement('div');
+    tip.className = 'hp-designer-code-tip';
+    tip.textContent = '分组入口：对应属性在下方分组中编辑';
+    box.appendChild(tip);
+    return box;
+  }
+
+  /** 位置/宽高复合控件：两个输入框分别写回对应的基础字段 */
+  private xyControl(
+    node: Extract<SchemaNode, { kind: 'custom' }>,
+    handle: ElementHandle,
+    keys: [string, string],
+    labels: [string, string],
+  ): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'hp-designer-field';
+    const lab = document.createElement('label');
+    lab.textContent = node.label ?? '';
+    row.appendChild(lab);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'hp-designer-num';
+    const bag = handle.element.options as Record<string, unknown>;
+    keys.forEach((key, i) => {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.step = '0.5';
+      input.value = bag[key] === undefined || bag[key] === null ? '' : String(bag[key]);
+      input.placeholder = labels[i];
+      input.dataset.propKey = key;
+      // 画布拖动/resize 时两个输入框都要跟着更新（updateLiveValues 按 data-prop-key 命中）
+      input.addEventListener('change', () => {
+        const n = Number(input.value);
+        if (input.value === '' || !Number.isFinite(n)) return;
+        this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, key, bag[key], n, 'options'));
+        bag[key] = n;
+      });
+      wrap.appendChild(input);
+    });
+    row.appendChild(wrap);
+    return row;
+  }
+
+  /** 旋转角度：写回 transform，渲染层读取该字段绘制 */
+  private transformControl(
+    node: Extract<SchemaNode, { kind: 'custom' }>,
+    handle: ElementHandle,
+  ): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'hp-designer-field';
+    const lab = document.createElement('label');
+    lab.textContent = node.label ?? '';
+    row.appendChild(lab);
+
+    const bag = handle.element.options as Record<string, unknown>;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.step = '1';
+    input.value = bag.transform === undefined || bag.transform === null ? '' : String(bag.transform);
+    input.dataset.propKey = 'transform';
+    input.addEventListener('change', () => {
+      const v = Number(input.value);
+      if (input.value === '' || !Number.isFinite(v)) return;
+      this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, 'transform', bag.transform, v, 'options'));
+      bag.transform = v;
+    });
+    row.appendChild(input);
+    return row;
+  }
+
+  /** 数据类型：{ dataType, format } 结构化写回，格式候选随类型切换 */
+  private dataTypeControl(
+    node: Extract<SchemaNode, { kind: 'custom' }>,
+    handle: ElementHandle,
+  ): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'hp-designer-field';
+    const lab = document.createElement('label');
+    lab.textContent = node.label ?? '';
+    row.appendChild(lab);
+
+    const bag = handle.element.options as Record<string, unknown>;
+    const raw = bag.dataType;
+    const cur = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const kind = String(cur.dataType ?? '');
+
+    const wrap = document.createElement('div');
+    wrap.className = 'hp-designer-datatype';
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '4px';
+
+    const sel = document.createElement('select');
+    for (const [label, value] of [['默认', ''], ['日期时间', 'datetime'], ['布尔', 'boolean']]) {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      sel.appendChild(o);
+    }
+    sel.value = kind;
+
+    const format = document.createElement('input');
+    format.type = 'text';
+    format.placeholder = kind === 'boolean' ? 'true:false' : '格式，如 yyyy-MM-dd HH:mm';
+    format.value = cur.format === undefined || cur.format === null ? '' : String(cur.format);
+    format.setAttribute('list', 'hp-designer-datetime-formats');
+    this.ensureDatetimeList([
+      '', 'M/d', 'MM/dd', 'yyyy/MM/dd', 'yyyy-MM-dd',
+      'yy/M/d H:m', 'yyyy/MM/dd HH:mm', 'yyyy-MM-dd HH:mm:ss',
+    ]);
+
+    const commit = () => {
+      const next = { dataType: sel.value || undefined, format: format.value || undefined };
+      this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, 'dataType', bag.dataType, next, 'options'));
+      bag.dataType = next;
+    };
+    sel.addEventListener('change', () => {
+      format.value = '';
+      format.placeholder = sel.value === 'boolean' ? 'true:false' : '格式，如 yyyy-MM-dd HH:mm';
+      commit();
+    });
+    format.addEventListener('change', commit);
+
+    wrap.append(sel, format);
+    row.appendChild(wrap);
+    return row;
+  }
+
+  /** 日期格式 datalist 挂到面板根节点，切换类型时按需创建一次 */
+  private ensureDatetimeList(formats: string[]): void {
+    if (this.el.querySelector('#hp-designer-datetime-formats')) return;
+    const dl = document.createElement('datalist');
+    dl.id = 'hp-designer-datetime-formats';
+    for (const f of formats) {
+      const o = document.createElement('option');
+      o.value = f;
+      dl.appendChild(o);
+    }
+    this.el.appendChild(dl);
   }
 
   private bagOf(handle: ElementHandle, key: string): Record<string, unknown> {
@@ -869,7 +1018,7 @@ export class PropertyPanel {
       const row = document.createElement('div');
       row.className = 'hp-designer-field';
       const lab = document.createElement('label');
-      lab.textContent = node.label;
+      lab.textContent = node.label ?? '';
       row.appendChild(lab);
 
       const commit = (v: unknown) => {

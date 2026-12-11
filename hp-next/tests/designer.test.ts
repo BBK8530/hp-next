@@ -376,7 +376,7 @@ describe('内置元素的设计器元数据契约', () => {
     }
   });
 
-  it('旧版对齐的 Tab 命名：text=基础/样式/边框/高级，表格=基础/样式/列/高级', () => {
+  it('Tab 命名：text 与 longText 含边框，表格含列', () => {
     const titlesOf = (type: string) => {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
         children: Array<{ title: string }>;
@@ -384,8 +384,9 @@ describe('内置元素的设计器元数据契约', () => {
       return tabs.children.map((t) => t.title);
     };
     expect(titlesOf('text')).toEqual(['基础', '样式', '边框', '高级']);
+    expect(titlesOf('longText')).toEqual(['基础', '样式', '边框', '高级']);
     expect(titlesOf('table')).toEqual(['基础', '样式', '列', '高级']);
-    for (const t of ['image', 'longText', 'hline', 'vline', 'rect', 'oval', 'html', 'barcode', 'qrcode']) {
+    for (const t of ['image', 'hline', 'vline', 'rect', 'oval', 'html', 'barcode', 'qrcode']) {
       expect(titlesOf(t), `${t} Tab 命名不符`).toEqual(['基础', '样式', '高级']);
     }
   });

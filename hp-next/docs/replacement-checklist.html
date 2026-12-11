@@ -14,6 +14,7 @@
       <a href="development.html">开发上手</a>
       <a href="usage.html">使用指南</a>
       <a href="replacement-checklist.html" class="active">能力差距清单</a>
+      <a href="property-compare.html">属性对照清单</a>
       <a href="/playground.html">Playground</a>
       <a href="/designer.html">设计器</a>
     </nav>
@@ -52,14 +53,15 @@
         <thead><tr><th>维度</th><th>结果</th><th>数据来源</th></tr></thead>
         <tbody>
           <tr><td>元素类型覆盖</td><td>13 / 13</td><td>README 验收表</td></tr>
-          <tr><td>属性矩阵</td><td>277 项：260 通过 / 17 跳过 / <strong>0 死属性 / 0 报错</strong></td><td><code>.tmp/props/report.json</code></td></tr>
+          <tr><td>属性对照</td><td>263 项：两边都有 245 / 仅本工程 18 / <strong>仅参照 0</strong></td><td><a href="property-compare.html">属性对照清单</a></td></tr>
+          <tr><td>属性矩阵</td><td>文本 / 长文本 / 条码 / 二维码分批验证，<strong>0 死属性 / 0 报错</strong></td><td><code>.tmp/props/report.html</code></td></tr>
           <tr><td>几何一致率</td><td>可测元素 100%，坐标误差 0</td><td><code>npm run golden:diff</code></td></tr>
           <tr><td>分页一致率</td><td>21 / 21 样本页数相同（已设为 <code>--strict</code> 硬门）</td><td><code>npm run golden:check</code></td></tr>
           <tr><td>输出能力</td><td>光栅 PDF、矢量 PDF、iframe 打印</td><td>README §PDF 输出</td></tr>
           <tr><td>运行时依赖</td><td>核心包对参照实现零依赖（仅保留 3 处 CSS 类名兼容）</td><td>实际检索 <code>packages/</code></td></tr>
         </tbody>
       </table>
-      <p>17 个跳过项均为设计态属性：<code>testData</code>×5、<code>axis</code>×9、<code>height</code>×2、<code>__columnProps</code>×1，不属于渲染属性缺失。</p>
+      <p>跳过项均为设计态属性与复合控件（<code>testData</code>、<code>axis</code>、<code>height</code>、<code>__columnProps</code>、<code>coordinate</code>、<code>widthHeight</code>、<code>transform</code>、<code>dataType</code>），不属于渲染属性缺失。</p>
 
       <hr />
 

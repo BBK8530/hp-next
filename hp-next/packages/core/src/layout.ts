@@ -502,7 +502,7 @@ export async function layoutTemplate(
           w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
-          ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
+          ...(rotateOf(el.options) ? { rotate: rotateOf(el.options) } : {}),
           ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
         });
       }
@@ -569,7 +569,7 @@ export async function layoutTemplate(
         w: pt(eachWidth.get(d.key) ?? numOr(el.options.width, 100)),
         h: res.height ?? ctx.height,
         html: res.html,
-        ...(numOr(el.options.transform, 0) ? { rotate: numOr(el.options.transform, 0) } : {}),
+        ...(rotateOf(el.options) ? { rotate: rotateOf(el.options) } : {}),
         ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
       });
     } catch (e) {
@@ -730,6 +730,15 @@ function normalizeValue(v: unknown): unknown {
 function numOr(v: unknown, fallback: number): number {
   const n = typeof v === 'string' ? parseFloat(v) : (v as number);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * 旋转角度：transform 是模板字段，rotate 是设计器画布写入字段。
+ * transform 优先，未设置时回落 rotate，两个入口都能驱动同一处绘制。
+ */
+function rotateOf(o: Record<string, unknown>): number {
+  const t = numOr(o.transform, 0);
+  return t !== 0 ? t : numOr(o.rotate, 0);
 }
 
 const UNITLESS = new Set([

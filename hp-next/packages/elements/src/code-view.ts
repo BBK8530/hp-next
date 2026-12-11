@@ -48,6 +48,8 @@ export interface CodeViewInput {
   plainColor?: string;
   /** 额外内联样式 */
   style?: string;
+  /** 明文/符号整体在元素框内的垂直位置，对应 textContentVerticalAlign */
+  textVerticalAlign?: string;
 }
 
 export interface CodeViewResult {
@@ -114,7 +116,16 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
    * td 的高度由内容决定，svg 的 `height:100%` 会退回固有尺寸，
    * 结果条码把整行撑到 51pt（声明 30pt），第二行的条码直接压到第三行上。
    */
-  const box = `width:100%;height:${i.height.toFixed(2)}pt`;
+  /**
+   * textContentVerticalAlign 只改变内容在框内的垂直位置，不改符号本体尺寸。
+   * 未设置时不写 justify-content，保持原有 HTML 输出不变。
+   */
+  const vAlign = i.textVerticalAlign === 'middle'
+    ? ';justify-content:center'
+    : i.textVerticalAlign === 'bottom'
+      ? ';justify-content:flex-end'
+      : '';
+  const box = `width:100%;height:${i.height.toFixed(2)}pt${vAlign}`;
 
   if (!text.trim()) return { html: `<div style="${box};${style}"></div>` };
 

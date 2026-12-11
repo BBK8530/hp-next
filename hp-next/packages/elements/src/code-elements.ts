@@ -116,8 +116,7 @@ export const barcodeElement = defineElement({
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
-            // 符号本体占满可用高度，明文行没有上下移动的余地（bwip 自己决定明文位置），
-            // 因此这里没有 textContentVerticalAlign 控件。
+            // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -201,6 +200,7 @@ export const barcodeElement = defineElement({
       fontWeight: o.fontWeight as string | number | undefined,
       letterSpacing: num(o.letterSpacing, 0),
       plainColor: o.color === undefined ? undefined : String(o.color),
+      textVerticalAlign: o.textContentVerticalAlign === undefined ? undefined : String(o.textContentVerticalAlign),
       style: ctx.style,
     });
     return { html: view.html, ...(view.width ? { width: view.width as typeof ctx.width } : {}) };
@@ -269,8 +269,7 @@ export const qrcodeElement = defineElement({
             { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
-            // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
-            // 明文行没有上下移动的余地（bwip 自己决定明文位置）。
+            // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -360,6 +359,7 @@ export const qrcodeElement = defineElement({
       fontWeight: o.fontWeight as string | number | undefined,
       letterSpacing: num(o.letterSpacing, 0),
       plainColor: o.color === undefined ? undefined : String(o.color),
+      textVerticalAlign: o.textContentVerticalAlign === undefined ? undefined : String(o.textContentVerticalAlign),
       style: ctx.style,
     });
     return { html: view.html };
