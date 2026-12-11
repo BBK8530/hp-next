@@ -126,10 +126,10 @@
         return m || '';
       }
 
-      // 从 fixture 索引填充下拉（index.html 会写 globalThis.__FIXTURES）
-      function fillSelect(currentId) {
-        var list = window.__FIXTURES || [];
+      // 从 fixture 索引填充下拉
+      function fillSelect(list, currentId) {
         if (!list.length) { fixtureSel.style.display = 'none'; return; }
+        fixtureSel.style.display = '';
         var html = '';
         for (var i = 0; i < list.length; i++) {
           var f = list[i];
@@ -195,25 +195,20 @@
         return;
       }
 
-      var id = queryFixture();
-      if (id) {
-        fillSelect(id);
-        loadFixture(id);
-      } else {
-        // 无参数：读索引第一项，写回 URL，保持状态可分享
-        fetch('/fixtures/templates/_all.json')
-          .then(function (r) { return r.json(); })
-          .then(function (list) {
-            window.__FIXTURES = list;
-            var first = list[0] && list[0].id;
-            if (first) {
-              location.replace(location.pathname + '?fixture=' + encodeURIComponent(first));
-            } else {
-              setStatus('没有可用测试数据', true);
-            }
-          })
-          .catch(function () { setStatus('读取测试数据索引失败', true); });
-      }
+      var requested = queryFixture();
+      // 先取索引填充下拉，再加载模板；URL 用 replaceState 写回，不整页重载
+      fetch('/fixtures/templates/_all.json')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (list) {
+          var id = list.some(function (f) { return f.id === requested; })
+            ? requested
+            : (list[0] && list[0].id);
+          if (!id) { setStatus('没有可用测试数据', true); return; }
+          fillSelect(list, id);
+          history.replaceState(null, '', location.pathname + '?fixture=' + encodeURIComponent(id));
+          loadFixture(id);
+        })
+        .catch(function () { setStatus('读取测试数据索引失败', true); });
     })();
   </script>
 </body>
