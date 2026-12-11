@@ -1,7 +1,7 @@
 /**
- * 表格列属性面板 —— 对齐旧引擎 `tableColumn.supportOptions` 的 23 项。
+ * 表格列属性面板 —— 对齐参照实现 `tableColumn.supportOptions` 的 23 项。
  *
- * 旧引擎的列属性是「点画布表头 → 右侧出现该列的属性」（customOptionsInput），
+ * 参照实现的列属性是「点画布表头 → 右侧出现该列的属性」（customOptionsInput），
  * 每项都是一个手写控件类。新实现把字段收敛成一份 schema，由 PropertyPanel
  * 的 `column-props` 控件统一渲染，写回走 SetColumnOptionCommand（目标是
  * `options.columns[i]` 这个列对象，不是元素顶层 options）。
@@ -10,7 +10,7 @@ import type { SchemaNode } from '@hp/core';
 
 const CODE = (signature: string) => ({ type: 'code' as const, lang: 'js' as const, signature });
 
-/** 旧引擎 tableColumn 的 23 个属性，顺序与旧配置保持一致 */
+/** 参照实现 tableColumn 的 23 个属性，顺序与旧配置保持一致 */
 export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
   {
     kind: 'field', key: 'title', label: '列名',

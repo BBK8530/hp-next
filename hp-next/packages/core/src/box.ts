@@ -31,7 +31,7 @@ export function elementBoxTag(
   box: ElementBoxGeometry | PlacedElement,
   extra?: ElementBoxExtra,
 ): string {
-  // 旋转是 CSS transform：只影响绘制，不改变布局盒（与旧引擎一致）
+  // 旋转是 CSS transform：只影响绘制，不改变布局盒（与参照实现一致）
   const rotate = box.rotate ? `;transform:rotate(${box.rotate}deg)` : '';
   const bs = box.boxStyle ? `;${box.boxStyle}` : '';
   const wrap = box.wrap ? ` data-wrap="${box.wrap}"` : '';

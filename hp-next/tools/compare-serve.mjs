@@ -3,8 +3,8 @@
  *
  * 做三件事：
  *   1. 刷新测试数据索引（fixtures/templates/_all.json）；
- *   2. 用 Vite dev server 服务整个项目根：新版设计器（TS/ESM，需 Vite 编译）
- *      与旧版设计器（纯静态 HTML + UMD 脚本）都挂在同一个源下，iframe 同源；
+ *   2. 用 Vite dev server 服务整个项目根：hp-next 设计器（TS/ESM，需 Vite 编译）
+ *      与参照设计器（纯静态 HTML + UMD 脚本）都挂在同一个源下，iframe 同源；
  *   3. 打印对比页地址并尝试用系统默认浏览器打开。
  *
  * 用法：npm run compare
@@ -44,8 +44,8 @@ const url = `${base}/compare/index.html`;
 
 console.log('\n  设计器对比工作台已启动');
 console.log(`  对比页   ${url}`);
-console.log(`  新版设计器 ${base}/designer.html`);
-console.log(`  旧版设计器 ${base}/compare/legacy-designer.html`);
+console.log(`  设计器     ${base}/designer.html`);
+console.log(`  参照设计器 ${base}/compare/legacy-designer.html`);
 console.log('  测试数据   fixtures/templates/*.json（顶部下拉同步切换）\n');
 console.log('  按 Ctrl+C 停止\n');
 

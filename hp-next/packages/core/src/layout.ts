@@ -37,7 +37,7 @@ export interface PlacedElement {
   h: Pt;
   html: string;
   /**
-   * 旋转角度（度）。旧引擎是 `transform: rotate(Ndeg)`，**不改变布局盒**，
+   * 旋转角度（度）。参照实现是 `transform: rotate(Ndeg)`，**不改变布局盒**，
    * 所以它只影响绘制、不影响分页与坐标。
    */
   rotate?: number;
@@ -62,10 +62,10 @@ export interface LayoutPage {
   /** 水印图层 HTML（面板级 watermarkOptions 生成），没有则不输出 */
   watermark?: string;
   /**
-   * 面板级字体（旧引擎 `panel.fontFamily`）。
+   * 面板级字体（参照实现 `panel.fontFamily`）。
    *
    * 元素自己没设 `fontFamily` 时会写 `font-family:inherit`，靠这个值生效 ——
-   * 旧引擎的 `fontFamily.css()` 在无值时刻意写 `inherit` 并留了注释
+   * 参照实现的 `fontFamily.css()` 在无值时刻意写 `inherit` 并留了注释
    * 「从父元素继承字体, 否则模板字体无效」，所以面板字体必须真的落在页容器上。
    */
   fontFamily?: string;
@@ -82,7 +82,7 @@ export interface LayoutOptions {
 export interface LayoutResult {
   pages: LayoutPage[];
   warnings: string[];
-  /** 代码型属性的编译/执行错误，按元素定位 —— 旧引擎这里是静默 console.log */
+  /** 代码型属性的编译/执行错误，按元素定位 —— 参照实现这里是静默 console.log */
   codeErrors: Array<{ key: string; prop: string; error: string }>;
 }
 
@@ -196,12 +196,12 @@ export async function layoutTemplate(
     const footer = pt(numOr(panel.paperFooter, height as number));
 
     /**
-     * 每页页脚（旧引擎 `getPaperFooter`，用**全局页索引**）：
+     * 每页页脚（参照实现 `getPaperFooter`，用**全局页索引**）：
      *   索引 0      → firstPaperFooter ?? oddPaperFooter ?? paperFooter
      *   索引偶数    → oddPaperFooter   ?? paperFooter    // 全局第 1/3/5… 页
      *   索引奇数    → evenPaperFooter  ?? paperFooter    // 全局第 2/4/6… 页
      * 命名反直觉但自洽：索引 0 是第 1 页，索引偶数 = 奇数页。
-     * `lastPaperFooter` 在旧引擎里从未被引用，是死属性，不实现。
+     * `lastPaperFooter` 在参照实现里从未被引用，是死属性，不实现。
      */
     const pAny = panel as {
       firstPaperFooter?: number;
@@ -215,7 +215,7 @@ export async function layoutTemplate(
       return globalPageIndex % 2 === 0 ? numOr(pAny.oddPaperFooter, base) : numOr(pAny.evenPaperFooter, base);
     };
 
-    // 面板级整体偏移（旧引擎把 .hiprint-printPaper-content 整体 left/top，等效于所有元素平移）
+    // 面板级整体偏移（参照实现把 .hiprint-printPaper-content 整体 left/top，等效于所有元素平移）
     const offsetX = numOr((panel as { leftOffset?: number }).leftOffset, 0);
     const offsetY = numOr((panel as { topOffset?: number }).topOffset, 0);
 
@@ -244,7 +244,7 @@ export async function layoutTemplate(
     let pageCount = 1;
 
     /**
-     * 元素分区 —— 规则是从旧引擎的 3 页输出里逐元素反推出来的（template1）：
+     * 元素分区 —— 规则是从参照实现的 3 页输出里逐元素反推出来的（template1）：
      *
      *   header  页眉带（top + height ≤ paperHeader）→ 每页在声明位置重复
      *   footer  页脚带（top ≥ paperFooter）        → 每页在声明位置重复
@@ -252,7 +252,7 @@ export async function layoutTemplate(
      *   each    repeat='each'（页码）              → 每页单独渲染，页码由引擎回填
      *   body    其余                              → 串成一条纵向流
      *
-     * 证据：旧引擎第 2/3 页只重复了 top=10.5/27（10.5+27、27+13 都 ≤ paperHeader 49.5）、
+     * 证据：参照实现第 2/3 页只重复了 top=10.5/27（10.5+27、27+13 都 ≤ paperHeader 49.5）、
      * fixed 的 vline(57) 与 text(346.5)、以及 784.5/786/790.5/810 这几个 ≥ paperFooter(780) 的页脚带；
      * 而从 61.5 起的图片、标题、表格都只在正文流里出现一次。
      */
@@ -280,10 +280,10 @@ export async function layoutTemplate(
 
     let cursorPage = 0;
     /**
-     * 整块平移量（旧引擎实测行为，两种情形共用一个变量）：
+     * 整块平移量（参照实现实测行为，两种情形共用一个变量）：
      *   - 静态元素：delta += 实际高度 − 声明高度，差值传给后面所有元素。
      *     template4 的表格声明 126pt、实际 468.75pt，后续元素整体 +342.75 就是这么来的。
-     *     注意**不做重叠避让** —— 旧引擎允许作者把文字叠在图片上（template1 就是这样），
+     *     注意**不做重叠避让** —— 参照实现允许作者把文字叠在图片上（template1 就是这样），
      *     强行避让会把本来就该重叠的元素推开（踩过：模板里 3 个元素被推开 45~69pt）。
      *   - 跨页元素：它的高度取决于分页结果，声明高度没有意义，所以改为把后续整块
      *     锚定到它末页的下沿。template1 实测 +69.25 = 表格末页下沿 424.25 − 后续块最小 top 355。
@@ -293,7 +293,7 @@ export async function layoutTemplate(
     /**
      * 前一个正文元素的**声明盒**，用于判定「并排」。
      *
-     * 旧引擎给每个元素维护一个 `referenceElement`，它的 y 是这么来的
+     * 参照实现给每个元素维护一个 `referenceElement`，它的 y 是这么来的
      * （`getBeginPrintTopInPaperByReferenceElement`）：
      *
      * ```js
@@ -336,7 +336,7 @@ export async function layoutTemplate(
       /**
        * 强制分页（面板「强制分页」/ 旧属性 `pageBreak`）。
        *
-       * 旧引擎在 `getHtml2` 里把该元素直接顶到 `paperHeader`，并把后续元素
+       * 参照实现在 `getHtml2` 里把该元素直接顶到 `paperHeader`，并把后续元素
        * 的参照高度归零 —— 效果就是「这个元素和它后面的所有东西，从新的一页开始」。
        * 已经贴在正文区顶部时不做处理（否则会凭空多出一张空白页）。
        *
@@ -383,7 +383,7 @@ export async function layoutTemplate(
           if (!segs.length) segs.push({ html: '', height: pt(0) });
 
           const lastH = segs[segs.length - 1]!.height as number;
-          // 续页从 paperHeader 开始（旧引擎实测：template1 的 table 第 2 页 top=49.5）
+          // 续页从 paperHeader 开始（参照实现实测：template1 的 table 第 2 页 top=49.5）
           const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
 
           if (segs.length === 1) {
@@ -392,7 +392,7 @@ export async function layoutTemplate(
             /**
              * 跨页元素之后的整块锚定。
              *
-             * 旧引擎的式子是 `y = ref.bottomInLastPaper + (el.top - ref.top - ref.height)`，
+             * 参照实现的式子是 `y = ref.bottomInLastPaper + (el.top - ref.top - ref.height)`，
              * 换成「全局位移」就是 `delta = bottom - ref.top - ref.height`。
              *
              * 之前写的是 `delta = bottom - 后续块的最小声明 top`（让后续块**贴着**元素下沿），
@@ -501,7 +501,7 @@ export async function layoutTemplate(
           y = idx === 0 ? (firstYOf.get(key) ?? y) : (header as number);
         } else {
           // 页眉带 / 页脚带 / fixed：每页都在声明位置重复，只取首段
-          // 但「显示规则 / 隐藏规则」会按页把它们排掉（旧引擎在 fillPaperHeaderAndFooter 里也是这么筛的）
+          // 但「显示规则 / 隐藏规则」会按页把它们排掉（参照实现在 fillPaperHeaderAndFooter 里也是这么筛的）
           if (!visibleInPage(el.options, p, pageCount)) continue;
           seg = segs[0];
         }
@@ -543,7 +543,7 @@ export async function layoutTemplate(
   /**
    * 页码必须等所有面板排完再算，两件事都依赖「全局页数」：
    *   1) repeat='each' 的元素（模板里显式放的页码）要拿到全局总页数
-   *   2) 面板级自动页码（旧引擎每页右下角一个 span）要按 paperNumberContinue
+   *   2) 面板级自动页码（参照实现每页右下角一个 span）要按 paperNumberContinue
    *      决定是跨面板续编还是每个面板重新从 1 开始
    */
   const totalPages = pages.length;
@@ -562,7 +562,7 @@ export async function layoutTemplate(
       paperNumberContinue?: boolean;
       paperNumberFormat?: string;
     };
-    // 旧引擎 PrintTemplate 的默认值是 true：多面板时页码跨面板连续
+    // 参照实现 PrintTemplate 的默认值是 true：多面板时页码跨面板连续
     const cont = panel.paperNumberContinue !== false;
     pg.pageNumber = cont ? pg.index + 1 : pg.index - (panelFirstPage.get(pg.panelIndex) ?? 0) + 1;
     pg.totalPages = cont ? totalPages : (panelPages.get(pg.panelIndex) ?? 1);
@@ -597,7 +597,7 @@ export async function layoutTemplate(
   }
 
   /**
-   * 面板级自动页码：旧引擎每页右下角输出一个 `<span class="hiprint-paperNumber">`，
+   * 面板级自动页码：参照实现每页右下角输出一个 `<span class="hiprint-paperNumber">`，
    * 不是模板元素。放在最后追加，这样模板里显式放的页码元素仍排在前面。
    */
   for (const pg of pages) {
@@ -609,9 +609,9 @@ export async function layoutTemplate(
     };
     if (panel.paperNumberDisabled) continue;
     /**
-     * 0 在旧引擎里等于「未设置」，不是「放在左上角」。
+     * 0 在参照实现里等于「未设置」，不是「放在左上角」。
      *
-     * 旧引擎构造时写的是 `this.paperNumberLeft = a || parseInt(this.width - 30)`，
+     * 参照实现构造时写的是 `this.paperNumberLeft = a || parseInt(this.width - 30)`，
      * `a` 为 0 时走默认值（右下角）；保存出来的模板里常见 `paperNumberLeft: 0`。
      * 这里必须按同样的真值判断，否则页码会跑到页面左上角（渲染层比对就是这么发现的）。
      */
@@ -634,7 +634,7 @@ export async function layoutTemplate(
 
 /** 盒样式与换行模式（空值不写，避免污染 DOM）；设计器与打印共用同一套 */
 /**
- * 「显示规则 / 隐藏规则」判定 —— 旧引擎 `BasePrintElement.prototype.showInPage` 的逐行移植。
+ * 「显示规则 / 隐藏规则」判定 —— 参照实现 `BasePrintElement.prototype.showInPage` 的逐行移植。
  *
  * 语义（`pageIndex` 从 0 起）：
  *   showInPage = 'none'   → 始终隐藏
@@ -675,7 +675,7 @@ export function elementBoxStyleOf(
   /**
    * 字体写在**元素外框**上，而不是元素内部的根节点。
    *
-   * 旧引擎的 `fontFamily.css()` 无值时写 `inherit`（注释：「从父元素继承字体,
+   * 参照实现的 `fontFamily.css()` 无值时写 `inherit`（注释：「从父元素继承字体,
    * 否则模板字体无效」），有值时写元素自己的字体。放在外框上的好处是元素内部的
    * 表格 td / 长文本行 / 条码明文全都自动继承，不用每个元素各自拼一遍。
    */
@@ -705,7 +705,7 @@ function buildCtx(
 ): RenderContext {
   const ownFont = typeof el.options.fontFamily === 'string' ? el.options.fontFamily.trim() : '';
   /**
-   * 字体沿用旧引擎的两级规则：
+   * 字体沿用参照实现的两级规则：
    *   元素设了 → 用它
    *   元素没设 → `inherit`，实际生效的是面板字体（页容器上的 font-family）
    *

@@ -145,8 +145,8 @@ export class SetPanelOptionsCommand implements Command {
 }
 
 /**
- * 模板级开关 willOutOfBounds（原版构造参数）：默认 true 允许越界。
- * 与旧引擎一致它是模板实例配置，不写进 toJSON 导出的模板 JSON。
+ * 模板级开关 willOutOfBounds（原始版构造参数）：默认 true 允许越界。
+ * 与参照实现一致它是模板实例配置，不写进 toJSON 导出的模板 JSON。
  */
 export class SetWillOutOfBoundsCommand implements Command {
   readonly label = '修改越界设置';
@@ -482,13 +482,13 @@ export class SetPaperCommand implements Command {
 }
 
 /**
- * 旋转纸张 90°：对齐旧引擎 `hiprint.PrintPanel.prototype.rotatePaper`——
+ * 旋转纸张 90°：对齐参照实现 `hiprint.PrintPanel.prototype.rotatePaper`——
  * 只交换宽高 + 切换 panel.rotate 标志，**元素坐标完全不动**。
  *
- * 旧引擎实现：
+ * 参照实现实现：
  *   rotatePaper(){ this.rotate=!this.rotate; this.resize(paperType, height, width, rotate) }
  *   resize(t,e,i,n){ this.width=e; this.height=i; this.rotate=n; designPaper.resize(e,i) }
- * 原版打印/PDF 并不消费 rotate 字段：它只随模板 JSON 透传，元素坐标始终不变。
+ * 原始版打印/PDF 并不消费 rotate 字段：它只随模板 JSON 透传，元素坐标始终不变。
  * 所以这里也不做几何映射或额外旋转，避免「旋转后文字竖排/元素错位」。
  */
 export class RotatePaperCommand implements Command {

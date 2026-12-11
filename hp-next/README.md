@@ -1,6 +1,6 @@
 # hp-next
 
-hiprint 重写工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）+ M2（13 类元素 + 设计器）已完成**；
+全新开发的打印模板设计器工程。当前进度：**S（黄金样本库）+ M0（契约验证）+ M1（布局分页内核）+ M2（13 类元素 + 设计器）已完成**；
 M2 收尾中（属性面板的保存前校验、设计器开关）；M4 矢量 PDF 已完成（默认内嵌字形、静默下载），代码型属性未做。
 
 ## 提交前必跑
@@ -16,21 +16,21 @@ vitest 会**静默漏跑整个测试文件**、仍然报「全绿」。串行跑
 
 判据是「同一份输入、两套代码当场各算一遍」：
 
-- `golden:check`（默认）—— 同一次运行里，**旧引擎和新引擎都在同一块无头 Chrome 里现跑**，
+- `golden:check`（默认）—— 同一次运行里，**参照实现和 hp-next 引擎都在同一块无头 Chrome 里现跑**，
   两者吃同一份 `fixtures/templates/*.json`，比几何 + 比页数。换机器、换时间都不改变结论。
 - `golden:check:offline` —— 没有 Chrome 时的兜底：改读 `fixtures/golden/<id>/full.html`。
   这个模式的参照物是「某台机器某一天生成的文件」，一旦那份文件也是本工程自己生成的，
-  一致率天然 100%，校验直接失效 —— 所以它不是默认路径（它也不校验页数：没有 DOM 时新引擎只能估算行高）。
+  一致率天然 100%，校验直接失效 —— 所以它不是默认路径（它也不校验页数：没有 DOM 时 hp-next 引擎只能估算行高）。
 
-**为什么新引擎必须也进浏览器**：判据里包含「测量维度」本身。旧引擎的表格行高是真实 DOM 量出来的；
-新引擎若在 Node 里按字符估算，两边比的就不只是代码，还夹着「估算模型 vs 真实排版」——
-同一台机器上会稳定地旧 4 页 / 新 3 页，看起来像分页算法不对，其实只是量法不同。
+**为什么 hp-next 引擎必须也进浏览器**：判据里包含「测量维度」本身。参照实现的表格行高是真实 DOM 量出来的；
+hp-next 引擎若在 Node 里按字符估算，两边比的就不只是代码，还夹着「估算模型 vs 真实排版」——
+同一台机器上会稳定地参照 4 页 / 本工程 3 页，看起来像分页算法不对，其实只是量法不同。
 放进同一块 Chrome 后，字体、px→pt 换算、排版引擎全都相同，页数与坐标才只反映代码差异。
 
 因此 `fixtures/golden/` 里的 `full.html` 是**缓存，不是判据**：过期、或在别的机器（别的字体）上生成，
 都不影响一致性结论，只在人工对照时有用。
 
-### 一次性准备旧引擎（LGPL，不入库）
+### 一次性准备参照实现（LGPL，不入库）
 
 ```bash
 git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
@@ -38,7 +38,7 @@ cd ../hiprint-src && npm install --omit=dev
 cd - && npm run golden:bundle    # -> tools/golden/vendor/hiprint.legacy.js
 ```
 
-`golden:bundle` 会按需自动执行（产物缺失时）；新引擎的浏览器包 `vendor/hp.golden.js` 同样按需构建
+`golden:bundle` 会按需自动执行（产物缺失时）；hp-next 引擎的浏览器包 `vendor/hp.golden.js` 同样按需构建
 （源码改过会自动重建）。Chrome 由 `CHROME_PATH` 指定，未设置时按平台猜常见路径。
 所有基于 `puppeteer-core` 的脚本统一走 `tools/chrome-path.mjs` 的 `findChrome()`，Windows / macOS / Linux 均可自动探测，
 个别环境可显式指定：`CHROME_PATH="/path/to/chrome" node tools/designer-layout.mjs`。
@@ -59,7 +59,7 @@ npm run golden:diff -- --diff-png       # 顺带把差异图写到 .tmp/golden-d
 npm run golden:diff -- --no-visual      # 只比几何，跳过截图（快一半）
 npm test                 # 283 个单测（纯 Node 环境，9 个文件）
 npm run dev              # http://localhost:5178/ 导航首页（见下）
-npm run compare          # 设计器对比工作台：新版 vs 旧版，同步切换测试数据（见下）
+npm run compare          # 设计器对比工作台：本工程 vs 参照实现，同步切换测试数据（见下）
 ```
 
 ## 入口导航页
@@ -69,9 +69,9 @@ npm run compare          # 设计器对比工作台：新版 vs 旧版，同步�
 | 入口 | 路径 | 说明 |
 | --- | --- | --- |
 | playground | `/playground.html` | 切 fixture / 渲染 / 打印 / 光栅或矢量 PDF / 注入印章组件 |
-| 新版设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现 |
-| 对比工作台 | `/compare/index.html?fixture=<id>` | 新旧设计器并排对比 |
-| 旧版设计器 | `/compare/legacy-designer.html?fixture=<id>` | hiprint 0.0.62 官方 UMD |
+| 设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现 |
+| 对比工作台 | `/compare/index.html?fixture=<id>` | 两套设计器并排对比 |
+| 参照设计器 | `/compare/legacy-designer.html?fixture=<id>` | 离线参照实现（0.0.62 UMD） |
 | 使用指南 | `/docs/usage.html` | 面向使用者：渲染 / 打印 / 设计模板 / 导出 PDF |
 | 开发上手 | `/docs/development.html` | 面向开发者：架构 / 新增元素 / 验证 / 部署 |
 
@@ -83,7 +83,7 @@ npm run compare          # 设计器对比工作台：新版 vs 旧版，同步�
 
 ## 设计器对比工作台（`npm run compare`）
 
-一条命令把**新版设计器**和**旧版设计器**并排拉起来，用同一份测试数据肉眼对比。
+一条命令把**设计器**和**参照设计器**并排拉起来，用同一份测试数据肉眼对比。
 
 ```bash
 npm run compare
@@ -94,19 +94,19 @@ npm run compare
 
 页面结构：
 
-- **顶部**：测试数据下拉（22 份 fixture）、上/下一个、布局切换（并排 / 仅新版 / 仅旧版）、
-  「单独打开新版 / 旧版」链接；切换下拉时两个设计器**同时整页重载**到同一模板。
-- **左栏**：新版设计器 `/designer.html?fixture=<id>` —— Vite 编译的 ESM，`@hp/designer`。
-- **右栏**：旧版设计器 `/compare/legacy-designer.html?fixture=<id>` —— 真正的旧引擎，
-  不是截图、不是模拟：官方 UMD 构建 `vue-plugin-hiprint@0.0.62` + 其全部运行时依赖，
-  走 `hiprint.PrintTemplate().design()`，有组件库、拖拽、标尺、属性面板。
+- **顶部**：测试数据下拉（22 份 fixture）、上/下一个、布局切换（并排 / 仅 hp-next / 仅参照版）、
+  「单独打开 hp-next / 参照版」链接；切换下拉时两个设计器**同时整页重载**到同一模板。
+- **左栏**：设计器 `/designer.html?fixture=<id>` —— Vite 编译的 ESM，`@hp/designer`。
+- **右栏**：参照设计器 `/compare/legacy-designer.html?fixture=<id>` —— 真正的参照实现，
+  不是截图、不是模拟：离线内置的 UMD 构建（0.0.62）+ 其全部运行时依赖，
+  走 `PrintTemplate().design()`，有组件库、拖拽、标尺、属性面板。
 
-两个设计器放在**不同 iframe**（同源），因此旧引擎写入的 `window.$` / `window.jQuery` /
-`window.hiprint` 和新版互不污染，CSS 也天然隔离。顶部状态灯显示各自的加载/就绪状态。
+两个设计器放在**不同 iframe**（同源），因此参照实现写入的 `window.$` / `window.jQuery` /
+`window.hiprint` 和 hp-next 互不污染，CSS 也天然隔离。顶部状态灯显示各自的加载/就绪状态。
 
 `?fixture=<id>` 是可分享的入口：两个设计器和对比页都认这个参数，刷新后停在同一模板。
 
-### 旧版设计器的资源来源（都离线内置，无需互联网）
+### 参照设计器的资源来源（都离线内置，无需互联网）
 
 | 资源 | 位置 | 说明 |
 | --- | --- | --- |
@@ -120,15 +120,15 @@ npm run compare
 1. 必须用**官方 UMD 构建** `vue-plugin-hiprint.js`，不能用 `golden/vendor/hiprint.legacy.js`——
    后者是 esbuild 为渲染裁剪过的 IIFE，拖拽插件 `$.fn.hidraggable` 没挂到全局，`design()` 会崩。
 2. 必须配 **jQuery 3.x**（这里用 3.8.0），不能用仓库 root 的 jQuery 4.x——
-   jQuery 4 移除了 `$.trim()`，旧引擎 `hiprintparser.parseOptions` 会报 `c.trim is not a function`。
+   jQuery 4 移除了 `$.trim()`，参照实现 `hiprintparser.parseOptions` 会报 `c.trim is not a function`。
 
 相关文件：
 
 ```
 compare/
   index.html                 对比工作台（下拉同步 / 布局切换 / 单独打开）
-  legacy-designer.html       旧版设计器宿主页（UMD 初始化 + 组件库 + design()）
-  legacy/{vendor,css,fonts}/ 旧引擎离线资源
+  legacy-designer.html       参照设计器宿主页（UMD 初始化 + 组件库 + design()）
+  legacy/{vendor,css,fonts}/ 参照实现离线资源
 tools/
   compare-serve.mjs          一键启动（Vite createServer，同源服务新旧两版）
   compare-index.mjs          生成 fixtures/templates/_all.json
@@ -139,33 +139,33 @@ tools/
 ```
 index.html         入口导航页（根路径 /）
 playground.html    playground 渲染页
-designer.html      新版设计器宿主页
+designer.html      设计器宿主页
 packages/
   core/         单位 · 模板模型 · defineElement · CodeRunner · measure · paginate · layout
   elements/     text / seal / longText / table / pageNumber / image / line / rect / oval / html
   render-html/  pages -> HTML · iframe 打印
   playground/   切 fixture / 渲染 / 打印 / 注入印章组件
 fixtures/
-  templates/    22 份输入（15 个官方 demo + all-elements + 6 份模拟业务样本；two-tables 用到了旧引擎不支持的 pageNumber）
-  golden/       旧引擎缓存快照（full.html / meta.json / 截图），非判据
+  templates/    22 份输入（15 个官方 demo + all-elements + 6 份模拟业务样本；two-tables 用到了参照实现不支持的 pageNumber）
+  golden/       参照实现缓存快照（full.html / meta.json / 截图），非判据
 tools/
   extract-fixtures.mjs
-  golden/build-legacy.mjs   旧引擎源码 -> vendor/hiprint.legacy.js
-  golden/build-new.mjs      新引擎 -> vendor/hp.golden.js（同一块浏览器里跑）
-  golden/golden-entry.ts    新引擎的浏览器入口（CanvasMeasurer + DomHtmlMeasurer）
+  golden/build-legacy.mjs   参照实现源码 -> vendor/hiprint.legacy.js
+  golden/build-new.mjs      hp-next 引擎 -> vendor/hp.golden.js（同一块浏览器里跑）
+  golden/golden-entry.ts    hp-next 引擎的浏览器入口（CanvasMeasurer + DomHtmlMeasurer）
   golden/legacy-runner.mjs  同机双跑：起服务 + 无头 Chrome，同时供给两个引擎
   golden/visual-diff.mjs    渲染层比对：逐页文本字符集合 + 逐页像素
   golden/visual-known.mjs   渲染层已知差异登记表（每条必须写 why）
   golden/diff.mts           几何 + 页数 + 渲染层（默认 --live，--from-snapshot 离线）
   golden/snapshot.mjs       生成缓存快照
   golden/mk-business.mjs    生成 6 份模拟业务模板（见「模拟业务样本」）
-  golden/_coverage.mjs      诊断：旧引擎声明过的属性里，哪些样本从没用过
+  golden/_coverage.mjs      诊断：参照实现声明过的属性里，哪些样本从没用过
   props/catalog.mts         递归 schema -> 属性清单（每个元素 × 每个可改属性）
   props/audit.mts           静态审计：面板能改、渲染源码从不读的「死属性」
   props/matrix.mts          逐属性扰动 + 真实 DOM/计算样式/截图比对（见「属性矩阵」）
   compare-serve.mjs         一键启动设计器对比工作台（见上）
   compare-index.mjs         生成对比页共享的测试数据索引 _all.json
-compare/                    设计器对比工作台（新版 ESM vs 旧版 UMD，iframe 并排）
+compare/                    设计器对比工作台（本工程 ESM vs 参照 UMD，iframe 并排）
   index.html / legacy-designer.html / legacy/（离线资源）
 ```
 
@@ -173,8 +173,8 @@ compare/                    设计器对比工作台（新版 ESM vs 旧版 UMD�
 
 真的存量模板在内网、导不出来。所以 S1 改成**按证据模拟**，每个样本都必须同时满足两条：
 
-1. **对着一条旧引擎 CHANGELOG 里的真实 bug**（1756 行的 CHANGELOG 就是需求清单）；
-2. **对着一个历史样本从未覆盖的属性**——由 `_coverage.mjs` 算出来：旧引擎 `hiprint.config.js`
+1. **对着一条参照实现 CHANGELOG 里的真实 bug**（1756 行的 CHANGELOG 就是需求清单）；
+2. **对着一个历史样本从未覆盖的属性**——由 `_coverage.mjs` 算出来：参照实现 `hiprint.config.js`
    一共声明 119 个属性，17 份官方样本只用到 69 个，**50 个一次都没出现过**
    （`columns` 二维表头 0 次、`maxRows`、`autoCompletion`、五个 `tableSummary*` 子属性、
    三态页脚、`gridColumnsDirection`、`leftOffset`…）。
@@ -200,9 +200,9 @@ node tools/golden/mk-business.mjs      # 重新生成 fixtures/templates/biz-*.j
 
 ## 几何一致率（`npm run golden:diff`）
 
-偏差分三类严格统计：**坐标误差**（新引擎自己的问题，必须为 0）、**阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）、**有意修正**（旧引擎缺陷，明确不复刻；每项必须写清「为什么旧的是错的」，且只允许命中单个字段，避免用它掩盖整块错位）。
+偏差分三类严格统计：**坐标误差**（hp-next 引擎自己的问题，必须为 0）、**阻塞偏差**（上游依赖了未实现的代码型属性，高度天然对不上，单列不计入）、**有意修正**（参照实现缺陷，明确不复刻；每项必须写清「为什么参照实现的是错的」，且只允许命中单个字段，避免用它掩盖整块错位）。
 
-当前（`--live` 同机双跑，旧引擎 vue-plugin-hiprint 0.0.62）：**可测样本 100.0%，可比 93 个元素，坐标误差 0，
+当前（`--live` 同机双跑，离线参照实现）：**可测样本 100.0%，可比 93 个元素，坐标误差 0，
 分页一致率 100%（21/21 个样本页数完全相同）**。
 
 | 样本 | 可比较 | 坐标误差 | 阻塞偏差 | 一致率 | 页数 | 文字差页 | 像素差 | 备注 |
@@ -219,24 +219,24 @@ node tools/golden/mk-business.mjs      # 重新生成 fixtures/templates/biz-*.j
 | deco-demo | 4 | 0 | 0 | **100%** | 1/1 | 0 | 3.40% | — |
 | grid-demo / group-demo | 1 / 1 | 0 | 0 | **100%** | 1/1 | 0 | 1.68% / 6.00% | — |
 | template1 | 20 | 0 | 0 | **100%** | 3/3 | 3 | 11.64% | 跨页表格 + 跨页长文本 |
-| template2 | 0 | 0 | 0 | n/a（全为表格） | 1/1 | 0 | 32.16% | 20 行条码表，行高 53.33px（旧 53.31px） |
+| template2 | 0 | 0 | 0 | n/a（全为表格） | 1/1 | 0 | 32.16% | 20 行条码表，行高 53.33px（参照 53.31px） |
 | template4 | 4 | 0 | 2 | **100%** | 1/1 | 0 | 6.51% | 高度阻塞于 `renderFormatter`（Node 侧无量测） |
 | template5 | 3 | 0 | 0 | **100%** | 1/1 | 0 | 2.02% | — |
 | template7 | 0 | 0 | 0 | n/a（全为表格） | 8/8 | 0 | 4.39% | 每页 35 行，文字差异 0 页 |
 | template3/6/8 | 0 | 0 | 0 | n/a | 1/1 | 0 | 3.68 / 0.19 / 5.70% | — |
-| two-tables | — | — | — | 旧引擎无法渲染 | — | — | — | `pageNumber` 元素不在旧引擎类型派发里（已在 `LEGACY_UNSUPPORTED` 声明） |
+| two-tables | — | — | — | 参照实现无法渲染 | — | — | — | `pageNumber` 元素不在参照实现类型派发里（已在 `LEGACY_UNSUPPORTED` 声明） |
 
 `fixed: true` 的元素几何误差完全为 0，说明 mm/pt 换算精确。
 
 ### 分页一致率与 G1 决策门
 
 G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已收紧为硬指标（`--live` 下页数不同即退出码 1）。
-收紧的理由很实际：故意把实测行高丢掉、退回估算后，只有 `template7` 一个样本变成旧 9 / 新 8，
+收紧的理由很实际：故意把实测行高丢掉、退回估算后，只有 `template7` 一个样本变成参照 9 / 本工程 8，
 一致率 93.3% —— **按 90% 的门这道回归会被放过**。
 
 #### 先定一件事：判据跑在哪个媒体下
 
-旧引擎的 `print-lock.css` 是 `<link media="print">`，**screen 下一条都不生效**：
+参照实现的 `print-lock.css` 是 `<link media="print">`，**screen 下一条都不生效**：
 表格继承 `body` 的 16px（= 12pt）、`td` padding 1px、行高由字体（normal）决定。
 打印时整套才生效：
 
@@ -248,18 +248,18 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
 .hiprint-printElement-tableTarget td { height: 18pt }
 ```
 
-也就是说旧引擎「屏幕上看到的」和「纸上打出来的」是两套排版。之前判据在 **screen** 下跑，
+也就是说参照实现「屏幕上看到的」和「纸上打出来的」是两套排版。之前判据在 **screen** 下跑，
 分页一致率 100% 是真的，但它对齐的是**草稿**：纸上每页其实少放一行。
 
-现在整个会话（旧引擎求 HTML、新引擎测量、逐页截图）统一跑在 **print** 下，新引擎的默认值
+现在整个会话（参照实现求 HTML、hp-next 引擎测量、逐页截图）统一跑在 **print** 下，hp-next 引擎的默认值
 也按纸面重定 —— 9pt 字号、9.75pt 行高、左右 4pt / 上下 0pt 内边距、每行最小高 18pt。
 直接收益：
 
 | 样本 | 切 print 前 | 切 print + 重定默认值后 |
 |---|---|---|
-| template1 | 旧 4 页 / 新 3 页 | 旧 3 / 新 3，文字差异 4 页 → 3 页 |
-| template7 | 旧 9 页 / 新 8 页 | 旧 8 / 新 8，文字差异 9 页 → 0 页 |
-| template2 | 每行高 30pt（旧 40pt） | 每行高 53.33px（旧 53.31px） |
+| template1 | 参照 4 页 / 本工程 3 页 | 参照 3 / 本工程 3，文字差异 4 页 → 3 页 |
+| template7 | 参照 9 页 / 本工程 8 页 | 参照 8 / 本工程 8，文字差异 9 页 → 0 页 |
+| template2 | 每行高 30pt（参照 40pt） | 每行高 53.33px（参照 53.31px） |
 
 #### 统一测量维度挖出的四个真问题（都不是分页算法）
 
@@ -270,7 +270,7 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
    注意不能给一个「剥掉 height 的版本」去量：`height:100%` 一类的内容会塌成一行，量出个假值。
 2. **行高不能靠「量自然行高」**。`line-height: normal` 对 9pt 量出 12.8pt，而 print-lock.css 显式写了
    9.75pt —— 差 3pt/行。现在统一用 `LINE_RATIO = 9.75 / 9`，测量盒与真实单元格同一个口径。
-3. **字号默认值必须按纸面取 9pt**。这是最容易搞反的一条：旧引擎 screen 下继承 12pt、
+3. **字号默认值必须按纸面取 9pt**。这是最容易搞反的一条：参照实现 screen 下继承 12pt、
    print 下 9pt，我们早期照 screen 取了 12pt（长文本一度还是 9pt，后来改成 12pt），
    于是「屏幕对得上、纸面每页少一行」。现在表格 / 文本 / 长文本一律 9pt。
 4. **测量盒自己的行高比例也是硬编码**。`DomHtmlMeasurer.height()` 里写死 `fontSize × 1.35`
@@ -292,12 +292,12 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
 
 实现上有四个坑，都是实测踩出来的：
 
-1. **整个会话必须跑在 `print` 媒体下**。旧引擎的 `print-lock.css` 是 `media="print"` 的，
+1. **整个会话必须跑在 `print` 媒体下**。参照实现的 `print-lock.css` 是 `media="print"` 的，
    screen 下不生效，截出来是一堆无样式的裸 div，几何/页数也跟着按 12pt 算 ——
    那不是用户看到的纸面。媒体类型是全局状态，所以不在每个函数里临时切换，而是在
    `openLegacy()` 里一次性定死，`shootPages` 的 `finally` 也还原成 `print`（实测切回
-   screen 会让下一个样本从 4/4 变旧 3 / 新 4）。
-2. **按页截图，不按整篇**。新引擎 `.hp-page` 有 `margin-bottom:12px` 的预览留缝，
+   screen 会让下一个样本从 4/4 变参照 3 / 本工程 4）。
+2. **按页截图，不按整篇**。hp-next 引擎 `.hp-page` 有 `margin-bottom:12px` 的预览留缝，
    整篇截图会让第二页起整体下移，差异率被这种容器习惯污染成 18%。
 3. **文本按字符集合比，不按行/不按顺序**。换行位置由字体度量决定，两套实现差 0.1pt 就换行不同：
    按行比，878 段的样本能报出 1017 处「差异」，全是假的；按拼接顺序比，一个单元格换行变了
@@ -306,7 +306,7 @@ G1 门的口径是「分页一致率 > 90%」，现在做到 **100%**，且已�
    由像素层度量。
 
 上限不写死在代码里，而是**逐样本登记**在 `tools/golden/visual-known.mjs`（含 `why`）：
-当前实现与旧引擎在若干处确知不同（见下表），一律当失败只会让闸门失去意义；
+当前实现与参照实现在若干处确知不同（见下表），一律当失败只会让闸门失去意义；
 登记后闸门只对**新样本**和**超出登记的样本**报警。未登记的样本默认上限是 2% 像素 + 0 页文字差异。
 上限取「本轮实测 + 1.5 个百分点」，**实测下降就要跟着收紧**，否则闸门会慢慢失效。
 
@@ -321,15 +321,15 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 
 | 现象 | 性质 |
 |---|---|
-| 页码 `paperNumberLeft: 0` 被当成「放左上角」 | **新引擎 bug，已修** —— 旧引擎写的是 `a \|\| 默认值`，0 表示未设置 |
-| 表格每页比旧引擎少放一行（template1 旧 4 / 新 3、template7 旧 9 / 新 8） | **已修** —— 判据切到 print + 默认值按纸面重定（9pt / 9.75pt / 行高 18pt） |
-| `tableHeaderRepeat: "none"` 被当成「默认」→ 多渲染一行 18pt 表头 | **新引擎 bug，已修** —— 旧引擎 `'none'` = 有数据就完全不显示表头 |
-| 条码列行高 30pt，旧引擎是 40pt（`margin: 5pt` 上下没算） | **已修** —— 每行矮 10pt，template2 的 20 行就整体上移 200pt |
-| 图片无 `src` 时渲染「无图片」占位符，旧引擎是破图图标 | 行为差异，未修 |
+| 页码 `paperNumberLeft: 0` 被当成「放左上角」 | **hp-next 引擎 bug，已修** —— 参照实现写的是 `a \|\| 默认值`，0 表示未设置 |
+| 表格每页比参照实现少放一行（template1 参照 4 / 本工程 3、template7 参照 9 / 本工程 8） | **已修** —— 判据切到 print + 默认值按纸面重定（9pt / 9.75pt / 行高 18pt） |
+| `tableHeaderRepeat: "none"` 被当成「默认」→ 多渲染一行 18pt 表头 | **hp-next 引擎 bug，已修** —— 参照实现 `'none'` = 有数据就完全不显示表头 |
+| 条码列行高 30pt，参照实现是 40pt（`margin: 5pt` 上下没算） | **已修** —— 每行矮 10pt，template2 的 20 行就整体上移 200pt |
+| 图片无 `src` 时渲染「无图片」占位符，参照实现是破图图标 | 行为差异，未修 |
 | 长文本/文本的「标题：」前缀（含 `printElementType.title` 兜底） | **已修** —— 6 份模拟样本全部命中 |
-| 声明了 `tableBodyRowHeight` 时行高被单元格内容顶高 | **已修** —— 旧引擎是填完后强写 td 高度 |
-| 条码明文的 DOM 形态（旧引擎画成路径、我们用 `<text>`） | 有意保留：观感一致，可选中/可检索 |
-| 超高单行：旧引擎整行丢弃，新引擎保留并溢出裁切 | 旧引擎丢数据，倾向保留新实现 |
+| 声明了 `tableBodyRowHeight` 时行高被单元格内容顶高 | **已修** —— 参照实现是填完后强写 td 高度 |
+| 条码明文的 DOM 形态（参照实现画成路径、我们用 `<text>`） | 有意保留：观感一致，可选中/可检索 |
+| 超高单行：参照实现整行丢弃，hp-next 引擎保留并溢出裁切 | 参照实现丢数据，倾向保留新实现 |
 | 元素标题前缀（`1 text 文本：…`）、列标题被渲染成可见文字 | 行为差异，未修 |
 | 条码图案本身（条宽取整、码值文字位置） | 渲染库差异，未修 —— template2 剩余 32% 像素差全在这里 |
 
@@ -343,17 +343,17 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 | 代码型属性 | ✅ `new Function` + 源码级缓存；错误定位到 `元素key.prop`，不静默 |
 | 文本跨页 | ✅ 折行交给 measurer，切页为纯函数 `paginateLines` |
 | 表格分页 | ✅ 两阶段（测量 → `distributeHeights`），表头按页重复，行不丢 |
-| 自动高度补偿 | ✅ 静态元素累加「实际−声明」高度差；**不做重叠避让**（旧引擎允许文字叠在图片/线条上） |
-| 续页从页眉开始 | ✅ 跨页元素的续段从 `paperHeader` 起排，首页从声明 top 起排（旧引擎实测 template1 表格第 2 页 top=49.5） |
+| 自动高度补偿 | ✅ 静态元素累加「实际−声明」高度差；**不做重叠避让**（参照实现允许文字叠在图片/线条上） |
+| 续页从页眉开始 | ✅ 跨页元素的续段从 `paperHeader` 起排，首页从声明 top 起排（参照实现实测 template1 表格第 2 页 top=49.5） |
 | 元素分区 | ✅ `header`（页眉带）/`footer`（页脚带）/`fixed`/`each`（页码）/`body`（正文流），按几何与 `fixed` 判定 |
 | 跨页元素之后的锚定 | ✅ 后续整块贴住它末页的下沿（template1 实测 +69.25 = 424.25 − 355） |
 | 表格行高对齐 | ✅ 显式 `line-height` + 亚像素余量，实测「声明 722pt / 实际 721.99pt」，末行不再出血 |
-| 自动序号列 | ✅ **仅第一列**且无 `field` 时填行号，跨页连续（template3 的「备注」列同样无 field，旧引擎留空 —— 已按实测对齐） |
+| 自动序号列 | ✅ **仅第一列**且无 `field` 时填行号，跨页连续（template3 的「备注」列同样无 field，参照实现留空 —— 已按实测对齐） |
 | 多行表头 | ✅ 二维 `columns` 渲染多行 `thead`，支持 colspan/rowspan，数据列取最后一行 |
 | `renderFormatter` | ✅ 列级自定义 HTML，走 `ctx.compile`（预取阶段已编译），高度用 `DomHtmlMeasurer` 量 |
 | `rowsColumnsMerge` | ✅ `(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]`，0 = 被合并 |
 | 合并块分页 | ✅ 块原子不拆页；块高于一页时降级按行切，并在页边界截断 rowspan + 补续接单元格 |
-| 旧模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
+| 存量模板行高选项 | ✅ `tableBodyRowHeight` / `tableHeaderRowHeight` 作为最小行高生效 |
 | 列级代码属性 | ✅ `formatter2`（改值）、`styler2`（单元格样式）、`stylerHeader`（表头样式）、`rowStyler`（行样式） |
 | 表格汇总行 | ✅ `tableSummary`（count/sum/avg/min/max/text）、`tableSummaryTitle`、`tableSummaryNumFormat`、`tableSummaryFormatter` |
 | 表尾三态 | ✅ `tableFooterRepeat`：`'no'` 不出 / `'last'` 仅末页且统计全量 / 默认每页小计 |
@@ -369,7 +369,7 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 | 打印 | ✅ iframe 独立文档 |
 | 元素覆盖 | 13/13（`text` / `image` / `longText` / `html` / `table` / `seal` / `pageNumber` / `hline` / `vline` / `rect` / `oval` / `barcode` / `qrcode`） |
 
-## 反推出的旧引擎行为（已实测确认）
+## 反推出的参照实现行为（已实测确认）
 
 1. **`fixed: true` = 绝对定位**；否则元素参与纵向「自动高度补偿」：
    `y = 声明 top + Σ(前序自动高度元素的 实际-声明 高度差)`。
@@ -381,11 +381,11 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
    所以 `WorkerRunner` 不能做默认档，默认必须是 `InlineRunner`。据此 `WorkerRunner` 已确定不做（PLAN C2 已裁），
    `CodeRunner` 只保留 `InlineRunner` 一档实现。
 
-## 属性面板：控件形态与旧版对齐
+## 属性面板：控件形态与参照实现对齐
 
-旧引擎的数值型属性几乎都是**固定档位下拉**（`<select>`），新引擎早期一律用自由
-`number` 输入框，配置手感差异很大（最典型：字号旧版是 6pt/6.75pt/…/21.75pt 的下拉，
-新版是一个可任意输入的框）。现已把这类属性统一改成与旧版一致的下拉：
+参照实现的数值型属性几乎都是**固定档位下拉**（`<select>`），hp-next 引擎早期一律用自由
+`number` 输入框，配置手感差异很大（最典型：字号参照版是 6pt/6.75pt/…/21.75pt 的下拉，
+hp-next是一个可任意输入的框）。现已把这类属性统一改成与参照实现一致的下拉：
 
 | 属性 | 控件 | 档位 |
 | --- | --- | --- |
@@ -397,37 +397,37 @@ HP_TEXT_CHARS=400 npx vite-node tools/golden/diff.mts --only=biz-waybill # 多�
 | `tableHeaderBorder` / `tableBodyRowBorder` / `tableFooterBorder` | select | 默认 + 8 档边框枚举 |
 | `tableHeaderCellBorder` / `tableBodyCellBorder` / `tableFooterCellBorder` | select | 默认 + 有/无边框 |
 
-档位集中定义在 `packages/elements/src/legacy-controls.ts`，逐字抄自旧引擎各 optionItem
+档位集中定义在 `packages/elements/src/legacy-controls.ts`，逐字抄自参照实现各 optionItem
 的 `createTarget`，是唯一的档位事实来源。涉及 text / longText / barcode / qrcode /
 pageNumber / table 六种元素。
 
 **选项内容对齐**（控件形态对齐后的第二轮）：不止控件类型，`select` 的**选项值/标签**
-也逐项对齐旧版。新增的共享档位：`fontWeight` / `tableHeaderFontWeight`（默认 / 更细 /
+也逐项对齐参照实现。新增的共享档位：`fontWeight` / `tableHeaderFontWeight`（默认 / 更细 /
 粗体 / 粗体+ / 100~900，共 13 档）、`textAlign`、`barWidth`、`barTextMode`、
-`qrCodeLevel`、`fit`、`borderStyle`、`gridColumns`、`textBorder`；表格边框标签改为旧版
-的「有边框 / 无边框 / 左边框 …」；`tableFooterRepeat` 补上旧版四态（默认/不显示/每页显示/
-最后显示，`no` 档渲染本就支持，此前面板漏给）；`tableBorder` 删掉新引擎自造且渲染无效的
-`hborder`，`no-border` 改回旧版值 `noBorder`。
+`qrCodeLevel`、`fit`、`borderStyle`、`gridColumns`、`textBorder`；表格边框标签改为参照版
+的「有边框 / 无边框 / 左边框 …」；`tableFooterRepeat` 补上参照版四态（默认/不显示/每页显示/
+最后显示，`no` 档渲染本就支持，此前面板漏给）；`tableBorder` 删掉hp-next 引擎自造且渲染无效的
+`hborder`，`no-border` 改回参照版值 `noBorder`。
 
-**有意保留的选项差异**（不是遗漏，强行对齐会破坏新版）：`barcodeType` / `qrcodeType`
-支持 DataMatrix、PDF417 等旧版没有的码制；`unShowInPage` 多奇偶页；`upperCase` 多 8 档
-中文金额大写；`longTextIndent` 用「缩进两字符」语义；`rowOverflow` 是新版分页策略；
-`lineHeight` 的 13.5pt 档标签新版写「13.5pt」（旧版写成「13pt」是笔误）。
+**有意保留的选项差异**（不是遗漏，强行对齐会破坏hp-next）：`barcodeType` / `qrcodeType`
+支持 DataMatrix、PDF417 等参照版没有的码制；`unShowInPage` 多奇偶页；`upperCase` 多 8 档
+中文金额大写；`longTextIndent` 用「缩进两字符」语义；`rowOverflow` 是hp-next分页策略；
+`lineHeight` 的 13.5pt 档标签hp-next写「13.5pt」（参照版写成「13pt」是笔误）。
 
 逐项比对方式：解析两版 `select`/optionItem 的选项值集合做交叉校验。对齐前 34 项差异，
 对齐后只剩上述 7 项有意差异。
 
 配套改了 select 控件的两个边界行为（`packages/designer/src/property-panel.ts`）：
 
-- 空值项（`value=""`）提交 `undefined`，让渲染回到元素默认值 —— 对齐旧版 `getValue`。
+- 空值项（`value=""`）提交 `undefined`，让渲染回到元素默认值 —— 对齐参照实现 `getValue`。
 - 当前值不在档位里（模板手写了 `fontSize=19` 这类非档位值）时，动态插入一个
-  `N（自定义）` 选项保住原值，否则下拉会落回第一项、一改就丢 —— 对齐旧版 `setValue` 的 prepend。
+  `N（自定义）` 选项保住原值，否则下拉会落回第一项、一改就丢 —— 对齐参照实现 `setValue` 的 prepend。
 
-**有意保留的差异**（不是遗漏）：`color` 等用 color picker（比旧版 `input:text` 好用）、
+**有意保留的差异**（不是遗漏）：`color` 等用 color picker（比参照版 `input:text` 好用）、
 `field` 用 field-picker、`columns` 用专门的列编辑器；布尔项继续用 checkbox（比二态下拉直观）；
 `lHeight` / `borderRadius` 无固定档位仍用数字输入。
 
-验证：浏览器里选中 text 元素后，新版「字号」下拉的选项与旧版逐项一致（默认 + 6…21.75pt），
+验证：浏览器里选中 text 元素后，hp-next「字号」下拉的选项与参照实现逐项一致（默认 + 6…21.75pt），
 typecheck / 283 单测 / golden / 属性矩阵全部无回归。
 
 ## 图片元素：选文件 + 压缩 + 外部回填
@@ -467,19 +467,19 @@ createDesigner({
 `ctx.toDataUrl(options)` 把内置压缩暴露给外部，不必重复实现 canvas。异步回填期间若用户
 已切换选中元素，过期结果不会写回。压缩/上传失败走 `designer.onError`。
 
-对比旧引擎：旧版 `onImageChooseClick` 把控件实例交给外部、外部自己 `setValue` 回填，
-签名原始且无类型；新版把选文件留在设计器内，只把「File -> URL」这一段交给外部，
+对比参照实现：参照版 `onImageChooseClick` 把控件实例交给外部、外部自己 `setValue` 回填，
+签名原始且无类型；hp-next把选文件留在设计器内，只把「File -> URL」这一段交给外部，
 两条回填通道都类型明确、可撤销。
 
-## 设计态画布：绑定字段 / testdata 取值对齐旧版
+## 设计态画布：绑定字段 / testdata 取值对齐参照实现
 
-旧引擎 `PrintTemplate.design()` **不接收打印数据**：画布上每个元素各自 `getData()`，
+参照实现 `PrintTemplate.design()` **不接收打印数据**：画布上每个元素各自 `getData()`，
 走无参分支 `options.testData || printElementType.getData() || ''`，从不读真实 printData；
 表格单独走 `TablePrintElement.getData()`，把 `options.testData`（JSON 字符串）解析成行数组，
 缺省 `[{}]`。所以设计态看到的是「测试数据占位」，真实数据只在打印/预览时填入。
 
-新引擎入口此前把真实 `printData` 传进画布，画布上绑定字段的元素显示真实值
-（template1「姓名：黄磊」），而旧版显示「姓名：古力娜扎」，肉眼对比不一致。
+hp-next 引擎入口此前把真实 `printData` 传进画布，画布上绑定字段的元素显示真实值
+（template1「姓名：黄磊」），而参照版显示「姓名：古力娜扎」，肉眼对比不一致。
 
 改动只在设计态渲染（`packages/designer/src/render.ts` 的 `designDataOf`）：
 - 绑定 field 的元素，用**自身 testData** 覆盖该 field 的值；无 testData 写空串（同样不读真实数据）。
@@ -489,12 +489,12 @@ createDesigner({
 - **打印渲染路径（`renderTemplate` / `layout`）完全不动**，仍用真实 printData。
 
 改 testData 属性走正常写回链路（SetOptionCommand → doc.onChange → canvas.render）后画布即时反映新值，
-无需额外逻辑。真实浏览器对比 + 单测（新增 7 项）均验证：文本/表格/嵌套字段/即时更新与旧版一致，
+无需额外逻辑。真实浏览器对比 + 单测（新增 7 项）均验证：文本/表格/嵌套字段/即时更新与参照实现一致，
 真实值不再出现在设计画布。
 
 ## 设计器：表格列增删（右键菜单）
 
-入口与旧引擎一致：**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列 / 删除列」**
+入口与参照实现一致：**画布上右键表格单元格 → 「向左方插入列 / 向右方插入列 / 删除列」**
 （`hiprint.legacy.js` 的 `initContext` / `insertColumn` / `deleteColums`）。早期版本曾以"不做右键菜单"
 为由把入口放在属性面板「列」Tab 的「+ 添加列」按钮，现已推翻——右键菜单是主入口，属性面板按钮
 保留为补充入口，两者共用同一套逻辑。
@@ -503,11 +503,11 @@ createDesigner({
 属性）；右键落在数据格 `td` 上时，用鼠标 X 落在同表叶子行各 `th` 的水平范围反推列；都未命中
 （合并表头/空白）则禁用菜单项。菜单 DOM 挂 `body` 避免被画布 overflow 裁剪，点击外部或 Esc 关闭。
 
-对齐旧引擎的语义（纯函数 `insertTableColumn` / `deleteTableColumn`，`property-panel.ts` 导出）：
+对齐参照实现的语义（纯函数 `insertTableColumn` / `deleteTableColumn`，`property-panel.ts` 导出）：
 
 - **插入位置**：`side='right'` 插到第 N 列右侧（默认）、`side='left'` 插到左侧；无选中追加末尾；
-- **新列结构**：`title` / `field` 留空、`checked: true`、`width` 继承参考列（都没有则旧引擎默认 100）；
-- **删除列**：删指定叶子列，选中退到相邻列；只剩一列时拒绝（对齐旧引擎菜单禁用条件）；
+- **新列结构**：`title` / `field` 留空、`checked: true`、`width` 继承参考列（都没有则参照实现默认 100）；
+- **删除列**：删指定叶子列，选中退到相邻列；只剩一列时拒绝（对齐参照实现菜单禁用条件）；
 - **嵌套表头**：增删只作用于叶子行，外层表头（colspan/rowspan）形状不变；
 - **可撤销**：走 `SetColumnsCommand` 整体替换 `options.columns`，加完自动选中新列接着编辑。
 
@@ -517,7 +517,7 @@ createDesigner({
 
 ## 表格的默认字号与内边距（别自己编，也别忘了媒体）
 
-旧模板里**普遍不写** `fontSize` / `cellPadding`（8 个官方模板一个都没设），旧引擎靠 CSS 生效。
+存量模板里**普遍不写** `fontSize` / `cellPadding`（8 个官方模板一个都没设），参照实现靠 CSS 生效。
 但这些 CSS 挂在 `<link media="print">` 上，所以**两套值**：
 
 ```css
@@ -533,15 +533,15 @@ td   { padding: 1px }
 
 默认值取**纸面**那一套：`fontSize: 9` / `cellPadding`（未声明时上下 0、左右 4pt）/
 行高 `9 × 9.75/9 = 9.75pt` / 每行最小高 18pt。行高算出来是 `max(18, 行数 × 9.75)`，
-与旧引擎实测逐行一致（template2：旧 53.31px / 新 53.33px）。
+与参照实现实测逐行一致（template2：参照 53.31px / 本工程 53.33px）。
 
 > 教训一：我最初凭手感写了 `fontSize: 8` / `cellPadding: 2`，字小了 33%、行高只有 15.6pt，
-> 所有旧模板的表格都比原来更密。**默认值必须从旧引擎的 CSS/实测反推，不能凭手感。**
+> 所有存量模板的表格都比原来更密。**默认值必须从参照实现的 CSS/实测反推，不能凭手感。**
 >
 > 教训二（更贵）：后来按 screen 的 12pt 反推，屏幕对上了、**纸面每页少一行**。
 > 判据必须和「用户真正拿到的输出」同一个媒体，否则对齐的是一个用户看不到的状态。
 >
-> 教训三：我当时把 snapshot 里的 `papers` 字段当成了页数，误记成「旧引擎 16 页 / 37pt 行高」，
+> 教训三：我当时把 snapshot 里的 `papers` 字段当成了页数，误记成「参照实现 16 页 / 37pt 行高」，
 > 实际是 8 页 / 18pt —— 错误的结论一旦写进文档，会持续误导后续判断。
 
 ## 已知差距（都是代码型属性的锅，全部在 M4）
@@ -549,13 +549,13 @@ td   { padding: 1px }
 | 差距 | 证据 | 归属 |
 |---|---|---|
 | `renderFormatter` 的 Node 侧量测 | 已实现并可在浏览器正确量高；Node（diff 工具）没有 DOM，只能降级为单行高度，故 template4 仍标阻塞 | 需把 diff 改成浏览器侧执行 |
-| ~~新旧 JSON 转换~~ | **不需要**：旧模板 JSON 直接作为文档模型（`LegacyTemplate`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
-| ~~行高模型不同~~ | **已对齐（按纸面）**：旧引擎的默认值来自 `print-lock.css` 在 **print 媒体**下的四条声明（9pt 字号、9.75pt 行高、`padding: 0 4pt`、`td { height: 18pt }`），模板里普遍不写 `fontSize` / `cellPadding`。我们先后错过两次：默认 8pt / 2pt 是**自己编的**、默认 12pt / 0.75pt 是**照 screen 草稿反推的**。现在按纸面取 9pt，行高 `max(18, 行数 × 9.75)`，实测逐行吻合：template2 旧 53.31px / 新 53.33px、template1 旧 3 页 / 新 3 页、template7 旧 8 页 / 新 8 页且文字差异 0 页 | ✅ 已完成 |
-| ~~template2 旧引擎丢行~~ | **已不成立**：40 行数据、旧引擎 40 个 `<tr>`、页数 1/1、文字 0 页差异。早期在 screen 判据下曾看到「旧 20 行 / 新 40 行」，切到 print 并把行高按纸面重定后再也复现不出来 —— 当时是我们的行高口径不对，不是旧引擎丢行。真正会丢行的是 `tall-row`（单行高于一页，旧引擎整行丢掉） | 撤销 |
+| ~~JSON 格式转换~~ | **不需要**：存量模板 JSON 直接作为文档模型（`LegacyTemplate`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
+| ~~行高模型不同~~ | **已对齐（按纸面）**：参照实现的默认值来自 `print-lock.css` 在 **print 媒体**下的四条声明（9pt 字号、9.75pt 行高、`padding: 0 4pt`、`td { height: 18pt }`），模板里普遍不写 `fontSize` / `cellPadding`。我们先后错过两次：默认 8pt / 2pt 是**自己编的**、默认 12pt / 0.75pt 是**照 screen 草稿反推的**。现在按纸面取 9pt，行高 `max(18, 行数 × 9.75)`，实测逐行吻合：template2 参照 53.31px / 本工程 53.33px、template1 参照 3 页 / 本工程 3 页、template7 参照 8 页 / 本工程 8 页且文字差异 0 页 | ✅ 已完成 |
+| ~~template2 参照实现丢行~~ | **已不成立**：40 行数据、参照实现 40 个 `<tr>`、页数 1/1、文字 0 页差异。早期在 screen 判据下曾看到「参照 20 行 / 本工程 40 行」，切到 print 并把行高按纸面重定后再也复现不出来 —— 当时是我们的行高口径不对，不是参照实现丢行。真正会丢行的是 `tall-row`（单行高于一页，参照实现整行丢掉） | 撤销 |
 | ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
 | ~~未做像素 diff~~ | **已做**：逐页截图 + 逐页文本字符集合（`tools/golden/visual-diff.mjs`），上限逐样本登记在 `visual-known.mjs`，每条必须写 `why` | ✅ 已完成 |
-| 文字在框内的纵向基线 | 元素外框几何误差为 0，但同一条文字行的落点比旧引擎低 2~8pt（诊断项 `moved`，不计入判定）：旧引擎靠 `line-height` 撑行盒、我们靠 flex 居中，字号越大差得越多 | M3 视觉打磨 |
-| 条码明文的 DOM 形态 | 旧引擎的 bwip-js 把明文画成**路径**（DOM 里没有文字节点），我们用 `<text>`：观感一致，但文字比对会多出一份码值（biz-waybill / codes-demo / template2 的差异都含这一项） | 有意保留（可选中、可检索） |
+| 文字在框内的纵向基线 | 元素外框几何误差为 0，但同一条文字行的落点比参照实现低 2~8pt（诊断项 `moved`，不计入判定）：参照实现靠 `line-height` 撑行盒、我们靠 flex 居中，字号越大差得越多 | M3 视觉打磨 |
+| 条码明文的 DOM 形态 | 参照实现的 bwip-js 把明文画成**路径**（DOM 里没有文字节点），我们用 `<text>`：观感一致，但文字比对会多出一份码值（biz-waybill / codes-demo / template2 的差异都含这一项） | 有意保留（可选中、可检索） |
 | PDF 矢量输出 | ✅ `renderVectorPdf` / `downloadVectorPdf`：文字可选中/搜索、静默下载、默认内嵌字形子集；不重写排版，靠 DOM 抄录 | 已完成 |
 
 ## 模拟样本挖出的真 bug（7 个 bug + 2 个默认值错误）
@@ -564,19 +564,19 @@ td   { padding: 1px }
 
 | # | 现象 | 根因 | 证据 |
 |---|---|---|---|
-| 1 | `rowspan:2` 的列整列消失，挂在它上面的 `tableSummary` 一起失效 | `slots` 只取**最后一行**表头当数据列；旧引擎是「colspan 拆副本 → rowspan 往下一层原位插入 → field 自上而下继承」三步 | biz-delivery-note 表体少 3 格、整表矮 18.74pt，后面所有元素跟着差 18.74pt |
-| 2 | `rowStyler` 在旧模板里不生效、在我们这边乱生效 | 旧引擎签名是 `rowStyler(rowData, options)`，我们传了「行下标」；`o.xxx ? {...} : {}` 这类写法两边结果完全不同 | biz-inspection 整页背景差 19% 像素 |
-| 3 | 每张表比旧引擎矮一截 | tfoot 的 `<td>` 没写 `height`：旧引擎靠 `print-lock.css` 的 `td { height: 18pt }` 兜底，我们漏了这条；同时汇总行预留高度用了 `lineHeight+cellExtra`（9.75pt）而不是 18pt | 每表差 10pt，两页累计后文字整体上移 |
+| 1 | `rowspan:2` 的列整列消失，挂在它上面的 `tableSummary` 一起失效 | `slots` 只取**最后一行**表头当数据列；参照实现是「colspan 拆副本 → rowspan 往下一层原位插入 → field 自上而下继承」三步 | biz-delivery-note 表体少 3 格、整表矮 18.74pt，后面所有元素跟着差 18.74pt |
+| 2 | `rowStyler` 在存量模板里不生效、在我们这边乱生效 | 参照实现签名是 `rowStyler(rowData, options)`，我们传了「行下标」；`o.xxx ? {...} : {}` 这类写法两边结果完全不同 | biz-inspection 整页背景差 19% 像素 |
+| 3 | 每张表比参照实现矮一截 | tfoot 的 `<td>` 没写 `height`：参照实现靠 `print-lock.css` 的 `td { height: 18pt }` 兜底，我们漏了这条；同时汇总行预留高度用了 `lineHeight+cellExtra`（9.75pt）而不是 18pt | 每表差 10pt，两页累计后文字整体上移 |
 | 4 | 0 行表格不出「补空行」 | 空表分支提前 return 了只有表头的一版，`autoCompletion` / 汇总 / tfoot 全跳过 | biz-edge-dirty Δy=60.73pt |
-| 5 | 并排元素（左客户信息 / 右单号日期）把高度差串到隔壁 | 高度补偿用了一个全局 `delta`；旧引擎按「每个元素自己的声明框」算，并排时不累加 | biz-delivery-note 每次 6.75→18.74→8.19→0.74 才算干净 |
-| 6 | 纸面上丢了「长文本：」「自定义文本：」前缀 | 标题取值只读 `options.title`，旧引擎是 `options.title \|\| printElementType.title`；模板里往往只有后者 | 6 份模拟样本全部命中；官方样本只有 template1（`长文：浙江在线…`） |
-| 7 | 声明了 `tableBodyRowHeight` 的表格一页少放一行 | 旧引擎填完单元格后**强写** `td { height: Npt }`，内容再高也不撑开；我们取 `max(声明值, 内容高)`，44pt 被条码列的 50pt 顶掉 | biz-waybill：旧 5 行 / 新 4 行，页数都是 4，只有「第几行落在哪页」错 |
-| 8 | 表头底色比旧引擎浅 | 默认值 `#f5f5f5` 是猜的；`print-lock.css` 里 `thead { background: #e8e8e8 }` | biz-inspection 表头整块色差 |
-| 9 | 表格外框缺失 | 旧引擎的 `<table>` 带 `border: 1px solid`（`-border-all` 类），我们只画了单元格线 | 每表 0.75pt，多表页面累积成可见位移 |
+| 5 | 并排元素（左客户信息 / 右单号日期）把高度差串到隔壁 | 高度补偿用了一个全局 `delta`；参照实现按「每个元素自己的声明框」算，并排时不累加 | biz-delivery-note 每次 6.75→18.74→8.19→0.74 才算干净 |
+| 6 | 纸面上丢了「长文本：」「自定义文本：」前缀 | 标题取值只读 `options.title`，参照实现是 `options.title \|\| printElementType.title`；模板里往往只有后者 | 6 份模拟样本全部命中；官方样本只有 template1（`长文：浙江在线…`） |
+| 7 | 声明了 `tableBodyRowHeight` 的表格一页少放一行 | 参照实现填完单元格后**强写** `td { height: Npt }`，内容再高也不撑开；我们取 `max(声明值, 内容高)`，44pt 被条码列的 50pt 顶掉 | biz-waybill：参照 5 行 / 本工程 4 行，页数都是 4，只有「第几行落在哪页」错 |
+| 8 | 表头底色比参照实现浅 | 默认值 `#f5f5f5` 是猜的；`print-lock.css` 里 `thead { background: #e8e8e8 }` | biz-inspection 表头整块色差 |
+| 9 | 表格外框缺失 | 参照实现的 `<table>` 带 `border: 1px solid`（`-border-all` 类），我们只画了单元格线 | 每表 0.75pt，多表页面累积成可见位移 |
 
 教训有两条，都跟「凭印象定默认值」有关：
 
-- **默认值只能从旧引擎自己的样式表里读**（第 8、9 条）：`#f5f5f5`、`0.75pt` 这类数字看着合理，
+- **默认值只能从参照实现自己的样式表里读**（第 8、9 条）：`#f5f5f5`、`0.75pt` 这类数字看着合理，
   但只要不是从 `print-lock.css` 抄来的，就一定有一批样本对不上。
 - **「看得见的结构」未必在最后一层**（第 1 条）：只看最后一行表头，正好把真实单据里最常见的
   `rowspan` 布局排除在外；17 份官方样本里 `colspan/rowspan` 出现 0 次，所以这个洞一直没被 golden 抓到。
@@ -633,7 +633,7 @@ schema 循环扫不到。矩阵对每类元素单独构造模板逐项改这 5 �
 
 `height` 有两项按设计跳过：`longText`/`table` 是 breakable 元素，高度由内容决定
 （渲染返回 `res.height`），声明的 `height` 只是分页容量上限，改它不会改变最终盒高——
-与旧引擎一致，不是 bug。页码元素（repeat='each'）曾因 layout 没给分支写 `data-hp-i` 而
+与参照实现一致，不是 bug。页码元素（repeat='each'）曾因 layout 没给分支写 `data-hp-i` 而
 定位不到、5 项全被误判"无效"；现已补齐，与正文流元素一致。
 
 `columns` 是复合控件（`columns-editor`），值是二维表头 `ColDef[][]`。它曾被自动跳过：
@@ -646,7 +646,7 @@ schema 循环扫不到。矩阵对每类元素单独构造模板逐项改这 5 �
 2 项 breakable height 按设计跳过）。
 
 **跳过的 17 项**（都有逐条理由写进报告，且都不是渲染 bug）：`testData`×5（只在无打印数据时
-兜底，渲染期永远有 printData，与旧引擎一致）、`axis`×9（设计器拖拽方向约束，不进渲染）、
+兜底，渲染期永远有 printData，与参照实现一致）、`axis`×9（设计器拖拽方向约束，不进渲染）、
 外框几何的 `longText.height`/`table.height`×2（见上）、
 `__columnProps`（列编辑器内部哨兵，不是真实模板字段）。
 注意：外框几何早期在 SKIP 里挂过 `left/top/...` 几条，但那些是**死配置**（key 不在 schema，
@@ -665,19 +665,19 @@ schema 循环扫不到。矩阵对每类元素单独构造模板逐项改这 5 �
 |---|---|---|---|
 | 1 | 各元素 `fixed` | 勾了「位置固定」纸面毫无变化 | 属性完全没实现；补上后还要兼容设计器存的 `String(fixed)==='true'` |
 | 2 | `pageBreak` | 「强制分页」是摆设 | 同上，分页算法里缺这一支 |
-| 3 | `showInPage`/`unShowInPage` | 显示/隐藏规则无效 | 同上，未移植旧引擎 `showInPage` 的逐页判定 |
-| 4 | 图片 `field`/`formatter` | 只能手填 URL，绑字段/格式化都不动 | 只读 `options.src`，没走旧引擎「绑字段取字段值、否则取 src、formatter 最后一道」的取值顺序 |
+| 3 | `showInPage`/`unShowInPage` | 显示/隐藏规则无效 | 同上，未移植参照实现 `showInPage` 的逐页判定 |
+| 4 | 图片 `field`/`formatter` | 只能手填 URL，绑字段/格式化都不动 | 只读 `options.src`，没走参照实现「绑字段取字段值、否则取 src、formatter 最后一道」的取值顺序 |
 | 5 | 码类 `title`/明文字体 | 改标题/字重/字间距/颜色无反应 | 取值用 `??` 而非 `||`（空串穿不过去）；明文样式没传给 bwip 之外的 `<text>` |
 | 6 | 表格分组函数 | 面板设了 group 函数，表格毫无反应 | 分组配置写在 `printElementType` 上，渲染只读 `options`；且 `printElementType` 上的函数源码没进编译表 |
 | 7 | 表格 `styler`/`rowsColumnsMerge`/`rowOverflow` | 样式函数、合并、溢出开关无效 | styler 没落到表格根节点；合并与溢出的场景/签名不对 |
-| 8 | 码类 `textContentVerticalAlign` | 控件存在但永远无效 | 旧引擎交给 bwip 自己决定明文位置，本就不生效——直接删掉这个误导控件 |
+| 8 | 码类 `textContentVerticalAlign` | 控件存在但永远无效 | 参照实现交给 bwip 自己决定明文位置，本就不生效——直接删掉这个误导控件 |
 
 教训：**schema 里声明一个属性只需一行，让它真正生效却要在取值、编译、布局、渲染四处都接上**。
 任何一处漏接，用户看到的都是「改了没反应」。属性矩阵把这件事变成可重跑的硬闸门。
 
 ## 分页与落页模型（`layout.ts`）
 
-旧引擎这套规则没有文档，全部是从它自己的 3 页输出里逐元素反推出来的（template1）：
+参照实现这套规则没有文档，全部是从它自己的 3 页输出里逐元素反推出来的（template1）：
 
 | 分区 | 判定 | 行为 |
 |---|---|---|
@@ -690,7 +690,7 @@ schema 循环扫不到。矩阵对每类元素单独构造模板逐项改这 5 �
 正文流的两个平移来源（共用 `delta`）：
 
 - **静态元素**：`delta += 实际高度 − 声明高度`。template4 的表格声明 126pt、实际 468.75pt，
-  后续元素整体 +342.75 就是这么来的。**刻意不做重叠避让** —— 旧引擎允许作者把文字叠在
+  后续元素整体 +342.75 就是这么来的。**刻意不做重叠避让** —— 参照实现允许作者把文字叠在
   图片或线条上（template1 里 hline 压 text 4pt、vline 压 text 62pt 都是设计意图），
   强行避让会把它们推开 45~69pt，反而错（踩过）。
 - **跨页元素**：它的高度由分页结果决定，声明值没有意义，所以把后续整块锚定到它**末页的下沿**。
@@ -729,7 +729,7 @@ page1 表格 47.5pt   page2 表格 680.1pt（备注 2623 字）   page3 328.3pt�
 
 ## 面板级装饰：页码 / 水印 / 旋转
 
-这三样在旧引擎里都不是「元素」，而是纸张（panel）的属性，所以放在 layout 的收尾阶段处理。
+这三样在参照实现里都不是「元素」，而是纸张（panel）的属性，所以放在 layout 的收尾阶段处理。
 
 ### 自动页码
 
@@ -742,7 +742,7 @@ panel: {
 }
 ```
 
-旧引擎用 `eval("`" + fmt + "`")` 求值；我们改成**纯字符串替换**（`${paperNo}` / `${paperCount}`，也兼容裸写），
+参照实现用 `eval("`" + fmt + "`")` 求值；我们改成**纯字符串替换**（`${paperNo}` / `${paperCount}`，也兼容裸写），
 正常模板结果完全一致，但不再执行任何代码。
 
 > 注意：这不是模板元素。模板里显式放的 `pageNumber` 元素仍然独立存在，两者可以同时用。
@@ -754,12 +754,12 @@ panel.watermarkOptions = {
   content: '内部资料 请勿外传',
   fillStyle: 'rgba(200, 60, 60, 0.25)',
   fontSize: '16px', rotate: 30,
-  width: 220, height: 160,      // 平铺单元（px，与旧引擎 canvas 一致）
+  width: 220, height: 160,      // 平铺单元（px，与参照实现 canvas 一致）
   timestamp: true, format: 'YYYY-MM-DD HH:mm',
 }
 ```
 
-旧引擎用 canvas 画一张图再 `background-repeat`；我们用**等价的 SVG data URI**：
+参照实现用 canvas 画一张图再 `background-repeat`；我们用**等价的 SVG data URI**：
 
 - 矢量：光栅 PDF 与放大打印都不虚；
 - 无 DOM 依赖：Node 里就能生成，可单测；
@@ -769,12 +769,12 @@ panel.watermarkOptions = {
 ### 元素旋转
 
 `options.transform`（度）→ 元素容器上的 `transform: rotate(Ndeg)`。**只影响绘制**，
-不改变布局盒、不影响分页与坐标（与旧引擎一致）。
+不改变布局盒、不影响分页与坐标（与参照实现一致）。
 
 ### 顺带修掉的一个显示缺陷
 
 `hideTitle` 之前被我们当成「无条件隐藏标题」，结果**纯标题元素整块变空白**。
-实测旧引擎的规则是：
+实测参照实现的规则是：
 
 | 情形 | 标题的角色 | `hideTitle` |
 |---|---|---|
@@ -787,7 +787,7 @@ panel.watermarkOptions = {
 ## 表格分组
 
 ```ts
-// 旧引擎要求 groupFields 挂在 printElementType 上（见下方「坑」）
+// 参照实现要求 groupFields 挂在 printElementType 上（见下方「坑」）
 printElementType: { type: 'table', groupFields: ['dept'] },
 options: {
   groupFormatter:       'function(colTotal, tableData, printData, groupData){ return groupData.dept }',
@@ -796,16 +796,16 @@ options: {
 }
 ```
 
-- `groupData = { ...分组字段值, rows: 组内行 }`，与旧引擎一致。
+- `groupData = { ...分组字段值, rows: 组内行 }`，与参照实现一致。
 - 分组后 **`rowsColumnsMerge` 的 `tableData` 是组内行、`rowIndex` 是组内下标**（`groupSequenceContinue` 时才是全局下标）。
 - 返回 `<tr>…</tr>` 时按整行原样输出，否则包一层 `colspan=总列数` 的 `td`。
 - 分组头与下一行绑定（`keepWithNext`），不会孤零零留在页底。
-- **与旧引擎的差异（有意）**：旧引擎的组头/组尾 `td` **没有 colspan**，文字会被挤进第一列的宽度里；
-  我们按 `colspan=总列数` 输出。这是旧引擎的缺陷，不做兼容。
+- **与参照实现的差异（有意）**：参照实现的组头/组尾 `td` **没有 colspan**，文字会被挤进第一列的宽度里；
+  我们按 `colspan=总列数` 输出。这是参照实现的缺陷，不做兼容。
 
 ### 一个真实的坑：分组配置分两处
 
-实测旧引擎（`createTableRow` / `getGroupFieldsFormatter`）：
+实测参照实现（`createTableRow` / `getGroupFieldsFormatter`）：
 
 | 配置 | 必须放在 | 放错位置的后果 |
 |---|---|---|
@@ -816,7 +816,7 @@ options: {
 
 ## 表格汇总行（tfoot）
 
-默认 `tableSummaryScope: 'page'` —— **按页小计**，与旧引擎一致。依据：template1 旧输出
+默认 `tableSummaryScope: 'page'` —— **按页小计**，与参照实现一致。依据：template1 参照输出
 「合计:9300.00」+「合计:6760.00」= 16060，恰为全量合计，「计数:25」+「计数:18」= 43，恰为总行数。
 
 ```ts

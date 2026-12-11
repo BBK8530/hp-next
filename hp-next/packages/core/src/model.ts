@@ -17,8 +17,8 @@ export interface LegacyElementOptions {
   title?: string;
   field?: string;
   /**
-   * 原版 element.options.draggable：false 时禁止拖动该元素（默认 true）。
-   * 与原版 JSON 一致写在 options 上；resize 手柄不受影响（原版 hireizeable 仅用
+   * 原始版 element.options.draggable：false 时禁止拖动该元素（默认 true）。
+   * 与原始版 JSON 一致写在 options 上；resize 手柄不受影响（原始版 hireizeable 仅用
    * draggable 隐藏删除按钮）。
    */
   draggable?: boolean;
@@ -37,8 +37,8 @@ export interface LegacyPanel {
   /** mm */
   height: number;
   /**
-   * 原版 panel.rotate 标志：rotatePaper() 交换宽高后记录该字段。
-   * 原版打印/PDF 并不消费它，元素坐标保持原样；我们按同样语义透传。
+   * 原始版 panel.rotate 标志：rotatePaper() 交换宽高后记录该字段。
+   * 原始版打印/PDF 并不消费它，元素坐标保持原样；我们按同样语义透传。
    */
   rotate?: boolean;
   /** pt，纸张上边距（可打印区域起点） */
@@ -60,7 +60,7 @@ export interface LegacyTemplate {
 
 export type PrintData = Record<string, unknown>;
 
-/** 按 'a.b.c' 取值，与旧引擎 `field.split('.').reduce(...)` 的行为保持一致 */
+/** 按 'a.b.c' 取值，与参照实现 `field.split('.').reduce(...)` 的行为保持一致 */
 export function getField(data: PrintData | undefined, field?: string): unknown {
   if (!data || !field) return undefined;
   if (field.indexOf('.') === -1) return data[field];

@@ -1,7 +1,7 @@
 /**
  * 元素插件契约 —— 整个重构的价值就在这里。
  *
- * 旧引擎加一个自定义元素要：继承内部类 + 实现 css/createTarget/getValue/setValue/destroy
+ * 参照实现加一个自定义元素要：继承内部类 + 实现 css/createTarget/getValue/setValue/destroy
  * + 手写属性面板控件类 + registerItems 塞进 HIPRINT_CONFIG，全程无文档、无类型、无 hook。
  *
  * 新契约只有四样东西：一个对象、一个 render 纯函数、一个 schema 数组，
@@ -29,9 +29,9 @@ export type Control =
   | { type: 'font' }
   | { type: 'field-picker' }
   | { type: 'code'; lang: 'js'; signature: string }
-  /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性（旧引擎 columns 控件） */
+  /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性（参照实现 columns 控件） */
   | { type: 'columns-editor' }
-  /** 列属性：编辑当前选中列的 23 个列级属性（旧引擎 tableColumn 选项集） */
+  /** 列属性：编辑当前选中列的 23 个列级属性（参照实现 tableColumn 选项集） */
   | { type: 'column-props' };
 
 export interface RenderContext {
@@ -70,8 +70,8 @@ export interface RenderContext {
   compile?: (source: string) => ((...args: unknown[]) => unknown) | undefined;
   /**
    * 元素类型级配置（旧模板的 `printElementType`）。
-   * 旧引擎把 `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在**这里**，
-   * 而不是 `options` —— 实测：只写在 options 里旧引擎完全不分组，写到 printElementType 才生效。
+   * 参照实现把 `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在**这里**，
+   * 而不是 `options` —— 实测：只写在 options 里参照实现完全不分组，写到 printElementType 才生效。
    */
   typeOptions?: Record<string, unknown>;
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
@@ -86,11 +86,11 @@ export interface RenderContext {
 }
 
 /**
- * 元素标题（旧引擎 `getTitle()`）：`options.title`，没设时退回元素类型的标题。
+ * 元素标题（参照实现 `getTitle()`）：`options.title`，没设时退回元素类型的标题。
  *
  * 退回这一步不是可选的礼貌行为，而是旧模板的实际依赖：设计器导出的模板里
  * 大多数元素**不写** `options.title`，标题只存在于 `printElementType.title`
- * （拖一个长文本进去就是 `{type:'longText', title:'长文本'}`）。旧引擎
+ * （拖一个长文本进去就是 `{type:'longText', title:'长文本'}`）。参照实现
  * `getTitle() = options.title || printElementType.title`，于是纸面上真的会打出
  * 「长文本：」「自定义文本：」这类前缀 —— 官方样本 template1 的快照里就是
  * `长文：浙江在线3月29日讯…`，template4 是 `自定义文本：`。
@@ -99,7 +99,7 @@ export interface RenderContext {
  * 只在模拟样本上暴露过（biz-* 六个样本全部命中），17 份历史样本里只有 template1
  * 一个受影响，所以一直没被 golden 抓到。
  *
- * 注意 `text` 元素的旧引擎还会把标题里的换行/制表符去掉（`replaceEnterAndNewlineAndTab`），
+ * 注意 `text` 元素的参照实现还会把标题里的换行/制表符去掉（`replaceEnterAndNewlineAndTab`），
  * 长文本不会 —— 这个差异保留在各元素自己处理。
  */
 export function elementTitle(ctx: RenderContext): string {
@@ -119,7 +119,7 @@ export interface RenderResult {
    *
    * 只用于「内容比声明宽度更宽、必须撑开」的场景 —— 目前唯一来源是条码的
    * `barAutoWidth`：条码符号按内容算出来的自然宽度超过元素宽度时，
-   * 旧引擎会把元素宽度直接改成自然宽度（`this.options.width = svgWidth`）。
+   * 参照实现会把元素宽度直接改成自然宽度（`this.options.width = svgWidth`）。
    * 引擎取 `max(声明宽度, 本字段)`，只放大不缩小。
    */
   width?: Pt;
@@ -162,7 +162,7 @@ export interface ElementDefinition {
   /**
    * 跨页分段。两档容量必须分开给：
    *   usableHeight        首页可用高度（= 页脚 − 元素起点）
-   *   continuationHeight  续页可用高度（= 页脚 − 页眉）。旧引擎的续页从 paperHeader 开始，
+   *   continuationHeight  续页可用高度（= 页脚 − 页眉）。参照实现的续页从 paperHeader 开始，
    *                       实测 template1 的 table 第 2 页 top=49.5，而不是声明值 285。
    * 不给 continuationHeight 时退化为与首页相同。
    */
@@ -174,7 +174,7 @@ export interface ElementDefinition {
       /**
        * 按「续页序号」取可用高度（0 = 第 2 页）。
        * 用于面板设置了 `firstPaperFooter` / `oddPaperFooter` / `evenPaperFooter`
-       * 的场景 —— 旧引擎每页页脚可以不同，可用高度也就逐页不同。
+       * 的场景 —— 参照实现每页页脚可以不同，可用高度也就逐页不同。
        * 给了它就优先于 `continuationHeight`。
        */
       continuationHeightAt?: (continuationIndex: number) => Pt;

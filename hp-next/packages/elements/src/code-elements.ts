@@ -20,7 +20,7 @@ const valueText = (ctx: RenderContext) => {
   /**
    * 码值的优先级用 `||` 而不是 `??`。
    *
-   * 旧引擎是 `text: text || options.testData || options.title` —— 空串会**穿过去**
+   * 参照实现是 `text: text || options.testData || options.title` —— 空串会**穿过去**
    * 取下一个。用 `??` 时空串是"有值"，title 永远不生效：面板里改「标题」看不出
    * 任何变化（矩阵测出来的正是这一条）。
    */
@@ -31,7 +31,7 @@ const valueText = (ctx: RenderContext) => {
 /**
  * 明文是否显示。
  *
- * 旧引擎的判据是 `!hideTitle` —— 也就是说**默认显示明文**，
+ * 参照实现的判据是 `!hideTitle` —— 也就是说**默认显示明文**，
  * 只有显式 `hideTitle: true` 才隐藏。我们早期版本加了 `includeText` 开关，
  * 这里作为兼容别名保留：显式 false 仍然隐藏。
  */
@@ -118,7 +118,7 @@ export const barcodeElement = defineElement({
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
-            // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
+            // 明文行没有上下移动的余地，参照实现同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -271,7 +271,7 @@ export const qrcodeElement = defineElement({
             { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 原「上下对齐」(textContentVerticalAlign) 已删：符号本体占满可用高度，
-            // 明文行没有上下移动的余地，旧引擎同样不生效（bwip 自己决定明文位置）。
+            // 明文行没有上下移动的余地，参照实现同样不生效（bwip 自己决定明文位置）。
             { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -348,10 +348,10 @@ export const qrcodeElement = defineElement({
       /**
        * 明文行「标题:码值」。
        *
-       * 旧引擎写的是 `titleText = title ? title + (text ? ':' : '') : ''`，
+       * 参照实现写的是 `titleText = title ? title + (text ? ':' : '') : ''`，
        * **半角冒号**，而且标题同样走 `options.title || printElementType.title`
        * （模板里通常只有后者，于是纸面上出现「二维码:SF77…」）。
-       * 用全角「：」的话字符集合就和旧引擎对不上。
+       * 用全角「：」的话字符集合就和参照实现对不上。
        */
       label: elementTitle(ctx) && !hiddenOf(o) ? `${elementTitle(ctx)}:` : '',
       width: ctx.width,

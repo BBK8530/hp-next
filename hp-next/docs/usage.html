@@ -26,7 +26,7 @@
       <a href="#quick">1. 快速开始</a>
       <a href="#entries" class="sub">四个入口</a>
       <a href="#playground">2. Playground</a>
-      <a href="#designer">3. 新版设计器</a>
+      <a href="#designer">3. 设计器</a>
       <a href="#toolbar" class="sub">工具栏</a>
       <a href="#canvas" class="sub">画布操作</a>
       <a href="#props" class="sub">属性面板</a>
@@ -56,9 +56,9 @@ npm run dev
       <h3 id="entries">四个入口</h3>
       <div class="cards">
         <a class="card" href="/playground.html"><h4>🖨 Playground</h4><p>选模板、渲染、打印、导出光栅/矢量 PDF、注入印章。</p></a>
-        <a class="card" href="/designer.html"><h4>✏️ 新版设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、导出。</p></a>
+        <a class="card" href="/designer.html"><h4>✏️ 设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、导出。</p></a>
         <a class="card" href="/compare/index.html"><h4>🔍 对比工作台</h4><p>新旧设计器左右并排，同一模板同步切换，肉眼比对。</p></a>
-        <a class="card" href="/compare/legacy-designer.html"><h4>📜 旧版设计器</h4><p>官方 0.0.62 引擎，作为行为基准。</p></a>
+        <a class="card" href="/compare/legacy-designer.html"><h4>📜 参照设计器</h4><p>离线内置的行为基准实现，用于逐项对比。</p></a>
       </div>
 
       <h2 id="playground"><span class="num">2</span>Playground（渲染与导出）</h2>
@@ -77,7 +77,7 @@ npm run dev
       <p><strong>状态栏</strong>（右侧灰字）会告诉你：页数、渲染耗时（ms）、代码编译缓存数量；如果出现“代码属性错误”或“降级”提示，会一并列出，方便排查模板里的 formatter 或不支持的属性。</p>
       <div class="callout tip"><span class="t">压测</span>在网址后加 <code>?rows=50</code>，会把模板里第一个对象数组字段替换成 50 行生成数据，用来快速验证表格跨页与性能。导出时若光栅 PDF 因画布上限自动降采样，状态栏会提示有几页被处理。</div>
 
-      <h2 id="designer"><span class="num">3</span>新版设计器</h2>
+      <h2 id="designer"><span class="num">3</span>设计器</h2>
       <p>打开 <code>/designer.html</code>，顶部可下拉切换模板；主体从左到右是<strong>组件库 → 画布 → 属性面板</strong>三栏。点右上角「预览/打印」会从右侧滑出预览面板。</p>
 
       <h3 id="toolbar">工具栏</h3>
@@ -113,7 +113,7 @@ npm run dev
       <p>多选元素时面板显示“批量修改”，可在多个元素上一次改同一属性；修改可整体撤销。属性变更是实时双向预览的：面板改动即时反映到画布，画布拖动也会更新面板数值，但只有松开鼠标 / 失焦时才写入文档和撤销栈。</p>
 
       <h3 id="table-col">表格：右键插入 / 删除列</h3>
-      <p>和旧引擎一致，<strong>在表格单元格上点鼠标右键</strong>会弹出菜单：</p>
+      <p>和参照实现一致，<strong>在表格单元格上点鼠标右键</strong>会弹出菜单：</p>
       <ul>
         <li>向左方插入列</li>
         <li>向右方插入列</li>
@@ -146,16 +146,16 @@ npm run dev
       </table>
 
       <h3 id="export">预览与导出</h3>
-      <p>点「预览/打印」后右侧滑出面板，顶部有：关闭、打印、PDF（光栅）、PDF（矢量），状态栏显示页数。导出的 PDF 都是<strong>静默下载</strong>，不会弹预览窗。设计器右上角「保存 JSON」会把当前模板下载下来，格式与旧引擎模板完全一致，可直接喂给旧引擎或后端。</p>
+      <p>点「预览/打印」后右侧滑出面板，顶部有：关闭、打印、PDF（光栅）、PDF（矢量），状态栏显示页数。导出的 PDF 都是<strong>静默下载</strong>，不会弹预览窗。设计器右上角「保存 JSON」会把当前模板下载下来，格式与存量模板完全一致，可直接喂给后端或其他兼容引擎。</p>
 
       <h2 id="compare"><span class="num">4</span>对比工作台</h2>
-      <p><code>compare/index.html</code> 把新版与旧版设计器左右并排放在两个同源 iframe 里。顶部提供：</p>
+      <p><code>compare/index.html</code> 把两套设计器左右并排放在两个同源 iframe 里。顶部提供：</p>
       <ul>
         <li><strong>模板下拉</strong>与上/下一个：切换时两个设计器同时重载到同一模板，肉眼比对属性与画布。</li>
-        <li><strong>布局切换</strong>：并排 / 仅新版 / 仅旧版。</li>
+        <li><strong>布局切换</strong>：并排 / 仅本工程 / 仅参照实现。</li>
         <li><strong>单独打开链接</strong>：在新标签页打开某一版。</li>
       </ul>
-      <p>两个设计器互不污染：旧引擎写入的全局 <code>$</code> / <code>hiprint</code> 与新版隔离，样式也天然隔离。顶部状态灯显示各自加载状态。本地也可一条命令拉起：<code>npm run compare</code>（默认 <code>http://localhost:5188/</code>）。</p>
+      <p>两个设计器互不污染：参照实现写入的全局变量与本工程隔离，样式也天然隔离。顶部状态灯显示各自加载状态。本地也可一条命令拉起：<code>npm run compare</code>（默认 <code>http://localhost:5188/</code>）。</p>
 
       <h2 id="template"><span class="num">5</span>模板 JSON 简介</h2>
       <p>想导入 / 微调模板时，了解三层结构就够了：</p>
@@ -186,7 +186,7 @@ npm run dev
         <tbody>
           <tr><td>画布上绑定字段显示为空？</td><td>正常。设计态只读 <code>testData</code>，没填就显示空串；真实值只在渲染 / 打印时出现。</td></tr>
           <tr><td>矢量 PDF 能选中文字吗？</td><td>能。它用内嵌中文字形子集渲染真实字形，因此可搜索、可选中，体积也小。</td></tr>
-          <tr><td>旧版设计器连不上打印机服务？</td><td>线上页面已关闭自动连接本机 17521 服务，属预期行为。</td></tr>
+          <tr><td>参照设计器连不上打印机服务？</td><td>线上页面已关闭自动连接本机 17521 服务，属预期行为。</td></tr>
           <tr><td>表格怎么加列？</td><td>在单元格上点右键，选“向左 / 向右插入列”；点表头进入列属性。</td></tr>
           <tr><td>横线 / 竖线把手太少？</td><td>这是刻意的：横线只需左右、竖线只需上下把手，避免误改位置。普通元素把手不变。</td></tr>
           <tr><td>图片导出被拉伸？</td><td>检查图片元素的 <code>object-fit</code> 配置；两条 PDF 链路现在都会遵循它。</td></tr>

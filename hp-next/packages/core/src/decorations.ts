@@ -1,14 +1,14 @@
 /**
  * 面板级装饰：自动页码与水印。
  *
- * 这两样在旧引擎里都不是「元素」，而是纸张（panel）自带的属性：
+ * 这两样在参照实现里都不是「元素」，而是纸张（panel）自带的属性：
  *   - `paperNumberLeft/Top/Disabled/Format/Continue` → 每页右下角一个 `<span>`
  *   - `watermarkOptions` → 每页铺一层平铺文字
- * 旧引擎分别用 DOM 与 canvas 实现；这里都做成**纯字符串生成**，
+ * 参照实现分别用 DOM 与 canvas 实现；这里都做成**纯字符串生成**，
  * 因此 Node 里也能跑、也能单测，而且水印是矢量的（光栅 PDF 与放大打印都不虚）。
  */
 
-/** 旧引擎 timeFormat 的等价实现（只保留模板里真正会用到的记号） */
+/** 参照实现 timeFormat 的等价实现（只保留模板里真正会用到的记号） */
 export function timeFormat(date: Date, format = 'YYYY-MM-DD'): string {
   const pad = (n: number) => `0${n}`.slice(-2);
   const map: Record<string, string | number> = {
@@ -29,7 +29,7 @@ export function timeFormat(date: Date, format = 'YYYY-MM-DD'): string {
 }
 
 /**
- * 页码文本。旧引擎是 `eval("`" + fmt + "`")` 模板字符串，占位符是 `${paperNo}` / `${paperCount}`。
+ * 页码文本。参照实现是 `eval("`" + fmt + "`")` 模板字符串，占位符是 `${paperNo}` / `${paperCount}`。
  * 这里改成**纯字符串替换**：同样的模板写法照旧可用，但不再执行任何代码。
  */
 export function formatPageNumber(
@@ -41,7 +41,7 @@ export function formatPageNumber(
   return tpl
     .replace(/\$\{paperNo\}/g, String(pageNo))
     .replace(/\$\{paperCount\}/g, String(pageCount))
-    // 兼容没写 ${} 的简写（旧引擎的 replace 也能命中这种写法）
+    // 兼容没写 ${} 的简写（参照实现的 replace 也能命中这种写法）
     .replace(/paperNo/g, String(pageNo))
     .replace(/paperCount/g, String(pageCount));
 }
@@ -55,7 +55,7 @@ export interface WatermarkOptions {
   fontFamily?: string;
   /** 逆时针角度，默认 25 */
   rotate?: number;
-  /** 平铺单元宽高（**px**，与旧引擎 canvas 一致），默认 200 */
+  /** 平铺单元宽高（**px**，与参照实现 canvas 一致），默认 200 */
   width?: number;
   height?: number;
   timestamp?: boolean;
@@ -117,7 +117,7 @@ export function watermarkHtml(opts: WatermarkOptions | undefined, now: Date = ne
 /**
  * 元素通用盒样式：背景、四边边框、四向内边距、层级、文本修饰。
  *
- * 这些属性在旧引擎里由「选项 → jQuery css()」逐条写进元素外壳，与元素类型无关。
+ * 这些属性在参照实现里由「选项 → jQuery css()」逐条写进元素外壳，与元素类型无关。
  * 我们统一在外壳层生成，各元素不用重复实现 —— 但 `hline/vline/rect/oval` 要排除边框，
  * 因为它们自己用 `borderWidth` 当**线宽**画线，语义不同。
  */
@@ -133,7 +133,7 @@ export function boxStyleOf(o: Record<string, unknown>, type: string): string {
   if (o.backgroundColor) css.push(`background-color:${String(o.backgroundColor)}`);
 
   if (!BORDERLESS_TYPES.has(type)) {
-    // borderWidth 默认 0.75pt（= 旧引擎的 1px），颜色默认黑
+    // borderWidth 默认 0.75pt（= 参照实现的 1px），颜色默认黑
     const w = num(o.borderWidth, 0.75);
     const color = String(o.borderColor ?? '#000000');
     for (const [key, side] of [

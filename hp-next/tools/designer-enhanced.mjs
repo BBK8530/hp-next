@@ -74,7 +74,7 @@ try {
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
   report('水平分散后 left 不重复', new Set(pos.map((p) => p.left)).size === pos.length, `${pos.map((p) => p.left).join(',')}`);
-  // 原版 willOutOfBounds 默认 true：允许越界；关闭后越界更新被整体拒绝
+  // 原始版 willOutOfBounds 默认 true：允许越界；关闭后越界更新被整体拒绝
   report('默认 willOutOfBounds=true 允许越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === true);
   await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
   const posBeforeReject = await P();

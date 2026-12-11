@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <title>设计器对比工作台 · 新版 vs 旧版</title>
+  <title>设计器对比工作台 · 本工程 vs 参照实现</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
@@ -50,30 +50,30 @@
     <button id="next" title="下一个模板">▶</button>
     <span class="sep"></span>
     <button class="layout-btn active" data-layout="both">并排</button>
-    <button class="layout-btn" data-layout="new">仅新版</button>
-    <button class="layout-btn" data-layout="old">仅旧版</button>
+    <button class="layout-btn" data-layout="new">仅本工程</button>
+    <button class="layout-btn" data-layout="old">仅参照实现</button>
     <span class="spacer"></span>
     <span class="meta" id="meta">—</span>
-    <a id="openNew" href="#" target="_blank">单独打开新版 ↗</a>
-    <a id="openOld" href="#" target="_blank">单独打开旧版 ↗</a>
+    <a id="openNew" href="#" target="_blank">单独打开设计器 ↗</a>
+    <a id="openOld" href="#" target="_blank">单独打开参照设计器 ↗</a>
   </div>
 
   <div class="panes">
     <div class="pane new">
       <div class="pane-head new">
-        <span class="dot"></span><strong>新版设计器</strong>
+        <span class="dot"></span><strong>设计器</strong>
         <span class="tag">hp-next · ESM</span>
         <span class="state pending" id="stateNew">加载中…</span>
       </div>
-      <iframe id="frameNew" title="新版设计器"></iframe>
+      <iframe id="frameNew" title="设计器"></iframe>
     </div>
     <div class="pane old">
       <div class="pane-head old">
-        <span class="dot"></span><strong>旧版设计器</strong>
-        <span class="tag">hiprint 0.0.62 · 官方 UMD</span>
+        <span class="dot"></span><strong>参照设计器</strong>
+        <span class="tag">离线基准 · 0.0.62 UMD</span>
         <span class="state pending" id="stateOld">加载中…</span>
       </div>
-      <iframe id="frameOld" title="旧版设计器"></iframe>
+      <iframe id="frameOld" title="参照设计器"></iframe>
     </div>
   </div>
 

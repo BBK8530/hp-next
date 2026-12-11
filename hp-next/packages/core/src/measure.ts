@@ -1,7 +1,7 @@
 /**
  * 文本测量层。
  *
- * 旧引擎是「边渲染边累加行高」，量测隐式依赖真实 DOM，所以分页逻辑无法单测，
+ * 参照实现是「边渲染边累加行高」，量测隐式依赖真实 DOM，所以分页逻辑无法单测，
  * 也是合并单元格跨页反复出 bug 的根因。这里把量测抽成接口：
  *   - CanvasMeasurer：浏览器里用 canvas.measureText，准
  *   - ApproxMeasurer：Node 里按字符类别估算，确定、可在单测里断言
@@ -174,7 +174,7 @@ export function lineHeightOf(style: TextStyle & { lineHeight?: number }): number
   return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * LINE_RATIO;
 }
 
-/** 任意 HTML 的高度测量。旧引擎靠真实 DOM 量，我们把它做成可注入的能力。 */
+/** 任意 HTML 的高度测量。参照实现靠真实 DOM 量，我们把它做成可注入的能力。 */
 export interface HtmlMeasurer {
   readonly kind: string;
   /**
@@ -189,7 +189,7 @@ export interface HtmlMeasurer {
    * 量一整张表里**每一行**的实际高度（pt），顺序与 `tbody > tr` 一致。
    *
    * 为什么不能只量整张表：分页要按行切，必须知道每一行多高；而表格行高由
-   * 「内容 + 内边距 + 边框 + rowspan 分摊」共同决定，纯数学算不准 —— 旧引擎
+   * 「内容 + 内边距 + 边框 + rowspan 分摊」共同决定，纯数学算不准 —— 参照实现
    * 靠真实 DOM 逐行量，我们原先按 `行数 × lineHeight + cellExtra` 估算，
    * 于是同一份模板在一页边界上差一行（template1 旧 4 页 / 新 3 页）。
    *
@@ -212,8 +212,8 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
    * @param extendCss 模板自带的 CSS（旧模板的 `extendCss` 字段）。
    *
    * 必须注入，否则量出来会偏小：template4 的 `.products{padding:5pt}` 不生效时
-   * 表格量到 407pt，旧引擎实测 484.5pt —— 差 77pt，整张表的分页全错位。
-   * 旧引擎把这份 CSS 挂在 `link[media=print]` 上（demo 层做的），我们在这里统一处理。
+   * 表格量到 407pt，参照实现实测 484.5pt —— 差 77pt，整张表的分页全错位。
+   * 参照实现把这份 CSS 挂在 `link[media=print]` 上（demo 层做的），我们在这里统一处理。
    */
   constructor(private readonly extendCss?: string) {}
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <title>旧版设计器 · hiprint 0.0.62</title>
+  <title>参照设计器 · 行为基准</title>
   <link rel="stylesheet" href="/compare/legacy/css/bootstrap.min.css" />
   <link rel="stylesheet" href="/compare/legacy/css/hiprint.css" />
   <link rel="stylesheet" media="print" href="/compare/legacy/css/print-lock.css" />
@@ -34,8 +34,8 @@
 </head>
 <body>
   <div class="bar">
-    <strong>旧版设计器</strong>
-    <span class="badge">hiprint 0.0.62 · 官方 UMD</span>
+    <strong>参照设计器</strong>
+    <span class="badge">离线基准 · 0.0.62 UMD</span>
     <select id="fixture" title="切换测试数据"></select>
     <button id="reload" title="重新加载当前模板">重载</button>
     <span class="status" id="status">初始化中…</span>
@@ -156,7 +156,7 @@
               history: true,
             });
             tpl.design('#hiprint-printTemplate', { grid: true });
-            document.title = '旧版设计器 · ' + id;
+            document.title = '参照设计器 · ' + id;
             window.__ready = true;
             window.__error = null;
             var count = json.panels && json.panels[0] && json.panels[0].printElements

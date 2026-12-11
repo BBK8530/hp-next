@@ -34,7 +34,7 @@ export const textElement = defineElement({
   defaultOptions: {
     /**
      * 9pt：print-lock.css 里 `.hiprint-printElement-text { font-size: 9pt }`。
-     * screen 下那条 CSS 不生效，旧引擎会继承 body 的 16px（=12pt）—— 那是草稿，
+     * screen 下那条 CSS 不生效，参照实现会继承 body 的 16px（=12pt）—— 那是草稿，
      * 不是纸面。默认值按纸面定（详见 table.ts 里 build() 的同一段说明）。
      */
     fontSize: 9,
@@ -52,7 +52,7 @@ export const textElement = defineElement({
           title: '基础',
           children: [
             // 文本元素的「文字内容」：未绑定字段时 title 就是显示的静态文字；
-            // 绑定字段后 title 退化为前缀（如「订单编号：」）。旧引擎这里就是 textarea（「请输入标题」）。
+            // 绑定字段后 title 退化为前缀（如「订单编号：」）。参照实现这里就是 textarea（「请输入标题」）。
             { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
@@ -280,7 +280,7 @@ export const textElement = defineElement({
     const raw = ctx.value;
 
     /**
-     * 旧引擎允许 text 元素通过 textType 直接画条码/二维码（template1、template4 都是这种写法）。
+     * 参照实现允许 text 元素通过 textType 直接画条码/二维码（template1、template4 都是这种写法）。
      *
      * 这条路走的是 JsBarcode / QRCode.js，属性名与独立的 barcode / qrcode 控件不同：
      *   格式 → `barcodeMode`（默认 CODE128），不是 `barcodeType`
@@ -303,7 +303,7 @@ export const textElement = defineElement({
         hideTitle: !!o.hideTitle,
         barTextMode: o.barTextMode === undefined ? undefined : String(o.barTextMode),
         /**
-         * **这条路径没有标题前缀**。旧引擎 `updateTargetText` 在 textType=barcode/qrcode 时
+         * **这条路径没有标题前缀**。参照实现 `updateTargetText` 在 textType=barcode/qrcode 时
          * 只把码值塞进 `.hibarcode_displayValue` / `.hiqrcode_displayValue`，
          * 标题一个字都不打（对比独立的 qrcode 控件：那边才有「标题:码值」）。
          * 我们原来给这里也加了「标题：」，于是字符集合凭空多出一段。
@@ -315,7 +315,7 @@ export const textElement = defineElement({
         fontSize: n(o.fontSize, 9),
         lineHeight: n(o.lineHeight, 0),
         textAlign: String(o.textAlign ?? 'center'),
-        // 明文样式：面板给了控件就要生效（旧引擎交给 bwip，这三个其实不生效）
+        // 明文样式：面板给了控件就要生效（参照实现交给 bwip，这三个其实不生效）
         fontWeight: o.fontWeight as string | number | undefined,
         letterSpacing: n(o.letterSpacing, 0),
         plainColor: o.color === undefined ? undefined : String(o.color),
@@ -332,7 +332,7 @@ export const textElement = defineElement({
     const bound = typeof o.field === 'string' && o.field.trim() !== '';
 
     /**
-     * 标题的两种角色（旧引擎 `updateTargetText` 逐行对照）：
+     * 标题的两种角色（参照实现 `updateTargetText` 逐行对照）：
      *
      * ```js
      * p = this.getField()
@@ -341,30 +341,30 @@ export const textElement = defineElement({
      * ```
      *
      *   - **绑了字段**：标题是前缀「标题：」，`hideTitle` 可关掉；正文是字段值。
-     *     判据是「有没有绑字段」，**不是「值空不空」** —— 值空时旧引擎照样打「标题：」。
+     *     判据是「有没有绑字段」，**不是「值空不空」** —— 值空时参照实现照样打「标题：」。
      *   - **没绑字段**：标题**就是内容**，`hideTitle` 不起作用
      *     （template4「订单备注」hideTitle=true 仍输出「订单备注」；
      *       之前我们把它整块隐藏了，纯标题元素会变成空白）。
      *
      * 我们原来用的是 `hasValue`（值非空）去判断，于是 biz-delivery-note 里
-     * 客户名称为空的那一联，旧引擎打「客户：」我们打「客户」—— 差一个冒号。
+     * 客户名称为空的那一联，参照实现打「客户：」我们打「客户」—— 差一个冒号。
      */
     const text = bound ? value : title;
     const showTitle = bound && !!title && !o.hideTitle;
     const vAlign = String(o.textContentVerticalAlign ?? 'middle');
 
     /**
-     * `lineHeight` 的单位是 **pt**，不是倍数 —— 旧引擎的控件是
+     * `lineHeight` 的单位是 **pt**，不是倍数 —— 参照实现的控件是
      * `t.css("line-height", e + "pt")`，下拉框取值 6pt…36pt（template4 写的是 18）。
      * 早期版本把它当倍数用，`lineHeight: 18` 会变成 18 倍行高，多行文本直接炸开。
      *
-     * 未设置时按 print-lock.css 的 9.75pt / 9pt 比例兜底：旧引擎在 print 下显式写了
+     * 未设置时按 print-lock.css 的 9.75pt / 9pt 比例兜底：参照实现在 print 下显式写了
      * `line-height: 9.75pt`，而浏览器的 `normal` 对 9pt 是 12.8pt —— 差 3pt 会把
      * 居中/底部对齐的文字整体推偏。
      */
     const fontSize = n(o.fontSize, 9);
     const lh = n(o.lineHeight, 0) || fontSize * LINE_RATIO;
-    // 字间距同样是 pt（旧引擎 `t.css("letter-spacing", e + "pt")`，0.75pt 步进）
+    // 字间距同样是 pt（参照实现 `t.css("letter-spacing", e + "pt")`，0.75pt 步进）
     const ls = n(o.letterSpacing, 0);
     const style = [
       `font-size:${fontSize}pt`,

@@ -104,7 +104,7 @@ export const imageElement = defineElement({
   render(ctx: RenderContext) {
     const o = ctx.options;
     /**
-     * 图片来源有两条路（旧引擎 `image.getData`）：
+     * 图片来源有两条路（参照实现 `image.getData`）：
      *
      * ```js
      * f = getField()
@@ -133,7 +133,7 @@ export const imageElement = defineElement({
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
     const fit = String(o.fit ?? 'contain');
-    // 旧引擎 borderRadius 是图片圆角（pt）
+    // 参照实现 borderRadius 是图片圆角（pt）
     const radius = n(o.borderRadius, 0);
     const round = radius > 0 ? `border-radius:${radius}pt;` : '';
     return {
@@ -225,7 +225,7 @@ export const lineElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;
-    // 旧引擎把线画在元素垂直中点，这里保持一致
+    // 参照实现把线画在元素垂直中点，这里保持一致
     return {
       html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'top')};transform:translateY(50%);${ctx.style}"></div>`,
     };
@@ -499,7 +499,7 @@ export const ovalElement = defineElement({
 /**
  * html 元素：万能兜底。
  * value 来自 field 或 formatter —— formatter 返回的字符串/DOM 节点在 layout 阶段已经归一化，
- * 这里按「受信任 HTML」直接插入（旧引擎行为一致）。
+ * 这里按「受信任 HTML」直接插入（参照实现行为一致）。
  */
 export const htmlElement = defineElement({
   type: 'html',

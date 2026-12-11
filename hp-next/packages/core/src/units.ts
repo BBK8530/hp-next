@@ -1,6 +1,6 @@
 /**
  * 单位层：这是重写里最容易被忽略、也最容易产生 0.5mm 偏移的地方。
- * 旧引擎混用两套单位：
+ * 参照实现混用两套单位：
  *   - 面板 width/height 是 mm
  *   - 元素几何 left/top/width/height、paperHeader/paperFooter 是 pt
  * 新架构里用 branded type 把两者在类型层面区分开，混用直接编译报错。

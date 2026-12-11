@@ -1,7 +1,7 @@
 /**
- * 运行时配置改写（对应旧引擎 hiprint.setConfig()）。
+ * 运行时配置改写（对应参照实现 hiprint.setConfig()）。
  *
- * 旧引擎允许应用隐藏 / 重写 / 新增某元素的属性项。这里做成纯数据 override，
+ * 参照实现允许应用隐藏 / 重写 / 新增某元素的属性项。这里做成纯数据 override，
  * 属性面板渲染前套一层，不改元素 schema 本身，也不注入控件类（保持零依赖契约）。
  */
 import type { SchemaNode } from '@hp/core';

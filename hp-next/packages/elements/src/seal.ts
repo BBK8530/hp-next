@@ -37,7 +37,7 @@ export const sealElement = defineElement({
     opacity: 0.92,
   },
   schema: [
-    // 与其它元素统一的 Tab 呈现（自定义元素，无旧版对照）
+    // 与其它元素统一的 Tab 呈现（自定义元素，无参照版对照）
     {
       kind: 'tabs',
       children: [

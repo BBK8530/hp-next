@@ -25,7 +25,7 @@ export default defineConfig({
   },
   plugins: [
     {
-      // 对比页在运行时直接 fetch('/fixtures/templates/*.json')，旧版设计器还引用
+      // 对比页在运行时直接 fetch('/fixtures/templates/*.json')，参照设计器还引用
       // /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，Vite 不会自动打包，
       // 需要在构建结束后原样拷进 dist，保持线上路径和开发时一致。
       name: 'copy-compare-static-assets',

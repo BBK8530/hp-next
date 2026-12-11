@@ -1,7 +1,7 @@
 /**
  * 对齐 / 分布 / 间距算法（纯函数，Node 可单测）。
  *
- * 语义对齐原版 hiprint：
+ * 语义对齐原始版 hiprint：
  * - 对齐以「选区包围盒」为基准（不是整张画布），这与主流设计器一致；
  * - 分布按元素中心点均分首尾之间的空间；
  * - 间距以选区最左/最上元素为锚，依次紧贴前一个 + gap。
@@ -85,7 +85,7 @@ export function distributeRects(rects: Rect[], axis: Axis): Array<{ left: number
 
 /**
  * 等间距：按位置排序，第一个保持原位，后续元素紧贴前一个 + gap。
- * gap 为负表示重叠（原版用 10pt，正负都允许）。
+ * gap 为负表示重叠（原始版用 10pt，正负都允许）。
  */
 export function spaceRects(rects: Rect[], axis: Axis, gap: number): Array<{ left: number; top: number }> {
   if (rects.length < 2) return rects.map((r) => ({ left: r.left, top: r.top }));

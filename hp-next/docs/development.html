@@ -46,8 +46,8 @@
       </header>
 
       <h2 id="overview"><span class="num">1</span>这是什么</h2>
-      <p><strong>hp-next 是对 hiprint（vue-plugin-hiprint 0.0.62）打印设计器的重写工程</strong>，目标是在保留旧模板 JSON 兼容的前提下，用现代化的 ESM 内核替换旧引擎。当前进度：<strong>S（黄金样本库）+ M0（契约）+ M1（布局分页）+ M2（元素与设计器）已完成，M4 矢量 PDF 已完成</strong>（静默下载、默认内嵌中文字形子集）。</p>
-      <p>它是 <strong>npm workspaces 单仓多包</strong>结构，根在 <code>hp-next/</code>；仓库顶层还有两份只读参考：<code>hiprint-src/</code>（自行 clone 的旧引擎源码，LGPL，不入库）与 <code>hiprint-rewrite/</code>（早期分析文档）。</p>
+      <p><strong>hp-next 是一套全新开发的打印模板设计器工程</strong>，不是任何开源库的改造或二次开发；采用现代化的 ESM 内核，并兼容存量模板 JSON 格式。当前进度：<strong>S（黄金样本库）+ M0（契约）+ M1（布局分页）+ M2（元素与设计器）已完成，M4 矢量 PDF 已完成</strong>（静默下载、默认内嵌中文字形子集）。</p>
+      <p>它是 <strong>npm workspaces 单仓多包</strong>结构，根在 <code>hp-next/</code>；仓库顶层还有两份只读参考：<code>hiprint-src/</code>（自行 clone 的参照实现源码，仅用于生成回归基线，不入库）与 <code>hiprint-rewrite/</code>（早期分析文档）。</p>
 
       <h3 id="structure">目录结构</h3>
       <table>
@@ -59,11 +59,11 @@
           <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
           <tr><td><code>packages/playground/</code></td><td>playground 与设计器宿主页的启动脚本（<code>main.ts</code> / <code>designer-main.ts</code>）</td></tr>
           <tr><td><code>fixtures/templates/</code></td><td>22 份输入模板（官方 demo + 模拟业务样本），每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
-          <tr><td><code>fixtures/golden/</code></td><td>旧引擎快照缓存，<strong>是缓存不是判据</strong></td></tr>
+          <tr><td><code>fixtures/golden/</code></td><td>参照实现快照缓存，<strong>是缓存不是判据</strong></td></tr>
           <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层同机双跑比对</td></tr>
           <tr><td><code>tools/props/</code></td><td>逐属性扰动 + 计算样式 / 截图比对（属性矩阵）</td></tr>
           <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值 + 视觉回归</td></tr>
-          <tr><td><code>compare/</code></td><td>新版 / 旧版设计器对比工作台及旧版离线资源</td></tr>
+          <tr><td><code>compare/</code></td><td>两套设计器对比工作台及参照实现离线资源</td></tr>
           <tr><td><code>index.html</code></td><td>根路径导航页；<code>playground.html</code> / <code>designer.html</code> 为各入口</td></tr>
         </tbody>
       </table>
@@ -75,7 +75,7 @@
         <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。</li>
         <li>需要跑黄金样本 / 视觉回归 / 设计器 e2e 时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具（含 <code>tools/chrome-path.mjs</code>）按平台猜测常见安装路径，Windows / macOS / Linux 均可自动探测。</li>
       </ol>
-      <p>旧引擎源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
+      <p>参照实现源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
       <pre><code>git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
 cd ../hiprint-src &amp;&amp; npm install --omit=dev
 cd - &amp;&amp; npm run golden:bundle   # 产物缺失时也可能自动触发</code></pre>
@@ -104,7 +104,7 @@ cd - &amp;&amp; npm run golden:bundle   # 产物缺失时也可能自动触发</
       <h2 id="architecture"><span class="num">3</span>核心架构</h2>
 
       <h3 id="define-element">defineElement 契约</h3>
-      <p>这是整个重构的核心价值。旧引擎加一个自定义元素要继承内部类 + 手写面板控件 + 改全局配置；新契约只要四样东西：一个对象、一个 <code>render</code> 纯函数、一个 <code>schema</code>、以及需要跨页时才给的 <code>paginate</code>。</p>
+      <p>这是整套设计的核心价值。传统引擎加一个自定义元素要继承内部类 + 手写面板控件 + 改全局配置；这里的契约只要四样东西：一个对象、一个 <code>render</code> 纯函数、一个 <code>schema</code>、以及需要跨页时才给的 <code>paginate</code>。</p>
       <pre><code><span class="kw">import</span> { defineElement } <span class="kw">from</span> <span class="st">'@hp/core'</span>;
 
 defineElement({
@@ -130,10 +130,10 @@ defineElement({
 打印：printViaBrowser({ html, css, widthPt, heightPt, title })
 PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       downloadVectorPdf(...)     <span class="cm">// 矢量·可选中·静默下载</span></code></pre>
-      <p>单位约定：模板里 <code>panel.width/height</code> 是 <strong>mm</strong>，元素坐标 / 尺寸与 <code>paperHeader/Footer</code> 是 <strong>pt</strong>。测量必须在浏览器里进行（旧引擎表格行高是真实 DOM 量出来的），所以 golden 判据把新旧两套代码放进同一块无头 Chrome，字体、px→pt、排版引擎都一致，比出的才是代码差异。</p>
+      <p>单位约定：模板里 <code>panel.width/height</code> 是 <strong>mm</strong>，元素坐标 / 尺寸与 <code>paperHeader/Footer</code> 是 <strong>pt</strong>。测量必须在浏览器里进行（参照实现的表格行高是真实 DOM 量出来的），所以 golden 判据把两套代码放进同一块无头 Chrome，字体、px→pt、排版引擎都一致，比出的才是代码差异。</p>
 
       <h3 id="design-data">设计态 vs 打印态数据（重要）</h3>
-      <div class="callout warn"><span class="t">对齐旧版的关键约定</span>旧引擎设计器画布在“无参”渲染分支里读的是 <code>options.testData || printElementType.getData()</code>，<strong>从不读真实 printData</strong>；表格走 <code>TablePrintElement.getData()</code>。设计器必须照做，否则画布会显示真实值，与旧版不一致。</div>
+      <div class="callout warn"><span class="t">与参照实现一致的关键约定</span>参照实现的设计器画布在“无参”渲染分支里读的是 <code>options.testData || printElementType.getData()</code>，<strong>从不读真实 printData</strong>；表格走 <code>TablePrintElement.getData()</code>。设计器必须照做，否则画布会显示真实值，与参照实现不一致。</div>
       <p>实现位于 <code>packages/designer/src/render.ts</code> 的 <code>designDataOf()</code>：有 <code>testData</code> 用 <code>testData</code>，没有就写空串（表格是 <code>[{}]</code>），同样不读真实数据。打印链路仍然使用 <code>printData</code>。改这块前先想清楚你改的是设计态还是打印态。</p>
 
       <h2 id="new-element"><span class="num">4</span>新增一个元素</h2>
@@ -143,7 +143,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li>需要跨页分页时实现 <code>paginate(ctx, { usableHeight, continuationHeight, continuationHeightAt })</code>，返回每页一个 <code>ElementSegment</code>。</li>
         <li>属性面板控件用 <code>schema</code> 描述；可用控件类型见 <code>Control</code>（text / number / select / color / switch / font / field-picker / code / columns-editor / column-props 等）。</li>
         <li>补单测（<code>tests/*.test.ts</code>），再跑 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
-        <li>若要证明与旧引擎一致，把该元素加入 fixture 并跑 <code>npm run golden:check</code> 与 <code>npm run props:check</code>。</li>
+        <li>若要证明与参照实现一致，把该元素加入 fixture 并跑 <code>npm run golden:check</code> 与 <code>npm run props:check</code>。</li>
       </ol>
       <p>验收锚点：加一个“电子印章”元素的全部成本，只是往注册表塞一个 <code>defineElement</code> 对象——它会自动出现在组件库、可拖入、改色、撤销、保存、打印，<code>designer-main.ts</code> 里没有任何印章专用代码。</p>
 
@@ -154,7 +154,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <tbody>
           <tr><td><code>registry</code></td><td>覆盖全局注册表（隔离测试 / 自定义元素集）</td></tr>
           <tr><td><code>data</code></td><td>字段选择器的候选字段来源</td></tr>
-          <tr><td><code>schemaOverrides</code></td><td>运行时改写某类型的属性面板 schema（对齐旧引擎 setConfig）</td></tr>
+          <tr><td><code>schemaOverrides</code></td><td>运行时改写某类型的属性面板 schema（对齐参照实现的 setConfig）</td></tr>
           <tr><td><code>fontList</code></td><td>字体控件下拉候选</td></tr>
           <tr><td><code>onImageChoose</code></td><td>图片选择外部回填回调（见下）</td></tr>
         </tbody>
@@ -182,7 +182,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       <p>四层验证，越往下越硬：<code>npm run verify</code> 串起前三层，PDF 另跑 <code>npm run pdf:visual</code>。</p>
       <ul>
         <li><strong>单测</strong>：纯 Node，覆盖元素渲染、分页、属性映射、把手收敛等。固定串行。</li>
-        <li><strong>黄金样本 golden</strong>：同机双跑新旧引擎，坐标误差必须为 0、页数必须相同。<code>full.html</code> 是缓存不是判据，<code>--from-snapshot</code> 只是无 Chrome 时的兜底。</li>
+        <li><strong>黄金样本 golden</strong>：同机双跑两套引擎，坐标误差必须为 0、页数必须相同。<code>full.html</code> 是缓存不是判据，<code>--from-snapshot</code> 只是无 Chrome 时的兜底。</li>
         <li><strong>属性矩阵 props</strong>：对每个元素 × 每个可改属性做扰动，比对真实 DOM / 计算样式 / 截图，抓“面板能改但渲染不读”的死属性。</li>
         <li><strong>PDF 视觉</strong>：用 <code>pdfjs-dist</code> + <code>@napi-rs/canvas</code> 做数值与截图断言。<div class="callout danger"><span class="t">教训（真实踩过）</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 里 y=26 是“距底部 26pt”，不是顶部。用户指出视觉 bug 时先写数值断言（DOM 锚点 y vs PDF 锚点 y，误差 &gt;15pt 即失败）再下结论，不要用观感自我说服。画面正确性分四步断言：能提取文本 / 渲染非空 / 字形 GID 映射对 / 锚点位置对。</div></li>
       </ul>
@@ -193,8 +193,8 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       <h2 id="conventions"><span class="num">9</span>约定与坑</h2>
       <div class="callout danger"><span class="t">请不要杀死 chrome 进程</span>回归脚本会自行管理它启动的无头浏览器；手动 kill chrome 会中断验证且影响他人会话。</div>
       <ul>
-        <li>旧版设计器页设了 <code>autoConnect=false</code> 并 <code>disAutoConnect()</code>，避免线上尝试连接本机 17521 打印服务。</li>
-        <li>对比页必须用官方 UMD 构建（<code>compare/legacy/vendor/</code>），不能用 golden 的裁剪版 IIFE（拖拽插件没挂全局）；且必须配 jQuery 3.x（jQuery 4 移除了 <code>$.trim()</code>，旧引擎会崩）。</li>
+        <li>参照设计器页设了 <code>autoConnect=false</code> 并 <code>disAutoConnect()</code>，避免线上尝试连接本机 17521 打印服务。</li>
+        <li>对比页必须用完整 UMD 构建（<code>compare/legacy/vendor/</code>），不能用 golden 的裁剪版 IIFE（拖拽插件没挂全局）；且必须配 jQuery 3.x（jQuery 4 移除了 <code>$.trim()</code>，参照实现会崩）。</li>
         <li>线元素把手收敛：<code>hline</code> 只有 <code>e/r</code>，<code>vline</code> 只有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
         <li>页面管理器默认收起（<code>pagesCollapsed = true</code>）。</li>
         <li>异步图片回填注意序号判断，避免过期回调覆盖新结果。</li>

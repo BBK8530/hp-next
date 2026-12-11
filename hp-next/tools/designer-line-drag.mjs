@@ -1,5 +1,5 @@
 /**
- * 页眉线 / 页脚线拖动端到端验收（对齐原版 axis:'v' + moveUnit:'pt'）。
+ * 页眉线 / 页脚线拖动端到端验收（对齐原始版 axis:'v' + moveUnit:'pt'）。
  */
 import puppeteer from 'puppeteer-core';
 

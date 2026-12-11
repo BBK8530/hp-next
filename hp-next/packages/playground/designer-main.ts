@@ -112,7 +112,7 @@ previewBox.querySelector('[data-p="pdf-vector"]')!.addEventListener('click', () 
     .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
 });
 
-document.title = `新版设计器 · ${current.id}`;
+document.title = `设计器 · ${current.id}`;
 
 console.table(list.map((f) => f.id));
 

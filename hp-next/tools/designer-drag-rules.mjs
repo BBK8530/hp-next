@@ -1,7 +1,7 @@
 /**
  * 逐元素 draggable + 模板级 willOutOfBounds 端到端验收（puppeteer）。
  *
- * 对齐原版 bundle 语义：
+ * 对齐原始版 bundle 语义：
  *  - element.options.draggable === false → 元素禁止拖动（仍可选中/改属性）
  *  - template.willOutOfBounds 默认 true → 允许越界；false → 越界更新整体拒绝
  */

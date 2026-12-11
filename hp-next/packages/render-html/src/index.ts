@@ -13,7 +13,7 @@ export const BASE_CSS = `
 }
 .hp-el { position: absolute; box-sizing: border-box; }
 .hp-text > span { display: inline-block; }
-/* 文本换行模式（旧引擎 textContentWrap）：nowrap 不换行、clip 裁掉、ellipsis 加省略号 */
+/* 文本换行模式（参照实现 textContentWrap）：nowrap 不换行、clip 裁掉、ellipsis 加省略号 */
 .hp-el[data-wrap="nowrap"] .hp-text > span { white-space: nowrap; }
 .hp-el[data-wrap="clip"] .hp-text { overflow: hidden; }
 .hp-el[data-wrap="clip"] .hp-text > span { white-space: nowrap; }
@@ -32,7 +32,7 @@ export function renderPage(page: LayoutPage): string {
   // 水印层放在最前面，保证元素都压在它上面
   const wm = page.watermark ?? '';
   // 面板字体落在页容器上：元素没设 fontFamily 时写的是 `font-family:inherit`，
-  // 靠这里生效（旧引擎同样把 panel.fontFamily 设在 .hiprint-printPaper 上）。
+  // 靠这里生效（参照实现同样把 panel.fontFamily 设在 .hiprint-printPaper 上）。
   const font = page.fontFamily ? `;font-family:${page.fontFamily}` : '';
   return `<div class="hp-page" data-page="${page.index}" style="width:${page.width}pt;height:${page.height}pt${font}">${wm}${els}</div>`;
 }
@@ -51,7 +51,7 @@ export type RenderTemplateOptions = Parameters<typeof layoutTemplate>[2] & {
   /**
    * 模板自带的 CSS（旧模板的 `extendCss` 字段，内容通常是整段 `<style>…</style>`）。
    *
-   * 旧引擎不在核心里处理它 —— demo 层把它挂到 `link[media=print]`，
+   * 参照实现不在核心里处理它 —— demo 层把它挂到 `link[media=print]`，
    * 打印/导出 PDF 时再通过 `styleHandler` 注入。我们收进 API：
    * 既拼进输出 CSS，也交给量测器（否则 `renderFormatter` 的高度会偏小）。
    */
@@ -81,7 +81,7 @@ export interface PrintOptions {
 
 /**
  * 浏览器打印：用隐藏 iframe 写一份独立文档再调 print()。
- * 不污染宿主页面样式，也不用像旧引擎那样依赖 link[media=print][href*=print-lock]。
+ * 不污染宿主页面样式，也不用像参照实现那样依赖 link[media=print][href*=print-lock]。
  */
 export async function printViaBrowser(opts: PrintOptions): Promise<void> {
   const iframe = document.createElement('iframe');

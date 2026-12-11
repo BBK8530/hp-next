@@ -38,10 +38,10 @@ export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
 
 /**
- * 元素选中后显示哪些缩放把手 —— 对齐旧引擎 `getReizeableShowPoints()`。
+ * 元素选中后显示哪些缩放把手 —— 对齐参照实现 `getReizeableShowPoints()`。
  *
  * 线是一维元素：横线只有长度（宽）有意义、竖线只有长度（高）有意义，
- * 给满 8 向把手既挤在一起又容易误拖改出斜线。旧引擎：
+ * 给满 8 向把手既挤在一起又容易误拖改出斜线。参照实现：
  *   横线 hline → ['e', 'r']（右把手 + 旋转）
  *   竖线 vline → ['s', 'r']（下把手 + 旋转）
  * 其它元素保持全部把手，不改变既有行为。
@@ -336,11 +336,11 @@ export class DesignerCanvas {
     return -1;
   }
 
-  /** 点表格表头选中某列（对齐旧引擎点 thead td → 列属性） */
+  /** 点表格表头选中某列（对齐参照实现点 thead td → 列属性） */
   onColumnSelect?: (colIndex: number) => void;
 
   /**
-   * 在表格单元格上右键（对齐旧引擎 initContext 菜单入口）。
+   * 在表格单元格上右键（对齐参照实现 initContext 菜单入口）。
    * colIndex 已定位到叶子列；无命中列（如右键落在合并表头上）时为 -1。
    * 菜单 UI 由外层创建，这里只负责命中与定位。
    */
@@ -351,7 +351,7 @@ export class DesignerCanvas {
     clientY: number;
   }) => void;
 
-  /** 单击自动页码：打开面板级设置（对齐旧引擎 click 事件） */
+  /** 单击自动页码：打开面板级设置（对齐参照实现 click 事件） */
   onPageNumberClick?: () => void;
 
   /**
@@ -526,7 +526,7 @@ export class DesignerCanvas {
       const height = num(o.height, 20);
       const isPrimary = h.element === primary.element;
       const cls = isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary';
-      // 按元素类型决定把手（线元素只给必要把手，对齐旧引擎 getReizeableShowPoints）
+      // 按元素类型决定把手（线元素只给必要把手，对齐参照实现 getReizeableShowPoints）
       const dirs = handlesForType(h.element.printElementType?.type);
       const handles = isPrimary
         ? dirs.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
@@ -566,7 +566,7 @@ export class DesignerCanvas {
       this.setPanel(index);
     });
 
-    // 自动页码：单击进页面设置，双击切换显示/隐藏（原版同一交互）
+    // 自动页码：单击进页面设置，双击切换显示/隐藏（原始版同一交互）
     this.pageNumberEl.addEventListener('click', (e) => {
       e.stopPropagation();
       this.onPageNumberClick?.();
@@ -593,7 +593,7 @@ export class DesignerCanvas {
       this.addElement(type, pt.x, pt.y);
     });
 
-    // 页眉/页脚线：垂直拖动回写 paperHeader / paperFooter（对齐旧引擎 axis:'v' + moveUnit:'pt'）
+    // 页眉/页脚线：垂直拖动回写 paperHeader / paperFooter（对齐参照实现 axis:'v' + moveUnit:'pt'）
     const bindLine = (el: HTMLDivElement, which: 'header' | 'footer') => {
       el.addEventListener('mousedown', (e) => {
         const panel = this.doc.panelAt(this.panelIndex);
@@ -644,14 +644,14 @@ export class DesignerCanvas {
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
       this.select(handle, additive);
-      // 点表头单元格 → 选中该列（列属性面板联动，对齐旧引擎）
+      // 点表头单元格 → 选中该列（列属性面板联动，对齐参照实现）
       const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
       if (th && target.contains(th)) {
         const idx = Number(th.dataset.col);
         if (Number.isFinite(idx)) this.onColumnSelect?.(idx);
       }
       const o = handle.element.options;
-      // 原版：false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
+      // 原始版：false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
       if (!isDraggable(o)) {
         this.statusHint = '该元素已锁定位置（允许拖动=否）';
         e.preventDefault();
@@ -661,7 +661,7 @@ export class DesignerCanvas {
         left: num(o.left, 0), top: num(o.top, 0),
         width: num(o.width, 100), height: num(o.height, 20),
       };
-      // 多选拖动：把全部选中元素一起移动；锁定元素保持原位（原版多选平移同样跳过）
+      // 多选拖动：把全部选中元素一起移动；锁定元素保持原位（原始版多选平移同样跳过）
       const movable = this.selection.filter((h) => isDraggable(h.element.options));
       const multiFrom = movable.length > 1
         ? movable.map((h) => ({
@@ -682,7 +682,7 @@ export class DesignerCanvas {
       e.preventDefault();
     });
 
-    // 表格单元格右键 → 列菜单（对齐旧引擎 initContext：向左/向右插入列、删除列）
+    // 表格单元格右键 → 列菜单（对齐参照实现 initContext：向左/向右插入列、删除列）
     this.layerEl.addEventListener('contextmenu', (e) => {
       const target = e.target as HTMLElement;
       const keyEl = target.closest<HTMLElement>('[data-key]');
@@ -767,8 +767,8 @@ export class DesignerCanvas {
       return;
     }
 
-    // 原版 willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
-    // =false：越界则整次更新被拒绝（回到 from），与旧引擎 updateSizeAndPositionOptions 一致。
+    // 原始版 willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
+    // =false：越界则整次更新被拒绝（回到 from），与参照实现 updateSizeAndPositionOptions 一致。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
     let rect: Rect;
@@ -1011,7 +1011,7 @@ export class DesignerCanvas {
   }
 
   /**
-   * 算法结果落位：原版 willOutOfBounds=true 时允许越界；=false 时越界则拒绝该元素更新。
+   * 算法结果落位：原始版 willOutOfBounds=true 时允许越界；=false 时越界则拒绝该元素更新。
    * 同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
    */
   private settlePoints(

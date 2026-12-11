@@ -1,7 +1,7 @@
 /**
  * 生成对比工作台共享的测试数据索引 fixtures/templates/_all.json。
  *
- * 两个设计器（新版 / 旧版）和对比页都从这里读 fixture 列表，
+ * 两个设计器（本工程 / 参照版）和对比页都从这里读 fixture 列表，
  * 保证「切换下拉」里的每一项都是真实存在的模板文件。
  *
  * 用法：node tools/compare-index.mjs
