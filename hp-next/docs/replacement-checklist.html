@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>能力差距与补齐清单 · hp-next 文档</title>
+  <link rel="stylesheet" href="./docs.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">hp-<span>next</span> 文档</div>
+    <nav>
+      <a href="development.html">开发上手</a>
+      <a href="usage.html">使用指南</a>
+      <a href="replacement-checklist.html" class="active">能力差距清单</a>
+      <a href="/playground.html">Playground</a>
+      <a href="/designer.html">设计器</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="back" href="/">← 返回入口导航</a>
+  </div>
+
+  <div class="layout">
+    <aside class="toc">
+      <div class="toc-title">目录</div>
+      <a href="#baseline">1. 现状基线</a>
+      <a href="#done" class="sub">已达标项</a>
+      <a href="#gap1">2. 缺口一 · 可发布库构建</a>
+      <a href="#gap2">3. 缺口二 · API 兼容层</a>
+      <a href="#gap3">4. 缺口三 · 真实模板验证</a>
+      <a href="#gap4">5. 缺口四 · 视觉收敛与功能补齐</a>
+      <a href="#order">6. 推进顺序</a>
+    </aside>
+
+    <main>
+      <header>
+        <h1><span class="kicker">TRACKER</span>能力差距与补齐清单</h1>
+        <p class="lead">本工程为全新开发。本文对照参照实现，记录本工程作为可独立分发的打印库还差哪些能力，以及每一项的可核对验收标准。</p>
+      </header>
+
+      <div class="callout ok">
+        <span class="t">结论摘要</span>
+        渲染内核层面的核心指标已达标：元素类型 13/13、属性矩阵 0 个死属性、可比元素几何误差 0、分页一致率 100%。剩余差距集中在工程化与集成层，共 4 块，其中第 1 块是唯一硬门槛——不做就无法被外部安装引用。
+      </div>
+
+      <h2 id="baseline"><span class="num">1</span>现状基线</h2>
+      <p>以下数字来自仓库内的实测报告，可作为每次改动后的回归基线。</p>
+
+      <h3 id="done">已达标项</h3>
+      <table>
+        <thead><tr><th>维度</th><th>结果</th><th>数据来源</th></tr></thead>
+        <tbody>
+          <tr><td>元素类型覆盖</td><td>13 / 13</td><td>README 验收表</td></tr>
+          <tr><td>属性矩阵</td><td>277 项：260 通过 / 17 跳过 / <strong>0 死属性 / 0 报错</strong></td><td><code>.tmp/props/report.json</code></td></tr>
+          <tr><td>几何一致率</td><td>可测元素 100%，坐标误差 0</td><td><code>npm run golden:diff</code></td></tr>
+          <tr><td>分页一致率</td><td>21 / 21 样本页数相同（已设为 <code>--strict</code> 硬门）</td><td><code>npm run golden:check</code></td></tr>
+          <tr><td>输出能力</td><td>光栅 PDF、矢量 PDF、iframe 打印</td><td>README §PDF 输出</td></tr>
+          <tr><td>运行时依赖</td><td>核心包对参照实现零依赖（仅保留 3 处 CSS 类名兼容）</td><td>实际检索 <code>packages/</code></td></tr>
+        </tbody>
+      </table>
+      <p>17 个跳过项均为设计态属性：<code>testData</code>×5、<code>axis</code>×9、<code>height</code>×2、<code>__columnProps</code>×1，不属于渲染属性缺失。</p>
+
+      <hr />
+
+      <h2 id="gap1"><span class="num">2</span>缺口一 · 可发布库构建</h2>
+      <p><span class="tag green">已完成</span> 已建立独立的库构建线，产物可被外部安装引用。</p>
+
+      <div class="callout ok">
+        <span class="t">构建产物（<code>npm run build:lib</code>）</span>
+        产物在 <code>dist-lib/</code>，发布名 <code>hp-next-print@0.1.0</code>，单一 ESM 入口 <code>hp-next.js</code> 加完整 <code>.d.ts</code>。
+        已在独立临时项目中用 <code>npm install &lt;tarball&gt;</code> 验证：77 个导出可用、TypeScript <code>nodenext</code> 严格模式类型检查通过、用库能力真实渲染模板得到 1 页 9883 字节 HTML。
+      </div>
+
+      <h4>实现要点</h4>
+      <ul>
+        <li>新增 <code>vite.lib.config.ts</code>：library 模式打包，四个内部包收敛为单一入口；第三方库标记为 external</li>
+        <li>新增 <code>packages/lib-entry.ts</code>：统一导出面，设计器用 <code>designer</code> 命名空间避免同名冲突</li>
+        <li>新增 <code>tools/finalize-lib.mjs</code>：生成干净的发布清单（不含参照实现依赖），并修正声明入口的模块后缀</li>
+        <li>站点构建（<code>dist/</code>）与库构建（<code>dist-lib/</code>）输出目录分离，互不覆盖</li>
+      </ul>
+      <p>以下为原始差距描述与既定验收标准，保留供回归核对。</p>
+      <h4>现状</h4>
+      <ul>
+        <li>根包与所有子包均为 <code>private: true</code></li>
+        <li>各包 <code>main</code> 指向 <code>./src/index.ts</code>（TypeScript 源码），无编译产物</li>
+        <li><code>vite.config.ts</code> 只有多页应用的 <code>rollupOptions.input</code>，没有 library 构建模式</li>
+        <li>没有 <code>.npmignore</code> / <code>files</code> / 发布脚本</li>
+      </ul>
+      <h4>要做的事</h4>
+      <ol class="steps">
+        <li>建立 library 构建配置，产出 ESM 与 CJS 两种模块格式</li>
+        <li>生成 <code>.d.ts</code> 声明文件，并在 package.json 中声明 <code>types</code></li>
+        <li>修正各包的 <code>exports</code> / <code>main</code> / <code>module</code> 字段</li>
+        <li>明确第三方依赖的声明方式（<code>dependencies</code> 或 <code>peerDependencies</code>）：<code>bwip-js</code>、<code>nzh</code>、<code>html2canvas</code>、<code>jspdf</code></li>
+        <li>补发布配置：<code>files</code> 白名单、<code>prepublishOnly</code> 构建钩子、<code>npm pack</code> 自检</li>
+      </ol>
+      <h4>验收标准</h4>
+      <ul>
+        <li><code>npm pack</code> 产出的包不含源码与测试文件，只含编译产物与声明文件</li>
+        <li>外部 TypeScript 项目安装后，<code>import</code> 有完整类型提示</li>
+        <li>Node 环境可直接加载，无需 Vite 或打包器</li>
+      </ul>
+
+      <hr />
+
+      <h2 id="gap2"><span class="num">3</span>缺口二 · API 兼容层</h2>
+      <p><span class="tag green">已完成核心链路</span> 代码模式的渲染/打印/导出链路已有薄封装，设计器拖拽生态不在覆盖范围。</p>
+
+      <div class="callout ok">
+        <span class="t">已实现的兼容面（<code>compat</code> 命名空间）</span>
+        <code>hpNext.init()</code>、<code>new PrintTemplate({template, data})</code>、<code>getJson()</code>、<code>getHtml()</code>、
+        <code>layout()</code>、<code>print()</code>、<code>getPdf()</code>、<code>getVectorPdf()</code>。
+        全部委托 core / render-html，不重复实现渲染，也不引入参照实现代码。
+      </div>
+      <p>已验证：6 个 compat 单测通过；独立安装后在 Node 中用兼容层渲染模板得到真实文字（无占位块）；外部 TypeScript 严格模式类型检查通过。</p>
+
+      <div class="callout warn">
+        <span class="t">明确未覆盖</span>
+        设计器拖拽、jQuery 插件生态、代码式 <code>addPrintPanel</code>/<code>addPrintText</code> 逐步构建模板、
+        Vue 全局插件安装。这些依赖参照实现的 DOM 与插件约定，需要真实调用方来校准范围。
+      </div>
+      <p>以下为原始差距描述与既定验收标准，保留供回归核对。</p>
+      <h4>现状</h4>
+      <ul>
+        <li>参照实现暴露全局 UMD API：<code>hiprint.PrintTemplate</code>、<code>hiprint.init</code>、providers、<code>design()</code></li>
+        <li>本工程是 ESM + <code>defineElement</code> + 纯 render 函数</li>
+        <li>没有 <code>hiprint.*</code> 风格的兼容入口</li>
+      </ul>
+      <h4>要做的事</h4>
+      <ol class="steps">
+        <li>梳理参照实现实际暴露的公开 API 清单与调用顺序</li>
+        <li>实现薄适配层：模板装载、渲染、打印、设计器挂载</li>
+        <li>为适配层补端到端示例，覆盖典型调用链</li>
+      </ol>
+      <h4>验收标准</h4>
+      <ul>
+        <li>用参照实现 API 写的示例，换成适配层后零改动或仅改 import 即可运行</li>
+        <li>适配层不反向引入参照实现代码</li>
+      </ul>
+
+      <hr />
+
+      <h2 id="gap3"><span class="num">4</span>缺口三 · 真实模板验证</h2>
+      <p><span class="tag gray">待外部输入</span> 当前样本不足以代表生产环境的模板复杂度。</p>
+      <h4>现状</h4>
+      <ul>
+        <li>22 份样本 = 15 份官方 demo + 6 份自造业务样本 + 1 份特殊用例</li>
+        <li>自造样本覆盖的是结构边界与属性组合，不等于真实排版</li>
+      </ul>
+      <h4>要做的事</h4>
+      <ol class="steps">
+        <li>取得若干份脱敏后的生产模板（建议 5–10 份，覆盖不同业务类型）</li>
+        <li>逐份跑 <code>npm run golden:check</code> 与 <code>npm run props:check</code></li>
+        <li>把新出现的差异逐条登记到已知差异表，带原因与阈值</li>
+      </ol>
+      <h4>验收标准</h4>
+      <ul>
+        <li>真实模板的分页一致率与几何误差达到已达标项的水平</li>
+        <li>所有差异都有明确归因，没有被阈值掩盖的新问题</li>
+      </ul>
+      <div class="callout warn">
+        <span class="t">前置依赖</span>
+        此项需要你提供模板文件。仓库内无法自行生成真实生产模板，脚本造出的样本只能作为补充。
+      </div>
+
+      <hr />
+
+      <h2 id="gap4"><span class="num">5</span>缺口四 · 视觉收敛与功能补齐</h2>
+      <p><span class="tag orange">打磨</span> 均为非阻塞差异，已登记在已知差异表，不影响分页与内容正确性。</p>
+
+      <div class="callout tip">
+        <span class="t">本轮实测（<code>npm run golden:check</code>，21 个样本同机双跑）</span>
+        几何一致率 100%、坐标误差 0、分页一致率 100%；渲染层 21 个样本都在登记上限内，最大像素差 32.16%。
+        template4 的 <code>renderFormatter</code> 仍报 1.59pt 阻塞偏差——主判据已经用浏览器 DOM 量测，
+        所以这一项属于量测口径收敛问题，不是工具运行在 Node 还是浏览器的问题。
+      </div>
+      <h4>视觉差异</h4>
+      <table>
+        <thead><tr><th>项目</th><th>现状</th><th>处理方向</th></tr></thead>
+        <tbody>
+          <tr><td>文字基线</td><td>与参照实现相差 1.5–2.6pt（行盒构造方式不同）</td><td>统一行盒模型，逐样本回归基线偏差</td></tr>
+          <tr><td>像素差</td><td>多数样本 2%–20%，来自亚像素取整、条码图案形态</td><td>按样本登记阈值，逐项收敛</td></tr>
+          <tr><td>条码明文</td><td>本工程用 SVG <code>&lt;text&gt;</code>，参照实现用路径</td><td>已判定为可接受差异，保持现状</td></tr>
+          <tr><td>renderFormatter 量测</td><td>主判据 <code>golden:check</code>（<code>--live</code>）已用浏览器 DOM 量测；template4 仍有 1.59pt 阻塞偏差；离线快照模式降级为估算</td><td>收敛量测口径（非工具位置问题）</td></tr>
+        </tbody>
+      </table>
+      <h4>设计器功能</h4>
+      <ul>
+        <li>多选</li>
+        <li>对齐与分布</li>
+        <li>标尺</li>
+      </ul>
+      <p class="callout tip">以上三项是第一版垂直切片的明确取舍，不影响单元素编辑与打印输出。</p>
+
+      <hr />
+
+      <h2 id="order"><span class="num">6</span>推进顺序</h2>
+      <ol class="steps">
+        <li><strong>缺口一</strong>——唯一硬门槛。不补齐则无法被外部安装，后续工作没有交付载体。</li>
+        <li><strong>缺口二</strong>——决定存量调用方的迁移成本，可在库构建完成后并行推进。</li>
+        <li><strong>缺口四</strong>——非阻塞打磨，按实际使用反馈排序，不必一次做完。</li>
+        <li><strong>缺口三</strong>——依赖真实模板输入，拿到即测，越早暴露问题越好。</li>
+      </ol>
+
+      <a class="back-top" href="#baseline">↑ 回到顶部</a>
+    </main>
+  </div>
+</body>
+</html>

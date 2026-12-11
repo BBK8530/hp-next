@@ -1,6 +1,7 @@
 # 依赖与构建产物
 node_modules/
 dist/
+dist-lib/
 .tmp-esm/
 
 # 派生产物：由 `npm run golden:snapshot` 生成，可重建

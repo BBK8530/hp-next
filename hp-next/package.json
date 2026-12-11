@@ -15,6 +15,7 @@
     "compare:index": "node tools/compare-index.mjs",
     "test": "vitest run --no-file-parallelism",
     "build": "node tools/compare-index.mjs && vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && node tools/finalize-lib.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -b",
     "golden:check": "vite-node tools/golden/diff.mts --strict",
@@ -37,6 +38,7 @@
     "subset-font": "^2.10.0",
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
+    "vite-plugin-dts": "^4.5.4",
     "vitest": "^2.1.8"
   },
   "dependencies": {

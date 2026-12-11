@@ -20,6 +20,7 @@ export default defineConfig({
         legacyDesigner: fromRoot('compare/legacy-designer.html'),
         docsUsage: fromRoot('docs/usage.html'),
         docsDevelopment: fromRoot('docs/development.html'),
+        docsChecklist: fromRoot('docs/replacement-checklist.html'),
       },
     },
   },
