@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create as createFont } from 'fontkit';
-import { allocateCids, clipHorizontalLines, fitImageIntoBox, imageDrawRect, objectPositionOf, svgFillRuleToPdfOp, toPdfBaseFont } from '@hp/render-html';
+import { allocateCids, blendFillOnWhite, clipHorizontalLines, estimateTextWidth, fitImageIntoBox, imageDrawRect, objectPositionOf, pdfMatrixCm, pdfRotateMatrix, rotateInScreen, svgFillRuleToPdfOp, toPdfBaseFont, unrotateAround } from '@hp/render-html';
 import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
@@ -218,5 +218,66 @@ describe('矢量 PDF：图片 object-fit 绘制矩形', () => {
     expect(objectPositionOf('30px', 120, 120)).toEqual([0.25, 0.5]);
     expect(objectPositionOf('30px 60px', 120, 120)).toEqual([0.25, 0.5]);
     expect(objectPositionOf(undefined, 120, 120)).toEqual([0.5, 0.5]);
+  });
+});
+
+describe('矢量 PDF：元素旋转的 cm 矩阵', () => {
+  // CSS rotate(θ) 视觉顺时针为正；PDF y 向上，顺时针需取负角。
+  // 验证：点绕中心转 90°（顺时针视觉）后，右侧点应到正下方。
+  const apply = (m: { a: number; b: number; c: number; d: number; e: number; f: number }, x: number, y: number) => ({
+    x: m.a * x + m.c * y + m.e,
+    y: m.b * x + m.d * y + m.f,
+  });
+
+  it('绕 (100,100) 顺时针 90°：右侧 (110,100) → 下方 (100,90)', () => {
+    const m = pdfRotateMatrix({ angleDeg: 90, cx: 100, cy: 100 });
+    const p = apply(m, 110, 100);
+    expect(p.x).toBeCloseTo(100, 2);
+    expect(p.y).toBeCloseTo(90, 2);
+  });
+
+  it('旋转中心保持不动', () => {
+    const m = pdfRotateMatrix({ angleDeg: 37, cx: 200, cy: 300 });
+    const p = apply(m, 200, 300);
+    expect(p.x).toBeCloseTo(200, 2);
+    expect(p.y).toBeCloseTo(300, 2);
+  });
+
+  it('0° 是单位矩阵，cm 串保留平移量', () => {
+    const m = pdfRotateMatrix({ angleDeg: 0, cx: 50, cy: 60 });
+    expect(m.a).toBeCloseTo(1, 6);
+    expect(m.b).toBeCloseTo(0, 6);
+    expect(m.e).toBeCloseTo(0, 6);
+    expect(m.f).toBeCloseTo(0, 6);
+    expect(pdfMatrixCm(m)).toBe('1.0000 0 0 1.0000 0 0 cm');
+  });
+
+  it('反旋转是正旋转的逆：unrotateAround 抵消屏幕坐标的 rotate', () => {
+    const cx = 133, cy = 26, angle = 15;
+    const [rx, ry] = rotateInScreen(50 - cx, 40 - cy, angle);
+    const forward = [cx + rx, cy + ry];
+    const [bx, by] = unrotateAround(forward[0]!, forward[1]!, cx, cy, angle);
+    expect(bx).toBeCloseTo(50, 4);
+    expect(by).toBeCloseTo(40, 4);
+  });
+});
+
+describe('矢量 PDF：水印颜色与宽度估算', () => {
+  it('rgba 半透明红混白底：alpha 越小越接近白', () => {
+    const strong = blendFillOnWhite('rgba(200,60,60)', 1)!.split(' ').map(Number);
+    const faint = blendFillOnWhite('rgba(200,60,60)', 0.25)!.split(' ').map(Number);
+    expect(strong[0]).toBeCloseTo(200 / 255, 2);
+    expect(faint[0]!).toBeGreaterThan(strong[0]!);
+    expect(faint[0]).toBeCloseTo(0.25 * (200 / 255) + 0.75, 2);
+  });
+
+  it('非 rgb 颜色返回 undefined，交给上层兜底', () => {
+    expect(blendFillOnWhite('currentColor', 0.5)).toBeUndefined();
+  });
+
+  it('中文按全角、ASCII 按半角估宽', () => {
+    expect(estimateTextWidth('中', 10)).toBeCloseTo(10, 2);
+    expect(estimateTextWidth('A', 10)).toBeCloseTo(5.5, 2);
+    expect(estimateTextWidth('中文AB', 10)).toBeCloseTo(31, 2);
   });
 });

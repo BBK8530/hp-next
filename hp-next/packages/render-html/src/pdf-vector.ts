@@ -20,6 +20,7 @@
  */
 import type { PdfPageSize, PdfResult } from './pdf.js';
 import { fitImageIntoBox, objectPositionOf as objectPositionCore } from './image-fit.js';
+import { pdfMatrixCm, pdfRotateMatrix, type PdfRotate } from './decor-pdf.js';
 
 // ---------------------------------------------------------------------------
 // 配置
@@ -267,27 +268,86 @@ class FontBook {
 // DOM 抄录
 // ---------------------------------------------------------------------------
 
-interface TextRun { text: string; x: number; y: number; fontSize: number; color: string; font: string }
-interface RectPrim { x: number; y: number; w: number; h: number; fill?: string; stroke?: string; lineWidth: number }
-interface LinePrim { x1: number; y1: number; x2: number; y2: number; color: string; width: number }
-interface PathPrim {
+/**
+ * 图元可选的旋转变换（元素 CSS `transform: rotate()` 的等价 PDF 表达）。
+ * 有 rot 的图元在输出内容流时用 `q <cm> … Q` 包裹，坐标仍是未旋转坐标系。
+ */
+interface Rotated { rot?: PdfRotate }
+interface TextRun extends Rotated { text: string; x: number; y: number; fontSize: number; color: string; font: string }
+interface RectPrim extends Rotated { x: number; y: number; w: number; h: number; fill?: string; stroke?: string; lineWidth: number }
+interface LinePrim extends Rotated { x1: number; y1: number; x2: number; y2: number; color: string; width: number }
+interface PathPrim extends Rotated {
   ops: string;
   fill?: string;
   stroke?: string;
   fillRule: 'nonzero' | 'evenodd';
   lineWidth: number;
 }
-
-interface ImagePrim {
+interface ImagePrim extends Rotated {
   url: string; x: number; y: number; w: number; h: number; pxW: number; pxH: number;
   /** CSS object-fit（默认 fill：拉伸填满盒子） */
   fit: string;
   /** CSS object-position 归一化到 0..1，默认居中 */
   posX: number; posY: number;
+  /** 水印等背景纹理：最先绘制，让正文文字/图形压在其上 */
+  behind?: boolean;
 }
 interface PagePrims { texts: TextRun[]; rects: RectPrim[]; lines: LinePrim[]; paths: PathPrim[]; images: ImagePrim[] }
 
 const PX_TO_PT = 0.75;
+
+/**
+ * 抄录旋转元素的处理：先把所有带 `transform: rotate()` 的 .hp-el 临时设为 none，
+ * 让后续所有 getBoundingClientRect / Range 坐标都落在**未旋转坐标系**（与 PDF 无旋转
+ * 抄录完全一致），同时记下每个元素的角度与旋转中心（PDF pt）。抄录完成后恢复 transform。
+ *
+ * 为什么这样而不是逐点反旋转：逐字符 Range 的包围盒在旋转后是轴对齐的，反旋回来并不
+ * 等于原字形位置（尤其多行/中文），会错位；移除 transform 后量取的是真实未旋转布局，
+ * 再用 PDF 的 `cm` 矩阵整体旋转回去，角度与位置都精确。
+ */
+interface RotationScope {
+  /** 取节点所属旋转元素的变换（含祖先），没有则 undefined */
+  rotFor: (node: Node) => PdfRotate | undefined;
+  /** 恢复所有被临时移除的 transform */
+  restore: () => void;
+}
+function prepareRotations(
+  pageEl: HTMLElement,
+  toX: (n: number) => number,
+  toY: (n: number) => number,
+): RotationScope {
+  const map = new Map<Element, PdfRotate>();
+  const originals: Array<[HTMLElement, string]> = [];
+  for (const el of Array.from(pageEl.querySelectorAll<HTMLElement>('.hp-el'))) {
+    const tr = getComputedStyle(el).transform;
+    if (!tr || tr === 'none') continue;
+    const m = /matrix\(([^)]+)\)/.exec(tr);
+    if (!m) continue;
+    const parts = m[1]!.split(',').map(Number);
+    // matrix(a,b,c,d,e,f)：角度 = atan2(b, a)。屏幕 y 向下，正值视觉为顺时针。
+    const deg = Math.atan2(parts[1]!, parts[0]!) * 180 / Math.PI;
+    if (Math.abs(deg) < 0.01) continue;
+    // 旋转绕元素中心，中心在旋转前后不变；此刻取的就是未旋转盒中心。
+    const r = el.getBoundingClientRect();
+    map.set(el, { angleDeg: deg, cx: toX(r.left + r.width / 2), cy: toY(r.top + r.height / 2) });
+    originals.push([el, el.style.transform]);
+    el.style.transform = 'none';
+  }
+  const rotFor = (node: Node): PdfRotate | undefined => {
+    let el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    while (el) {
+      const r = map.get(el);
+      if (r) return r;
+      if (el === pageEl) break;
+      el = el.parentElement;
+    }
+    return undefined;
+  };
+  const restore = () => {
+    for (const [el, tr] of originals) el.style.transform = tr;
+  };
+  return { rotFor, restore };
+}
 
 /** 图片绘制盒（PDF pt，y 为底边，原点左下） */
 export interface ImageBox { x: number; y: number; w: number; h: number }
@@ -391,8 +451,28 @@ function rgbOf(color: string): [number, number, number] | null {
 }
 const rgbStr = (rgb: [number, number, number]) => `${rgb[0].toFixed(3)} ${rgb[1].toFixed(3)} ${rgb[2].toFixed(3)}`;
 
-/** 抄录一页：文字逐字符 Range 定位后按行合并；边框背景/SVG/图片转图元 */
+/**
+ * 抄录一页的外壳：先临时移除元素旋转让坐标落在未旋转系，抄录后恢复。
+ * 这样旋转元素内部所有图元共用同一个 PDF cm 变换，角度/位置都精确。
+ */
 function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
+  const scope = prepareRotations(pageEl,
+    (px) => (px - pageEl.getBoundingClientRect().left) * PX_TO_PT,
+    (px) => (pageEl.getBoundingClientRect().bottom - px) * PX_TO_PT,
+  );
+  try {
+    return collectPageInner(pageEl, pageHeightPt, scope.rotFor);
+  } finally {
+    scope.restore();
+  }
+}
+
+/** 抄录一页：文字逐字符 Range 定位后按行合并；边框背景/SVG/图片转图元 */
+function collectPageInner(
+  pageEl: HTMLElement,
+  pageHeightPt: number,
+  rotFor: (node: Node) => PdfRotate | undefined,
+): PagePrims {
   const prims: PagePrims = { texts: [], rects: [], lines: [], paths: [], images: [] };
   const pageRect = pageEl.getBoundingClientRect();
   const toX = (px: number) => (px - pageRect.left) * PX_TO_PT;
@@ -441,6 +521,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
         x: toX(first.left),
         y: toY(baselinePx),
         fontSize, color, font,
+        rot: rotFor(node),
       });
     }
   }
@@ -455,6 +536,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     if (!rect.width || !rect.height) continue;
     const cs = getComputedStyle(el);
     if ('rowSpan' in el && (el as HTMLTableCellElement).rowSpan > 1) rowSpanRects.push(rect);
+    const elRot = rotFor(el);
     const bg = rgbOf(cs.backgroundColor);
     const hasBg = bg && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
     if (hasBg) {
@@ -462,6 +544,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
         x: toX(rect.left), y: toY(rect.bottom),
         w: rect.width * PX_TO_PT, h: rect.height * PX_TO_PT,
         fill: rgbStr(bg!), lineWidth: 0,
+        rot: elRot,
       });
     }
     const sides = [
@@ -479,6 +562,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
           x1: toX(s.x1), y1: toY(s.y1),
           x2: toX(s.x2), y2: toY(s.y2),
           color: rgbStr(rgb), width: Math.max(0.1, w * PX_TO_PT),
+          rot: elRot,
         });
       }
     }
@@ -535,7 +619,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       } else {
         ops = svgPathToPdf(shape.getAttribute('d') ?? '', X, Y, sx, sy);
       }
-      if (ops) prims.paths.push({ ops, fill, stroke, fillRule, lineWidth });
+      if (ops) prims.paths.push({ ops, fill, stroke, fillRule, lineWidth, rot: rotFor(svg) });
     }
   }
 
@@ -556,6 +640,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
         w: rect.width * PX_TO_PT, h: rect.height * PX_TO_PT,
         pxW: img.naturalWidth || rect.width, pxH: img.naturalHeight || rect.height,
         fit: cs.objectFit || 'fill', posX, posY,
+        rot: rotFor(img),
       });
     }
   }
@@ -644,6 +729,77 @@ function imgToDataUrl(img: HTMLImageElement): string | null {
   }
 }
 
+/**
+ * 抄录面板水印到图片图元。
+ *
+ * 水印在 DOM 里是 `<div class="hp-watermark" style="background-image:url(data:image/svg+xml,…);
+ * background-size:Wpx Hpx;background-repeat:repeat">`。矢量抄录器的文本/SVG/img/纯色背景
+ * 四类收集器都看不到它（SVG 藏在 CSS background 的 dataURL 里），因此这里单独处理：
+ *   1. 从 background-image 取出 SVG dataURL；
+ *   2. 用 canvas 栅格化成 JPEG（PDF 用 DCTDecode 直接嵌入，和 img 同一条 XObject 链路）；
+ *   3. 按 background-size 的平铺单元在整页铺满。
+ *
+ * 栅格化而非解析 SVG 文字的好处：不依赖字体子集（水印中文「内部资料」等未必在子集里），
+ * 视觉与浏览器/CSS 渲染完全一致；水印本身是浅色纹理，位图放大也够清晰。
+ */
+async function collectWatermark(pageEl: HTMLElement): Promise<ImagePrim[]> {
+  const wm = pageEl.querySelector<HTMLElement>('.hp-watermark');
+  if (!wm) return [];
+  const bg = getComputedStyle(wm).backgroundImage.trim();
+  // 注意：SVG 里的 `translate(...)` 括号未被 encodeURIComponent 编码，URL 中含裸括号，
+  // 不能用 [^)]+ 截断。去掉外层 url( ... ) 与两端引号，保留完整 dataURL。
+  let dataUrl = '';
+  if (bg.startsWith('url(') && bg.endsWith(')')) {
+    dataUrl = bg.slice(4, -1).trim().replace(/^["']|["']$/g, '');
+  }
+  if (!dataUrl.startsWith('data:image/svg+xml')) return [];
+  const tile = getComputedStyle(wm).backgroundSize || '200px 200px';
+  const [cw, ch] = tile.split(/\s+/).map((v) => parseFloat(v) || 200);
+  const cellW = Math.max(1, cw!), cellH = Math.max(1, ch!);
+
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    if (!img.complete) await new Promise<void>((r) => { img.onload = img.onerror = () => r(); });
+    if (!img.naturalWidth) return [];
+
+    // 2x 超采样，浅色文字在放大打印时保持清晰
+    const scale = 2;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(cellW * scale));
+    c.height = Math.max(1, Math.round(cellH * scale));
+    const ctx = c.getContext('2d');
+    if (!ctx) return [];
+    ctx.fillStyle = '#fff'; // 与页面白底一致，避免 JPEG 透明区变黑
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const jpeg = c.toDataURL('image/jpeg', 0.9);
+
+    // 平铺：从页面左上角铺到右下角，XObject 按 url 去重只嵌一份位图。
+    const pageRect = pageEl.getBoundingClientRect();
+    const pageWPt = pageRect.width * PX_TO_PT;
+    const pageHPt = pageRect.height * PX_TO_PT;
+    const tileWPt = cellW * PX_TO_PT;
+    const tileHPt = cellH * PX_TO_PT;
+    const out: ImagePrim[] = [];
+    for (let y = 0; y < pageHPt; y += tileHPt) {
+      for (let x = 0; x < pageWPt; x += tileWPt) {
+        out.push({
+          url: jpeg,
+          x, y: pageHPt - y - tileHPt, // PDF 原点左下：给定顶边 y，底边 = H - y - tileH
+          w: tileWPt, h: tileHPt,
+          pxW: c.width, pxH: c.height,
+          fit: 'fill', posX: 0.5, posY: 0.5,
+          behind: true,
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 内容流
 // ---------------------------------------------------------------------------
@@ -657,52 +813,75 @@ function hexOf(text: string, cids: Map<string, number>): string {
   return out;
 }
 
+/** 旋转签名：同一元素（角度+旋转中心）的文字可共用一组 BT/ET + cm */
+function rotKey(rot: PdfRotate | undefined): string {
+  if (!rot) return '';
+  return `${rot.angleDeg.toFixed(3)}|${rot.cx.toFixed(2)}|${rot.cy.toFixed(2)}`;
+}
+
 function contentStream(prims: PagePrims, book: FontBook, images: Array<{ num: number; url: string }>): string {
   const parts: string[] = ['q'];
-  for (const r of prims.rects) {
-    if (r.fill) parts.push(`${r.fill} rg ${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re f`);
-  }
-  for (const p of prims.paths) {
-    // fill / stroke 可以并存（例如带描边的方块）；bwip 二维码只有 fill + evenodd。
-    if (p.fill) parts.push(`${p.fill} rg ${p.ops} ${svgFillRuleToPdfOp(p.fillRule)}`);
-    if (p.stroke) parts.push(`${p.lineWidth.toFixed(2)} w ${p.stroke} RG ${p.ops} S`);
-  }
-  for (const l of prims.lines) {
-    parts.push(`${l.width.toFixed(2)} w ${l.color} RG ${l.x1.toFixed(2)} ${l.y1.toFixed(2)} m ${l.x2.toFixed(2)} ${l.y2.toFixed(2)} l S`);
-  }
-  const byFont = new Map<string, TextRun[]>();
-  for (const t of prims.texts) {
-    const base = toPdfBaseFont(t.font, 'SimSun');
-    const arr = byFont.get(base) ?? [];
-    arr.push(t);
-    byFont.set(base, arr);
-  }
-  for (const [base, runs] of byFont) {
-    const font = book.get(base);
-    if (!font) continue;
-    parts.push(`BT`);
-    let lastColor = '';
-    for (const t of runs) {
-      if (t.color !== lastColor) { parts.push(`${t.color} rg`); lastColor = t.color; }
-      parts.push(`/${font.objNum} ${t.fontSize.toFixed(2)} Tf 1 0 0 1 ${t.x.toFixed(2)} ${t.y.toFixed(2)} Tm <${hexOf(t.text, font.cids)}> Tj`);
-    }
-    parts.push('ET');
-  }
-  for (const img of prims.images) {
+
+  // 背景纹理（水印）：最先绘制，正文文字/图形随后压在其上，避免不透明 JPEG 盖住内容。
+  const drawImage = (img: ImagePrim) => {
     const xo = images.find((x) => x.url === img.url);
-    if (!xo) continue;
+    if (!xo) return;
     const box: ImageBox = { x: img.x, y: img.y, w: img.w, h: img.h };
     const draw = imageDrawRect(box, img.pxW, img.pxH, img.fit, img.posX, img.posY);
     parts.push('q');
-    // cover / none 时图片超出盒子：先把盒子设为裁剪区域，再画图片。
-    // PDF 裁剪路径设置后固定在当前 CTM，随后的 cm 不会移动裁剪区。
+    if (img.rot) parts.push(pdfMatrixCm(pdfRotateMatrix(img.rot)));
     if (draw.clip) {
       const c = draw.clip;
       parts.push(`${c.x.toFixed(2)} ${c.y.toFixed(2)} ${c.w.toFixed(2)} ${c.h.toFixed(2)} re W n`);
     }
     parts.push(`${draw.w.toFixed(2)} 0 0 ${draw.h.toFixed(2)} ${draw.x.toFixed(2)} ${draw.y.toFixed(2)} cm /${xo.num} Do`);
     parts.push('Q');
+  };
+  for (const img of prims.images) if (img.behind) drawImage(img);
+
+  for (const r of prims.rects) {
+    if (!r.fill) continue;
+    const body = `${r.fill} rg ${r.x.toFixed(2)} ${r.y.toFixed(2)} ${r.w.toFixed(2)} ${r.h.toFixed(2)} re f`;
+    if (r.rot) parts.push('q', pdfMatrixCm(pdfRotateMatrix(r.rot)), body, 'Q');
+    else parts.push(body);
   }
+  for (const p of prims.paths) {
+    // fill / stroke 可以并存（例如带描边的方块）；bwip 二维码只有 fill + evenodd。
+    const body: string[] = [];
+    if (p.fill) body.push(`${p.fill} rg ${p.ops} ${svgFillRuleToPdfOp(p.fillRule)}`);
+    if (p.stroke) body.push(`${p.lineWidth.toFixed(2)} w ${p.stroke} RG ${p.ops} S`);
+    if (!body.length) continue;
+    if (p.rot) parts.push('q', pdfMatrixCm(pdfRotateMatrix(p.rot)), ...body, 'Q');
+    else parts.push(...body);
+  }
+  for (const l of prims.lines) {
+    const body = `${l.width.toFixed(2)} w ${l.color} RG ${l.x1.toFixed(2)} ${l.y1.toFixed(2)} m ${l.x2.toFixed(2)} ${l.y2.toFixed(2)} l S`;
+    if (l.rot) parts.push('q', pdfMatrixCm(pdfRotateMatrix(l.rot)), body, 'Q');
+    else parts.push(body);
+  }
+  // 文字按 (字体, 旋转) 分组：旋转图元必须单独一组，否则同一个 BT/ET 里混用 cm 会串行。
+  const byFont = new Map<string, { base: string; rot?: PdfRotate; runs: TextRun[] }>();
+  for (const t of prims.texts) {
+    const base = toPdfBaseFont(t.font, 'SimSun');
+    const key = `${base}#${rotKey(t.rot)}`;
+    let g = byFont.get(key);
+    if (!g) { g = { base, rot: t.rot, runs: [] }; byFont.set(key, g); }
+    g.runs.push(t);
+  }
+  for (const g of byFont.values()) {
+    const font = book.get(g.base);
+    if (!font) continue;
+    if (g.rot) parts.push('q', pdfMatrixCm(pdfRotateMatrix(g.rot)));
+    parts.push('BT');
+    let lastColor = '';
+    for (const t of g.runs) {
+      if (t.color !== lastColor) { parts.push(`${t.color} rg`); lastColor = t.color; }
+      parts.push(`/${font.objNum} ${t.fontSize.toFixed(2)} Tf 1 0 0 1 ${t.x.toFixed(2)} ${t.y.toFixed(2)} Tm <${hexOf(t.text, font.cids)}> Tj`);
+    }
+    parts.push('ET');
+    if (g.rot) parts.push('Q');
+  }
+  for (const img of prims.images) if (!img.behind) drawImage(img);
   parts.push('Q');
   return parts.join('\n');
 }
@@ -763,9 +942,12 @@ export async function renderVectorPdf(
     const pageEls = Array.from(host.querySelectorAll<HTMLElement>('.hp-page'));
     if (!pageEls.length) throw new Error('renderVectorPdf: 没有可输出的页面');
 
-    // 第一遍：抄录 + 登记字体
+    // 第一遍：抄录 + 登记字体。水印是 CSS background 里的 SVG，常规抄录看不到，
+    // 单独栅格化成平铺位图图元合并进各页（走统一的图片 XObject 链路）。
     const book = new FontBook(opts.fallbackFont ?? 'SimSun', opts.fontSubsetName ?? 'HpVectorFont', glyphMap, glyphWidths);
     const prims = pageEls.map((el) => collectPage(el, pageSize.heightPt));
+    const watermarks = await Promise.all(pageEls.map((el) => collectWatermark(el)));
+    for (let i = 0; i < prims.length; i++) prims[i]!.images.push(...watermarks[i]!);
     for (const p of prims) for (const t of p.texts) book.mark(t.font, t.text);
 
     const doc = new PdfDoc();

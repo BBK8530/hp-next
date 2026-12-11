@@ -26,7 +26,8 @@
     "props:panel": "node tools/props/panel-matrix.mjs",
     "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check",
     "font:subset": "node tools/font-subset.mjs",
-    "pdf:visual": "node tools/pdf-visual-check.mjs"
+    "pdf:visual": "node tools/pdf-visual-check.mjs",
+    "deco:check": "node tools/deco-pdf-check.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^0.1.100",

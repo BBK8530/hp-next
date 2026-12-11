@@ -119,3 +119,8 @@ export { renderVectorPdf, downloadVectorPdf, toPdfBaseFont, allocateCids, clipHo
 export type { VectorPdfOptions, ClipLine, ClipRect, ImageBox, ImageDrawRect } from './pdf-vector.js';
 export { fitImageIntoBox } from './image-fit.js';
 export type { FitImageRect } from './image-fit.js';
+export {
+  pdfRotateMatrix, pdfMatrixCm, rotateInScreen, unrotateAround,
+  parseWatermarkSvg, blendFillOnWhite, estimateTextWidth,
+} from './decor-pdf.js';
+export type { PdfRotate, PdfMatrix, WatermarkSvgSpec, WmTextSpec } from './decor-pdf.js';
