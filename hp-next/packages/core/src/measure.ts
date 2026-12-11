@@ -1,8 +1,7 @@
 /**
  * 文本测量层。
  *
- * 参照实现是「边渲染边累加行高」，量测隐式依赖真实 DOM，所以分页逻辑无法单测，
- * 也是合并单元格跨页反复出 bug 的根因。这里把量测抽成接口：
+ * 量测抽成独立接口，与渲染解耦，因此分页逻辑可以单测：
  *   - CanvasMeasurer：浏览器里用 canvas.measureText，准
  *   - ApproxMeasurer：Node 里按字符类别估算，确定、可在单测里断言
  * 两者都返回「pt 宽度」，上层分页只依赖接口。
@@ -48,8 +47,8 @@ export class ApproxMeasurer implements TextMeasurer {
 }
 
 /**
- * 浏览器测量。注意：我们让「1 个 canvas px」等价于「1 个 pt」，
- * 因为整份布局与输出都用 pt，按同比例测量即不影响换行决策。
+ * 浏览器测量：1 个 canvas px 等价于 1 个 pt。
+ * 布局与输出都用 pt，同比例测量不影响换行决策。
  */
 export class CanvasMeasurer implements TextMeasurer {
   readonly kind = 'canvas';
@@ -153,28 +152,19 @@ function tokenize(text: string): string[] {
 /**
  * 行高 / 字号 的默认比例 = 9.75 / 9 ≈ 1.083。
  *
- * 来源是 print-lock.css 在 **print 媒体**下给表格、文本、长文本的三条声明：
- *
- *     .hiprint-printElement-table    { font-size: 9pt; line-height: 9.75pt }
- *     .hiprint-printElement-text     { font-size: 9pt; line-height: 9.75pt }
- *     .hiprint-printElement-longText { font-size: 9pt; line-height: 9.75pt }
- *
- * 这不是「手感倍数」，是浏览器对 9pt 中文字体的排版结果。之前这里写 1.35（后来又试过
- * 量 `normal`，9pt 量出 12.8pt），都比真实值大 —— renderFormatter 一类的自定义 HTML
- * 会被高估几十 pt，表格跟着虚高，整份文档多出好几页。
- *
- * 所有「没有显式 lineHeight 时怎么算」的地方都必须用这一个常量，否则测量盒和真实
- * 单元格的排版口径又会分叉。
+ * 对应 9pt 字号下浏览器对中文字体的排版结果。renderFormatter 一类的自定义 HTML
+ * 也按这一口径测量；未显式指定 lineHeight 时统一使用这个常量，
+ * 使测量盒与实际排版一致。
  */
 export const LINE_RATIO = 9.75 / 9;
 
-/** 行高：未显式指定时按 {@link LINE_RATIO} 算（与 print-lock.css 一致） */
+/** 行高：未显式指定时按 {@link LINE_RATIO} 从字号推导 */
 export function lineHeightOf(style: TextStyle & { lineHeight?: number }): number {
   const lh = style.lineHeight;
   return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * LINE_RATIO;
 }
 
-/** 任意 HTML 的高度测量。参照实现靠真实 DOM 量，我们把它做成可注入的能力。 */
+/** 任意 HTML 的高度测量，做成可注入的能力，便于单测与替换实现。 */
 export interface HtmlMeasurer {
   readonly kind: string;
   /**
@@ -189,9 +179,8 @@ export interface HtmlMeasurer {
    * 量一整张表里**每一行**的实际高度（pt），顺序与 `tbody > tr` 一致。
    *
    * 为什么不能只量整张表：分页要按行切，必须知道每一行多高；而表格行高由
-   * 「内容 + 内边距 + 边框 + rowspan 分摊」共同决定，纯数学算不准 —— 参照实现
-   * 靠真实 DOM 逐行量，我们原先按 `行数 × lineHeight + cellExtra` 估算，
-   * 于是同一份模板在一页边界上差一行（template1 旧 4 页 / 新 3 页）。
+   * 「内容 + 内边距 + 边框 + rowspan 分摊」共同决定，纯数学算不准，
+   * 因此靠真实 DOM 逐行量，而不是按 `行数 × lineHeight + cellExtra` 估算。
    *
    * 传进来的 HTML 必须是**没有写死 height** 的表格：写了 height 就只能量回自己写的值。
    * 无法测量时返回 undefined，调用方退化为估算。
@@ -209,11 +198,11 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
   private host: HTMLElement | null = null;
 
   /**
-   * @param extendCss 模板自带的 CSS（旧模板的 `extendCss` 字段）。
+   * @param extendCss 模板自带的 CSS（`extendCss` 字段）。
    *
    * 必须注入，否则量出来会偏小：template4 的 `.products{padding:5pt}` 不生效时
-   * 表格量到 407pt，参照实现实测 484.5pt —— 差 77pt，整张表的分页全错位。
-   * 参照实现把这份 CSS 挂在 `link[media=print]` 上（demo 层做的），我们在这里统一处理。
+   * 表格量到 407pt，而实际应为 484.5pt —— 差 77pt，整张表的分页全错位。
+   * 这里在测量时统一注入这份 CSS。
    */
   constructor(private readonly extendCss?: string) {}
 
@@ -244,9 +233,7 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     if (!host) return undefined;
     const box = document.createElement('div');
     /**
-     * 入参是 **pt**，所以 CSS 也必须写 pt。
-     * 早期版本写成 `px`，等于把 8pt 当 8px 量，量出来的高度小了 25%，
-     * 表格里 renderFormatter 的行高一路偏低。
+     * 入参是 **pt**，CSS 也必须写 pt；写成 px 会让量出的高度小 25%。
      */
     /**
      * line-height 必须写**绝对 pt**，不能用 `1.35` 这种倍数。
@@ -302,7 +289,7 @@ const PX_PER_PT = 72 / 96;
 /**
  * 把 HTML 摊成纯文本：块级闭合标签和 `<br>` 变换行，其余标签剥掉，实体还原。
  *
- * **源码里的缩进和换行必须折叠掉**。旧模板的 `renderFormatter` 常写多行模板字符串，
+ * **源码里的缩进和换行必须折叠掉**。`renderFormatter` 常写多行模板字符串，
  * 里面的 `\n        ` 在浏览器里只是空白，但直接 split('\n') 会变成几十个"空行"，
  * 高度估算瞬间翻十几倍（template4 一度算出 1446pt，实际 656pt）。
  * 所以先用哨兵字符标出**真正的**换行，折叠所有空白后再还原。
@@ -314,7 +301,7 @@ const NL = '\u0000';
 /**
  * 剥掉 `extendCss` 外层的 `<style>` 标签。
  *
- * 旧模板的 `extendCss` 整段就是一个 `<style>…</style>` 字符串。直接塞进另一个
+ * `extendCss` 整段就是一个 `<style>…</style>` 字符串。直接塞进另一个
  * `<style>` 里会变成非法嵌套，整段 CSS 静默失效（踩过：注入后 `.products` 的
  * padding 仍不生效，表格量出来矮 46pt/行）。
  */

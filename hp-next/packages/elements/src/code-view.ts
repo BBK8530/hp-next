@@ -2,11 +2,11 @@
  * 码元素的 HTML 组装 —— `text` 元素（`textType: barcode|qrcode`）、
  * 独立 `barcode` / `qrcode` 控件、以及表格列（`tableTextType`）共用这一份。
  *
- * 三处旧实现的差异都在这里被抹平：
+ * 三处来源的属性差异都在这里被抹平：
  *   - 格式属性：`barcodeMode`（text 元素）/ `barcodeType`（barcode 控件）
  *   - 颜色属性：`color`（text 元素）/ `barColor`（控件）
  *   - 明文位置：JsBarcode 的 displayValue / bwip 的 includetext / 独立 div
- * 优先级统一为「专属属性优先，回落到通用属性」，与参照实现一致。
+ * 优先级统一为「专属属性优先，回落到通用属性」。
  */
 import { escapeHtml } from '@hp/core';
 import { codeSvg, ecLevelOf, isMatrixCode } from './codes.js';
@@ -23,11 +23,11 @@ export interface CodeViewInput {
   barcolor?: string;
   /** 纠错等级原始值（qrCodeLevel / tableQRCodeLevel） */
   level?: unknown;
-  /** 是否隐藏明文（旧属性 hideTitle） */
+  /** 是否隐藏明文（属性 hideTitle） */
   hideTitle?: boolean;
   /** 明文渲染方式：'text'（独立 div，默认）| 'svg'（画进符号里） */
   barTextMode?: string;
-  /** 明文前缀，如 `"二维码："`；仅二维码用（参照实现二维码标题在符号下方） */
+  /** 明文前缀，如 `"二维码："`；仅二维码用 */
   label?: string;
   /** 是否显示码值文本（表格列的 showCodeTitle） */
   showCodeTitle?: boolean;
@@ -40,11 +40,11 @@ export interface CodeViewInput {
   fontSize?: number;
   lineHeight?: number;
   textAlign?: string;
-  /** 明文字重（旧面板 `fontWeight`；之前声明了但没传给明文，改了没反应） */
+  /** 明文字重（属性 `fontWeight`） */
   fontWeight?: string | number;
   /** 明文字间距，pt（同上） */
   letterSpacing?: number;
-  /** 明文颜色（旧面板 `color`）：与符号颜色 `barcolor` 是两回事 */
+  /** 明文颜色（属性 `color`）：与符号颜色 `barcolor` 是两回事 */
   plainColor?: string;
   /** 额外内联样式 */
   style?: string;
@@ -61,7 +61,7 @@ const n = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
-/** 参照实现 `barAutoWidth` 的判定：只有字符串 "true" 才算开 */
+/** `barAutoWidth` 的判定：只有字符串 "true" 才算开 */
 export function isAutoWidth(v: unknown): boolean {
   return v === true || v === 'true';
 }
@@ -73,10 +73,10 @@ function fail(text: string, style: string, box: string): string {
 /**
  * 渲染一个码。
  *
- * 布局要点（照参照实现实测）：
+ * 布局要点：
  *   - 明文占用一行高度，符号本体拿到剩下的（`元素高 − 明文行高`）；
  *   - 二维码永远是正方形，取 `min(宽, 剩余高)` 居中，不拉成椭圆；
- *   - 条码横向铺满元素（参照实现就是 `preserveAspectRatio="none"` 硬拉伸）。
+ *   - 条码横向铺满元素（`preserveAspectRatio="none"` 硬拉伸）。
  */
 export function renderCodeView(i: CodeViewInput): CodeViewResult {
   const text = i.text ?? '';
@@ -86,9 +86,8 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
   const titleLine = lineHeight > 0 ? lineHeight : fontSize * 1.5;
   const align = i.textAlign ?? 'center';
   /**
-   * 明文的字形样式。旧面板给了 `fontWeight` / `letterSpacing` / `color` 三个控件，
-   * 但参照实现把明文交给 bwip 画（`includetext`），bwip 只认字体大小 —— 于是这三个
-   * 控件在参照实现里是**摆设**。我们自己的 `<text>` / div 可以真正做到，就做实。
+   * 明文的字形样式。`fontWeight` / `letterSpacing` / `color` 三个控件作用于
+   * 自己渲染的 `<text>` / div，符号内部的明文（bwip 的 includetext）只认字体大小。
    */
   const fw = i.fontWeight === undefined || i.fontWeight === '' ? '' : `;font-weight:${i.fontWeight}`;
   const lsp = i.letterSpacing && i.letterSpacing > 0 ? `;letter-spacing:${i.letterSpacing}pt` : '';

@@ -1,12 +1,9 @@
 /**
  * 元素插件契约 —— 整个重构的价值就在这里。
  *
- * 参照实现加一个自定义元素要：继承内部类 + 实现 css/createTarget/getValue/setValue/destroy
- * + 手写属性面板控件类 + registerItems 塞进 HIPRINT_CONFIG，全程无文档、无类型、无 hook。
- *
- * 新契约只有四样东西：一个对象、一个 render 纯函数、一个 schema 数组，
+ * 一个自定义元素由四样东西组成：一个对象、一个 render 纯函数、一个 schema 数组，
  * 以及可选的 paginate（需要跨页时）。render 返回 HTML 字符串
- * （不返回活 DOM、不碰全局），所以它能在 Node 里跑、能 diff、能直接塞给打印客户端。
+ * （不返回活 DOM、不碰全局），因此能在 Node 里运行、做 diff、直接交给打印客户端。
  */
 import type { Pt } from './units.js';
 import type { PrintData } from './model.js';
@@ -14,7 +11,7 @@ import type { TextMeasurer } from './measure.js';
 
 export type SchemaNode =
   | { kind: 'group'; title: string; children: SchemaNode[] }
-  /** Tab 分页（对齐旧设计器 基础/样式/列/高级）；children 为每个 Tab 的内容 */
+  /** Tab 分页（基础/样式/列/高级）；children 为每个 Tab 的内容 */
   | { kind: 'tabs'; children: Array<{ title: string; children: SchemaNode[] }> }
   | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean }
   | { kind: 'custom'; key: string; label?: string; component: unknown };
@@ -29,9 +26,9 @@ export type Control =
   | { type: 'font' }
   | { type: 'field-picker' }
   | { type: 'code'; lang: 'js'; signature: string }
-  /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性（参照实现 columns 控件） */
+  /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性 */
   | { type: 'columns-editor' }
-  /** 列属性：编辑当前选中列的 23 个列级属性（参照实现 tableColumn 选项集） */
+  /** 列属性：编辑当前选中列的 23 个列级属性 */
   | { type: 'column-props' };
 
 export interface RenderContext {
@@ -69,9 +66,8 @@ export interface RenderContext {
    */
   compile?: (source: string) => ((...args: unknown[]) => unknown) | undefined;
   /**
-   * 元素类型级配置（旧模板的 `printElementType`）。
-   * 参照实现把 `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在**这里**，
-   * 而不是 `options` —— 实测：只写在 options 里参照实现完全不分组，写到 printElementType 才生效。
+   * 元素类型级配置（`printElementType`）。
+   * `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在这里，而不是 `options`。
    */
   typeOptions?: Record<string, unknown>;
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
@@ -86,21 +82,14 @@ export interface RenderContext {
 }
 
 /**
- * 元素标题（参照实现 `getTitle()`）：`options.title`，没设时退回元素类型的标题。
+ * 元素标题取 `options.title`，没设时退回元素类型的标题（`printElementType.title`）。
  *
- * 退回这一步不是可选的礼貌行为，而是旧模板的实际依赖：设计器导出的模板里
- * 大多数元素**不写** `options.title`，标题只存在于 `printElementType.title`
- * （拖一个长文本进去就是 `{type:'longText', title:'长文本'}`）。参照实现
- * `getTitle() = options.title || printElementType.title`，于是纸面上真的会打出
- * 「长文本：」「自定义文本：」这类前缀 —— 官方样本 template1 的快照里就是
- * `长文：浙江在线3月29日讯…`，template4 是 `自定义文本：`。
+ * 退回是实际模板的依赖：设计器导出的模板里大多数元素不写 `options.title`，
+ * 标题只存在于 `printElementType.title`（如 `{type:'longText', title:'长文本'}`），
+ * 因此输出会带「长文本：」「自定义文本：」这类前缀。
  *
- * 我们原来只读 `options.title`，结果是：**凡是靠元素类型标题的元素，前缀一律丢失**。
- * 只在模拟样本上暴露过（biz-* 六个样本全部命中），17 份历史样本里只有 template1
- * 一个受影响，所以一直没被 golden 抓到。
- *
- * 注意 `text` 元素的参照实现还会把标题里的换行/制表符去掉（`replaceEnterAndNewlineAndTab`），
- * 长文本不会 —— 这个差异保留在各元素自己处理。
+ * `text` 元素会把标题里的换行/制表符去掉（`replaceEnterAndNewlineAndTab`），
+ * 长文本不去 —— 这个差异由各元素自己处理。
  */
 export function elementTitle(ctx: RenderContext): string {
   const own = ctx.options.title;
@@ -118,8 +107,7 @@ export interface RenderResult {
    * 元素自身报告的宽度，pt。
    *
    * 只用于「内容比声明宽度更宽、必须撑开」的场景 —— 目前唯一来源是条码的
-   * `barAutoWidth`：条码符号按内容算出来的自然宽度超过元素宽度时，
-   * 参照实现会把元素宽度直接改成自然宽度（`this.options.width = svgWidth`）。
+   * `barAutoWidth`：条码符号按内容算出的自然宽度超过元素宽度时，
    * 引擎取 `max(声明宽度, 本字段)`，只放大不缩小。
    */
   width?: Pt;
@@ -141,7 +129,7 @@ export interface ElementSegment {
 }
 
 export interface ElementDefinition {
-  /** 与旧模板 printElementType.type 对齐 */
+  /** 元素类型标识（模板 printElementType.type） */
   type: string;
   name: string;
   group?: string;
@@ -162,8 +150,7 @@ export interface ElementDefinition {
   /**
    * 跨页分段。两档容量必须分开给：
    *   usableHeight        首页可用高度（= 页脚 − 元素起点）
-   *   continuationHeight  续页可用高度（= 页脚 − 页眉）。参照实现的续页从 paperHeader 开始，
-   *                       实测 template1 的 table 第 2 页 top=49.5，而不是声明值 285。
+   *   continuationHeight  续页可用高度（= 页脚 − 页眉），续页从 paperHeader 开始。
    * 不给 continuationHeight 时退化为与首页相同。
    */
   paginate?: (
@@ -174,7 +161,7 @@ export interface ElementDefinition {
       /**
        * 按「续页序号」取可用高度（0 = 第 2 页）。
        * 用于面板设置了 `firstPaperFooter` / `oddPaperFooter` / `evenPaperFooter`
-       * 的场景 —— 参照实现每页页脚可以不同，可用高度也就逐页不同。
+       * 的场景 —— 每页页脚可以不同，可用高度也就逐页不同。
        * 给了它就优先于 `continuationHeight`。
        */
       continuationHeightAt?: (continuationIndex: number) => Pt;

@@ -15,10 +15,8 @@
  * 阅读机器有对应中文字体（内网 Windows 环境成立）。`embedGlyphs: true` 时
  * 内嵌子集化 TTF，跨机器显示一致（字体字节由 embed.ts 生成）。
  *
- * jsPDF 的 `putFont` 事件硬编码 `/FontFile2`，无法干净关掉，故这里自己拼
- * PDF 对象与内容流 —— 只用到 PDF 基础操作符（BT/Tj、re、m/l、SVG path），
- * 比 hack jsPDF 内部事件稳定。图元坐标全部来自浏览器排版后的真实 DOM，
- * 排版精度与 golden 判据同源。
+ * 这里自己拼 PDF 对象与内容流 —— 只用到 PDF 基础操作符（BT/Tj、re、m/l、SVG path）。
+ * 图元坐标全部来自浏览器排版后的 DOM。
  */
 import type { PdfPageSize, PdfResult } from './pdf.js';
 import { fitImageIntoBox, objectPositionOf as objectPositionCore } from './image-fit.js';
@@ -299,11 +297,10 @@ export interface ImageDrawRect extends ImageBox { clip?: ImageBox }
 /**
  * 按 CSS object-fit 计算图片在盒子里的绘制矩形。
  *
- * 抄录器拿到的 img 盒是 CSS 盒（已按 object-fit 渲染），但 XObject 必须按
- * 「原始像素 × 0.75」以正确比例铺进去；旧代码直接把图片拉伸到 CSS 盒尺寸，
- * 于是 contain/cover/none 全部退化成 fill（2:1 的图塞进 1:1 盒子被压扁）。
+ * 拿到的 img 盒是 CSS 盒（已按 object-fit 渲染），XObject 按
+ * 「原始像素 × 0.75」以正确比例铺进去，保留 object-fit 的取值语义。
  *
- * - fill（含 ''/未知）：拉伸铺满盒子（与旧行为一致）
+ * - fill（含 ''/未知）：拉伸铺满盒子
  * - contain：等比缩放完整放入，居中
  * - cover：等比缩放铺满盒子，超出部分由 clip 裁掉
  * - none：按原始像素尺寸绘制，超出部分裁掉
@@ -341,9 +338,9 @@ export interface ClipRect { x1: number; x2: number; yLo: number; yHi: number }
 /**
  * 挖掉被遮挡矩形覆盖的水平线段内部。
  *
- * 回归场景：border-collapse 表格里 `<tr>` 有整行横线，但跨行单元格（rowspan>1）
- * 的不透明背景会盖住这段线；抄录器把背景与线条分组绘制，线画在背景之上，
- * 于是 `<tr>` 横线穿过「数量/单价/金额/备注」这类跨行表头文字。
+ * border-collapse 表格里 `<tr>` 有整行横线，跨行单元格（rowspan>1）
+ * 的不透明背景会盖住这段线；这里把背景与线条分组绘制（先背景后线），
+ * `<tr>` 横线会穿过跨行表头文字，需要按遮挡矩形切断。
  * 这里按遮挡矩形把横线切成多段，保留两端、挖掉中间。
  * 竖线与非水平线原样保留；正好落在矩形上下边界的线也保留（那是单元格自身的框）。
  */
@@ -436,7 +433,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
       if (!text.trim()) continue;
       const first = line[0]!;
       // 基线估算：用字符盒 bottom 减去 descent（约 0.2em）。
-      // 之前用 top + 0.8em 在行高≠字号时会偏高，导致多行文本行间挤压重叠。
+      // 按字符盒 bottom 减去 descent 估基线，行高≠字号时不会挤压行距。
       const fontPx = fontSize / PX_TO_PT;
       const baselinePx = first.bottom - fontPx * 0.2;
       prims.texts.push({
@@ -451,7 +448,7 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
   // --- HTML 元素：背景 + 四边边框 ---
   // 跨行单元格（rowspan>1）覆盖的矩形，用于裁掉内部横线。
   // 浏览器里 border-collapse 下 <tr> 的边被跨行单元格的不透明背景盖住，
-  // 但本抄录器把背景与线条分组绘制（先背景后线），会露出这段线、切穿表头文字。
+  // 绘制顺序是先背景后线，需要按遮挡矩形把这段线切掉。
   const rowSpanRects: DOMRect[] = [];
   for (const el of pageEl.querySelectorAll<HTMLElement>('*')) {
     const rect = el.getBoundingClientRect();
@@ -507,8 +504,8 @@ function collectPage(pageEl: HTMLElement, pageHeightPt: number): PagePrims {
     for (const shape of svg.querySelectorAll<SVGPathElement | SVGRectElement | SVGLineElement>('path,rect,line')) {
       // 关键：SVG 的 fill/stroke 默认来自 CSS，不是“有属性才算”。
       // bwip-js 的二维码 path 既没有 fill 也没有 stroke 属性——浏览器里默认
-      // fill:black 画成实心矩阵；旧抄录器把它当描边，二维码就变成线条轮廓。
-      // 反过来条码的 path 只有 stroke，不能因为默认 fill:black 就错误地填充。
+      // fill:black 画成实心矩阵；二维码需要实心填充。
+      // 条码的 path 只有 stroke，不能因为默认 fill:black 就错误地填充。
       const cs = getComputedStyle(shape);
       const fillAttr = svgPaintOf(shape, 'fill', cs.fill);
       const strokeAttr = svgPaintOf(shape, 'stroke', cs.stroke);

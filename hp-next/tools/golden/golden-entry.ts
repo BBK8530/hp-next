@@ -1,8 +1,8 @@
 /**
- * golden 对比用的新引擎浏览器入口。
+ * golden 对比用的本工程浏览器入口。
  *
- * 为什么新引擎也要进浏览器：判据是「同一份输入、两套代码各算一遍」，而**测量维度**
- * 本身就是结论的一部分。旧引擎在 Chrome 里用真实 DOM 量行高，新引擎若在 Node 里
+ * 为什么本工程也要进浏览器：判据是「同一份输入、两套代码各算一遍」，而**测量维度**
+ * 本身就是结论的一部分。参照实现在 Chrome 里用真实 DOM 量行高，本工程若在 Node 里
  * 按字符类别估算，两者比的就不只是代码，还夹着「估算模型 vs 真实排版」的差异 ——
  * 于是同一台机器上 template1 会稳定地旧 4 页 / 新 3 页，永远关不上 G1 那条门。
  *
@@ -26,17 +26,17 @@ export interface GoldenBox {
 export interface GoldenRender {
   ok: true;
   pages: number;
-  /** 每页的元素几何（pt），与旧引擎 HTML 里解析出来的是同一维度 */
+  /** 每页的元素几何（pt），与参照实现 HTML 里解析出来的是同一维度 */
   boxes: GoldenBox[][];
   codeErrors: Array<{ key: string; prop: string; error: string }>;
   warnings: string[];
   html: string;
-  /** BASE_CSS + 模板 extendCss：像素比对时必须一起注入，否则新引擎没有绝对定位 */
+  /** BASE_CSS + 模板 extendCss：像素比对时必须一起注入，否则本工程没有绝对定位 */
   css: string;
 }
 
 /**
- * 同一次运行里现算一次新引擎结果。
+ * 同一次运行里现算一次本工程结果。
  *
  * 量测器与 playground / 设计器完全一致（`CanvasMeasurer` + `DomHtmlMeasurer`），
  * 这样「golden 跑出来的结果」就是「用户实际看到的结果」，不会出现

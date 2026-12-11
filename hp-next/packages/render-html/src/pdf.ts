@@ -1,7 +1,7 @@
 /**
  * PDF 输出（默认实现：光栅）。
  *
- * 与参照实现 `toPdf()` 的做法一致：把每页 HTML 光栅化成图，再塞进 PDF。
+ * 把每页 HTML 光栅化成图，再塞进 PDF。
  * 优点是实现简单、渲染与屏幕完全一致；代价是 **PDF 里的文字不可选中/不可搜索**，
  * 放大后会发虚（本质是图片）。矢量 PDF 作为增强方案另行实现，届时
  * 元素契约需要新增 `drawToPdf` 能力。
@@ -19,10 +19,8 @@ export interface PdfPageSize {
 }
 
 /**
- * 浏览器 Canvas 上限（Chrome 实测）：单边 16384px、总面积约 2.68 亿像素。
- * 超过不会报错，而是**静默输出空白画布** —— 原始版插件在上千行数据出 PDF 时
- * 白页就是这个原因（它把整份 HTML 一次性丢给 html2canvas）。
- * 我们本来就是逐页光栅化，这里再加一道自适应缩放的兜底，确保任何单页都不会超限。
+ * 浏览器 Canvas 上限：单边 16384px、总面积约 2.68 亿像素。
+ * 超过后静默输出空白画布，因此逐页光栅化并加自适应缩放，确保单页不超限。
  */
 const MAX_CANVAS_SIDE = 16384;
 const MAX_CANVAS_AREA = 268_435_456;
@@ -173,19 +171,18 @@ function normalizeTableBordersForPdf(root: HTMLElement): void {
 }
 
 /**
- * html2canvas 不实现 object-fit：四种值全部按拉伸填满处理（实测 2:1 图塞进
- * 1:1 盒子比例恒为 1）。这与矢量 PDF 曾有的 bug 一样，但那是两套绘制链路，
- * 修矢量不会自动修光栅。
+ * html2canvas 不实现 object-fit：四种值全部按拉伸填满处理（2:1 图塞进
+ * 1:1 盒子比例恒为 1）。
  *
  * 做法：光栅化前把每张图按 computed object-fit / object-position 预渲染成
  * 「盒子像素尺寸、内容已 fit 好」的位图，替换 src 并把 object-fit 改成 fill。
  * 这样 html2canvas 只做原样搬运，不需要理解 object-fit。
  *
- * 只改 PDF 离屏 DOM，不影响浏览器打印 / golden；跨域图 drawImage 会污染画布，
- * toDataURL 抛错时保留原图（至少能显示，退回拉伸行为）。
+ * 只改 PDF 离屏 DOM，不影响浏览器打印；跨域图 drawImage 会污染画布，
+ * toDataURL 抛错时保留原图。
  */
 async function normalizeImageFitForRasterPdf(root: HTMLElement, rasterScale: number): Promise<void> {
-  // 替换 src 后必须等新 dataURL 解码完成，否则 html2canvas 会画旧图/空图。
+  // 替换 src 后必须等新 dataURL 解码完成，否则 html2canvas 会画到未解码的内容。
   const pending: Promise<void>[] = [];
   for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img'))) {
     const natW = img.naturalWidth, natH = img.naturalHeight;

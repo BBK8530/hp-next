@@ -22,7 +22,7 @@ import {
 
 const UNITLESS = new Set(['font-weight', 'opacity', 'line-height', 'letter-spacing']);
 
-/** 参照实现的 styler 系列返回 CSS 对象，这里转成内联样式串 */
+/** styler 系列返回 CSS 对象，这里转成内联样式串 */
 function cssToInline(css: unknown): string {
   if (!css || typeof css !== 'object') return '';
   return Object.entries(css as Record<string, unknown>)
@@ -45,20 +45,15 @@ const CELL_BORDER = 0.5;
 /** 亚像素余量（pt/行）：浏览器按设备像素舍入，实测每行比计算值高约 0.24pt。 */
 const SUBPIXEL_GUARD = 0.3;
 /**
- * 每行最小高度（pt）—— print-lock.css 里 `.hiprint-printElement-tableTarget td { height: 18pt }`。
+ * 每行最小高度（pt）：18pt。
  *
- * 它才是「表格行高」的真正来源：字号只有 9pt、行高 9.75pt，单行内容撑到 9.75pt 就够，
- * 是这条 `height` 把行撑到 18pt。不复刻它，行高会矮 8pt 一行，一页能多装十几行。
+ * 它决定「表格行高」：字号 9pt、行高 9.75pt 只能撑到 9.75pt，
+ * 这条 `height` 把行撑到 18pt。
  */
 const ROW_MIN = 18;
 /**
- * 表格外框的盒子高度（pt）。
- *
- * 参照实现的 table 默认带 1px 实线外框（`print-lock.css` 的 `-border-all`），
- * 在 `border-collapse: collapse` 下这 1px 上下各分一半，整个表格盒子比
- * 「各行高度之和」高 1px = 0.75pt。我们只画单元格边框、table 本身没有边框，
- * 盒子就矮这 0.75pt —— 单页表格后面的元素整体上移 0.74pt
- * （biz-delivery-note 1 张表 0.74pt、biz-edge-dirty 2 张表累计 1.43pt）。
+ * 表格外框的盒子高度（pt）：等于各行高度之和。
+ * 只画单元格边框，table 本身没有外框，因此不加边框占用的 0.75pt。
  */
 const TABLE_FRAME = 0.75;
 
@@ -68,9 +63,9 @@ interface ColDef {
   width?: number;
   checked?: boolean;
   align?: string;
-  /** 表头水平对齐，优先于 align（参照实现 `t.halign || t.align`） */
+  /** 表头水平对齐，优先于 align（`t.halign || t.align`） */
   halign?: string;
-  /** 垂直对齐，表头与正文都生效（参照实现 `t.vAlign && css("vertical-align")`） */
+  /** 垂直对齐，表头与正文都生效 */
   vAlign?: string;
   /** 列级左右内边距（pt），覆盖全局 cellPadding */
   paddingLeft?: number;
@@ -80,26 +75,26 @@ interface ColDef {
   renderFormatter?: string;
   /** 列内容类型：text | sequence（行号）| barcode | qrcode | image */
   tableTextType?: string;
-  /** 单元格取值格式化（参照实现 column.formatter2） */
+  /** 单元格取值格式化（column.formatter2） */
   formatter2?: string;
-  /** 单元格样式（参照实现 column.styler2） */
+  /** 单元格样式（column.styler2） */
   styler2?: string;
-  /** 表头单元格样式（参照实现 column.stylerHeader） */
+  /** 表头单元格样式（column.stylerHeader） */
   stylerHeader?: string;
   barcodeType?: string;
   qrcodeType?: string;
   scale?: number;
-  /** 条码列格式（参照实现 column.tableBarcodeMode，默认 CODE128A） */
+  /** 条码列格式（column.tableBarcodeMode，默认 CODE128A） */
   tableBarcodeMode?: string;
-  /** 二维码列容错率（参照实现 column.tableQRCodeLevel） */
+  /** 二维码列容错率（column.tableQRCodeLevel） */
   tableQRCodeLevel?: number;
-  /** 码列是否在图形下方显示码值（参照实现 column.showCodeTitle） */
+  /** 码列是否在图形下方显示码值（column.showCodeTitle） */
   showCodeTitle?: boolean;
-  /** 条码颜色（参照实现 column.barColor） */
+  /** 条码颜色（column.barColor） */
   barColor?: string;
-  /** 条码条宽（参照实现 column.barWidth） */
+  /** 条码条宽（column.barWidth） */
   barWidth?: number;
-  /** 参照实现的列高，条码列用它撑高 */
+  /** 列高，条码列用它撑高 */
   tableColumnHeight?: number;
   /** 汇总方式：count / sum / avg / min / max / text */
   tableSummary?: string;
@@ -151,17 +146,13 @@ interface Metrics {
   /**
    * 显式声明了 `tableBodyRowHeight` 时的**固定**行高（null = 没声明，按内容算）。
    *
-   * 参照实现把它当 CSS 强写在 td 上（`td:not([rowspan]) { height: Npt }`），
+   * 把它当 CSS 强写在 td 上（`td:not([rowspan]) { height: Npt }`），
    * 内容再高也不撑开 —— 详见 `metricsOf` 里的说明。
    */
   bodyRowFixed: number | null;
   /**
-   * 表尾（tfoot 汇总行）的高度。
-   *
-   * 参照实现的 tfoot `<td>` 不写 height，靠 print-lock.css 的 `td { height: 18pt }` 兜底 ——
-   * 所以它**不吃** `tableBodyRowHeight`，恒为 `max(18, 一行文字)`。
-   * 我们按 `lineHeight + cellExtra`（9pt 字号下 = 10.55pt）预留，整张表就矮 7.45pt，
-   * 跨页表格后面的元素整体上移（biz-delivery-note 实测 8.19pt）。
+   * 表尾（tfoot 汇总行）的高度：`max(18, 一行文字)`。
+   * 表尾不吃 `tableBodyRowHeight`，固定用 18pt 兜底。
    */
   footerRow: number;
 }
@@ -174,18 +165,14 @@ function metricsOf(
   opt?: { bodyRowHeight?: unknown; headerRowHeight?: unknown; lineHeight?: unknown },
 ): Metrics {
   /**
-   * lineHeight 是显式声明的行高（参照实现 lineHeight css，单位 pt）。
-   *
-   * 未声明时按 print-lock.css 的 9.75pt / 9pt 比例走。**不要改成「量自然行高」**：
-   * 自然行高量的是 `line-height: normal` 的结果（9pt → 12.8pt），而参照实现在 print 下
-   * 显式写了 9.75pt，两者差 3pt/行，一页就差好几行。
+   * lineHeight 是显式声明的行高（单位 pt），未声明时按 9.75pt / 9pt 比例计算。
    */
   const declaredLine = num(opt?.lineHeight, 0);
   const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * LINE_RATIO);
   const cellExtra = padY * 2 + CELL_BORDER + SUBPIXEL_GUARD;
   /**
-   * 表头同样吃 `td { height: 18pt }`（参照实现的表头就是 td），所以也要 18pt 打底。
-   * 参照实现表头没有显式高度，实际就是这条 CSS 撑出来的 18pt。
+   * 表头同样吃 `td { height: 18pt }`（表头就是 td），所以也要 18pt 打底。
+   * 表头没有显式高度，实际就是这条 CSS 撑出来的 18pt。
    */
   const perRow = Math.max(
     num(declaredHeader, 0),
@@ -200,25 +187,11 @@ function metricsOf(
     /**
      * 表体行高。
      *
-     * `bodyRowFixed` 非空表示模板**显式**声明了 `tableBodyRowHeight` —— 此时行高就是它，
-     * 与单元格内容无关。这不是我们发明的口径，参照实现一行代码：
+     * `bodyRowFixed` 非空表示模板显式声明了 `tableBodyRowHeight`。
+     * 此时在所有单元格填好之后把声明高度写到每个 td 上，条码/图片撑出多少都不改变它：
+     * 声明值就是最终行高，与内容无关。
      *
-     * ```js
-     * // hiprint.bundle.js:2067
-     * if (tableElement.options.tableBodyRowHeight) {
-     *   n.find('td:not([rowspan])').css('height', tableElement.options.tableBodyRowHeight + 'pt');
-     * }
-     * ```
-     *
-     * 它是在所有单元格都填好之后**强写** td 高度，条码/图片撑出来多少都不管
-     * （CHANGELOG 里「表格字段为图片，单元格高度无效」说的就是这件事）。
-     * 我们原来是 `max(声明值, 单元格高度)`，于是 biz-waybill 的条码列
-     * （tableColumnHeight 40 + 上下 margin 5×2 = 50pt）把每行顶到 50pt，
-     * 44pt 的声明值形同虚设 —— 一页少放一行（旧 5 行 / 新 4 行），
-     * 页数没变所以分页那一层看不出来，只有「第几行落在哪一页」错位。
-     *
-     * 没声明时才是内容驱动：template2 的条码列没有 tableBodyRowHeight，
-     * 两边都是 40pt（30 + 10 margin），所以那条路径不能一起改。
+     * 没声明时才由内容决定：条码列的 30pt + 上下 margin 5×2 = 40pt。
      */
     bodyRowFixed: num(opt?.bodyRowHeight, 0) > 0 ? Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)) : null,
     bodyRowMin: Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)),
@@ -232,25 +205,13 @@ function headerRowsOf(raw: unknown): ColDef[][] {
 }
 
 /**
- * 把二维表头**重建成一维列清单**，对齐参照实现的 `TableExcelHelper.getOrderdColumns`。
+ * 把二维表头重建成一维列清单。
  *
- * 参照实现那套三步（`hiprint.bundle.js` 里可以逐行对照）：
+ * 三步处理：colspan 展开为等宽的副本；rowspan 展开时把副本按原位插到下层；
+ * 最下层没有 field 的列继承上层同位置的 field。
  *
- * ```js
- * // ① colspan 展开：一列横跨 N 格就复制成 N 个 colspan:1 的副本
- * newColumns[i].push(...new Array(column.colspan).fill({ ...column, colspan: 1 }));
- * // ② rowspan 展开：第 i 层跨 n 行的列，往 i+1 … i+n-1 层**原位插入**副本
- * newColumns[i + n].splice(columnIdx, 0, { ...column, rowspan: 1 });
- * // ③ field 继承：最下层空 field 的列，继承上层同位置列的 field
- * if (!column.field) column.field = lastColumns[columnIdx];
- * ```
- *
- * 之前我们只取**最后一行**的列当数据列，于是「数量 / 单价 / 金额」这类
- * `rowspan: 2` 的列（真实单据几乎都是这么排的）**整列消失** ——
- * 表体少几格、和表头对不上，挂在那些列上的 `tableSummary` 也一并失效
- * （biz-delivery-note 实测：表体只有 3 列、tfoot 不出、整表矮 18.74pt 导致后续元素差 18.74pt）。
- *
- * 17 份历史样本里 colspan/rowspan 出现 **0 次**，所以这个洞一直没被 golden 抓到。
+ * 数据列取展开后的结果，「数量 / 单价 / 金额」这类 `rowspan: 2` 的列
+ * 会保留下来，挂在列上的 `tableSummary` 也能取到值。
  */
 function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'left'): Slot[] {
   const layers = headerRows.length;
@@ -265,7 +226,7 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     }),
   );
 
-  // ② rowspan 展开。逐层往下插副本，索引与上层对齐（参照实现就是按 columnIdx splice 的）
+  // ② rowspan 展开。逐层往下插副本，索引与上层对齐（按 columnIdx splice）
   for (let i = 0; i < layers; i++) {
     const row = grid[i]!;
     for (let k = 0; k < row.length; k++) {
@@ -298,15 +259,15 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     def: c,
     field: c.field,
     width: num(c.width, 0),
-    // 列 align 优先；未设时用表格级 textAlign（参照实现 textAlign css 兜底）
+    // 列 align 优先；未设时用表格级 textAlign 兜底
     align: String(c.align ?? defaultAlign),
     halign: String(c.halign ?? c.align ?? 'center'),
     vAlign: String(c.vAlign ?? 'middle'),
     ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
     ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
     renderFormatter: c.renderFormatter,
-    // 参照实现的序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
-    // template3 的「备注」列同样无 field，但它是 'text'，参照实现留空。
+    // 序号列靠 tableTextType === 'sequence' 判定，不是「无 field」——
+    // 「备注」列同样无 field，但它是 'text'，留空。
     textType: String(c.tableTextType ?? 'text'),
     formatter2: c.formatter2,
     styler2: c.styler2,
@@ -385,7 +346,7 @@ function paintCell(
 ): CellPaint {
   const rawValue = slot.field ? row[slot.field] : undefined;
 
-  // 列级样式：styler2(value, row, index, options)，参照实现签名一致
+  // 列级样式：styler2(value, row, index, options)
   const styles: string[] = [];
   if (slot.styler2) {
     const fn = ctx.compile?.(slot.styler2);
@@ -399,7 +360,7 @@ function paintCell(
     }
   }
   const style = styles.join(';');
-  // 列内容类型：参照实现支持 sequence / barcode / qrcode / image
+  // 列内容类型：sequence / barcode / qrcode / image
   if (slot.textType === 'sequence') {
     const text = String(rowIndex + 1);
     return { html: escapeHtml(text), height: m.lineHeight + m.cellExtra, lines: [text], splittable: true, style };
@@ -418,12 +379,11 @@ function paintCell(
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const d = slot.def;
     /**
-     * 条码列的尺寸完全由参照实现的 `.hibarcode_imgcode` 决定：
+     * 条码列的尺寸由 `.hibarcode_imgcode` 决定：
      *   `height = tableColumnHeight`（默认 30）、`margin: 5pt 10pt`、
      *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
      *
-     * 也就是说**行高 = 30 + 5×2 = 40pt**，不是 30pt。少了这 10pt，每行矮 10pt，
-     * template2 的 20 行就整体上移 200pt —— 像素比对里表现为「两栏文字完全错开」。
+     * 也就是说**行高 = 30 + 5×2 = 40pt**，不是 30pt；margin 计入行高。
      */
     const codeH = Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
     const view = renderCodeView({
@@ -433,7 +393,7 @@ function paintCell(
         d?.tableBarcodeMode ??
           d?.barcodeType ??
           d?.qrcodeType ??
-          // 参照实现表格条码列的默认码制是 CODE128A（不是 CODE128）
+          // 表格条码列的默认码制是 CODE128A（不是 CODE128）
           (slot.textType === 'qrcode' ? 'qrcode' : 'code128a'),
       ),
       scale: num(d?.barWidth, 1),
@@ -442,7 +402,7 @@ function paintCell(
       // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
       hideTitle: !d?.showCodeTitle,
       autoWidth: false,
-      // 左右各 10pt 是参照实现的 margin，宽度必须跟着减，不然图案被拉伸
+      // 左右各 10pt 是 margin，宽度必须跟着减，不然图案被拉伸
       width: Math.max(1, slot.width - padX * 2 - 20),
       height: codeH,
       fontSize,
@@ -563,13 +523,13 @@ function toGroupHtml(out: unknown, colTotal: number): GroupHtml | undefined {
 }
 
 /**
- * 分组计划（参照实现 createTableRow 的 groupFields 分支）。
+ * 分组计划（createTableRow 的 groupFields 分支）。
  *
  *   groupFields / groupFieldsFormatter(rows, options, printData) → ['field', ...]
  *   groupFormatter(colTotal, tableData, printData, groupData, options) → HTML
  *   groupFooterFormatter(同上) → HTML
  *
- * groupData = { ...分组字段值, rows: 组内行 }，与参照实现一致。
+ * groupData = { ...分组字段值, rows: 组内行 }。
  */
 function planGroups(
   rows: Record<string, unknown>[],
@@ -578,7 +538,7 @@ function planGroups(
   colTotal: number,
 ): GroupPlan[] | null {
   /**
-   * 分组配置在旧模板里挂在 `printElementType` 上，不在 `options` 上。
+   * 分组配置挂在 `printElementType` 上，不在 `options` 上。
    *
    * 面板侧（`TYPE_OPTION_KEYS`）按同一规则把 groupFields / groupFormatter /
    * groupFooterFormatter / groupFieldsFormatter 写进 printElementType —— 这里只读
@@ -791,15 +751,15 @@ function rowBlocks(vrows: VRow[]): number[][] {
 }
 
 /**
- * 行/表级边框：参照实现有 8 种取值（见 tableHeaderBorder 等控件），
+ * 行/表级边框：8 种取值（见 tableHeaderBorder 等控件），
  * 实现方式是按取值给 `<tr>` 挂不同 class（`tableTarget-border-all/left/tb/...`）。
- * 我们直接生成内联样式，语义一一对应。
+ * 实现上直接生成内联样式，语义一一对应。
  *
  * 关键分工：**横线归行（tr 的上下边）、竖线归单元格（td 的左右边）**，
- * 交叉点交给 `border-collapse: collapse` 合并 —— 这样「只要横线」「只要竖线」
- * 这类组合才能表达出来。之前每个 td 都写四边框，等于横竖线绑死在一起。
+ * 交叉点交给 `border-collapse: collapse` 合并，因此可以表达
+ * 「只要横线」「只要竖线」这类组合。
  */
-/** 一行多组（参照实现 gridColumns）：每组是一个独立小表，横向并排 */
+/** 一行多组（gridColumns）：每组是一个独立小表，横向并排 */
 function gridColumnsOf(o: Record<string, unknown>): number {
   return Math.max(1, Math.min(4, Math.trunc(num(o.gridColumns, 1)) || 1));
 }
@@ -807,10 +767,8 @@ function gridColumnsOf(o: Record<string, unknown>): number {
 /**
  * 把 n 个小表横向拼起来。
  *
- * `gutter` 是参照实现的「一行多组间隔」（pt）：每列左右各留 gutter，外层再负同样
- * 距离抵消，效果就是**相邻两组之间 2×gutter、最外侧对齐元素边界**。
- * 参照实现的做法一模一样：`.table-grid-row{margin-left/right:-v}` +
- * `.tableGridColumnsGutterRow{padding-left/right:v}`。
+ * `gutter` 是「一行多组间隔」（pt）：每列左右各留 gutter，外层再用负 margin 抵消，
+ * 效果是相邻两组之间间隔 2×gutter，最外侧仍对齐元素边界。
  */
 function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
@@ -844,7 +802,7 @@ function rowBorderCss(v: unknown, color: string): string {
   }
 }
 
-/** 单元格边框：参照实现只有「有 / 无」两种（border-td-all / border-td-none），管竖线 */
+/** 单元格边框只有「有 / 无」两种（border-td-all / border-td-none），管竖线 */
 function cellBorderCss(v: unknown, color: string): string {
   if (String(v ?? 'border') === 'noBorder') return '';
   const line = `${CELL_BORDER}pt solid ${color}`;
@@ -860,7 +818,7 @@ interface SummaryCell {
 /**
  * 汇总行（tfoot）。
  *
- * 对齐参照实现语义：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
+ * 统计语义：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
  * 数字按 tableSummaryNumFormat（默认 2）位小数，默认标题「计数:」「合计:」等，
  * tableSummaryFormatter(column, values, rows, index) 可整格接管。
  */
@@ -881,10 +839,8 @@ function buildSummary(
       continue;
     }
     /**
-     * 取数与参照实现一致（`createTableFooter`）：
-     *   fieldRows = 该字段为真的行；fieldData = 这些行转数字（非数字记 0）。
-     * 注意 count 数的是**行数**（`tSumData.filter(i => i).length`），不是字段值个数 ——
-     * 之前按「非空字段值」统计，字段有空洞时就会与参照实现对不上。
+     * 取数：先取该字段非空的行，再把字段值转成数字（非数字记 0）。
+     * count 数的是这些行的条数，统计只认非空的字段值。
      */
     const fieldRows = rows.filter((r) => r && def.field && r[def.field]);
     const NUM_RE = /^-?(0|[1-9]\d*)(\.\d+)?/;
@@ -947,7 +903,7 @@ function buildSummary(
 }
 
 /**
- * 调一次 footerFormatter。参照实现的 pageIndex 语义：
+ * 调一次 footerFormatter。pageIndex 语义：
  *   - 表尾每页显示时，传当前页（0-based）；
  *   - 表尾只在末页显示（tableFooterRepeat='last'）时，中间页不回调（传 undefined）。
  */
@@ -959,7 +915,7 @@ function footerHtmlOf(
 ): string {
   if (!b.footerFn) return '';
   try {
-    // 旧签名：footerFormatter(options, rows, data, pageData, pageIndex)
+    // 参数顺序：footerFormatter(options, rows, data, pageData, pageIndex)
     const out = b.footerFn(ctx.options, b.rows, ctx.data, pageData, pageIndex);
     return out === undefined || out === null ? '' : String(out);
   } catch {
@@ -968,7 +924,7 @@ function footerHtmlOf(
 }
 
 /**
- * 多组脚函数。参照实现签名（getGridColumnsFooterFormatter 的调用点）：
+ * 多组脚函数。签名（getGridColumnsFooterFormatter 的调用点）：
  *   gridColumnsFooterFormatter(options, rows, printData, pageRows) -> HTML
  * 没有 pageIndex；每页调用一次，第 4 个参数是**本页实际放进去的数据行**。
  * 输出挂在一行多组容器的后面（`.hiprint-gridColumnsFooter`），不是 tfoot。
@@ -989,7 +945,7 @@ function gridFooterHtmlOf(
   }
 }
 
-/** 参照实现 print-lock.css：text-align:left; clear:both */
+/** 网格页脚容器：text-align:left; clear:both */
 function withGridFooter(main: string, footer: string): string {
   return footer
     ? `${main}<div class="hiprint-gridColumnsFooter" style="text-align:left;clear:both">${footer}</div>`
@@ -1019,12 +975,8 @@ function tfootHtml(
   borderOpts: { rowBorder?: unknown; cellBorder?: unknown } = {},
 ): string {
   /**
-   * 表尾单元格高度必须显式给 18pt。
-   *
-   * 参照实现的 tfoot `<td style="text-align:center">` **不写 height**，靠 print-lock.css 的
-   * `td { height: 18pt }` 兜底；我们的 td 是内联样式、没有那条 CSS，不给高度就只剩
-   * 一行文字高（9.75 + 边框 = 10.5pt）—— 整个 tfoot 矮 7.5pt，跨页表格最后一行被顶上移。
-   * 注意用的是 `ROW_MIN`（18pt），**不是** `bodyRowMin`：参照实现 tfoot 不吃 `tableBodyRowHeight`。
+   * 表尾单元格高度显式写 18pt（`ROW_MIN`）。
+   * 表尾不吃 `tableBodyRowHeight`，因此不用 `bodyRowMin`。
    */
   const base =
     `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;height:${ROW_MIN}pt;` +
@@ -1060,23 +1012,15 @@ function theadHtml(
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
   const hfw = opts.headerFontWeight ?? '700';
   /**
-   * 表头背景默认值取参照实现**纸面上实际渲染出来的颜色**。
-   *
-   * `tableHeaderBackground` 这个 option 参照实现没有默认值（config 里只有声明），
-   * 不设时生效的是 print-lock.css 的 `thead { background: #e8e8e8 }`。
-   * 我们之前写 `#f5f5f5` 是凭手感编的 —— 整条表头比参照实现浅一档
-   * （biz-inspection 实测：旧 thead rgb(232,232,232) / 新 td rgb(245,245,245)）。
+   * 表头背景默认值：`#e8e8e8`。
+   * `tableHeaderBackground` 未设置时取该值。
    */
   const bg = opts.background ?? '#e8e8e8';
   /**
    * 表头单元格样式。
-   *
-   * 参照实现表头是 `(c.align || c.halign) && css("text-align", c.halign || c.align)`
-   * —— **halign 优先**，都没有时才回到默认的居中。垂直对齐用同一个 `vAlign`。
+   * 水平对齐取 halign，没有时取 align，都没有则居中；垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
-   *
-   * `height` 必须显式给：参照实现的表头也是 `td`，被 `td { height: 18pt }` 撑高；
-   * 我们用的是 `th`，那条 CSS 不命中，不给就会塌成 9.75pt 一行。
+   * `height` 显式给 18pt：`th` 不匹配 `td { height: 18pt }` 那条规则。
    */
   const perRow = m.headerHeight / Math.max(1, headerRows.length);
   const thBaseOf = (c: ColDef) => {
@@ -1102,7 +1046,7 @@ function theadHtml(
         .map(({ c, rawIdx }) => {
           const cs = Math.max(1, Math.round(num(c.colspan, 1)));
           const rs = Math.max(1, Math.round(num(c.rowspan, 1)));
-          // data-col：设计器点表头选列用（参照实现是 column-id 属性）。
+          // data-col：设计器点表头选列用。
           // 只有叶子行（最后一行表头）的下标才对应列属性面板的列下标。
           const colAttr = rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
           const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${colAttr}`;
@@ -1142,7 +1086,7 @@ function tableHtml(
     };
     /** 自动补全的空行数（autoCompletion） */
     padRows?: number;
-    /** 跨页续接的合并单元格是否清空文字（参照实现 rowsColumnsMergeClean） */
+    /** 跨页续接的合并单元格是否清空文字（rowsColumnsMergeClean） */
     mergeClean?: boolean;
   },
 ): string {
@@ -1202,7 +1146,7 @@ function tableHtml(
         const rowSpan = Math.min(o.r + originSpan.rowSpan - 1, pageEnd) - vi + 1;
         const attrs = `${originSpan.colSpan > 1 ? ` colspan="${originSpan.colSpan}"` : ''}${rowSpan > 1 ? ` rowspan="${rowSpan}"` : ''}`;
         /**
-         * 续接单元格默认**重复原格文字**（参照实现的 `fixMergeSpan` 只在
+         * 续接单元格默认**重复原格文字**（`fixMergeSpan` 只在
          * `rowsColumnsMergeClean` 为真时才 `text("")`）。跨页后不重复显示，
          * 使用者会以为是漏行，所以默认保持重复，需要干净的排版才显式打开。
          */
@@ -1214,18 +1158,14 @@ function tableHtml(
     })
     .join('');
 
-  // 自动补全：在正文末尾补空行撑满可用高度（参照实现 autoCompletion）
+  // 自动补全：在正文末尾补空行撑满可用高度（autoCompletion）
   const padCount = Math.max(0, Math.round(opts.padRows ?? 0));
   const padHtml = padCount
     ? Array.from({ length: padCount }, () => {
         /**
-         * 补出来的空行高度必须用 `bodyRowMin`，不能写 `lineHeight + cellExtra`。
-         *
-         * 参照实现的空行就是普通 `<tr><td>&nbsp;</td></tr>`，行高来自
-         * `tableBodyRowHeight`（td height）—— 声明 20pt 时它也是 20pt。
-         * 我们按「一行文字高」10.55pt 渲染，但**高度计算里算的是 20pt**，
-         * 于是 DOM 和声明对不上：空表实际占 67.19px、布局按 104.97px 记账，
-         * 后面元素整体偏 1.43pt（biz-edge-dirty）。
+         * 补出来的空行高度用 `bodyRowMin`（即 `tableBodyRowHeight`），
+         * 不用 `lineHeight + cellExtra`：空行是 `<tr><td>&nbsp;</td></tr>`，
+         * 行高由 td height 决定，与文字行高无关。
          */
         const tds = slots
           .map((sl) => `<td style="${tdStyle(sl.align, sl)};height:${m.bodyRowMin}pt">&nbsp;</td>`)
@@ -1249,24 +1189,12 @@ function tableHtml(
 
 /** 一次把「列 / 合并 / 行高 / 折行」算出来，render 与 paginate 复用 */
 function build(ctx: RenderContext) {
-  // 旧模板把分组配置挂在 printElementType 上，options 优先
+  // 分组配置挂在 printElementType 上，options 优先
   const o = { ...(ctx.typeOptions ?? {}), ...ctx.options };
   /**
-   * 默认值 = **print-lock.css 在 print 媒体下的计算值**，不是手感、也不是 screen 下的继承值。
-   *
-   * 参照实现的样式表是 `<link media="print">`，screen 下一条都不生效：表格继承 body 的
-   * 16px（=12pt）、td padding 1px、行高由字体（normal）决定。打印时整套才生效：
-   *
-   *     .hiprint-printElement-table        { font-size: 9pt; line-height: 9.75pt }
-   *     ...-tableTarget, tr, td            { padding: 0 4pt }
-   *     ...-tableTarget td                 { height: 18pt }
-   *
-   * 也就是说**用户拿到的纸面**是 9pt / 9.75pt / 左右 4pt / 行高 18pt；screen 下的 12pt
-   * 只是「没套上样式」的草稿。判据既然是打印输出，默认值就该按纸面定 ——
-   * 之前按 screen 的 12pt 定，等于把参照实现的 bug 当基线：屏幕上对得上，纸面上每页少一行。
-   *
-   * `cellPadding` 若被显式声明，则四周统一用它（参照实现没有这个属性，是我们的扩展）；
-   * 没声明时才回到「上下 0 / 左右 4pt」这套参照实现的真实默认。
+   * 默认值：字号 9pt、行高 9.75pt、左右 4pt、行高 18pt。
+   * `cellPadding` 若被显式声明，则四周统一用它；
+   * 没声明时才回到「上下 0 / 左右 4pt」这套默认。
    */
   const declaredPad = o.cellPadding === undefined || o.cellPadding === null || o.cellPadding === ''
     ? null
@@ -1274,16 +1202,13 @@ function build(ctx: RenderContext) {
   const padX = declaredPad ?? 4;
   const padY = declaredPad ?? 0;
   const fontSize = num(o.fontSize, 9);
-  // 表格级默认对齐（参照实现 textAlign css）：列没设 align 时兜底
+  // 表格级默认对齐：列没设 align 时兜底
   const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
   const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
   const headerRows = headerRowsOf(o.columns);
   let slots = slotsOf(headerRows, ctx.width as number, textAlign);
   /**
-   * 行高：显式声明优先；没声明时按 9.75 / 9 的比例，与 print-lock.css 的 9.75pt 对齐。
-   *
-   * 这里**刻意不量自然行高**：`line-height: normal` 对 9pt 量出 12.8pt，而参照实现在 print 下
-   * 显式写了 9.75pt，两者每行差 3pt，一页就差好几行。
+   * 行高：显式声明优先；没声明时按 9.75 / 9 的比例计算。
    */
   const declaredLine = num(o.lineHeight, 0);
   const m = metricsOf(fontSize, padY, o.headerHeight, headerRows.length, {
@@ -1295,7 +1220,7 @@ function build(ctx: RenderContext) {
   const mergeFn = typeof o.rowsColumnsMerge === 'string' ? ctx.compile?.(o.rowsColumnsMerge) : undefined;
 
   /**
-   * 一行多组（参照实现 gridColumns）：每组是一个独立小表，只占元素宽度的 1/N。
+   * 一行多组（gridColumns）：每组是一个独立小表，只占元素宽度的 1/N。
    * 所以**列宽必须按 1/N 算**，否则 colgroup 会按整宽分配、后几列被挤出可视区
    * （踩过：表头只剩第一列）。
    *
@@ -1316,7 +1241,7 @@ function build(ctx: RenderContext) {
   }
 
   /**
-   * 分组计划。分组时**每一组单独算合并与序号** —— 参照实现 createRowTarget 拿到的是
+   * 分组计划。分组时**每一组单独算合并与序号** —— createRowTarget 拿到的是
    * `groupData.rows` 和组内行号，所以 rowsColumnsMerge 的 tableData 是组内数据、
    * rowIndex 是组内下标（除非 groupSequenceContinue）。
    */
@@ -1348,14 +1273,9 @@ function build(ctx: RenderContext) {
           : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice),
       );
       /**
-       * rowStyler(rowData, options) -> CSS 对象：参照实现是行级样式，这里折进该行每个单元格。
-       *
-       * **第二个参数是 options，不是行下标**。参照实现源码
-       * （`hiprint.bundle.js` 的 `createRowTarget`）写的是 `r = rowStyler(e, n)`，
-       * `e` 是行数据、`n` 是表格 options。我们原来传的是行下标，于是旧模板里
-       * `rowStyler(r, o){ return o.xxx ? {...} : {} }` 这类写法在两边算出完全不同的结果
-       * （实测参照实现无样式、我们有样式，整张表背景差 19% 像素）。
-       * 行下标仍以第三个参数给出（参照实现没有，加了不影响旧模板）。
+       * rowStyler 依次接收行数据、表格 options、行下标，返回 CSS 对象，
+       * 作为行级样式折进该行每个单元格。
+       * 行下标是第三个参数。
        */
       if (stylerFn) {
         let css = '';
@@ -1367,7 +1287,7 @@ function build(ctx: RenderContext) {
         if (css) for (const c of paints[gi]!) c.style = [c.style, css].filter(Boolean).join(';');
       }
       let h = m.bodyRowFixed ?? Math.max(m.lineHeight + m.cellExtra, m.bodyRowMin);
-      // 固定行高时不再让单元格内容顶高（参照实现同款：td height 是强写上去的）
+      // 固定行高时不再让单元格内容顶高（td height 是强写上去的）
       if (m.bodyRowFixed === null) {
         for (let ci = 0; ci < slots.length; ci++) {
           const span = g[li]![ci]!;
@@ -1426,7 +1346,7 @@ function build(ctx: RenderContext) {
   const summaryFor = (subset: Record<string, unknown>[]) => buildSummary(subset, slots, ctx, m);
 
   /**
-   * 表格脚函数（参照实现 footerFormatter）：
+   * 表格脚函数（footerFormatter）：
    *   footerFormatter(options, rows, data, pageData, pageIndex) -> '<tr>…</tr>'
    * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，退化为一行。
    */
@@ -1455,13 +1375,13 @@ function build(ctx: RenderContext) {
     }
   }
 
-  /** 表格 lHeight：末页的 printLine 不小于它（参照实现 getPaperHtmlResult） */
+  /** 表格 lHeight：末页的 printLine 不小于它 */
   const lHeight =
     o.lHeight === undefined || o.lHeight === null ? undefined : Math.max(0, num(o.lHeight, 0));
 
   /**
-   * 细分边框与表头样式（参照实现的 10 个属性）。
-   * 默认值刻意保持与参照版一致：全都有边框、表头 #e8e8e8 + 700，
+   * 细分边框与表头样式（10 个属性）。
+   * 默认值：全都有边框、表头 #e8e8e8 + 700，
    * 这样没设置这些属性的模板输出不变。
    */
   const borderColor = String(o.borderColor ?? '#000');
@@ -1481,22 +1401,22 @@ function build(ctx: RenderContext) {
     /** 表格整体外框（tableBorder）：'noBorder' 时不画 */
     tableBorder: o.tableBorder,
   };
-  /** 外框占的盒子高度；'noBorder' 时参照实现也不画框，自然为 0 */
+  /** 外框占的盒子高度；'noBorder' 时不画框，自然为 0 */
   const frameTb = String(o.tableBorder ?? '');
   const frameH = frameTb === 'noBorder' || frameTb === 'no-border' ? 0 : TABLE_FRAME;
 
   /**
-   * 用真实 DOM 量一遍行高，覆盖估算值。
+   * 用浏览器 DOM 量一遍行高，覆盖估算值。
    *
    * 估算是 `行数 × lineHeight + cellExtra`，遇到 renderFormatter 这类「内容自己带高度」
    * 的格子会严重低估（template2 估 20pt，实际 56pt），一页就被塞进 40 行，整张表溢出到页外。
    *
    * **量的是最终要输出的那版 HTML**（td 上带 `height`），不给一个剥掉高度的版本：
    * td 的 height 在表格布局里是**最小值**，浏览器返回的 `tr` 高度就是
-   * `max(声明高度, 内容高度)` —— 与真实排版完全一致。剥掉高度反而会让
-   * `height:100%` 一类的内容塌成一行，量出个假值（踩过）。
+   * `max(声明高度, 内容高度)`，与浏览器排版一致。剥掉高度会让
+   * `height:100%` 一类的内容塌成一行，量到错误的值。
    *
-   * 没有 DOM（Node / 打印服务端）时保持估算，行为与改动前完全一致。
+   * 没有 DOM（Node / 打印服务端）时保持估算。
    */
   if (ctx.measureRows && rows.length) {
     const probeRows = buildVRows(
@@ -1585,15 +1505,15 @@ export const tableElement = defineElement({
   group: '基础',
   defaultOptions: {
     /**
-     * 9pt = print-lock.css 在 print 媒体下给 `...-table` 的字号，也就是纸上真实的字。
-     * 不写 `cellPadding`：它的默认值是「上下 0 / 左右 4pt」（参照实现的真实默认），
-     * 而这里一旦落一个值，build() 就再也走不到那套默认了。
+     * 9pt：表格字号的默认值。
+     * 不写 `cellPadding`：默认值是「上下 0 / 左右 4pt」，
+     * 这里落了值 build() 就不会再走那套默认。
      */
     fontSize: 9,
     borderColor: '#000000',
     tableHeaderRepeat: 'true',
     rowOverflow: 'split',
-    // 新增表格自带 3 个示例列（参照实现新增表格也有默认列），否则列面板一片空白没法编辑
+    // 新增表格自带 3 个示例列，否则列面板一片空白没法编辑
     columns: [
       { title: '列1', field: 'col1', width: 120, checked: true },
       { title: '列2', field: 'col2', width: 120, checked: true },
@@ -1601,7 +1521,7 @@ export const tableElement = defineElement({
     ],
   },
   schema: [
-    // 对齐旧设计器的 4 Tab 结构：基础 / 样式 / 列 / 高级（hiprint.config.js table.tabs）
+    // 4 Tab 结构：基础 / 样式 / 列 / 高级
     {
       kind: 'tabs',
       children: [
@@ -1760,7 +1680,7 @@ export const tableElement = defineElement({
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
     const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
-      // 'none' = 有数据就完全不出表头（参照实现语义，见 paginate 里的三态说明）
+      // 'none' = 有数据就完全不出表头（见 paginate 里的三态说明）
       showHeader: String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
       fontSize: b.fontSize,
       padX: b.padX,
@@ -1791,15 +1711,12 @@ export const tableElement = defineElement({
   paginate(ctx: RenderContext, { usableHeight, continuationHeight, continuationHeightAt }): ElementSegment[] {
     const b = build(ctx);
     /**
-     * 表头三态 —— 对齐参照实现 `getHtml` / `getTableHtml` 的判定：
+     * 表头三态（`getHtml` / `getTableHtml`）：
      *   'first' → 只在第一页显示（`o > 0` 时 remove('thead')）
      *   'none'  → **完全不显示**（只要有数据就 remove('thead')；只有设计态才保留并标红）
      *   其它    → 每页都显示（默认）
      *
-     * 之前只认 'false'，把 'none' 当成了默认值 —— template4 的 product_info 就设了 'none'，
-     * 于是我们多渲染一行 18pt 表头，字变小后正好把表格顶过一页边界。
-     *
-     * 'false' 是我们自己早期的写法（设计器开关），保留为 'first' 的等价别名。
+     * 'false' 是设计器开关使用的取值，按 'first' 处理。
      */
     const headerMode = String(ctx.options.tableHeaderRepeat ?? 'true');
     const repeatHeader = headerMode !== 'first' && headerMode !== 'false';
@@ -1807,14 +1724,11 @@ export const tableElement = defineElement({
     const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
 
     /**
-     * 表尾模式 —— 对齐参照实现 `tableFooterRepeat` 的三态（见 createTableFooter）：
+     * 表尾模式 —— `tableFooterRepeat` 的三态（见 createTableFooter）：
      *   'no'   → 不出表尾
      *   'last' → 只在最后一页出，且统计**全量数据**（总计）
-     *   其它    → 每页都出，统计当页数据（小计）—— 参照实现默认
-     * 我们自己的 `tableSummaryScope: 'all'` 作为 'last' 的等价写法保留。
-     *
-     * 证据（旧输出）：template1「9300.00」+「6760.00」= 16060 恰为全量合计，
-     * 说明默认是**按页小计**而不是总计。
+     *   其它    → 每页都出，统计当页数据（小计）—— 默认
+     * `tableSummaryScope: 'all'` 是 'last' 的等价写法。
      */
     const footerRepeat = String(ctx.options.tableFooterRepeat ?? '');
     const scopeOpt = String(ctx.options.tableSummaryScope ?? '');
@@ -1824,7 +1738,7 @@ export const tableElement = defineElement({
     const footerEveryPage = hasFooter && footerMode === 'page';
     /**
      * 每页都要放表尾时，容量必须把它扣掉，否则整张表会超出页脚（实测超出 8.6pt）。
-     * 多组脚函数同样每页都出，也要预留（参照实现量的是 append 后的 outerHeight）。
+     * 多组脚函数同样每页都出，也要预留（按 append 后的 outerHeight 计算）。
      */
     const footReserve =
       (footerEveryPage ? (b.hasSummary ? b.m.footerRow : 0) + b.footerExtraH : 0) +
@@ -1848,14 +1762,14 @@ export const tableElement = defineElement({
     };
     const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve);
     const policy = String(ctx.options.rowOverflow ?? 'split');
-    /** 每页最大行数（参照实现 maxRows）：既是分页上限，也是自动补行的上限 */
+    /** 每页最大行数（maxRows）：既是分页上限，也是自动补行的上限 */
     const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
-    /** 自动补全（参照实现 autoCompletion）：补空行撑满可用高度 */
+    /** 自动补全（autoCompletion）：补空行撑满可用高度 */
     const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
     const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
     /**
-     * 一行多组（参照实现 gridColumns）。合并单元格跨组会破坏 rowspan 语义，
+     * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 语义，
      * 所以有合并时退化为单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
      */
     let gridN = gridColumnsOf(ctx.options);
@@ -1870,12 +1784,8 @@ export const tableElement = defineElement({
       /**
        * 一行数据都没有：**仍然要按 autoCompletion 补空行**。
        *
-       * 原来这里直接返回「只有表头」，理由是「没数据就没什么可排的」。但参照实现不是这样：
-       * 空表 + `autoCompletion` 会补出整页空行（CHANGELOG 里「空白表格 卡死」修的就是
-       * 这条路径上的死循环，说明它确实走到了补行逻辑）。
-       * 差 60pt 的后果不是「少几行空行」—— 表格声明高度 110pt、实际只占 18pt，
-       * 整块高度差 −92pt 传给后面所有元素，下面的内容整体上移，视觉上等于错版
-       * （biz-edge-dirty 实测后续元素偏 60.73pt）。
+       * 即使没有数据也按 `autoCompletion` 补空行：表格会占满声明高度，
+       * 后续元素的位置才不会跟着内容行数变化。
        */
       const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
       let padRows = 0;
@@ -1916,22 +1826,21 @@ export const tableElement = defineElement({
     const blocks = rowBlocks(vrows);
 
     /**
-     * 一行多组的填充方向（参照实现 `gridColumnsDirection`）：
+     * 一行多组的填充方向（`gridColumnsDirection`）：
      *
      *   `''`（默认，顺序填充）→ **先填满第一列**，再填第二列。实测证据：grid-demo
-     *       12 行数据、3 组、未声明高度，参照实现把 12 行全塞进第 1 组，第 2/3 组只有表头。
+     *       12 行数据、3 组、未声明高度，会把 12 行全塞进第 1 组，第 2/3 组只有表头。
      *   `'horizontal'`（横排填充）→ 第 k 行进第 `k % n` 组，视觉上从左上往右读。
      *
      * 注意两者**每页容量不同**：横排时 n 列共享一份 `cap`（各列约 cap/n 高），
-     * 竖排时每列各自能撑到 `cap`，一页最多 n×cap。早期版本按横排语义分页、
-     * 却把默认当成横排，导致「顺序填充」永远只有一列有数据。
+     * 竖排时每列各自能撑到 `cap`，一页最多 n×cap。
      */
-    /** 跨页续接的合并单元格是否清空文字（参照实现 rowsColumnsMergeClean） */
+    /** 跨页续接的合并单元格是否清空文字（rowsColumnsMergeClean） */
     const mergeClean =
       ctx.options.rowsColumnsMergeClean === true || String(ctx.options.rowsColumnsMergeClean) === 'true';
     const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
     const multi = gridN > 1;
-    /** 一组多列之间的间隔（参照实现 gridColumnsGutter，pt） */
+    /** 一组多列之间的间隔（gridColumnsGutter，pt） */
     const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
 
     /**
@@ -2115,9 +2024,8 @@ export const tableElement = defineElement({
       /**
        * 元素级 styler 的落点。
        *
-       * `styler` 编译出的 CSS 由 core 放进 `ctx.style`，别的元素都把它拼在自己的根节点上；
-       * 表格之前完全没用它，于是「样式函数」这个控件对表格是死的。
-       * 只在非空时包一层容器，避免给所有表格加一层 DOM、影响既有输出。
+       * `styler` 编译出的 CSS 由 core 放进 `ctx.style`，这里拼在表格自己的根节点上。
+       * 只在非空时包一层容器，避免给所有表格都加一层 DOM。
        */
       const inner = withGridFooter(mainHtml, gridFooter);
       const html = ctx.style

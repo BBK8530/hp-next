@@ -3,7 +3,7 @@ import { fontSizeOptions } from './legacy-controls.js';
 
 /**
  * 页码元素：repeat='each'，由引擎在算出总页数后逐页渲染。
- * 参照实现靠 `hinnn._paperList` 全局状态推进页码，多实例会互相串号；
+ * 页码由实例内状态推进，多实例互不干扰；
  * 这里页码是引擎回填进 ctx 的，实例之间天然隔离。
  */
 export const pageNumberElement = defineElement({
@@ -18,7 +18,7 @@ export const pageNumberElement = defineElement({
     color: '#000000',
   },
   schema: [
-    // 与其它元素统一的 Tab 呈现（自定义元素，无参照版对照）
+    // 与其它元素统一的 Tab 呈现
     {
       kind: 'tabs',
       children: [

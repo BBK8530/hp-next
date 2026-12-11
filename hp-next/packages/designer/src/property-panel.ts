@@ -24,7 +24,7 @@ import { compressImageFile, type ImageCompressOptions } from './image-compress.j
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 
-/** 少数旧属性实际写在 printElementType 上（如分组函数），面板按 key 决定写入位置 */
+/** 少数属性（如分组函数）写在 printElementType 上，面板按 key 决定写入位置 */
 const TYPE_OPTION_KEYS = new Set([
   'groupFields', 'groupFormatter', 'groupFooterFormatter', 'groupFieldsFormatter',
   'rowsColumnsMerge', 'gridColumnsFooterFormatter',
@@ -40,12 +40,12 @@ export interface PropertyPanelOptions {
   stack: CommandStack;
   /** 打印数据的顶层字段，供 field-picker 候选 */
   dataFields: string[];
-  /** 字体候选列表（参照实现 setFontList），font 控件用 datalist 呈现 */
+  /** 字体候选列表，font 控件用 datalist 呈现 */
   fontList?: string[];
-  /** 运行时 schema 改写（参照实现 setConfig）：隐藏/重写/新增属性项 */
+  /** 运行时 schema 改写：隐藏/重写/新增属性项 */
   schemaOverrides?: SchemaOverrides;
   /**
-   * 图片选择回调（参照实现 onImageChooseClick 增强版）。
+   * 图片选择回调。
    * 不选时属性面板内置「选文件 -> 压缩 -> base64 写回」；选了则把 File 交给外部，
    * 外部用 return 或 ctx.setUrl 回填地址。详见 ImagePickHandler。
    */
@@ -119,7 +119,7 @@ export class PropertyPanel {
   /** 选中表格某列（点画布表头 / 点列列表）时调用，面板切到列属性 */
   selectColumn(index: number): void {
     this.selectedCol = index;
-    // 有 tabs 时自动切到含列属性的 Tab（对齐参照实现"点表头→列属性"）
+    // 有 tabs 时自动切到含列属性的 Tab
     this.activeTab = -1; // render 里按含 column-props 的 Tab 落位
     this.render();
   }
@@ -172,14 +172,14 @@ export class PropertyPanel {
       <div class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</div>`;
 
     // 布局字段：所有元素共用，位置/尺寸即可视拖动之外的精确输入。
-    // 参照实现把 coordinate/widthHeight 放在「基础」Tab 内，有 tabs 时并入第一个 Tab。
+    // coordinate/widthHeight 归入「基础」Tab；有 tabs 时并入第一个 Tab。
     const layoutFields: SchemaNode[] = [
       { kind: 'field', key: 'left', label: 'X', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'top', label: 'Y', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'width', label: '宽', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'height', label: '高', control: { type: 'number', suffix: 'pt', step: 0.5 } },
       { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
-      // 原始版 element.options.draggable：默认 true，false 时禁止拖动该元素
+      // element.options.draggable：默认 true，false 时禁止拖动该元素
       { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
     ];
 
@@ -222,7 +222,7 @@ export class PropertyPanel {
 
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body';
-      // 布局字段并入第一个 Tab（参照实现基础 Tab 含 coordinate/widthHeight）
+      // 布局字段并入第一个 Tab
       const tab = tabsNode.children[active]!;
       const children = active === 0 ? [...layoutFields, ...tab.children] : tab.children;
       for (const node of children) body.appendChild(this.groupNode(node, handle));
@@ -247,7 +247,7 @@ export class PropertyPanel {
     this.el.appendChild(del);
   }
 
-  /** 页面级设置：原始版页眉/页脚线、自动页码、水印都是 panel 属性，不是元素 */
+  /** 页面级设置：页眉/页脚线、自动页码、水印都是 panel 属性，不是元素 */
   private renderPanelSettings(): void {
     const panel = this.doc.panelAt(this.activePanelIndex);
     if (!panel) {
@@ -485,7 +485,7 @@ export class PropertyPanel {
         }
         (input as HTMLTextAreaElement).value = value === undefined ? '' : String(value);
         if (control.type === 'textarea') {
-          // 文本内容（title 字段）用多行编辑，对齐参照实现「请输入标题」的 textarea
+          // 文本内容（title 字段）用多行编辑
           input.classList.add('hp-designer-textarea');
           if (input instanceof HTMLTextAreaElement) input.rows = 3;
         }
@@ -554,7 +554,7 @@ export class PropertyPanel {
           sel.appendChild(o);
         }
         // 当前值不在档位里（模板里手写了非档位值，如 fontSize=12.5）：
-        // 参照实现 setValue 会 prepend 一个 option 保住原值，这里做同样的事，
+        // prepend 一个 option 保留原值，
         // 否则 sel.value 落空会把用户模板的值悄悄显示成第一项、一改就丢原值。
         // 这个增强对所有 select 都安全：仅在值确实不在列表里时才插入。
         const currentStr = value === undefined || value === null ? '' : String(value);
@@ -568,7 +568,7 @@ export class PropertyPanel {
         sel.addEventListener('change', () => {
           const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;
           // 空值项（value=""）= 未设置：commit undefined，让渲染回到元素默认，
-          // 对齐参照实现 getValue 对空选项返回 undefined 的行为。
+          // 空选项返回 undefined。
           commit(raw === '' ? undefined : raw);
         });
         return sel;
@@ -628,11 +628,11 @@ export class PropertyPanel {
         return input;
       }
       case 'columns-editor': {
-        // 对齐参照实现 columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
+        // columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
         return this.columnsEditorOf(handle, value);
       }
       case 'column-props': {
-        // 对齐参照实现"点表头→列属性"：渲染当前选中列的 23 项属性
+        // 渲染当前选中列的 23 项属性
         return this.columnPropsOf(handle);
       }
     }
@@ -757,7 +757,7 @@ export class PropertyPanel {
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = col.checked !== false; // 参照实现 checked 默认 true
+      cb.checked = col.checked !== false; // checked 默认 true
       cb.addEventListener('change', () => {
         const next = cols.map((c, j) => (j === i ? { ...c, checked: cb.checked } : c));
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
@@ -820,7 +820,7 @@ export class PropertyPanel {
     /**
      * 添加列按钮：与画布右键菜单「向右方插入列」同一语义（插到选中列右侧、
      * 无选中追加末尾），给习惯在属性面板操作的用户留一个入口。
-     * 新列结构对齐参照实现 TableColumn：title/field 留空、width 继承相邻列、
+     * 新列结构：title/field 留空、width 继承相邻列、
      * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
      */
     const add = document.createElement('button');
@@ -873,7 +873,7 @@ export class PropertyPanel {
       row.appendChild(lab);
 
       const commit = (v: unknown) => {
-        // title 支持 列名#字段 语法（参照实现约定）：一次写回 title + field/columnId
+        // title 支持 列名#字段 语法：一次写回 title + field/columnId
         if (node.key === 'title' && typeof v === 'string' && v.includes('#') && !v.trim().startsWith('#') && !v.trim().endsWith('#')) {
           const [t, f] = v.split('#');
           const nextCols = arr.map((c, i) =>
@@ -1005,11 +1005,11 @@ function withLeafColumns(value: unknown, leaf: Record<string, unknown>[]): unkno
 /**
  * 插入一列，返回写回后的完整 columns 结构与新列位置。
  *
- * 语义对齐参照实现右键菜单「向左方插入列 / 向右方插入列」：
+ * 向左方插入列 / 向右方插入列：
  *   - `side='right'`（默认）：新列插到第 `atIndex` 列右侧（atIndex + 1）；
  *   - `side='left'`：新列插到第 `atIndex` 列左侧（atIndex）；
  *   - `atIndex` 无效（无选中）→ 追加到末尾；
- *   - 新列 title/field 留空、checked=true，width 继承参考列（参照实现 TableColumn 默认）。
+ *   - 新列 title/field 留空、checked=true，width 继承参考列。
  * 单层与嵌套表头都支持：只往叶子行插入，外层表头形状保持不变。
  * 纯函数、不碰文档，供属性面板按钮与画布右键菜单共用，也便于单测。
  */
@@ -1020,7 +1020,7 @@ export function insertTableColumn(
 ): { columns: unknown[]; index: number; column: Record<string, unknown> } {
   const cols = leafColumnsOf(value);
   const valid = atIndex >= 0 && atIndex < cols.length;
-  // width 继承：优先用参考列，否则用最后一列；都没有走参照实现默认 100
+  // width 继承：优先用参考列，否则用最后一列；都没有取默认 100
   const ref = cols[valid ? atIndex : cols.length - 1];
   const column: Record<string, unknown> = { title: '', field: '', width: ref?.width ?? 100, checked: true };
   const index = valid ? (side === 'left' ? atIndex : atIndex + 1) : cols.length;
@@ -1032,8 +1032,8 @@ export function insertTableColumn(
 /**
  * 删除一列，返回写回后的完整 columns 结构与删除后的选中列位置。
  *
- * 语义对齐参照实现右键菜单「删除列」：删掉第 `atIndex` 个叶子列。
- * 只有一列时拒绝删除（对齐参照实现 `columns.length <= 1` 时菜单禁用），
+ * 删除列：删掉第 `atIndex` 个叶子列。
+ * 只有一列时拒绝删除（`columns.length <= 1` 时菜单禁用），
  * 返回 `ok:false` 且 columns 保持原样。
  * 单层与嵌套表头都支持：只删叶子行的一列，外层表头形状保持不变。
  */
@@ -1082,7 +1082,7 @@ export const PROPS_CSS = `
 .hp-designer-props-delete { width: 100%; margin-top: 16px; padding: 7px; border: 1px solid #e5484d; color: #e5484d;
   background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }
 .hp-designer-props-delete:hover { background: #e5484d; color: #fff; }
-/* Tab 分页（对齐旧设计器 基础/样式/列/高级） */
+/* Tab 分页（基础/样式/列/高级） */
 .hp-designer-tabs { display: flex; gap: 2px; margin: 8px 0 0; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-tab { flex: 1; padding: 6px 4px; border: none; background: none; cursor: pointer; font: inherit;
   color: #6b7280; border-bottom: 2px solid transparent; }

@@ -145,8 +145,8 @@ export class SetPanelOptionsCommand implements Command {
 }
 
 /**
- * 模板级开关 willOutOfBounds（原始版构造参数）：默认 true 允许越界。
- * 与参照实现一致它是模板实例配置，不写进 toJSON 导出的模板 JSON。
+ * 模板级开关 willOutOfBounds：默认 true 允许越界。
+ * 它是模板实例配置，不写进 toJSON 导出的模板 JSON。
  */
 export class SetWillOutOfBoundsCommand implements Command {
   readonly label = '修改越界设置';
@@ -162,7 +162,7 @@ export class SetWillOutOfBoundsCommand implements Command {
   undo(): void { this.doc.willOutOfBounds = this.from; }
 }
 
-/** 新增面板：尺寸默认沿用参照页，撤销后对象引用不变 */
+/** 新增面板：尺寸沿用当前页，撤销后对象引用不变 */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';
   private panel: LegacyPanel;
@@ -321,7 +321,7 @@ export class SetOptionCommand implements Command {
   }
 }
 
-/** 单个元素的「旧→新」几何对，批量命令 internally 持有 */
+/** 单个元素的变更前 / 变更后几何对，批量命令持有 */
 export interface MovePair {
   element: LegacyPrintElement;
   from: Rect;
@@ -482,13 +482,13 @@ export class SetPaperCommand implements Command {
 }
 
 /**
- * 旋转纸张 90°：对齐参照实现 `hiprint.PrintPanel.prototype.rotatePaper`——
+ * 旋转纸张 90°：
  * 只交换宽高 + 切换 panel.rotate 标志，**元素坐标完全不动**。
  *
- * 参照实现实现：
+ * 实现：
  *   rotatePaper(){ this.rotate=!this.rotate; this.resize(paperType, height, width, rotate) }
  *   resize(t,e,i,n){ this.width=e; this.height=i; this.rotate=n; designPaper.resize(e,i) }
- * 原始版打印/PDF 并不消费 rotate 字段：它只随模板 JSON 透传，元素坐标始终不变。
+ * rotate 字段只随模板 JSON 透传，打印/PDF 不消费它，元素坐标始终不变。
  * 所以这里也不做几何映射或额外旋转，避免「旋转后文字竖排/元素错位」。
  */
 export class RotatePaperCommand implements Command {

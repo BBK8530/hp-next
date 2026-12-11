@@ -4,9 +4,8 @@
  * 设计要点：
  * 1. 存储格式不变：模板 JSON 里仍是「函数源码字符串」，存量模板零改动。
  * 2. 执行位置可换：引擎只依赖 CodeRunner 接口，不直接 eval。
- * 3. 编译结果按源码缓存：参照实现每次渲染都重新 eval 一遍，这里只编译一次。
- * 4. 编译失败不静默：返回 { error } 让调用方把错误贴到具体元素上，
- *    而不是像参照实现那样 catch 后打印原始值。
+ * 3. 编译结果按源码缓存，避免重复编译。
+ * 4. 编译失败不静默：返回 { error }，让调用方把错误贴到具体元素上。
  */
 
 export type CompiledFn = (...args: unknown[]) => unknown;
@@ -24,10 +23,8 @@ export interface CompileResult {
 }
 
 /**
- * 主 realm 编译。
- * 与参照实现的 `eval("formatter=" + src)` 相比：
- *   - 语义等价（源码本身就是函数表达式）
- *   - 但切断了对外层闭包（n / t / e / this）的访问，参照版直接 eval 能摸到这些。
+ * 主 realm 编译。源码本身是函数表达式，编译后语义不变；
+ * 用 new Function 构造，因此不捕获外层闭包（n / t / e / this）。
  */
 export function compileSync(source: string): CompileResult {
   const src = source.trim();
@@ -74,7 +71,7 @@ export class InlineRunner implements CodeRunner {
   }
 }
 
-/** 模板里所有「代码型属性」的 key（含参照实现 13 个 + 多组脚函数） */
+/** 模板里所有「代码型属性」的 key（13 个核心 key + 多组脚函数） */
 export const CODE_OPTION_KEYS = [
   'formatter',
   'styler',

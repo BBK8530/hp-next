@@ -6,7 +6,7 @@
  *   2. 必须是矢量 —— 光栅图进 PDF 会糊，而且不同 DPI 打印会失真。
  * bwip-js 同时满足：它在 Node 里就能 `toSVG()`。
  *
- * 参照实现其实有**两套**编码器：`text` 元素 + `textType: barcode` 走 JsBarcode，
+ * 有**两套**编码器：`text` 元素 + `textType: barcode` 走 JsBarcode，
  * 独立的 `barcode` / `qrcode` 控件走 bwip-js。两者的属性名还不一样
  * （`barcodeMode` vs `barcodeType`、`color` vs `barColor`）。
  * 这里统一收口到 bwip-js —— 它两种都覆盖，且能在 Node 里跑。
@@ -15,9 +15,9 @@
 import bwipjs from 'bwip-js';
 
 /**
- * 旧模板的条码格式 → bwip-js 的 bcid。
+ * 模板的条码格式 → bwip-js 的 bcid。
  *
- * 参照实现两处取值：`text` 元素的 `barcodeMode`（JsBarcode 风格，CODE128A 这种），
+ * 两处取值：`text` 元素的 `barcodeMode`（JsBarcode 风格，CODE128A 这种），
  * 独立 `barcode` 控件的 `barcodeType`（小写 code128 这种）。两边都收。
  */
 const SYMBOLOGY: Record<string, string> = {
@@ -32,11 +32,11 @@ const SYMBOLOGY: Record<string, string> = {
   ean8: 'ean8',
   ean5: 'ean5',
   ean2: 'ean2',
-  // 参照实现的 "UPC（A）"
+  // "UPC（A）"
   upc: 'upca',
   upca: 'upca',
   upce: 'upce',
-  // 参照实现 "ITF" 是 interleaved 2 of 5，"ITF14" 是独立的 itf14
+  // "ITF" 是 interleaved 2 of 5，"ITF14" 是独立的 itf14
   itf: 'interleaved2of5',
   itf14: 'itf14',
   interleaved2of5: 'interleaved2of5',
@@ -61,9 +61,9 @@ const MATRIX = new Set(['qrcode', 'microqrcode', 'datamatrix', 'datamatrixrectan
 /**
  * `qrCodeLevel` → bwip 的 `eclevel`。
  *
- * **注意顺序不是 L/M/Q/H**。参照实现的映射是 `['M','L','H','Q'][level]`，
+ * **注意顺序不是 L/M/Q/H**。映射是 `['M','L','H','Q'][level]`，
  * 对应设计器下拉框里「0=15% M / 1=7% L / 2=30% H / 3=25% Q」的排列，
- * 和 QRCode.js 的常量（L=1,M=0,Q=3,H=2）一致。照抄，不要"顺手改正"。
+ * 与 QRCode.js 的常量（L=1,M=0,Q=3,H=2）对应，不要调整顺序。
  */
 const EC_LEVEL = ['M', 'L', 'H', 'Q'] as const;
 
@@ -74,9 +74,9 @@ export function ecLevelOf(level: unknown): string {
 }
 
 export interface CodeOptions {
-  /** 旧模板的 barcodeType / qrcodeType / barcodeMode，未知值回落 code128 */
+  /** 模板的 barcodeType / qrcodeType / barcodeMode，未知值回落 code128 */
   symbology?: string;
-  /** 条宽缩放（旧属性 barWidth），默认 1 */
+  /** 条宽缩放（模板键 barWidth），默认 1 */
   scale?: number;
   /** 条码颜色（barColor / color） */
   barcolor?: string;
@@ -88,13 +88,13 @@ export interface CodeOptions {
   textRowPt?: number;
   /** 明文颜色，默认跟随条码色 */
   textColor?: string;
-  /** 明文字重（旧面板 fontWeight） */
+  /** 明文字重（模板键 fontWeight） */
   fontWeight?: string | number;
-  /** 明文字间距 pt（旧面板 letterSpacing） */
+  /** 明文字间距 pt（模板键 letterSpacing） */
   letterSpacing?: number;
   /** 明文水平对齐，默认居中 */
   textAlign?: 'left' | 'center' | 'right';
-  /** 条码本体高度（pt，不含明文那一行）。参照实现按 `元素高 − 标题行高` 算 */
+  /** 条码本体高度（pt，不含明文那一行），按 `元素高 − 标题行高` 算 */
   heightPt?: number;
   /** 固定宽度（mm）。给了就压到这个宽度，不给则由 bwip 按内容算 */
   widthMm?: number;
@@ -165,7 +165,7 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
     if (opts.padY) params.paddingheight = Math.max(0, Math.round(opts.padY * PT_PER_MM));
   } else {
     /**
-     * bwip 的 `scale` 会**同时**放大宽和高 —— 而参照实现的 `barWidth` 只放大条宽
+     * bwip 的 `scale` 会**同时**放大宽和高，而 `barWidth` 只放大条宽
      * （JsBarcode 的 width 参数就是单个窄条的像素宽）。直接透传会让 `barWidth: 2`
      * 的条码高度也翻倍，再被 SVG 压回元素框，结果又矮又胖。
      * 所以 height 要按 scale 反算：`scale=2` 时给一半的高度，输出才是原高度。
@@ -186,12 +186,9 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
   let box = viewBoxOf(raw);
 
   /**
-   * 明文自己插进 SVG，不用 bwip 的 `includetext`。
-   *
-   * bwip 的文本是紧贴条码底部排的（间隙 ~0.3pt），而且它的位置只跟「给定高度」相关，
-   * 一旦我们为了让总高等于元素框而反算高度，间隙就被压没了 —— 数字顶部会顶到条线上。
-   * 自己插 `<text>` 则可以精确控制：条码本体高度不变，只在下面加一条文本行，
-   * viewBox 同步加高。导出 SVG 时文本仍在里面（不是 div），符合 `barTextMode: 'svg'` 的语义。
+   * 明文插进 SVG 自己的 `<text>`，不用 bwip 的 `includetext`。
+   * 条码本体高度不变，文本作为单独一行加在下面，viewBox 同步加高。
+   * 导出 SVG 时文本仍在里面（不是 div），符合 `barTextMode: 'svg'` 的语义。
    */
   if (!matrix && opts.includeText && (opts.textRowPt ?? 0) > 0) {
     const row = opts.textRowPt!;
@@ -212,7 +209,7 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
     box = { w: box.w, h: totalH };
   }
   // 让 SVG 撑满外层元素：bwip 输出是 `<svg viewBox=...>`，补上 width/height。
-  // preserveAspectRatio 保持 none —— 参照实现对条码也是硬拉伸（`none slice`），
+  // preserveAspectRatio 保持 none —— 条码硬拉伸（`none slice`），
   // 拉伸到元素宽度才是用户预期的"条码铺满这个框"。
   const svg = raw.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ');
   return { svg, widthPt: box.w, heightPt: box.h };

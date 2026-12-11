@@ -1,14 +1,14 @@
 /**
- * 用旧引擎生成「缓存快照」：fixtures/templates/*.json -> fixtures/golden/<id>/{full.html,meta.json,...}
+ * 用参照实现生成「缓存快照」：fixtures/templates/*.json -> fixtures/golden/<id>/{full.html,meta.json,...}
  *
  * 注意定位：**这不是判据，只是缓存**。
- * `golden:diff` 默认在同一台机器、同一次运行里把旧引擎现跑一遍（--live），
+ * `golden:diff` 默认在同一台机器、同一次运行里把参照实现现跑一遍（--live），
  * 所以入库的 full.html 即使过期、即使是在别的机器（别的字体）上生成的，
  * 也不会影响一致性结论。快照的价值有两个：
- *   1. 离线/无 Chrome 环境下还能粗略回看旧引擎当时输出的样子；
+ *   1. 离线/无 Chrome 环境下还能粗略回看参照实现当时输出的样子；
  *   2. 出问题时人肉对照用（截图 + HTML 原文）。
  *
- * 因此它写的是「本机当前旧引擎」的结果，提交与否都不影响 golden:check。
+ * 因此它写的是「本机当前参照实现」的结果，提交与否都不影响 golden:check。
  * 真要提交，请确认生成环境（字体、Chrome 版本）对团队可见，否则只会误导。
  */
 import fs from 'node:fs/promises';
@@ -33,7 +33,7 @@ async function main() {
     .sort();
 
   const legacy = await openLegacy();
-  console.log(`旧引擎版本：${legacy.version}  ->  ${path.relative(ROOT, GOLDEN)}`);
+  console.log(`参照实现版本：${legacy.version}  ->  ${path.relative(ROOT, GOLDEN)}`);
 
   const report = [];
   for (const id of ids) {

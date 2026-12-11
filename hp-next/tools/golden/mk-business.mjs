@@ -7,7 +7,7 @@
  * 「凭空编几个模板」—— 那样只能验证我们已经想到的东西。这里每一份模板的两个来源都是
  * **可查的证据**：
  *
- * 1. **旧引擎 CHANGELOG 里的真实故障**（1756 行，全是真实用户报的 bug）。每份模板都对着
+ * 1. **参照实现 CHANGELOG 里的真实故障**（1756 行，来自用户反馈）。每份模板都对着
  *    至少一条历史故障设计，例如：
  *    - 「多表头列合并后，设计和预览的列宽不一致」（#166）
  *    - 「table【多行表头合并】导致“数据错位”及“底部聚合函数”问题」
@@ -16,7 +16,7 @@
  *    - 「空白表格 卡死」「多面板下批量打印出现页码错误」
  *    - 「表格脚设置最后显示，前面分页的页脚位置占位空白」
  * 2. **属性覆盖率缺口**：8 个官方 demo 只用到 config 里 119 个 option 中的 69 个。
- *    剩下 50 个里有约 30 个是渲染相关、却**一个样本都没在旧引擎上对过**的
+ *    剩下 50 个里有约 30 个是渲染相关、却**一个样本都没在参照实现上对过**的
  *    （`run: node tools/golden/_coverage.mjs` 可复现）。特别是：
  *    `columns` 的**多行表头（colspan/rowspan）在 17 份样本里出现 0 次**、
  *    `maxRows` / `autoCompletion` / `tableSummary*` 五个子属性 / 三态页脚 /
@@ -24,7 +24,7 @@
  *
  * ## 边界（必须写在前面）
  *
- * 这些模板**不能替代真实模板**。它们能证明的是「旧引擎在某种结构下的行为，新引擎是否一致」，
+ * 这些模板**不能替代真实模板**。它们能证明的是「参照实现在某种结构下的行为，本工程是否一致」，
  * 不能证明「客户那份模板能渲」。真实模板里才会出现的脏数据（字段名与列定义不一致、
  * 早期版本遗留的死属性、手工改过的 JSON）这里造不出来。
  *
@@ -39,7 +39,7 @@ const OUT = path.join(ROOT, 'fixtures/templates');
 
 const PT_PER_MM = 2.8346;
 const mm = (v) => Math.round(v * PT_PER_MM * 100) / 100;
-/** 纸型：width/height 用 mm（旧引擎约定），偏移用 pt */
+/** 纸型：width/height 用 mm（参照实现约定），偏移用 pt */
 const PAPER = {
   A4: { width: 210, height: 296.6 },
   A5: { width: 148, height: 210 },
@@ -207,7 +207,7 @@ function deliveryNote() {
  * 依据：
  * - CHANGELOG「表格设置"每页最大行数"功能」
  * - CHANGELOG「表格"自动补全"导致底部元素重叠」
- * - CHANGELOG「table 设置表体行高 自动填充 bug」
+ * - CHANGELOG「table 设置表体行高 自动填充」
  * - 覆盖 0 次属性：`maxRows`、`autoCompletion`、`lHeight`、`tableSummary`（count/sum 混用）
  */
 function payslip() {
@@ -377,7 +377,7 @@ function inspection() {
               tableHeaderFontSize: 10,
               tableHeaderFontWeight: '700',
               /**
-               * 第二个参数是 **options**（旧引擎 `rowStyler(e, n)`，n 是表格 options），
+               * 第二个参数是 **options**（参照实现 `rowStyler(e, n)`，n 是表格 options），
                * 不是行下标。这里按数据判定（真实模板就是这么写的），顺便验证这条签名。
                */
               rowStyler:
@@ -532,9 +532,9 @@ function waybill() {
  * - CHANGELOG「页脚线/页眉线时相互超过时 进行偏移处理」
  * - 覆盖 0 次属性：`transform`（旋转文字）、多面板不同纸型（A4 主单 + A5 流转卡）
  *
- * 注意：**不写 `leftOffset` / `topOffset`**。查旧引擎源码，这两个是 `print(e)` 时传的
+ * 注意：**不写 `leftOffset` / `topOffset`**。查参照实现源码，这两个是 `print(e)` 时传的
  * 选项（`e.leftOffset && paper.setLeftOffset(...)`），`getHtml` 根本不用；模板 JSON 里
- * 存它们没有任何引擎会读。我们的实现读了面板字段，属于「多做了一步」，
+ * 存它们渲染时不会读取，本工程会读面板字段，
  * 已记进 COMPAT.md —— 拿它当样本只会测出一个不存在的差异（实测 Δx=4 Δy=3）。
  */
 function workOrder() {
@@ -596,7 +596,7 @@ function workOrder() {
               tableHeaderRowHeight: 20,
               tableBodyRowHeight: 20,
             }),
-            // 侧栏：旋转 90° 的提示文字（旧引擎只写 transform，不改布局盒）
+            // 侧栏：旋转 90° 的提示文字（参照实现只写 transform，不改布局盒）
             txt({ left: 500, top: 380, width: 90, height: 20, title: '首件必检', fontSize: 11, fontWeight: '700', textAlign: 'center', transform: 90 }),
             long({ left: 20, top: 380, width: 460, height: 90, field: 'note', fontSize: 8 }),
             rect({ left: 20, top: 486, width: 555, height: 70 }),
@@ -659,7 +659,7 @@ function rect(o) {
 // ---------- 6. 空表 / 脏数据边界 ----------
 /**
  * 依据：
- * - CHANGELOG「空白表格 卡死bug」
+ * - CHANGELOG「空白表格 卡死」
  * - CHANGELOG「当表格某一行数据超出最大分页高度时, 无限循环卡死问题」
  * - CHANGELOG「表格“自动补全”导致底部元素重叠」
  * - CHANGELOG「一行多组填充方式 [顺序填充 / 横排填充]」「多组之间 gutter」
@@ -709,7 +709,7 @@ function edgeDirty() {
           printElements: [
             txt({ left: 20, top: 30, width: 555, height: 22, title: '边界样本：空表 / 脏数据', fontSize: 14, fontWeight: '700', textAlign: 'center' }),
 
-            // ① 空表：0 行 + 打开自动补全（旧引擎曾在「空白表格」上卡死）
+            // ① 空表：0 行 + 打开自动补全（参照实现曾在「空白表格」上卡死）
             txt({ left: 20, top: 64, width: 555, height: 14, title: '① 空数据表格（0 行）+ autoCompletion', fontSize: 9, textAlign: 'left' }),
             tbl({
               left: 20,
@@ -794,7 +794,7 @@ function edgeDirty() {
       emptyRows: [],
       dirty,
       explain:
-        '本样本不针对任何真实业务，只把「真实模板里一定会遇到、而官方 demo 一定不会出现」的输入集中放在一起：空数组、null、空字符串、数字写成字符串、负数、超长文本、0 值。检验标准是新旧引擎在这份输入上的输出是否一致 —— 一致就说明两边对脏数据的降级方式相同。',
+        '本样本不针对任何真实业务，只把「真实模板里一定会遇到、而官方 demo 一定不会出现」的输入集中放在一起：空数组、null、空字符串、数字写成字符串、负数、超长文本、0 值。检验标准是参照实现与本工程在这份输入上的输出是否一致 —— 一致就说明两边对脏数据的降级方式相同。',
     },
   };
 }

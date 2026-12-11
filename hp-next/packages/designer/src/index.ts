@@ -7,7 +7,7 @@
  *
  * 第一版垂直切片：拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 /
  * 删除 / 撤销重做 / 保存预览。不做多选、对齐分布、标尺。
- * 表格单元格右键提供「向左/向右插入列、删除列」菜单（对齐参照实现 initContext）。
+ * 表格单元格右键提供「向左/向右插入列、删除列」菜单。
  */
 import {
   defaultRegistry,
@@ -43,7 +43,7 @@ export { fitImageSize, outputMimeOf, compressImageFile, DEFAULT_MAX_EDGE, DEFAUL
 export type { ImageCompressOptions, CompressedImage } from './image-compress.js';
 export type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 
-/** 纸张预设（mm），与参照实现 demo 的 paperTypes 一致 */
+/** 纸张预设（mm） */
 export const PAPER_PRESETS: Record<string, { width: number; height: number }> = {
   A3: { width: 297, height: 420 },
   A4: { width: 210, height: 297 },
@@ -77,12 +77,12 @@ export interface CreateDesignerOptions extends DesignerConfig {
   /** 覆盖全局注册表（隔离测试 / 自定义元素集） */
   registry?: ElementRegistry;
   zoom?: number;
-  /** 字体候选（参照实现 setFontList / fontList），font 控件下拉候选 */
+  /** 字体候选，font 控件下拉候选 */
   fontList?: string[];
-  /** 运行时 schema 改写（参照实现 setConfig） */
+  /** 运行时 schema 改写 */
   schemaOverrides?: SchemaOverrides;
   /**
-   * 图片选择回调（参照实现 onImageChooseClick 的增强版）。
+   * 图片选择回调。
    * 不传时：属性面板内置「选文件 -> 压缩 -> base64 写回」。
    * 传入时：把选中的 File 交给外部，外部用 return 或 ctx.setUrl 回填图片地址。
    */
@@ -94,7 +94,7 @@ export interface CreateDesignerOptions extends DesignerConfig {
 export interface Designer {
   /** 当前模板（引用，实时反映编辑） */
   readonly template: LegacyTemplate;
-  /** 序列化保存：与参照实现模板 JSON 完全一致 */
+  /** 序列化保存：输出模板 JSON */
   toJSON(): string;
   undo(): void;
   redo(): void;
@@ -125,7 +125,7 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
-  /** 原始版模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 越界更新被拒绝 */
+  /** 模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 越界更新被拒绝 */
   setWillOutOfBounds(value: boolean): void;
   readonly willOutOfBounds: boolean;
 
@@ -140,7 +140,7 @@ export interface Designer {
   // —— O7 公共 API ——
   selectByField(field: string): void;
   updateOption(key: string, value: unknown): void;
-  /** 运行时改写某元素的属性面板 schema（参照实现 setConfig） */
+  /** 运行时改写某元素的属性面板 schema */
   setConfig(type: string, override: SchemaOverride | null): void;
   /** 运行时替换字体候选列表 */
   setFontList(fonts: string[]): void;
@@ -267,12 +267,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
   props.onLivePreview = (key, value) => canvas.previewField(key, value);
   props.onCancelPreview = () => canvas.render();
-  // 点画布表头 → 属性面板切到该列的列属性（对齐参照实现）
+  // 点画布表头 → 属性面板切到该列的列属性
   canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
-  // 点自动页码 → 展示页面级设置（对齐参照实现 click 事件）
+  // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
 
-  // 表格单元格右键菜单（对齐参照实现 initContext）：向左/向右插入列、删除列。
+  // 表格单元格右键菜单：向左/向右插入列、删除列。
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
   const ctxMenu = document.createElement('div');
   ctxMenu.className = 'hp-designer-ctxmenu';
@@ -296,7 +296,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     const value = info.handle.element.options.columns;
     const leafCount = countLeafColumns(value);
     const canTouch = info.colIndex >= 0 && leafCount > 0;
-    const canDelete = canTouch && leafCount > 1; // 对齐参照实现：只剩一列时禁用删除
+    const canDelete = canTouch && leafCount > 1; // 只剩一列时禁用删除
 
     const addItem = (label: string, enabled: boolean, act: () => void) => {
       const btn = document.createElement('button');

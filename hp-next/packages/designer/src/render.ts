@@ -66,16 +66,13 @@ function setField(data: PrintData, field: string, value: unknown): void {
 }
 
 /**
- * 设计态数据（对齐参照实现 design() 的行为）。
+ * 设计态数据：画布渲染只取 testData，不读 printData。
  *
- * 参照实现 `PrintTemplate.design()` 不接收打印数据：画布上每个元素各自 `getData()`，
- * 走无参分支 `options.testData || printElementType.getData() || ''`，**从不读真实
- * printData**。表格单独走 `TablePrintElement.getData()`，把 `options.testData`
- * （JSON 字符串）解析成行数组，缺省 `[{}]`。
+ * 每个元素走无参分支 `options.testData || printElementType.getData() || ''`；
+ * 表格单独走 `TablePrintElement.getData()`，把 `options.testData`（JSON 字符串）
+ * 解析成行数组，缺省 `[{}]`。
  *
- * 设计器入口此前把真实 printData 传进画布，导致绑定字段的元素显示真实值
- * （如「姓名：黄磊」），与参照实现（「姓名：古力娜扎」）不符。这里只覆盖当前元素
- * 绑定的 field：有 testData 用 testData，没有就写空串（同样不读真实数据）；
+ * 这里只覆盖当前元素绑定的 field：有 testData 用 testData，没有就写空串；
  * 其余顶层字段保留，供 formatter/styler 里引用别的字段时使用。
  */
 function designDataOf(

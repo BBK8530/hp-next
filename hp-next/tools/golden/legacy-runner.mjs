@@ -1,11 +1,11 @@
 /**
- * 旧引擎运行时：起一个静态服务器 + 无头 Chrome，把 vue-plugin-hiprint 加载进 harness，
+ * 参照实现运行时：起一个静态服务器 + 无头 Chrome，把 vue-plugin-hiprint 加载进 harness，
  * 然后对任意 fixture 当场求一次 HTML。
  *
- * 关键点：**旧引擎的结果是临时算出来的，不是从磁盘读的**。
- * 之前的实现把旧引擎输出冻结成 fixtures/golden/<id>/full.html，于是「新旧一致率」变成
- * 「新引擎 vs 某台机器某一天的输出」；换机器、换字体、换个时间重生成，判据就漂了。
- * 这里把它改成同一次运行的双跑：同一份 fixture，旧引擎走浏览器、新引擎走 Node，
+ * 关键点：**参照实现的结果是临时算出来的，不是从磁盘读的**。
+ * 之前的实现把参照实现输出冻结成 fixtures/golden/<id>/full.html，于是「新旧一致率」变成
+ * 「本工程 vs 某台机器某一天的输出」；换机器、换字体、换个时间重生成，判据就漂了。
+ * 这里把它改成同一次运行的双跑：同一份 fixture，参照实现走浏览器、本工程走 Node，
  * 差异只可能来自代码。
  */
 import fs from 'node:fs/promises';
@@ -106,8 +106,8 @@ async function startServer() {
 }
 
 /**
- * 旧引擎的「身份」：版本 + 源码 commit。
- * 参照物是代码，所以必须把这个代码的身份写进报告，否则「和旧引擎一致」这句话没有主语。
+ * 参照实现的「身份」：版本 + 源码 commit。
+ * 参照物是代码，所以必须把这个代码的身份写进报告，否则「和参照实现一致」这句话没有主语。
  */
 export function describeLegacySource() {
   let version = 'unknown';
@@ -130,7 +130,7 @@ export function describeLegacySource() {
 }
 
 /**
- * 打开旧引擎。
+ * 打开参照实现。
  * @returns {Promise<{
  *   version: string,
  *   render: (fixture: unknown) => Promise<{ ok: true, html: string } | { ok: false, error: string }>,
@@ -142,7 +142,7 @@ export function describeLegacySource() {
  */
 export async function openLegacy({ chromePath } = {}) {
   await ensureLegacyBundle();
-  // 新引擎也在这块浏览器里跑，同样按需构建（源码改过会重建）
+  // 本工程也在这块浏览器里跑，同样按需构建（源码改过会重建）
   await ensureNewBundle();
   const executablePath = chromePath ?? findChrome();
   const { server, port } = await startServer();
@@ -175,20 +175,20 @@ export async function openLegacy({ chromePath } = {}) {
     await page.waitForFunction('window.__hp && window.__hp.ready && window.HPGolden', { timeout: 30_000 });
   } catch {
     throw new Error(
-      `旧引擎 harness 初始化失败（window.__hp / HPGolden 未就绪）。浏览器日志：\n${logs.slice(0, 10).join('\n')}`,
+      `参照实现 harness 初始化失败（window.__hp / HPGolden 未就绪）。浏览器日志：\n${logs.slice(0, 10).join('\n')}`,
     );
   }
 
   /**
    * **整个会话都跑在 print 媒体下**：判据的口径是「打印出来是什么样」。
    *
-   * 旧引擎的 print-lock.css 是 `media="print"` 的，screen 下一条都不生效 ——
+   * 参照实现的 print-lock.css 是 `media="print"` 的，screen 下一条都不生效 ——
    * 表格继承 body 的 16px（=12pt）、td padding 1px、没有 18pt 行高。
-   * 也就是说 screen 下的旧引擎根本不是在「预览打印结果」，而是在渲染一份
+   * 也就是说 screen 下的参照实现根本不是在「预览打印结果」，而是在渲染一份
    * 无样式的草稿；拿它的页数当基线，等于用一个用户永远看不到的状态做判据。
    *
    * 切到 print 之后：表格 9pt / 行高 9.75pt / td padding 0 4pt / 行高 18pt，
-   * 这些才是纸上的真实尺寸，新引擎的默认值也必须按这一套来定。
+   * 这些才是纸上的真实尺寸，本工程的默认值也必须按这一套来定。
    */
   await page.emulateMediaType('print');
 
@@ -201,8 +201,8 @@ export async function openLegacy({ chromePath } = {}) {
     page,
     render: (fixture) => page.evaluate((f) => window.__hp.snapshot(f), fixture),
     /**
-     * 新引擎的现算结果 —— 在同一块浏览器、同一套字体下得出，
-     * 与 `render()` 的旧引擎结果处在同一个测量维度，可以直接比。
+     * 本工程的现算结果 —— 在同一块浏览器、同一套字体下得出，
+     * 与 `render()` 的参照实现结果处在同一个测量维度，可以直接比。
      */
     renderNew: (fixture) => page.evaluate((f) => window.__hp.renderNew(f), fixture),
     mount: (html, css) => page.evaluate((h, c) => window.__hp.mount(h, c), html, css ?? null),
@@ -213,7 +213,7 @@ export async function openLegacy({ chromePath } = {}) {
      * 保险：截图必须看到 print-lock.css 生效的样子（表格 9pt、td 18pt 行高），
      * 否则比出来的是无样式草稿。
      *
-     * 逐页而不是整篇：两边页容器的外边距不同（新引擎 `.hp-page` 底部 12px 是
+     * 逐页而不是整篇：两边页容器的外边距不同（本工程 `.hp-page` 底部 12px 是
      * 屏幕预览留缝），整篇截图会让第二页起整体下移，差异率被容器习惯污染。
      */
     async shootPages(html, css, selector) {

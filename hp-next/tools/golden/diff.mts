@@ -1,13 +1,13 @@
 /**
- * golden:diff — 新旧引擎在**同一份输入**下的几何比对。
+ * golden:diff — 参照实现与本工程在**同一份输入**下的几何比对。
  *
- * 判据是「参照物是代码」，不是某个时间点生成的 HTML 文件：
- *   - `--live`（默认）：旧引擎在同一次运行里于浏览器现跑，新引擎在 Node 现算，
+ * 判据是「对照物是代码」，而不是某个时间点生成的 HTML 文件：
+ *   - `--live`（默认）：参照实现在同一次运行里于浏览器现跑，本工程在 Node 现算，
  *     两者拿同一份 fixtures/templates/*.json，当场比几何。换机器、换时间都不影响结论。
- *   - `--from-snapshot`：从 fixtures/golden/<id>/full.html 读旧引擎的**历史输出**。
- *     只在没有 Chrome 的离线环境用；它的含义是「新引擎 vs 某台机器某一天的旧引擎」，
+ *   - `--from-snapshot`：从 fixtures/golden/<id>/full.html 读参照实现的**历史输出**。
+ *     只在没有 Chrome 的离线环境用；它的含义是「本工程 vs 某台机器某一天的参照实现」，
  *     一旦那份 HTML 是用同一份代码自己生成的，一致率天然 100%，校验就失效了 ——
- *     这正是以前 verify 会骗人的原因，所以它不再是默认路径。
+ *     所以它不是默认路径。
  *
  * 三层比对，都建立在「同一次运行、同一块 Chrome」上：
  *   1. 几何（left/top/width/height）—— 单位换算 / 流式补偿 / 分页有没有错；
@@ -20,11 +20,11 @@
  * 绝对像素会变，但两边一起变，差异率不变。
  *
  * 三类偏差严格分开：
- *   1. 坐标误差 —— 新引擎自己的问题，必须为 0；
- *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter 等），高度本来就不可能对齐，
- *                  单列出来，不计入一致率，但也不隐藏；
- *   3. 有意修正 —— 旧引擎的缺陷，我们明确不复刻。每一项都要写清「为什么旧的是错的」，
- *                  只允许命中单个字段（避免用它掩盖整块错位）。
+ *   1. 坐标误差 —— 本工程自身的偏差，必须为 0；
+ *   2. 阻塞偏差 —— 上游依赖了尚未实现的特性（renderFormatter 等），高度无法对齐，
+ *                  单列出来，不计入一致率；
+ *   3. 已知差异 —— 与参照实现有约定内的差异。每一项都要写清原因，
+ *                  只允许命中单个字段。
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -38,7 +38,7 @@ import { visualDiff } from './visual-diff.mjs';
 import { VISUAL_KNOWN, VISUAL_DEFAULT } from './visual-known.mjs';
 
 const ARGS = process.argv.slice(2);
-/** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「旧引擎跑不了」就非零退出 */
+/** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「参照实现无输出」就非零退出 */
 const STRICT = ARGS.includes('--strict');
 /** --from-snapshot：离线模式，从磁盘读历史快照（判据会退化，见文件头） */
 const FROM_SNAPSHOT = ARGS.includes('--from-snapshot');
@@ -53,10 +53,9 @@ const DIFF_PNG = ARGS.includes('--diff-png');
 /**
  * 渲染层的上限不在代码里写死，而是逐样本登记在 `visual-known.mjs`。
  *
- * 规划文档 S3 的口径是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
- * 文字内容则是零容忍。但当前实现与旧引擎在若干处**确知不同**（打印媒体下的表格字号、
- * 图片占位符、超高行处理），把它们一律当失败只会让闸门失去意义 —— 所以改成
- * 「逐样本上限 + 必须写原因」，新样本或超限的样本才报警。
+ * 口径是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
+ * 文字内容则是零容忍。部分样本与参照实现存在已知差异（打印媒体下的表格字号、
+ * 图片占位符、超高行处理），因此采用「逐样本上限 + 必须写原因」：新样本或超限的样本才报警。
  */
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -68,7 +67,7 @@ const REPORT = process.env.DIFF_REPORT
     ? path.join(ROOT, '.tmp/golden-diff.json')
     : path.join(GOLD_DIR, '_diff.json');
 
-/** 新引擎已实现、可与旧引擎逐元素比对的类型（几何由声明值决定） */
+/** 本工程已实现、可与参照实现逐元素比对的类型（几何由声明值决定） */
 const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval']);
 /** 已实现但高度是算出来的，暂不参与几何比对 */
 const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
@@ -79,21 +78,20 @@ const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
  * `renderFormatter` 已实现，但它的行高来自**任意 HTML** —— Node 里没有 DOM，
  * 只能按文本折行估算（`TextHtmlMeasurer`）。纯文本流够准，遇到 flex 布局就高估
  * （template4 的 `.products{display:flex;flex-wrap:wrap}` 让 `.col-25 + .col-75`
- * 并排显示，估算却当成两行，算出 455pt，旧引擎实测 288pt）。
+ * 并排显示，估算却当成两行，算出 455pt，参照实现实测 288pt）。
  *
  * 这类模板在**浏览器里是准的**（`DomHtmlMeasurer` 直接量），golden 的主循环跑在 Node
- * 所以仍然阻塞 —— 是工具限制，不是功能缺失。
+ * 所以仍然阻塞 —— 属于工具限制。
  */
 const BLOCKING_KEYS = ['renderFormatter'];
 
 /**
- * 旧引擎渲染不了的模板：新引擎支持、旧引擎的类型派发里没有。
- * 必须在这里显式声明（带原因），否则 --strict 直接失败 —— 免得「旧引擎跑不了」
- * 变成躲开比对的暗门。
+ * 参照实现无输出的模板：本工程支持、参照实现的类型派发里没有该类型。
+ * 必须在这里显式声明（带原因），否则 --strict 直接失败。
  */
 const LEGACY_UNSUPPORTED: Record<string, string> = {
   'two-tables':
-    'pageNumber 元素：旧引擎 W.createPrintElement 的类型分支没有 pageNumber（页码在旧引擎里是纸张属性 paperNumberFormat），返回 undefined 后 setTemplateId 崩溃',
+    'pageNumber 元素：参照实现 W.createPrintElement 的类型分支没有 pageNumber（页码在参照实现里是纸张属性 paperNumberFormat），返回 undefined 后 setTemplateId 崩溃',
 };
 
 interface Box {
@@ -152,7 +150,7 @@ interface VisualResult {
 }
 
 /**
- * 有意不复刻的旧引擎缺陷。
+ * 约定保留本工程行为的已知差异。
  *
  * 只允许解释**单个字段**的偏差 —— 如果同时有多个字段对不上，说明是真错位，
  * 不能靠白名单蒙过去。
@@ -162,10 +160,10 @@ const INTENTIONAL: Array<{ id: string; type: string; field: 'x' | 'y' | 'w' | 'h
     id: 'codes-demo',
     type: 'text',
     field: 'w',
-    // 实测：旧引擎 JsBarcode 输出的 svg viewBox 宽 101（条码自然宽度就是 101pt），
+    // 实测：参照实现 JsBarcode 输出的 svg viewBox 宽 101（条码自然宽度就是 101pt），
     // 但它按 `px.toPt(101 * 1.05)` = 79.5 → 只把元素撑到 80pt，
-    // 条码照样被压到 79%。barAutoWidth 在旧引擎里等于没生效。
-    note: 'barAutoWidth 单位换算：旧引擎把 pt 当 px 再 ×0.75，只撑到 80pt（符号实际 101pt，仍被压缩）；新引擎按 pt 撑到 101pt',
+    // 条码照样被压到 79%。barAutoWidth 在参照实现里等于没生效。
+    note: 'barAutoWidth 单位换算：参照实现把 pt 当 px 再 ×0.75，只撑到 80pt（符号实际 101pt，仍被压缩）；本工程按 pt 撑到 101pt',
   },
 ];
 
@@ -183,7 +181,7 @@ function findBlocking(template: LegacyTemplate): string[] {
   return [...hit];
 }
 
-/** 从旧引擎的 HTML 里抽第一页的元素几何（pt 内联样式即旧引擎的布局结果） */
+/** 从参照实现的 HTML 里抽第一页的元素几何（pt 内联样式即参照实现的布局结果） */
 function parseOld(html: string): Box[] {
   const marker = 'class="hiprint-printPaper"';
   const start = html.indexOf(marker);
@@ -214,7 +212,7 @@ function parseOld(html: string): Box[] {
 /** 纸张数：必须是完整类名，避免把 `hiprint-printPaper-content` 也算成一页 */
 const countPapers = (html: string) => (html.match(/class="hiprint-printPaper(?=[\s"])/g) ?? []).length;
 
-/** 从旧引擎的 HTML 文本构造 capture */
+/** 从参照实现的 HTML 文本构造 capture */
 function captureFromHtml(html: string): Capture {
   return { boxes: parseOld(html), pages: countPapers(html) || null };
 }
@@ -223,7 +221,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const firstLine = (s: string) => s.split('\n')[0]!.trim().slice(0, 300);
 
 /** 模板自带的 formatter 里常有作者遗留的 console.log（官方 demo 模板就有好几处）。
- *  新引擎在 Node 里执行代码型属性会原样打印，对比时不关心这些噪声 —— 默认静默，--verbose 放行。 */
+ *  本工程在 Node 里执行代码型属性会原样打印，对比时不关心这些噪声 —— 默认静默，--verbose 放行。 */
 let silencedLogs = 0;
 async function layoutQuiet(template: LegacyTemplate, data: Record<string, unknown>) {
   if (VERBOSE) return layoutTemplate(template, data);
@@ -243,11 +241,11 @@ async function main() {
     .filter((id) => !ONLY || id === ONLY)
     .sort();
 
-  // 旧引擎：live 时开浏览器；snapshot 时只读文件
+  // 参照实现：live 时开浏览器；snapshot 时只读文件
   const legacy = LIVE ? await openLegacy() : null;
   const sourceLabel = LIVE
-    ? `旧引擎当场运行（${legacy!.version}，Chrome + 本机字体）`
-    : '旧引擎历史快照（fixtures/golden/*/full.html）';
+    ? `参照实现当场运行（${legacy!.version}，Chrome + 本机字体）`
+    : '参照实现历史快照（fixtures/golden/*/full.html）';
 
   const rows: Array<Record<string, unknown>> = [];
   const detail: Record<string, unknown> = {};
@@ -279,7 +277,7 @@ async function main() {
 
     if (!cap.ok) {
       unsupported.push({ id, reason: cap.reason, declared: Boolean(LEGACY_UNSUPPORTED[id]) });
-      rows.push({ id, status: '旧引擎无输出', reason: cap.reason });
+      rows.push({ id, status: '参照实现无输出', reason: cap.reason });
       continue;
     }
 
@@ -287,10 +285,10 @@ async function main() {
     const blocking = findBlocking(fixture.json);
 
     /**
-     * 新引擎：live 模式下**也在这块浏览器里跑**，和旧引擎共用同一套字体与排版。
+     * 本工程：live 模式下**也在这块浏览器里跑**，和参照实现共用同一套字体与排版。
      *
-     * 之前新引擎在 Node 里算，两边测量维度不同：旧引擎量真实 DOM 行高，
-     * 新引擎按字符估算。结果是同一份模板稳定地旧 4 页 / 新 3 页 ——
+     * 之前本工程在 Node 里算，两边测量维度不同：参照实现量真实 DOM 行高，
+     * 本工程按字符估算。结果是同一份模板稳定地旧 4 页 / 新 3 页 ——
      * 那差距来自「怎么量」，不是「怎么分页」，永远关不上 G1 那条门。
      */
     let neu: Box[];
@@ -300,7 +298,7 @@ async function main() {
     if (LIVE) {
       const nr = await legacy!.renderNew(fixture);
       if (!nr.ok) {
-        rows.push({ id, status: '新引擎无输出', reason: firstLine(nr.error) });
+        rows.push({ id, status: '本工程无输出', reason: firstLine(nr.error) });
         continue;
       }
       if (process.env.HP_DUMP_HTML) {
@@ -439,7 +437,7 @@ async function main() {
     if (intentionalDiffs.length) intentionalDetail[id] = intentionalDiffs;
   }
 
-  const measured = rows.filter((r) => r.status !== '旧引擎无输出');
+  const measured = rows.filter((r) => r.status !== '参照实现无输出');
   const testable = measured.filter((r) => r.blocked === '-');
   const totalComparable = testable.reduce((s, r) => s + (r.comparable as number), 0);
   const totalErr = testable.reduce((s, r) => s + (r.mismatch as number), 0);
@@ -447,7 +445,7 @@ async function main() {
   const blockedTotal = measured.reduce((s, r) => s + (r.blockedDev as number), 0);
   const blockedCount = measured.filter((r) => r.blocked !== '-').length;
 
-  console.log(`\n=== 几何一致率（新引擎 vs 旧引擎）===`);
+  console.log(`\n=== 几何一致率（本工程 vs 参照实现）===`);
   console.log(`参照：${sourceLabel}\n`);
 
   const header = [
@@ -502,7 +500,7 @@ async function main() {
   );
 
   if (unsupported.length) {
-    console.log('\n=== 旧引擎无输出（不计入一致率）===');
+    console.log('\n=== 参照实现无输出（不计入一致率）===');
     for (const u of unsupported) {
       console.log(`  [${u.declared ? '已声明' : '!! 未声明'}] ${u.id}: ${u.reason}`);
       if (u.declared) console.log(`    原因：${LEGACY_UNSUPPORTED[u.id]}`);
@@ -529,8 +527,8 @@ async function main() {
     }
     console.log(
       '  排查顺序：① 表格行高（td height 在表格布局里是最小值，量最终 HTML 而不是估算）\n' +
-        '           ② 行高（旧引擎不写 line-height，用 normal；写死倍数会每行差 1~2pt）\n' +
-        '           ③ 字号（旧引擎靠继承 body 16px；写死 9pt 会让一行多塞三成字）',
+        '           ② 行高（参照实现不写 line-height，用 normal；写死倍数会每行差 1~2pt）\n' +
+        '           ③ 字号（参照实现靠继承 body 16px；写死 9pt 会让一行多塞三成字）',
     );
   } else if (measured.length) {
     console.log(`\n分页一致率：100.0%（${measured.length} 个样本页数全部相同）`);
@@ -609,8 +607,8 @@ async function main() {
 
   const intentionalTotal = measured.reduce((s, r) => s + ((r.intentionalDev as number) ?? 0), 0);
   if (intentionalTotal) {
-    console.log(`\n另：${intentionalTotal} 个偏差属于「有意修正旧引擎缺陷」，不计入坐标误差。`);
-    console.log('\n=== 有意修正（旧引擎的 bug，不复刻）===');
+    console.log(`\n另：${intentionalTotal} 个偏差属于「约定差异」，不计入坐标误差。`);
+    console.log('\n=== 约定差异（与参照实现不同）===');
     for (const [id, list] of Object.entries(intentionalDetail)) {
       console.log(`\n[${id}]`);
       for (const d of list as Array<Record<string, any>>) {
@@ -694,13 +692,13 @@ async function main() {
     if (totalErr > 0) problems.push(`坐标误差 ${totalErr} 个（阈值 0）`);
     const undeclared = unsupported.filter((u) => !u.declared).map((u) => u.id);
     if (undeclared.length) {
-      problems.push(`旧引擎无输出且未声明：${undeclared.join(', ')}`);
+      problems.push(`参照实现无输出且未声明：${undeclared.join(', ')}`);
     }
     /**
      * 分页一致率（G1 决策门的口径）。
      *
      * 只在 live 模式判定：那时两边都在浏览器里跑、用的是同一套字体，
-     * 「页数必须相同」是可达的硬标准。`--from-snapshot` 下新引擎退回 Node 估算，
+     * 「页数必须相同」是可达的硬标准。`--from-snapshot` 下本工程退回 Node 估算，
      * 页数天然会漂，判定没有意义，所以只打印不拦。
      */
     if (LIVE && pageMismatch.length) {
@@ -710,12 +708,12 @@ async function main() {
           .join('，')}`,
       );
     }
-    if (!measured.length) problems.push('没有任何样本取到旧引擎结果，判定无意义');
+    if (!measured.length) problems.push('没有任何样本取到参照实现结果，判定无意义');
     /**
      * 渲染层：文本必须逐段一致（无容差），像素差异不超过 2%。
      *
      * 只在 live 下判定：这两项的成立前提是「两边在同一块 Chrome、同一个 print 媒体下渲染」，
-     * `--from-snapshot` 没有旧引擎的实时渲染，无从比。
+     * `--from-snapshot` 没有参照实现的实时渲染，无从比。
      */
     if (LIVE && textBad.length) {
       problems.push(
@@ -743,7 +741,7 @@ async function main() {
     }
     console.log(
       LIVE
-        ? `\n✓ golden:check 通过（${measured.length} 个样本同机双跑：旧引擎当场跑、新引擎当场算\n` +
+        ? `\n✓ golden:check 通过（${measured.length} 个样本同机双跑：参照实现当场跑、本工程当场算\n` +
             `  几何一致率 100%、坐标误差 0、分页一致率 ${(pageAccuracy * 100).toFixed(1)}%；\n` +
             `  渲染层 ${visualRows.length} 个样本在登记上限内，最大像素差异 ${Math.max(
               ...visualRows.map((r) => r.pixelPct as number),

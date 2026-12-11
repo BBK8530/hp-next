@@ -1,8 +1,8 @@
 /**
- * 把旧引擎（vue-plugin-hiprint）源码打成一个可在浏览器里当全局库用的 IIFE。
+ * 把参照实现（vue-plugin-hiprint）源码打成一个可在浏览器里当全局库用的 IIFE。
  *
- * 为什么需要它：`golden:diff --live` 要在一块**同一台机器、同一次运行**里把旧引擎
- * 跑起来，才能拿到「与代码同时代的参照结果」。仓库里不存旧引擎产物（LGPL 第三方源码
+ * 为什么需要它：`golden:diff --live` 要在一块**同一台机器、同一次运行**里把参照实现
+ * 跑起来，才能拿到「与代码同时代的参照结果」。仓库里不存参照实现产物（LGPL 第三方源码
  * 且体积 4.6MB），所以每次装好源码后本地打一次。
  *
  * 前置：
@@ -13,7 +13,7 @@
  *   node tools/golden/build-legacy.mjs [--force]
  *   LEGACY_SRC=/path/to/vue-plugin-hiprint node tools/golden/build-legacy.mjs
  *
- * 三个必须处理的源码问题（都不是我们的 bug，是 webpack 语法 + 包 exports 限制）：
+ * 三个必须处理的源码问题（webpack 语法 + 包 exports 限制）：
  *   1. `require.context("../i18n", ...)` 是 webpack 专属 API，esbuild 下会直接
  *      `__require.context is not a function` → 构建时把 i18n json 内联成等价模块表；
  *   2. `import "nzh/dist/nzh.min.js"` 被 nzh 的 `exports` 字段拦截（只暴露 . / ./cn / ./hk）
@@ -30,7 +30,7 @@ const ROOT = path.resolve(HERE, '../..');
 const VENDOR = path.join(HERE, 'vendor');
 export const BUNDLE_OUT = path.join(VENDOR, 'hiprint.legacy.js');
 
-/** 旧引擎源码位置：默认与仓库同级（hiprint-src 被 .gitignore 忽略） */
+/** 参照实现源码位置：默认与仓库同级（hiprint-src 被 .gitignore 忽略） */
 export const LEGACY_SRC = process.env.LEGACY_SRC || path.resolve(ROOT, '../hiprint-src');
 
 const force = process.argv.includes('--force');
@@ -46,9 +46,9 @@ export function bundleReady() {
   return fs.existsSync(BUNDLE_OUT) && fs.statSync(BUNDLE_OUT).size > 100_000;
 }
 
-export const MISSING_SOURCE_HINT = `缺少旧引擎源码：${LEGACY_SRC}
+export const MISSING_SOURCE_HINT = `缺少参照实现源码：${LEGACY_SRC}
 
-同一次运行里跑旧引擎是 golden 对比的判据，所以必须能拿到源码（不入库，LGPL）：
+同一次运行里跑参照实现是 golden 对比的判据，所以必须能拿到源码（不入库，LGPL）：
 
   git clone https://github.com/CcSimple/vue-plugin-hiprint.git "${LEGACY_SRC}"
   cd "${LEGACY_SRC}" && npm install --omit=dev
@@ -63,7 +63,7 @@ export async function buildLegacy() {
   const nzh = path.join(LEGACY_SRC, 'node_modules/nzh/dist/nzh.min.js');
 
   if (!fs.existsSync(nzh)) {
-    throw new Error(`缺少旧引擎运行依赖：${nzh}\n请在 ${LEGACY_SRC} 里执行 npm install --omit=dev`);
+    throw new Error(`缺少参照实现运行依赖：${nzh}\n请在 ${LEGACY_SRC} 里执行 npm install --omit=dev`);
   }
 
   // 1) 把 webpack 的 require.context 换成等价的模块表
@@ -84,7 +84,7 @@ ${entries.join(',\n')}
 
   const patched = code.replace(/const ctx = require\.context\("\.\.\/i18n"[^\n]*/, shim);
   if (patched === code) {
-    throw new Error('require.context 补丁未命中：旧引擎源码结构变了，请检查 hiprint.bundle.js');
+    throw new Error('require.context 补丁未命中：参照实现源码结构变了，请检查 hiprint.bundle.js');
   }
 
   // 补丁文件必须与原文同目录（保留相对 import 的解析基准），构建完删除

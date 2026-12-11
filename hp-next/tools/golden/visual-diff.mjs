@@ -11,10 +11,10 @@
  * 差异率不受影响。
  *
  * 三条约束必须同时满足，否则比出来的东西没有意义：
- *   1. **同一个媒体环境**。旧引擎的样式表是 `media="print"` 的 print-lock.css，
- *      不切到 print 媒体它根本不生效，旧引擎会渲染成一堆无样式的裸 div。
- *   2. **各带各的样式**。旧引擎靠 print-lock.css，新引擎靠 BASE_CSS + extendCss。
- *   3. **按页比，不按整篇比**。两边页容器的外边距不同（新引擎 `.hp-page` 有
+ *   1. **同一个媒体环境**。参照实现的样式表是 `media="print"` 的 print-lock.css，
+ *      不切到 print 媒体它根本不生效，参照实现会渲染成一堆无样式的裸 div。
+ *   2. **各带各的样式**。参照实现靠 print-lock.css，本工程靠 BASE_CSS + extendCss。
+ *   3. **按页比，不按整篇比**。两边页容器的外边距不同（本工程 `.hp-page` 有
  *      `margin-bottom:12px` 给屏幕预览留缝），整篇截图会让第二页起全体下移 12px，
  *      差异率被这种「容器习惯」污染成 18%，掩盖真正的差异。
  */
@@ -27,15 +27,15 @@ const LINE_SHIFT_PT = 1;
 /** 像素容差：单通道差 <= 12/255 视为相同（抗锯齿、次像素灰阶抖动） */
 const CHANNEL_TOLERANCE = 12;
 
-/** 两边页容器的选择器：旧引擎每页一个 .hiprint-printPaper，新引擎是 .hp-page */
+/** 两边页容器的选择器：参照实现每页一个 .hiprint-printPaper，本工程是 .hp-page */
 export const OLD_PAGE_SELECTOR = '.hiprint-printPaper';
 export const NEW_PAGE_SELECTOR = '.hp-page';
 
 /**
  * 把 DOM 归一化成「可见文本行 + 落点」。
  *
- * 按**行**而不是按文本节点：同一个「姓名：黄磊」，旧引擎是一个文本节点，
- * 新引擎拆成「姓名：」+「黄磊」两个 span。按节点比会把每一处标签/值拆分
+ * 按**行**而不是按文本节点：同一个「姓名：黄磊」，参照实现是一个文本节点，
+ * 本工程拆成「姓名：」+「黄磊」两个 span。按节点比会把每一处标签/值拆分
  * 都算成「少一段 + 多两段」，全是假差异。行是用户真正看到的单位。
  *
  * 归一化掉的东西（正是两套实现天然不同的地方）：标签名、类名、包装层级、空格。
@@ -138,11 +138,11 @@ async function extractLines(page, selector) {
 /**
  * 逐页像素 diff。
  *
- * 同尺寸页直接叠；页高不同（旧引擎 1119px vs 新引擎 1123px，差在页容器边框口径）
+ * 同尺寸页直接叠；页高不同（参照实现 1119px vs 本工程 1123px，差在页容器边框口径）
  * 时用白底补齐再比 —— 打印纸本来就是白的，补白不会掩盖内容差异。
  */
 async function comparePagePixels(page, aBuf, bBuf, { tolerance = CHANNEL_TOLERANCE } = {}) {
-  // puppeteer 新版本 screenshot 返回 Uint8Array 而不是 Buffer，
+  // puppeteer 本工程本 screenshot 返回 Uint8Array 而不是 Buffer，
   // 直接 toString('base64') 会得到 "[object Uint8Array]"，图片自然解不出来
   const toUrl = (b) => `data:image/png;base64,${Buffer.from(b).toString('base64')}`;
   return page.evaluate(
@@ -340,17 +340,17 @@ function comparePages(oldLines, newLines) {
  * 跑一个样本的渲染层比对。
  *
  * @param deps.runner  legacy-runner 实例（mount / shootPages / scratch / page）
- * @param deps.oldHtml 旧引擎输出
- * @param deps.newHtml 新引擎输出
- * @param deps.newCss  新引擎的 BASE_CSS + extendCss（旧引擎用 print-lock.css）
+ * @param deps.oldHtml 参照实现输出
+ * @param deps.newHtml 本工程输出
+ * @param deps.newCss  本工程的 BASE_CSS + extendCss（参照实现用 print-lock.css）
  * @param deps.diffPng 差异图输出路径；给 undefined 则不写文件
  */
 export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng }) {
-  // 1. 旧引擎：只挂它自己的 print-lock.css，逐页截图 + 抽文本行
+  // 1. 参照实现：只挂它自己的 print-lock.css，逐页截图 + 抽文本行
   const oldShots = await runner.shootPages(oldHtml, null, OLD_PAGE_SELECTOR);
   const oldLines = await extractLines(runner.page, OLD_PAGE_SELECTOR);
 
-  // 2. 新引擎：只挂它自己的 BASE_CSS（硬塞旧样式就是伪造环境）
+  // 2. 本工程：只挂它自己的 BASE_CSS（硬塞旧样式就是伪造环境）
   const newShots = await runner.shootPages(newHtml, newCss, NEW_PAGE_SELECTOR);
   const newLines = await extractLines(runner.page, NEW_PAGE_SELECTOR);
 

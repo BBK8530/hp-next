@@ -17,12 +17,7 @@ function styleOf(ctx: RenderContext): TextStyle & {
 } {
   const o = ctx.options;
   /**
-   * 默认 9pt —— print-lock.css 在 print 媒体下给 `...-longText` 的字号。
-   *
-   * 参照实现的长文本本身不写 font-size，于是字号跟着媒体走：screen 下继承 body 的
-   * 16px（=12pt），print 下被 `.hiprint-printElement-longText { font-size: 9pt }` 覆盖。
-   * 屏幕上看到的是 12pt、纸上打到的是 9pt —— 那是参照实现两套口径不一致的 bug。
-   * 我们的渲染写死 inline 字号，两边只会有一套：所以按**纸面**取 9pt。
+   * 默认 9pt：长文本字号的默认值，渲染写死 inline 字号。
    */
   const fontSize = num(o.fontSize, 9);
   const declaredLine = num(o.lineHeight, 0);
@@ -35,10 +30,7 @@ function styleOf(ctx: RenderContext): TextStyle & {
     fontWeight: o.fontWeight as string | number | undefined,
     letterSpacing: num(o.letterSpacing, 0),
     /**
-     * 行高：显式声明优先，否则按 print-lock.css 的 9.75pt / 9pt 比例。
-     *
-     * **不再量自然行高**：`normal` 对 9pt 量出 12.8pt，而参照实现 print 下是显式的
-     * 9.75pt —— 每行差 3pt，折行越多偏差越大，页数直接对不上。
+     * 行高：显式声明优先，否则按 9.75pt / 9pt 比例计算。
      */
     lineHeight: declaredLine > 0 ? declaredLine : fontSize * LINE_RATIO,
     color: String(o.color ?? '#000000'),
@@ -57,22 +49,13 @@ function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0):
 }
 
 /**
- * 取文本。参照实现默认会移除每段左侧空白（`0 != leftSpaceRemoved` 就 strip），
- * 只有显式 `false` / `'false'` / `0` 才保留。
+ * 取文本。默认会移除每段左侧空白，只有显式 `false` / `'false'` / `0` 才保留。
  *
- * 有字段和没字段是两条完全不同的路（参照实现 `getText(title, value)`）：
+ * 绑了字段时输出「标题：值」，hideTitle 可关掉标题；没绑字段时标题本身就是内容，
+ * hideTitle 不起作用。
  *
- * ```js
- * getField()
- *   ? (getHideTitle() ? "" : (title ? title + "：" : "")) + 值
- *   : 标题                     // 没有字段时，title 就是内容，hideTitle 不起作用
- * ```
- *
- * 前缀这一步以前整个漏了：模拟的 6 个业务样本**全部**在纸面上被打出
- * 「长文本：」，我们一个字都没有 —— 因为模板里长文本几乎都不写 `options.title`，
- * 标题只存在于 `printElementType.title`（设计器拖进去就是「长文本」），
- * 而参照实现 `getTitle() = options.title || printElementType.title`。
- * 官方样本 template1 的快照里就是 `长文：浙江在线3月29日讯…`。
+ * 标题取 `options.title || printElementType.title`；模板里通常只有后者，
+ * 因此绑定字段的元素会带「长文本：」这类前缀。
  */
 function textOf(ctx: RenderContext): string {
   const o = ctx.options;
@@ -112,14 +95,12 @@ export const longTextElement = defineElement({
   name: '长文本',
   group: '基础',
   /**
-   * 字号 9pt / 行高 9.75pt：print-lock.css 在 print 媒体下给 `...-longText` 的值。
-   *
-   * screen 下参照实现继承 body 的 16px（=12pt），那是没套上样式的草稿；纸上打出来
-   * 是 9pt。默认值按纸面定，行高按 9.75/9 的比例跟着字号走。
+   * 字号 9pt / 行高 9.75pt：长文本的默认值。
+   * 行高按 9.75/9 的比例跟着字号走。
    */
   defaultOptions: { fontSize: 9, textAlign: 'left', color: '#000000' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js longText.tabs）
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -252,7 +233,7 @@ export const longTextElement = defineElement({
     const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
     const shown = lines.slice(0, maxLines);
     const contentH = shown.length * st.lineHeight;
-    // 参照实现 lHeight：内容过短或为空时的最低高度
+    // lHeight：内容过短或为空时的最低高度
     const minH = Math.max(contentH, num(ctx.options.lHeight, 0));
     return {
       html: shell(ctx, st, linesHtml(shown, st, indent), minH),

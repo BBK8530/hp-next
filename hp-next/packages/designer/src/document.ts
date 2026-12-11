@@ -27,8 +27,8 @@ export interface DesignerConfig {
   data?: PrintData;
   registry?: ElementRegistry;
   /**
-   * 原始版 PrintTemplate 构造参数 willOutOfBounds，默认 true（允许元素越出纸张）。
-   * 与参照实现一致：它是模板实例级配置，不写进导出的模板 JSON。
+   * 模板级开关 willOutOfBounds，默认 true（允许元素越出纸张）。
+   * 它是模板实例级配置，不写进导出的模板 JSON。
    */
   willOutOfBounds?: boolean;
   /** 面板字体，画布与打印保持一致 */
@@ -43,7 +43,7 @@ let seq = 0;
 export class DesignerDocument {
   readonly template: LegacyTemplate;
   readonly data: PrintData;
-  /** 模板实例级开关：是否允许元素越出纸张（原始版默认 true） */
+  /** 模板实例级开关：是否允许元素越出纸张（默认 true） */
   willOutOfBounds: boolean;
   private listeners = new Set<(doc: LegacyTemplate) => void>();
   /** 稳定 key：元素对象 -> 'e1'，避免用易漂移的数组下标 */
@@ -114,7 +114,7 @@ export class DesignerDocument {
     for (const cb of this.listeners) cb(this.template);
   }
 
-  /** 保存：与参照实现模板 JSON 完全一致，不带任何设计器私有字段 */
+  /** 保存：输出模板 JSON，不带任何设计器私有字段 */
   toJSON(): string {
     return JSON.stringify(this.template, null, 2);
   }

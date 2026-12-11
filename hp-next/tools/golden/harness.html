@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <title>old engine harness</title>
   <link rel="stylesheet" media="print" href="/vendor/print-lock.css" />
-  <!-- 新引擎的样式由 mount() 注入到这里：两个引擎各带各的样式，不互相借 -->
+  <!-- 本工程的样式由 mount() 注入到这里：两个引擎各带各的样式，不互相借 -->
   <style id="hp-css"></style>
   <style>
     html, body { margin: 0; padding: 0; background: #fff; }
@@ -51,8 +51,8 @@
         /**
          * 把一段 HTML 挂进 stage。
          *
-         * `css` 是新引擎的样式（BASE_CSS + extendCss）；旧引擎传 null ——
-         * 它靠 `link[media=print]` 的 print-lock.css，硬塞新引擎的样式就是伪造环境。
+         * `css` 是本工程的样式（BASE_CSS + extendCss）；参照实现传 null ——
+         * 它靠 `link[media=print]` 的 print-lock.css，硬塞本工程的样式就是伪造环境。
          */
         mount: function (html, css) {
           var style = document.getElementById('hp-css');
@@ -71,9 +71,9 @@
         },
 
         /**
-         * 新引擎也在这块浏览器里跑。
+         * 本工程也在这块浏览器里跑。
          *
-         * 和旧引擎共用同一套字体、同一个 px→pt 换算、同一次排版 ——
+         * 和参照实现共用同一套字体、同一个 px→pt 换算、同一次排版 ——
          * 这样页数 / 坐标的差异只可能来自代码，而不是「Node 估算 vs 真实 DOM」。
          */
         renderNew: function (fixture) {

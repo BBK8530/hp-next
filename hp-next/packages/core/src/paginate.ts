@@ -32,7 +32,7 @@ export function distributeHeights(heights: readonly number[], usable: number): n
 
 /**
  * 带「行数上限」的切分：表格每页还能容纳多少行由可用高度决定，
- * 这里额外支持固定行高，便于和参照实现的视觉密度对齐。
+ * 这里额外支持固定行高。
  */
 export function rowsPerPage(rowHeights: readonly number[], usable: number): number[][] {
   return distributeHeights(rowHeights, usable);
@@ -50,7 +50,7 @@ export function paginateLines(lines: readonly string[], lineHeight: number, usab
 
 /**
  * 页码续排：先算出总页数，再回填。
- * 参照实现靠 `hinnn._paperList` 这种全局状态推进，多实例会串。
+ * 分页状态保存在实例内，不使用全局状态，多实例互不干扰。
  */
 export function fillPageNumbers<T>(
   total: number,

@@ -12,7 +12,7 @@ export const imageElement = defineElement({
   group: '基础',
   defaultOptions: { fit: 'contain' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js image.tabs）
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -104,17 +104,8 @@ export const imageElement = defineElement({
   render(ctx: RenderContext) {
     const o = ctx.options;
     /**
-     * 图片来源有两条路（参照实现 `image.getData`）：
-     *
-     * ```js
-     * f = getField()
-     * e = t ? (f ? f.split('.').reduce(...) : options.src) : options.src
-     * n && (e = n(e, options, data))      // formatter 总是最后一道
-     * ```
-     *
-     * 也就是「绑了字段就用字段值，没绑就用 src」，formatter 对两种情况都生效。
-     * 之前这里只读 `options.src`，面板里的「绑定字段」「格式化函数」改了都没反应 ——
-     * 图片地址只能靠手填 URL，动态单据根本用不了。
+     * 图片地址支持静态 src 与字段绑定两条路：绑了字段就用字段值，没绑就用 src。
+     * formatter 对两种情况都生效，是取值的最后一道处理。
      */
     const bound = typeof o.field === 'string' && o.field.trim() !== '';
     let src = bound ? String(ctx.value ?? '') : String(o.src ?? '');
@@ -133,7 +124,7 @@ export const imageElement = defineElement({
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
     const fit = String(o.fit ?? 'contain');
-    // 参照实现 borderRadius 是图片圆角（pt）
+    // borderRadius 是图片圆角（pt）
     const radius = n(o.borderRadius, 0);
     const round = radius > 0 ? `border-radius:${radius}pt;` : '';
     return {
@@ -152,7 +143,7 @@ export const lineElement = defineElement({
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 0.75, borderColor: '#000000' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -225,7 +216,7 @@ export const lineElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;
-    // 参照实现把线画在元素垂直中点，这里保持一致
+    // 线画在元素垂直中点
     return {
       html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'top')};transform:translateY(50%);${ctx.style}"></div>`,
     };
@@ -238,7 +229,7 @@ export const vlineElement = defineElement({
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 0.75, borderColor: '#000000' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -324,7 +315,7 @@ export const rectElement = defineElement({
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js rect/oval.tabs）
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -413,7 +404,7 @@ export const ovalElement = defineElement({
   group: '基础',
   defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js rect/oval.tabs）
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
@@ -499,14 +490,14 @@ export const ovalElement = defineElement({
 /**
  * html 元素：万能兜底。
  * value 来自 field 或 formatter —— formatter 返回的字符串/DOM 节点在 layout 阶段已经归一化，
- * 这里按「受信任 HTML」直接插入（参照实现行为一致）。
+ * 这里按「受信任 HTML」直接插入。
  */
 export const htmlElement = defineElement({
   type: 'html',
   name: 'HTML',
   group: '基础',
   schema: [
-    // 对齐旧设计器 3 Tab：基础 / 样式 / 高级（hiprint.config.js rect/oval.tabs）
+    // 3 Tab：基础 / 样式 / 高级
     {
       kind: 'tabs',
       children: [
