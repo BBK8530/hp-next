@@ -72,7 +72,7 @@
       <ol class="steps">
         <li>安装 Node（仓库用 Node 22 验证过，Node 18+ 应可用）与 npm。</li>
         <li><code>cd hp-next &amp;&amp; npm install</code>（workspaces 会一次装齐所有包）。</li>
-        <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。<div class="callout tip"><span class="t">注意</span>Vite 只监听 localhost（IPv6），请用 <code>localhost</code> 而不是 <code>127.0.0.1</code>，否则可能连不上。</div></li>
+        <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。</li>
         <li>需要跑黄金样本 / 视觉回归 / 设计器 e2e 时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具（含 <code>tools/chrome-path.mjs</code>）按平台猜测常见安装路径，Windows / macOS / Linux 均可自动探测。</li>
       </ol>
       <p>旧引擎源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
@@ -193,7 +193,6 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       <h2 id="conventions"><span class="num">9</span>约定与坑</h2>
       <div class="callout danger"><span class="t">请不要杀死 chrome 进程</span>回归脚本会自行管理它启动的无头浏览器；手动 kill chrome 会中断验证且影响他人会话。</div>
       <ul>
-        <li>Vite dev 只监听 localhost（IPv6），请用 <code>http://localhost:5178</code>，不要用 <code>127.0.0.1</code>。</li>
         <li>旧版设计器页设了 <code>autoConnect=false</code> 并 <code>disAutoConnect()</code>，避免线上尝试连接本机 17521 打印服务。</li>
         <li>对比页必须用官方 UMD 构建（<code>compare/legacy/vendor/</code>），不能用 golden 的裁剪版 IIFE（拖拽插件没挂全局）；且必须配 jQuery 3.x（jQuery 4 移除了 <code>$.trim()</code>，旧引擎会崩）。</li>
         <li>线元素把手收敛：<code>hline</code> 只有 <code>e/r</code>，<code>vline</code> 只有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
