@@ -154,12 +154,20 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <thead><tr><th>选项</th><th>用途</th></tr></thead>
         <tbody>
           <tr><td><code>registry</code></td><td>覆盖全局注册表（隔离测试 / 自定义元素集）</td></tr>
-          <tr><td><code>data</code></td><td>字段选择器的候选字段来源</td></tr>
+          <tr><td><code>data</code></td><td>打印数据（预览 / 测试数据用），不参与字段名候选</td></tr>
+          <tr><td><code>fields</code></td><td>模板字段字典 <code>{ field, text }[]</code>：字段名下拉显示 <code>text</code>、写回 <code>field</code></td></tr>
           <tr><td><code>schemaOverrides</code></td><td>运行时改写某类型的属性面板 schema（对齐参照实现的 setConfig）</td></tr>
           <tr><td><code>fontList</code></td><td>字体控件下拉候选</td></tr>
           <tr><td><code>onImageChoose</code></td><td>图片选择外部回填回调（见下）</td></tr>
         </tbody>
       </table>
+      <p><strong>字段名控件的两种形态</strong>：与参照一致，只有声明了字段字典才出现下拉，否则是带「请输入字段名」占位的输入框。字典结构是 <code>{ field, text }</code>（等价于参照的 <code>PrintTemplate</code> <code>fields</code> / 元素 <code>options.fields</code>）：下拉显示 <code>text</code>、写回 <code>field</code>。打印数据里的 key 不参与候选，所以只传 <code>data</code> 时字段名仍是输入框。运行中换了字典，用 <code>designer.setFields(fields)</code> 刷新候选。</p>
+      <pre><code>createDesigner({
+  container, template,
+  data: { name: '张三', orderNo: 'SO-001' },
+  // 下拉里显示「姓名 / 订单号」，模板里存的是 name / orderNo
+  fields: [{ field: 'name', text: '姓名' }, { field: 'orderNo', text: '订单号' }],
+});</code></pre>
       <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，异步上传最常用）→ 用它；或调用 <code>ctx.setUrl(url)</code> → 用它（可在异步回调里多次调用）；两者都没给 → 视为取消、不改 src。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，外部可“先本地压缩预览、再异步上传”。不传回调时走默认“选文件 → 压缩 → base64 写回”。演示开关：<code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
 
       <h2 id="pdf"><span class="num">6</span>PDF 两条链路</h2>

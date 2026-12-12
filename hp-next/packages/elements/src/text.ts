@@ -103,7 +103,7 @@ export const textElement = defineElement({
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '显示', value: 'false' },
                   { label: '隐藏', value: 'true' },
@@ -113,7 +113,7 @@ export const textElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -125,6 +125,8 @@ export const textElement = defineElement({
         {
           title: '样式',
           children: [
+            // 数据类型在参照里是「样式」Tab 的第一项，格式随之切换
+            { kind: 'custom', key: 'dataType', label: '数据类型', component: { kind: 'dataType' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
@@ -168,12 +170,15 @@ export const textElement = defineElement({
               kind: 'field', key: 'lineHeight', label: '字体行高',
               control: { type: 'select', options: lineHeightOptions },
             },
+            { kind: 'custom', key: 'transform', label: '旋转角度', component: { kind: 'transform' } },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
           title: '边框',
           children: [
+            // 参照里「边框设置」是本 Tab 的分组标题，下面才是具体边框项
+            { kind: 'custom', key: 'optionsGroup', label: '边框设置', component: { kind: 'optionsGroup' } },
             {
               kind: 'field', key: 'borderLeft', label: '左边框',
               control: { type: 'select', options: textBorderOptions },
@@ -205,6 +210,7 @@ export const textElement = defineElement({
               kind: 'field', key: 'textType', label: '打印类型',
               control: {
                 type: 'select', options: [
+                  { label: '默认', value: '' },
                   { label: '文本', value: 'text' },
                   { label: '条形码', value: 'barcode' },
                   { label: '二维码', value: 'qrcode' },
@@ -215,6 +221,7 @@ export const textElement = defineElement({
               kind: 'field', key: 'barcodeMode', label: '条形码格式',
               control: {
                 type: 'select', options: [
+                  { label: '默认', value: '' },
                   { label: 'Code128', value: 'code128' },
                   { label: 'Code128A', value: 'code128a' },
                   { label: 'Code128B', value: 'code128b' },
@@ -228,52 +235,31 @@ export const textElement = defineElement({
                   { label: 'ITF', value: 'itf' },
                   { label: 'ITF-14', value: 'itf14' },
                   { label: 'MSI', value: 'msi' },
+                  { label: 'MSI10', value: 'msi10' },
+                  { label: 'MSI11', value: 'msi11' },
+                  { label: 'MSI1010', value: 'msi1010' },
+                  { label: 'MSI1110', value: 'msi1110' },
                   { label: 'Pharmacode', value: 'pharmacode' },
                 ],
               },
-              when: (o) => String(o.textType ?? 'text') === 'barcode',
             },
-            { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
-            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
+            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions } },
+            { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
             {
               kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
-              control: { type: 'switch' },
-              when: (o) => String(o.textType ?? 'text') === 'barcode',
-            },
-            { kind: 'field', key: 'qrCodeLevel', label: '二维码容错率', control: { type: 'select', options: qrCodeLevelOptions }, when: (o) => String(o.textType ?? 'text') === 'qrcode' },
-            {
-              kind: 'field', key: 'barColor', label: '条码颜色',
-              control: { type: 'color' },
-              when: (o) => String(o.textType ?? 'text') !== 'text',
-            },
-            {
-              kind: 'field', key: 'upperCase', label: '转大小写',
               control: {
-                type: 'select', options: [
-                  { label: '小写 十点八', value: '0' },
-                  { label: '小写 一十点八', value: '1' },
-                  { label: '大写 拾点捌', value: '2' },
-                  { label: '大写 壹拾点捌', value: '3' },
-                  { label: '金额 人民币拾元捌角', value: '4' },
-                  { label: '金额 人民币壹拾元捌角', value: '5' },
-                  { label: '金额 人民币壹拾元捌角零分', value: '6' },
-                  { label: '金额 壹拾元捌角零分', value: '7' },
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '自动', value: 'true' },
+                  { label: '不自动', value: 'false' },
                 ],
               },
-              when: (o) => String(o.textType ?? 'text') === 'text',
             },
-            {
-              kind: 'field', key: 'formatter', label: '格式化函数',
-              control: { type: 'code', lang: 'js', signature: '(value, options, data) => any' },
-            },
-            {
-              kind: 'field', key: 'styler', label: '样式函数',
-              control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' },
-            },
+            { kind: 'field', key: 'qrCodeLevel', label: '二维码容错率', control: { type: 'select', options: qrCodeLevelOptions } },
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -298,8 +284,6 @@ export const textElement = defineElement({
                 type: 'select', options: [
                   { label: '默认', value: '' },
                   { label: '首页', value: 'first' },
-                  { label: '奇数页', value: 'odd' },
-                  { label: '偶数页', value: 'even' },
                   { label: '尾页', value: 'last' },
                 ],
               },
@@ -314,8 +298,36 @@ export const textElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
-            { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
+            {
+              kind: 'field', key: 'upperCase', label: '转大小写', row: true,
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '「小写」十点八', value: '0' },
+                  { label: '「小写」一十点八', value: '1' },
+                  { label: '「大写」拾点捌', value: '2' },
+                  { label: '「大写」壹拾点捌', value: '3' },
+                  { label: '「金额」人民币拾元捌角', value: '4' },
+                  { label: '「金额」人民币壹拾元捌角', value: '5' },
+                  { label: '「金额」人民币壹拾元捌角零分', value: '6' },
+                  { label: '「金额」壹拾元捌角零分', value: '7' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'formatter', label: '格式化函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => any' },
+            },
+            {
+              kind: 'field', key: 'styler', label: '样式函数',
+              control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' },
+            },
+            // 条码颜色是独立 barcode / qrcode 控件才有的属性，这里只在码型下额外提供
+            {
+              kind: 'field', key: 'barColor', label: '条码颜色',
+              control: { type: 'color' },
+              when: (o) => String(o.textType ?? 'text') !== 'text',
+            },
           ],
         },
       ],

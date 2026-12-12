@@ -20,7 +20,17 @@ export type Control =
   | { type: 'text'; placeholder?: string; maxLength?: number }
   | { type: 'textarea'; placeholder?: string }
   | { type: 'number'; min?: number; max?: number; step?: number; suffix?: 'pt' | 'mm' | '%' | 'deg' }
-  | { type: 'select'; options: Array<{ label: string; value: string | number }> }
+  | {
+      type: 'select';
+      options: Array<{ label: string; value: string | number }>;
+      /**
+       * 写回时把档位值转成真类型。
+       *
+       * `<option value>` 只能是字符串，但布尔属性（是/否、显示/隐藏）在模板里存的是
+       * JSON 布尔：不转的话 `'false'` 是字符串真值，`!o.hideTitle` 会被判成隐藏。
+       */
+      valueType?: 'boolean';
+    }
   | { type: 'color' }
   | { type: 'switch'; /** undefined 时复选框的默认态（如 draggable 默认 true） */ defaultOn?: boolean }
   | { type: 'font' }

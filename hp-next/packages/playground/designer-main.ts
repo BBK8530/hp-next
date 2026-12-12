@@ -67,10 +67,34 @@ const imageDemoOptions = imageDemo
     }
   : {};
 
+/**
+ * 字段字典演示：`?fieldsDemo=1` 时给当前模板的数据 key 配中文名。
+ *
+ * 真实业务里这份字典来自后端字段定义（参照的 PrintTemplate.fields），
+ * 这里只是让「字段名」下拉能看到中文名、写回仍是 key。
+ */
+const DEMO_FIELD_TEXT: Record<string, string> = {
+  name: '姓名',
+  longText: '长文本',
+  table: '表格',
+  code: '编码',
+  url: '链接',
+  count: '数量',
+  waybillNo: '运单号',
+  addr: '地址',
+  items: '明细',
+  note: '备注',
+};
+const fieldsDemo = new URLSearchParams(location.search).get('fieldsDemo');
+const demoFields = fieldsDemo
+  ? Object.keys(current.printData).map((k) => ({ field: k, text: DEMO_FIELD_TEXT[k] ?? k }))
+  : undefined;
+
 const designer = createDesigner({
   container,
   template: JSON.parse(JSON.stringify(current.json)) as Template,
   data: current.printData,
+  fields: demoFields,
   extendCss: current.extendCss,
   fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
   ...imageDemoOptions,
@@ -169,6 +193,8 @@ console.table(list.map((f) => f.id));
 type CompareGlobals = {
   __designerTemplate?: Template;
   __designer?: typeof designer;
+  /** 按当前模板 + 数据重渲染一次预览，返回是否成功（属性矩阵用它取「真实渲染结果」） */
+  __renderPreview?: () => Promise<boolean>;
   __fixtures?: Array<{ id: string; name: string }>;
   __fixtureId?: string;
   __ready?: boolean;
@@ -178,6 +204,9 @@ const g = window as unknown as CompareGlobals;
 // 调试/验收入口：暴露实时模板引用与 designer 实例，便于自动化断言属性写回
 g.__designerTemplate = designer.template;
 g.__designer = designer;
+// 设计画布是「设计态」（条码只画占位框、不真出码），属性矩阵要判的是最终渲染，
+// 所以这里把预览渲染也暴露出来，让自动化拿到的就是打印/导出的那一份 HTML。
+g.__renderPreview = () => renderPreview();
 // 对比工作台共享入口
 g.__fixtures = list.map((f) => ({ id: f.id, name: f.name }));
 g.__fixtureId = current.id;

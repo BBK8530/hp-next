@@ -46,8 +46,41 @@ const ROW_CONTROL_TYPES: ReadonlySet<string> = new Set([
 
 /** 复合自定义控件同样独占一行（分组入口只需说明文字，也按整行处理） */
 const ROW_COMPONENT_KINDS: ReadonlySet<string> = new Set([
+  // dataType 整体占一整行，但内部按「数据类型 / 格式」拆成两个半宽单元
   'coordinate', 'widthHeight', 'dataType', 'optionsGroup',
 ]);
+
+/** 「数据类型 = 日期时间」时的格式候选，与参照面板的下拉逐项一致 */
+const DATETIME_FORMATS: readonly string[] = [
+  'M/d', 'MM/dd', 'yy/M/d', 'yy/MM/dd', 'yyyy/M/d', 'yyyy/MM/dd',
+  'yy/M/d H:m', 'yy/M/d H:m:s', 'yy/M/d HH:mm', 'yy/M/d HH:mm:ss',
+  'yy/MM/dd H:m', 'yy/MM/dd H:m:s', 'yy/MM/dd HH:mm', 'yy/MM/dd HH:mm:ss',
+  'yyyy/M/d H:m', 'yyyy/M/d H:m:s', 'yyyy/M/d HH:mm', 'yyyy/M/d HH:mm:ss',
+  'yyyy/MM/dd H:m', 'yyyy/MM/dd H:m:s', 'yyyy/MM/dd HH:mm', 'yyyy/MM/dd HH:mm:ss',
+  'M-d', 'MM-dd', 'yy-M-d', 'yy-MM-dd', 'yyyy-M-d', 'yyyy-MM-dd',
+  'yy-M-d H:m', 'yy-M-d H:m:s', 'yy-M-d HH:mm', 'yy-M-d HH:mm:ss',
+  'yy-MM-dd H:m', 'yy-MM-dd H:m:s', 'yy-MM-dd HH:mm', 'yy-MM-dd HH:mm:ss',
+  'yyyy-M-d H:m', 'yyyy-M-d H:m:s', 'yyyy-M-d HH:mm', 'yyyy-M-d HH:mm:ss',
+  'yyyy-MM-dd H:m', 'yyyy-MM-dd H:m:s', 'yyyy-MM-dd HH:mm', 'yyyy-MM-dd HH:mm:ss',
+];
+
+/**
+ * 下拉框写回的值：按控件声明的 `valueType` 转成真类型。
+ *
+ * `<option value>` 只能是字符串，但 `是/否`、`显示/隐藏` 这类档位在模板里存的是
+ * JSON 布尔（参照的 `getValue` 也是返回 true）。不转的话 `'false'` 是字符串真值，
+ * 渲染侧 `!o.hideTitle` 会把它当成「隐藏」，选显示和隐藏都变成隐藏。
+ */
+function selectCommitValue(
+  control: Extract<Control, { type: 'select' }>,
+  raw: string | number,
+): unknown {
+  if (control.valueType === 'boolean') {
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  }
+  return raw;
+}
 
 /**
  * 该字段是否独占一行。
@@ -92,11 +125,46 @@ function declaredKeys(nodes: SchemaNode[]): Set<string> {
   return out;
 }
 
+/**
+ * 字段字典项：`field` 是数据 key（写进模板的值），`text` 是面板上显示的名字。
+ * 与参照的 `{ field, text }` 结构一致。
+ */
+export interface FieldOption {
+  field: string;
+  text?: string;
+}
+
+/**
+ * 字段候选归一化。
+ *
+ * 允许直接给字符串（只有一个 key 没有中文名）或字典项；同 field 只保留第一项，
+ * 空 field 丢弃。返回项一定带 text，便于直接当 option 文案。
+ */
+export function normalizeFields(
+  list: readonly (string | FieldOption)[] | undefined,
+): Required<FieldOption>[] {
+  const out: Required<FieldOption>[] = [];
+  const seen = new Set<string>();
+  for (const item of list ?? []) {
+    const field = typeof item === 'string' ? item : item.field;
+    if (!field || seen.has(field)) continue;
+    seen.add(field);
+    const text = typeof item === 'string' ? item : (item.text?.trim() || item.field);
+    out.push({ field, text });
+  }
+  return out;
+}
+
 export interface PropertyPanelOptions {
   registry: ElementRegistry;
   stack: CommandStack;
-  /** 打印数据的顶层字段，供 field-picker 候选 */
-  dataFields: string[];
+  /**
+   * 字段名控件的候选。
+   *
+   * 传字符串数组时显示的就是 key；传字典项时下拉显示 `text`、写回 `field`，
+   * 「字段名」下拉因此可以是中文名（参照的模板字段字典就是这个结构）。
+   */
+  dataFields: Array<string | FieldOption>;
   /** 字体候选列表，font 控件用 datalist 呈现 */
   fontList?: string[];
   /** 运行时 schema 改写：隐藏/重写/新增属性项 */
@@ -125,7 +193,6 @@ export class PropertyPanel {
   readonly el: HTMLDivElement;
   private current: ElementHandle | null = null;
   private currentAll: ElementHandle[] = [];
-  private fontListSeq = 0;
   /** 图片选择序号：异步回填时用于判定用户是否已切换选中元素 */
   private imagePickSeq = 0;
   /** 当前选中的表格列下标（列属性面板编辑目标） */
@@ -213,6 +280,12 @@ export class PropertyPanel {
     this.render();
   }
 
+  /** 运行时替换字段名候选（换打印数据 / 换字段字典后刷新下拉） */
+  setDataFields(fields: Array<string | FieldOption>): void {
+    this.opts.dataFields = fields;
+    this.render();
+  }
+
   render(): void {
     const handle = this.current;
     if (this.currentAll.length > 1) {
@@ -267,13 +340,12 @@ export class PropertyPanel {
 
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body hp-designer-grid';
-      // 位置坐标/宽高大小在「基础」Tab 的第一屏，旋转/允许拖动在「高级」Tab；
-      // 内置元素已由包内 schema 声明，这里只给没声明的元素兜底补上。
+      // 位置坐标/宽高大小由元素 schema 声明（参照把它们放在「基础」Tab 首屏），
+      // 元素自己没声明时才兜底补上；旋转角度在「样式」Tab，不再是「高级」里的独立项。
       const tab = tabsNode.children[active]!;
       const declared = declaredKeys(tabsNode.children.flatMap((t) => t.children));
       const leading: SchemaNode[] = [];
       if (active === 0 && !declared.has('coordinate')) leading.push(...GEOMETRY_NODES);
-      if (active === tabsNode.children.length - 1 && !declared.has('rotate')) leading.push(...MOTION_NODES);
       const children = [...leading, ...tab.children];
       for (const node of children) body.appendChild(this.groupNode(node, handle));
       this.el.appendChild(body);
@@ -468,7 +540,7 @@ export class PropertyPanel {
     }
 
     const row = document.createElement('div');
-    row.className = this.rowClassOf(node);
+    this.decorateRow(row, node);
     if (node.label) {
       // label 为空（如表格「列」Tab 的列属性面板）时不生成 label，
       // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
@@ -484,8 +556,15 @@ export class PropertyPanel {
    * 字段行的 class：整行控件加 `is-row`，其余按两列栅格各占一半。
    * 元素也可以在自己的 schema 里用 `row: true` 显式要求整行。
    */
-  private rowClassOf(node: SchemaNode): string {
-    return isFullRowNode(node) ? 'hp-designer-field is-row' : 'hp-designer-field';
+  /**
+   * 给面板行加类与标记。
+   *
+   * `data-key` 是 schema 里的属性 key：属性矩阵要靠它把「目录里的属性」和
+   * 「面板上真正渲染出来的那一行」对上，不然只能靠 label 猜（同名的 label 不止一个）。
+   */
+  private decorateRow(row: HTMLElement, node: SchemaNode): void {
+    row.className = isFullRowNode(node) ? 'hp-designer-field is-row' : 'hp-designer-field';
+    if ('key' in node && node.key) row.dataset.key = node.key;
   }
 
   /**
@@ -499,9 +578,18 @@ export class PropertyPanel {
     if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高'], 'widthHeightSync');
     if (kind === 'transform') return this.transformControl(node, handle);
     if (kind === 'dataType') return this.dataTypeControl(node, handle);
+    if (kind === 'optionsGroup') {
+      // 参照里「边框设置」只是本 Tab 的小节标题，具体属性紧随其后
+      const section = document.createElement('div');
+      section.className = 'hp-designer-field is-row hp-designer-section';
+      const lab = document.createElement('label');
+      lab.textContent = node.label ?? '';
+      section.appendChild(lab);
+      return section;
+    }
 
     const box = document.createElement('div');
-    box.className = this.rowClassOf(node);
+    this.decorateRow(box, node);
     if (node.label) {
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
@@ -523,7 +611,7 @@ export class PropertyPanel {
     syncKey: string,
   ): HTMLElement {
     const row = document.createElement('div');
-    row.className = this.rowClassOf(node);
+    this.decorateRow(row, node);
     const lab = document.createElement('label');
     lab.textContent = node.label ?? '';
     row.appendChild(lab);
@@ -586,7 +674,7 @@ export class PropertyPanel {
     handle: ElementHandle,
   ): HTMLElement {
     const row = document.createElement('div');
-    row.className = this.rowClassOf(node);
+    this.decorateRow(row, node);
     const lab = document.createElement('label');
     lab.textContent = node.label ?? '';
     row.appendChild(lab);
@@ -608,26 +696,22 @@ export class PropertyPanel {
   }
 
   /** 数据类型：{ dataType, format } 结构化写回，格式候选随类型切换 */
+  /**
+   * 数据类型 + 格式：两项各占半列，横行并排（参照里是一个整行容器内并排两个
+   * `hiprint-option-item`，各自带 label）。外层用 display:contents 让两个 field
+   * 直接成为栅格的单元，不额外产生一层盒子。
+   */
   private dataTypeControl(
     node: Extract<SchemaNode, { kind: 'custom' }>,
     handle: ElementHandle,
   ): HTMLElement {
-    const row = document.createElement('div');
-    row.className = this.rowClassOf(node);
-    const lab = document.createElement('label');
-    lab.textContent = node.label ?? '';
-    row.appendChild(lab);
+    const holder = document.createElement('div');
+    holder.className = 'hp-designer-split';
 
     const bag = handle.element.options as Record<string, unknown>;
     const raw = bag.dataType;
     const cur = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     const kind = String(cur.dataType ?? '');
-
-    const wrap = document.createElement('div');
-    wrap.className = 'hp-designer-datatype';
-    wrap.style.display = 'flex';
-    wrap.style.flexDirection = 'column';
-    wrap.style.gap = '4px';
 
     const sel = document.createElement('select');
     for (const [label, value] of [['默认', ''], ['日期时间', 'datetime'], ['布尔', 'boolean']]) {
@@ -638,44 +722,68 @@ export class PropertyPanel {
     }
     sel.value = kind;
 
-    const format = document.createElement('input');
-    format.type = 'text';
-    format.placeholder = kind === 'boolean' ? 'true:false' : '格式，如 yyyy-MM-dd HH:mm';
-    format.value = cur.format === undefined || cur.format === null ? '' : String(cur.format);
-    format.setAttribute('list', 'hp-designer-datetime-formats');
-    this.ensureDatetimeList([
-      '', 'M/d', 'MM/dd', 'yyyy/MM/dd', 'yyyy-MM-dd',
-      'yy/M/d H:m', 'yyyy/MM/dd HH:mm', 'yyyy-MM-dd HH:mm:ss',
-    ]);
+    let formatInput: HTMLInputElement | HTMLSelectElement | null = null;
+    let commit = () => {};
 
-    const commit = () => {
-      const next = { dataType: sel.value || undefined, format: format.value || undefined };
+    /**
+     * 格式控件随数据类型切换，与参照一致：
+     *   日期时间 → 下拉（预设日期格式）；布尔 → 文本框（true:false）；默认 → 只有「默认」的下拉
+     */
+    const buildFormat = (type: string, value: unknown): HTMLInputElement | HTMLSelectElement => {
+      if (type === 'boolean') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = 'true:false';
+        input.value = value === undefined || value === null ? '' : String(value);
+        input.addEventListener('change', () => commit());
+        return input;
+      }
+      const select = document.createElement('select');
+      const add = (text: string, v: string) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = text;
+        select.appendChild(o);
+      };
+      add('默认', '');
+      if (type === 'datetime') for (const f of DATETIME_FORMATS) add(f, f);
+      select.value = value === undefined || value === null ? '' : String(value);
+      select.addEventListener('change', () => commit());
+      return select;
+    };
+
+    commit = () => {
+      const next = {
+        dataType: sel.value || undefined,
+        format: formatInput && formatInput.value ? formatInput.value : undefined,
+      };
       this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, 'dataType', bag.dataType, next, 'options'));
       bag.dataType = next;
     };
+
+    formatInput = buildFormat(kind, cur.format);
     sel.addEventListener('change', () => {
-      format.value = '';
-      format.placeholder = sel.value === 'boolean' ? 'true:false' : '格式，如 yyyy-MM-dd HH:mm';
+      // 换类型时清空格式并重建对应控件（日期格式表 / 布尔文本 / 空）
+      const next = buildFormat(sel.value, '');
+      if (formatInput) formatInput.replaceWith(next);
+      formatInput = next;
       commit();
     });
-    format.addEventListener('change', commit);
 
-    wrap.append(sel, format);
-    row.appendChild(wrap);
-    return row;
-  }
+    const typeField = document.createElement('div');
+    typeField.className = 'hp-designer-field';
+    const typeLab = document.createElement('label');
+    typeLab.textContent = node.label ?? '数据类型';
+    typeField.append(typeLab, sel);
 
-  /** 日期格式 datalist 挂到面板根节点，切换类型时按需创建一次 */
-  private ensureDatetimeList(formats: string[]): void {
-    if (this.el.querySelector('#hp-designer-datetime-formats')) return;
-    const dl = document.createElement('datalist');
-    dl.id = 'hp-designer-datetime-formats';
-    for (const f of formats) {
-      const o = document.createElement('option');
-      o.value = f;
-      dl.appendChild(o);
-    }
-    this.el.appendChild(dl);
+    const fmtField = document.createElement('div');
+    fmtField.className = 'hp-designer-field';
+    const fmtLab = document.createElement('label');
+    fmtLab.textContent = '格式';
+    fmtField.append(fmtLab, formatInput);
+
+    holder.append(typeField, fmtField);
+    return holder;
   }
 
   private bagOf(handle: ElementHandle, key: string): Record<string, unknown> {
@@ -813,7 +921,8 @@ export class PropertyPanel {
           const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;
           // 空值项（value=""）= 未设置：commit undefined，让渲染回到元素默认，
           // 空选项返回 undefined。
-          commit(raw === '' ? undefined : raw);
+          const typed = selectCommitValue(control, raw);
+          commit(typed === '' ? undefined : typed);
         });
         return sel;
       }
@@ -838,36 +947,52 @@ export class PropertyPanel {
         return wrap;
       }
       case 'font': {
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.value = value === undefined ? '' : String(value);
-        input.placeholder = '如 Microsoft YaHei, sans-serif';
-        const fonts = this.opts.fontList ?? [];
-        if (fonts.length) {
-          const id = `hp-designer-fonts-${this.fontListSeq++}`;
-          input.setAttribute('list', id);
-          const dl = document.createElement('datalist');
-          dl.id = id;
-          for (const f of fonts) {
-            const o = document.createElement('option');
-            o.value = f;
-            dl.appendChild(o);
-          }
-          const wrap = document.createElement('div');
-          wrap.className = 'hp-designer-font-wrap';
-          wrap.appendChild(input);
-          wrap.appendChild(dl);
-          input.addEventListener('change', () => commit(input.value));
-          return wrap;
-        }
-        input.addEventListener('change', () => commit(input.value));
-        return input;
+        // 参照实现的字体是下拉：候选来自宿主注册的字体列表，未注册时退回内置的宋体/微软雅黑
+        const fonts = this.opts.fontList?.length ? this.opts.fontList : ['SimSun', 'Microsoft YaHei'];
+        const cur = value === undefined || value === null ? '' : String(value);
+        const sel = document.createElement('select');
+        const add = (text: string, v: string) => {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = text;
+          sel.appendChild(o);
+        };
+        add('默认', '');
+        for (const f of fonts) add(f === 'SimSun' ? '宋体' : f === 'Microsoft YaHei' ? '微软雅黑' : f, f);
+        // 模板里存了候选之外的字族时补一项，避免下拉把它显示成「默认」而静默丢掉
+        if (cur && !fonts.includes(cur)) add(cur, cur);
+        sel.value = cur;
+        sel.addEventListener('change', () => commit(sel.value));
+        const wrap = document.createElement('div');
+        wrap.className = 'hp-designer-font-wrap';
+        wrap.appendChild(sel);
+        return wrap;
       }
       case 'field-picker': {
+        const fields = normalizeFields(this.opts.dataFields);
+        const cur = value === undefined || value === null ? '' : String(value);
+        // 有字段字典时给下拉（参照实现的字段名就是 select），完全没有字段定义时退回手填
+        if (fields.length) {
+          const sel = document.createElement('select');
+          const add = (text: string, v: string) => {
+            const o = document.createElement('option');
+            o.value = v;
+            o.textContent = text;
+            sel.appendChild(o);
+          };
+          add('请选择字段', '');
+          // 下拉显示字典的 text、写回 field，与参照的 option 拼装一致
+          for (const f of fields) add(f.text, f.field);
+          // 模板里的字段可能不在当前字典里，补一项以免被静默清空
+          if (cur && !fields.some((f) => f.field === cur)) add(cur, cur);
+          sel.value = cur;
+          sel.addEventListener('change', () => commit(sel.value));
+          return sel;
+        }
         const input = document.createElement('input');
         input.type = 'text';
-        input.setAttribute('list', 'hp-designer-fields');
-        input.value = value === undefined ? '' : String(value);
+        input.placeholder = '请输入字段名';
+        input.value = cur;
         input.addEventListener('change', () => commit(input.value));
         return input;
       }
@@ -1115,7 +1240,7 @@ export class PropertyPanel {
       if (node.when && !node.when(col)) continue;
 
       const row = document.createElement('div');
-      row.className = this.rowClassOf(node);
+      this.decorateRow(row, node);
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
       row.appendChild(lab);
@@ -1195,7 +1320,8 @@ export class PropertyPanel {
         sel.value = value === undefined || value === null ? '' : String(value);
         sel.addEventListener('change', () => {
           const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;
-          commit(raw === '' ? undefined : raw);
+          const typed = selectCommitValue(control, raw);
+          commit(typed === '' ? undefined : typed);
         });
         return sel;
       }
@@ -1340,6 +1466,15 @@ export const PROPS_CSS = `
 .hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
 .hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field.is-row { width: 100%; }
 .hp-designer-field input.is-error, .hp-designer-field textarea.is-error { border-color: #e5484d; }
+/* 一个属性拆成多个单元格时用：外层只做分组，不参与栅格布局 */
+.hp-designer-split { display: contents; }
+.hp-designer-split > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
+/* 焦点统一成蓝色描边，避免默认黑色粗框看起来像另一个控件 */
+.hp-designer-field select:focus, .hp-designer-field input:focus, .hp-designer-field textarea:focus {
+  outline: 2px solid rgba(31, 111, 235, .35); outline-offset: 0; }
+/* 小节标题（如「边框设置」）：整行、下方一条分隔线，不带控件 */
+.hp-designer-section { margin: 6px 0 8px; padding: 0 0 4px; border-bottom: 1px solid #e3e6ea; }
+.hp-designer-section > label { font-weight: 600; color: #374151; }
 .hp-designer-num { width: 100%; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
 .hp-designer-num span { color: #9aa4b2; }

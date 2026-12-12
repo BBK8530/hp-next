@@ -86,7 +86,7 @@ export const barcodeElement = defineElement({
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '显示', value: 'false' },
                   { label: '隐藏', value: 'true' },
@@ -96,7 +96,7 @@ export const barcodeElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -127,7 +127,7 @@ export const barcodeElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -239,7 +239,7 @@ export const qrcodeElement = defineElement({
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '显示', value: 'false' },
                   { label: '隐藏', value: 'true' },
@@ -249,7 +249,7 @@ export const qrcodeElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -280,7 +280,7 @@ export const qrcodeElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],

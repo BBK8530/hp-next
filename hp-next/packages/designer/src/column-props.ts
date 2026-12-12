@@ -112,7 +112,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
   {
     kind: 'field', key: 'showCodeTitle', label: '显示码值',
     control: {
-      type: 'select', options: [
+      type: 'select', valueType: 'boolean', options: [
         { label: '默认', value: '' },
         { label: '显示', value: 'true' },
         { label: '隐藏', value: 'false' },

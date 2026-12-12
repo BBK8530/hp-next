@@ -54,6 +54,7 @@ import {
   outputMimeOf,
   DEFAULT_MAX_EDGE,
   handlesForType,
+  normalizeFields,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -456,8 +457,13 @@ describe('内置元素的设计器元数据契约', () => {
         }
       };
       walk(all);
-      for (const key of ['coordinate', 'widthHeight', 'rotate', 'draggable']) {
+      for (const key of ['coordinate', 'widthHeight']) {
         expect(keys.filter((k) => k === key).length, `${type}.${key} 重复声明`).toBe(1);
+      }
+      // 旋转在参照里是样式 Tab 的 transform（「旋转角度」），text 按此只保留 transform；
+      // 这里约束的是同一个属性不要声明两次。
+      for (const key of ['rotate', 'draggable']) {
+        expect(keys.filter((k) => k === key).length, `${type}.${key} 重复声明`).toBeLessThanOrEqual(1);
       }
       // 通用几何字段不再以裸 X/Y/宽/高 的形式重复出现
       for (const key of ['left', 'top', 'width', 'height']) {
@@ -519,7 +525,7 @@ describe('内置元素的设计器元数据契约', () => {
     expect(labelOf('seal', 'color'), '印章印泥颜色文案').toEqual(['印泥颜色']);
   });
 
-  it('旋转与允许拖动统一放在「高级」Tab 末尾', () => {
+  it('高级 Tab 里若有旋转/允许拖动，必须排在末尾', () => {
     for (const type of TYPES) {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
         children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
@@ -529,7 +535,66 @@ describe('内置元素的设计器元数据契约', () => {
       if (!titles.includes('高级')) continue;
       const advanced = tabs.children.find((t) => t.title === '高级')!.children;
       const keys = advanced.map((n) => n.key);
-      expect(keys.slice(-2), `${type} 高级 Tab 末尾应为旋转/允许拖动`).toEqual(['rotate', 'draggable']);
+      // text 的旋转是样式 Tab 的 transform，高级 Tab 没有这两项，故只在存在时校验位置
+      for (const key of ['rotate', 'draggable']) {
+        const at = keys.indexOf(key);
+        if (at === -1) continue;
+        expect(at, `${type} 高级 Tab 的 ${key} 应排在末尾`).toBeGreaterThanOrEqual(keys.length - 2);
+      }
+    }
+  });
+});
+
+// ============================================================================
+// 布尔下拉：档位是字符串，写回必须是真布尔
+// ============================================================================
+
+describe('布尔下拉写回真布尔（避免 "false" 被当成真值）', () => {
+  /** 递归收集 schema 里的 select 控件 */
+  function selectsOf(type: string): Array<{ key: string; control: { options: Array<{ value: string | number }>; valueType?: string } }> {
+    const out: Array<{ key: string; control: { options: Array<{ value: string | number }>; valueType?: string } }> = [];
+    const walk = (nodes: import('@hp/core').SchemaNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === 'tabs') { for (const t of n.children) walk(t.children); continue; }
+        if (n.kind === 'group') { walk(n.children); continue; }
+        if (n.kind !== 'field') continue;
+        const ctl = n.control as { type?: string; options?: Array<{ value: string | number }>; valueType?: string };
+        if (ctl.type === 'select' && ctl.options) out.push({ key: n.key, control: ctl as never });
+      }
+    };
+    walk(defaultRegistry.get(type)?.schema ?? []);
+    return out;
+  }
+
+  const TYPES = [
+    'text', 'seal', 'longText', 'table', 'pageNumber',
+    'barcode', 'qrcode', 'image', 'hline', 'vline', 'rect', 'oval', 'html',
+  ];
+
+  it('档位值只有 true/false 的 select 必须声明 valueType: boolean', () => {
+    const bad: string[] = [];
+    for (const type of TYPES) {
+      for (const s of selectsOf(type)) {
+        const values = s.control.options.map((o) => String(o.value)).filter((v) => v !== '');
+        if (!values.length || !values.every((v) => v === 'true' || v === 'false')) continue;
+        if (s.control.valueType !== 'boolean') bad.push(`${type}.${s.key}`);
+      }
+    }
+    expect(bad, `这些下拉写回的是字符串 'false'，渲染侧会当成真值`).toEqual([]);
+  });
+
+  it('列面板「显示码值」同样是布尔下拉', () => {
+    const node = COLUMN_PROPS_SCHEMA.find((n) => n.kind === 'field' && (n as { key: string }).key === 'showCodeTitle') as
+      { control: { valueType?: string } };
+    expect(node.control.valueType).toBe('boolean');
+  });
+
+  it('hideTitle / fixed / pageBreak 在文本类元素上都已标注', () => {
+    for (const type of ['text', 'longText', 'barcode', 'qrcode']) {
+      const map = new Map(selectsOf(type).map((s) => [s.key, s.control.valueType]));
+      for (const key of ['hideTitle', 'fixed', 'pageBreak']) {
+        expect(map.get(key), `${type}.${key}`).toBe('boolean');
+      }
     }
   });
 });
@@ -1417,5 +1482,46 @@ describe('设计器：线元素缩放把手对齐旧引擎', () => {
     for (const type of ['text', 'longText', 'table', 'image', 'rect', 'oval', 'qrcode', 'barcode', undefined]) {
       expect(handlesForType(type)).toEqual(ALL);
     }
+  });
+});
+
+/**
+ * 字段名候选：参照的字段字典是 `{ field, text }`（模板级 fields 或元素 options.fields），
+ * 下拉显示 text、写回 field；没声明字典时候选为空，字段名退回输入框。
+ */
+describe('字段名候选（字段字典）', () => {
+  it('没声明字典时候选为空（字段名退回输入框）', () => {
+    expect(normalizeFields(undefined)).toEqual([]);
+    expect(normalizeFields([])).toEqual([]);
+  });
+
+  it('字典项：显示 text，取值 field', () => {
+    expect(
+      normalizeFields([{ field: 'name', text: '姓名' }, { field: 'orderNo', text: '订单号' }]),
+    ).toEqual([
+      { field: 'name', text: '姓名' },
+      { field: 'orderNo', text: '订单号' },
+    ]);
+  });
+
+  it('同 field 只保留第一项，空 field 丢弃，text 为空回落 field', () => {
+    expect(
+      normalizeFields([
+        { field: 'name', text: '姓名' },
+        { field: 'name', text: '重复' },
+        { field: '', text: '空' },
+        { field: 'qty', text: '  ' },
+      ]),
+    ).toEqual([
+      { field: 'name', text: '姓名' },
+      { field: 'qty', text: 'qty' },
+    ]);
+  });
+
+  it('字符串与字典项可混用', () => {
+    expect(normalizeFields(['code', { field: 'date', text: '日期' }])).toEqual([
+      { field: 'code', text: 'code' },
+      { field: 'date', text: '日期' },
+    ]);
   });
 });

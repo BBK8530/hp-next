@@ -1533,7 +1533,20 @@ export const tableElement = defineElement({
               kind: 'field', key: 'testData', label: '测试数据',
               control: { type: 'textarea' },
             },
-            { kind: 'field', key: 'tableHeaderRepeat', label: '表格头显示', control: { type: 'switch' } },
+            // 表头是**四态**（每页 / 首页 / 不显示），不是开关：
+            // 渲染侧按 'page' / 'first' / 'none' 分流，开关只能给出 true/false，
+            // 「不显示」这一档根本无法表达。参照实现同样是下拉。
+            {
+              kind: 'field', key: 'tableHeaderRepeat', label: '表格头显示',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '每页显示', value: 'page' },
+                  { label: '首页显示', value: 'first' },
+                  { label: '不显示', value: 'none' },
+                ],
+              },
+            },
             {
               kind: 'field', key: 'tableFooterRepeat', label: '表格脚显示',
               control: {

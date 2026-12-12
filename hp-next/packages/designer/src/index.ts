@@ -31,7 +31,7 @@ import {
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { Palette, PALETTE_CSS } from './palette.js';
-import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
+import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns, normalizeFields, type FieldOption } from './property-panel.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
 import type { ImagePickHandler } from './image-pick.js';
 import type { ImageCompressOptions } from './image-compress.js';
@@ -62,7 +62,8 @@ export {
   SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
-export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode } from './property-panel.js';
+export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields } from './property-panel.js';
+export type { FieldOption } from './property-panel.js';
 export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
@@ -79,6 +80,13 @@ export interface CreateDesignerOptions extends DesignerConfig {
   zoom?: number;
   /** 字体候选，font 控件下拉候选 */
   fontList?: string[];
+  /**
+   * 模板字段字典，字段名下拉的候选来源。
+   *
+   * 传 `{ field, text }` 时下拉显示中文名、写回 field（参照的模板级 fields 就是这个用法）；
+   * 不传则退回打印数据的顶层 key。
+   */
+  fields?: readonly (string | FieldOption)[];
   /** 运行时 schema 改写 */
   schemaOverrides?: SchemaOverrides;
   /**
@@ -144,6 +152,8 @@ export interface Designer {
   setConfig(type: string, override: SchemaOverride | null): void;
   /** 运行时替换字体候选列表 */
   setFontList(fonts: string[]): void;
+  /** 运行时替换字段字典（字段名下拉的候选；不传字符名则退回打印数据顶层 key） */
+  setFields(fields: readonly (string | FieldOption)[]): void;
   onDataChanged?: (type: string, json: string) => void;
   onError?: (error: unknown) => void;
 }
@@ -206,7 +216,9 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const props = new PropertyPanel(doc, {
     registry,
     stack,
-    dataFields: Object.keys(doc.data),
+    // 字段候选只来自显式声明的字段字典（参照的 fields / 元素 options.fields）；
+    // 不传就是空列表，字段名控件按参照退回「请输入字段名」输入框
+    dataFields: normalizeFields(options.fields),
     fontList: options.fontList,
     schemaOverrides: overrides,
     onImageChoose: options.onImageChoose,
@@ -444,6 +456,9 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     },
     setFontList: (fonts) => {
       props.setFontList(fonts);
+    },
+    setFields: (fields) => {
+      props.setDataFields(normalizeFields(fields));
     },
     onDataChanged: undefined,
     onError: undefined,

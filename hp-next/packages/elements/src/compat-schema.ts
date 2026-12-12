@@ -95,7 +95,8 @@ const COMMON: Compat = {
 };
 
 const BY_TYPE: Record<string, Compat> = {
-  text: { ...COMMON, style: [transform, dataType], border: [optionsGroup] },
+  // text 的四个 Tab 已在 text.ts 里逐项声明（含旋转角度、边框分组），这里不再补
+  text: { basic: [coordinate, widthHeight], style: [transform, dataType], advanced: [], border: [optionsGroup] },
   longText: { ...COMMON, advanced: [axis, rotate, draggable], border: [optionsGroup, ...wrapperFields] },
   table: { ...COMMON, advanced: [axis, rotate, draggable] },
   image: COMMON,

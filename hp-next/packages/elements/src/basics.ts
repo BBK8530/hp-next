@@ -50,7 +50,7 @@ export const imageElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -72,7 +72,7 @@ export const imageElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -166,7 +166,7 @@ export const lineElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -193,7 +193,7 @@ export const lineElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -252,7 +252,7 @@ export const vlineElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -279,7 +279,7 @@ export const vlineElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -338,7 +338,7 @@ export const rectElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -366,7 +366,7 @@ export const rectElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -427,7 +427,7 @@ export const ovalElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -455,7 +455,7 @@ export const ovalElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
@@ -520,7 +520,7 @@ export const htmlElement = defineElement({
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '否', value: 'false' },
                   { label: '是', value: 'true' },
@@ -553,7 +553,7 @@ export const htmlElement = defineElement({
             {
               kind: 'field', key: 'pageBreak', label: '强制分页',
               control: {
-                type: 'select', options: [
+                type: 'select', valueType: 'boolean', options: [
                   { label: '默认', value: '' },
                   { label: '是', value: 'true' },
                 ],
