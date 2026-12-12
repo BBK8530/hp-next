@@ -96,7 +96,10 @@ export const textElement = defineElement({
             // 绑定字段后 title 退化为前缀（如「订单编号：」），这里用 textarea。
             { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
+            // 位置坐标/宽高大小在此显式声明，compat 注入会按 key 去重，不会再追加到末尾。
+            { kind: 'custom', key: 'coordinate', label: '位置坐标', component: { kind: 'coordinate' } },
+            { kind: 'custom', key: 'widthHeight', label: '宽高大小', component: { kind: 'widthHeight' } },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示',
               control: {
@@ -311,6 +314,8 @@ export const textElement = defineElement({
                 ],
               },
             },
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+            { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
           ],
         },
       ],

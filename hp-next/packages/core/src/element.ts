@@ -10,11 +10,11 @@ import type { PrintData } from './model.js';
 import type { TextMeasurer } from './measure.js';
 
 export type SchemaNode =
-  | { kind: 'group'; title: string; children: SchemaNode[] }
+  | { kind: 'group'; title: string; children: SchemaNode[]; row?: boolean }
   /** Tab 分页（基础/样式/列/高级）；children 为每个 Tab 的内容 */
   | { kind: 'tabs'; children: Array<{ title: string; children: SchemaNode[] }> }
-  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean }
-  | { kind: 'custom'; key: string; label?: string; component: unknown };
+  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean; row?: boolean }
+  | { kind: 'custom'; key: string; label?: string; component: unknown; row?: boolean };
 
 export type Control =
   | { type: 'text'; placeholder?: string; maxLength?: number }

@@ -53,9 +53,9 @@ export const barcodeElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' }, row: true },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
               kind: 'field', key: 'barcodeType', label: '码制',
               control: {
@@ -221,9 +221,9 @@ export const qrcodeElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' } },
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'text' }, row: true },
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
               kind: 'field', key: 'qrcodeType', label: '码制',
               control: {

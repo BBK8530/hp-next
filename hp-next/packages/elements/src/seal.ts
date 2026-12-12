@@ -44,8 +44,8 @@ export const sealElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'text', label: '环形文字', control: { type: 'text', maxLength: 24 } },
-            { kind: 'field', key: 'bottomText', label: '横排文字', control: { type: 'text' } },
+            { kind: 'field', key: 'text', label: '环形文字', control: { type: 'text', maxLength: 24 }, row: true },
+            { kind: 'field', key: 'bottomText', label: '横排文字', control: { type: 'text' }, row: true },
             { kind: 'field', key: 'star', label: '显示五角星', control: { type: 'switch' } },
           ],
         },

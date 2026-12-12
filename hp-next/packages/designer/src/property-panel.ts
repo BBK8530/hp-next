@@ -35,6 +35,63 @@ const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
   'left', 'top', 'width', 'height', 'rotate',
 ]);
 
+/**
+ * 面板按两列栅格排布：简单控件各占一半宽度，下列控件独占一行的整宽。
+ * 判据是控件本身能不能压缩到半个面板宽 —— 多行、长文本、复合输入都不行。
+ */
+const ROW_CONTROL_TYPES: ReadonlySet<string> = new Set([
+  'textarea', 'field-picker', 'code', 'columns-editor', 'column-props',
+  'table', 'seal', 'image', 'html', 'barcode', 'qrcode', 'rect', 'oval', 'hline', 'vline',
+]);
+
+/** 复合自定义控件同样独占一行（分组入口只需说明文字，也按整行处理） */
+const ROW_COMPONENT_KINDS: ReadonlySet<string> = new Set([
+  'coordinate', 'widthHeight', 'dataType', 'optionsGroup',
+]);
+
+/**
+ * 该字段是否独占一行。
+ *
+ * 判据就是「能不能压到半个面板宽」：多行文本、字段选择、代码编辑、复合输入
+ * 放不下一半宽度，统一整行；其余简单控件两列并排。
+ */
+export function isFullRowNode(node: SchemaNode): boolean {
+  if (node.kind === 'group' || node.kind === 'tabs') return true;
+  if (node.row === true) return true;
+  if (node.kind === 'custom') {
+    const kind = (node.component as { kind?: string } | undefined)?.kind ?? '';
+    return ROW_COMPONENT_KINDS.has(kind);
+  }
+  return ROW_CONTROL_TYPES.has(node.control.type);
+}
+
+/**
+ * 通用几何兜底：位置/尺寸是复合控件（两输入框 + 同步锁），旋转与允许拖动是普通字段。
+ * 内置元素在包内 schema 里已声明同 key 的控件，这里只补没声明的元素。
+ */
+const GEOMETRY_NODES: SchemaNode[] = [
+  { kind: 'custom', key: 'coordinate', label: '位置坐标', component: { kind: 'coordinate' } },
+  { kind: 'custom', key: 'widthHeight', label: '宽高大小', component: { kind: 'widthHeight' } },
+];
+const MOTION_NODES: SchemaNode[] = [
+  { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
+  { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
+];
+
+/** 平铺 schema 里的全部 key（含分组、Tab 内），用于判断元素自己声明了哪些字段 */
+function declaredKeys(nodes: SchemaNode[]): Set<string> {
+  const out = new Set<string>();
+  const walk = (list: SchemaNode[]) => {
+    for (const n of list) {
+      if (n.kind === 'field' || n.kind === 'custom') out.add(n.key);
+      else if (n.kind === 'group') walk(n.children);
+      else for (const t of n.children) walk(t.children);
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
 export interface PropertyPanelOptions {
   registry: ElementRegistry;
   stack: CommandStack;
@@ -171,18 +228,6 @@ export class PropertyPanel {
     this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
       <div class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</div>`;
 
-    // 布局字段：所有元素共用，位置/尺寸即可视拖动之外的精确输入。
-    // coordinate/widthHeight 归入「基础」Tab；有 tabs 时并入第一个 Tab。
-    const layoutFields: SchemaNode[] = [
-      { kind: 'field', key: 'left', label: 'X', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-      { kind: 'field', key: 'top', label: 'Y', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-      { kind: 'field', key: 'width', label: '宽', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-      { kind: 'field', key: 'height', label: '高', control: { type: 'number', suffix: 'pt', step: 0.5 } },
-      { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
-      // element.options.draggable：默认 true，false 时禁止拖动该元素
-      { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
-    ];
-
     const schema = applySchemaOverride(
       String(handle.element.printElementType?.type ?? ''),
       def?.schema ?? [],
@@ -221,17 +266,29 @@ export class PropertyPanel {
       this.el.appendChild(bar);
 
       const body = document.createElement('div');
-      body.className = 'hp-designer-tab-body';
-      // 布局字段并入第一个 Tab
+      body.className = 'hp-designer-tab-body hp-designer-grid';
+      // 位置坐标/宽高大小在「基础」Tab 的第一屏，旋转/允许拖动在「高级」Tab；
+      // 内置元素已由包内 schema 声明，这里只给没声明的元素兜底补上。
       const tab = tabsNode.children[active]!;
-      const children = active === 0 ? [...layoutFields, ...tab.children] : tab.children;
+      const declared = declaredKeys(tabsNode.children.flatMap((t) => t.children));
+      const leading: SchemaNode[] = [];
+      if (active === 0 && !declared.has('coordinate')) leading.push(...GEOMETRY_NODES);
+      if (active === tabsNode.children.length - 1 && !declared.has('rotate')) leading.push(...MOTION_NODES);
+      const children = [...leading, ...tab.children];
       for (const node of children) body.appendChild(this.groupNode(node, handle));
       this.el.appendChild(body);
     } else {
-      this.el.appendChild(this.groupNode({ kind: 'group', title: '位置与尺寸', children: layoutFields }, handle));
+      // 非 Tab 结构的扩展元素：几何控件仍按同一套复合控件呈现
+      const grid = document.createElement('div');
+      grid.className = 'hp-designer-grid';
+      grid.appendChild(this.groupNode(
+        { kind: 'group', title: '位置与尺寸', children: [...GEOMETRY_NODES, ...MOTION_NODES] },
+        handle,
+      ));
       for (const node of schema) {
-        this.el.appendChild(this.groupNode(node, handle));
+        grid.appendChild(this.groupNode(node, handle));
       }
+      this.el.appendChild(grid);
     }
 
     const del = document.createElement('button');
@@ -266,7 +323,7 @@ export class PropertyPanel {
       return v === undefined || v === null ? String(fallback) : String(v);
     };
     const numRow = (key: string, label: string, value: string, suffix: string, watermark = false) =>
-      `<div class="hp-designer-field"><label>${label}</label><input type="number" step="0.5" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div>`;
+      `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-num"><input type="number" step="0.5" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div></div>`;
     const textRow = (key: string, label: string, value: string, watermark = false) =>
       `<div class="hp-designer-field"><label>${label}</label><input type="text" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}></div>`;
     const boolRow = (key: string, label: string, value: string, watermark = false) =>
@@ -411,7 +468,7 @@ export class PropertyPanel {
     }
 
     const row = document.createElement('div');
-    row.className = 'hp-designer-field';
+    row.className = this.rowClassOf(node);
     if (node.label) {
       // label 为空（如表格「列」Tab 的列属性面板）时不生成 label，
       // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
@@ -424,19 +481,27 @@ export class PropertyPanel {
   }
 
   /**
+   * 字段行的 class：整行控件加 `is-row`，其余按两列栅格各占一半。
+   * 元素也可以在自己的 schema 里用 `row: true` 显式要求整行。
+   */
+  private rowClassOf(node: SchemaNode): string {
+    return isFullRowNode(node) ? 'hp-designer-field is-row' : 'hp-designer-field';
+  }
+
+  /**
    * custom 节点按 component.kind 分发到具体编辑控件。
    * coordinate / widthHeight / transform 写回基础布局字段，dataType 写回结构化值，
    * optionsGroup 只标注分组入口 —— 对应字段仍由各自的 field 控件编辑。
    */
   private customNodeOf(node: Extract<SchemaNode, { kind: 'custom' }>, handle: ElementHandle): HTMLElement {
     const kind = (node.component as { kind?: string } | undefined)?.kind ?? '';
-    if (kind === 'coordinate') return this.xyControl(node, handle, ['left', 'top'], ['X', 'Y']);
-    if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高']);
+    if (kind === 'coordinate') return this.xyControl(node, handle, ['left', 'top'], ['X位置(左)', 'Y位置(上)'], 'coordinateSync');
+    if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高'], 'widthHeightSync');
     if (kind === 'transform') return this.transformControl(node, handle);
     if (kind === 'dataType') return this.dataTypeControl(node, handle);
 
     const box = document.createElement('div');
-    box.className = 'hp-designer-field';
+    box.className = this.rowClassOf(node);
     if (node.label) {
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
@@ -449,15 +514,16 @@ export class PropertyPanel {
     return box;
   }
 
-  /** 位置/宽高复合控件：两个输入框分别写回对应的基础字段 */
+  /** 位置/宽高复合控件：两个输入框分别写回对应的基础字段，中间锁按钮控制两值同步 */
   private xyControl(
     node: Extract<SchemaNode, { kind: 'custom' }>,
     handle: ElementHandle,
     keys: [string, string],
     labels: [string, string],
+    syncKey: string,
   ): HTMLElement {
     const row = document.createElement('div');
-    row.className = 'hp-designer-field';
+    row.className = this.rowClassOf(node);
     const lab = document.createElement('label');
     lab.textContent = node.label ?? '';
     row.appendChild(lab);
@@ -465,6 +531,24 @@ export class PropertyPanel {
     const wrap = document.createElement('div');
     wrap.className = 'hp-designer-num';
     const bag = handle.element.options as Record<string, unknown>;
+    const inputs: HTMLInputElement[] = [];
+    let synced = bag[syncKey] === true;
+
+    const lock = document.createElement('button');
+    lock.type = 'button';
+    lock.className = 'hp-designer-sync-lock';
+    const paintLock = () => {
+      lock.textContent = synced ? '🔗' : '🔓';
+      lock.title = synced ? '同步' : '不同步';
+    };
+    paintLock();
+    lock.addEventListener('click', () => {
+      synced = !synced;
+      paintLock();
+      this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, syncKey, bag[syncKey], synced, 'options'));
+      bag[syncKey] = synced;
+    });
+
     keys.forEach((key, i) => {
       const input = document.createElement('input');
       input.type = 'number';
@@ -478,8 +562,19 @@ export class PropertyPanel {
         if (input.value === '' || !Number.isFinite(n)) return;
         this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, key, bag[key], n, 'options'));
         bag[key] = n;
+        if (synced) {
+          const other = inputs[1 - i]!;
+          const otherKey = keys[1 - i];
+          if (other.value !== input.value) {
+            other.value = input.value;
+            this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, otherKey, bag[otherKey], n, 'options'));
+            bag[otherKey] = n;
+          }
+        }
       });
+      inputs.push(input);
       wrap.appendChild(input);
+      if (i === 0) wrap.appendChild(lock);
     });
     row.appendChild(wrap);
     return row;
@@ -491,7 +586,7 @@ export class PropertyPanel {
     handle: ElementHandle,
   ): HTMLElement {
     const row = document.createElement('div');
-    row.className = 'hp-designer-field';
+    row.className = this.rowClassOf(node);
     const lab = document.createElement('label');
     lab.textContent = node.label ?? '';
     row.appendChild(lab);
@@ -518,7 +613,7 @@ export class PropertyPanel {
     handle: ElementHandle,
   ): HTMLElement {
     const row = document.createElement('div');
-    row.className = 'hp-designer-field';
+    row.className = this.rowClassOf(node);
     const lab = document.createElement('label');
     lab.textContent = node.label ?? '';
     row.appendChild(lab);
@@ -1209,22 +1304,33 @@ export const PROPS_CSS = `
 .hp-designer-field-group { border-top: 1px solid #eef0f2; padding: 8px 0; }
 .hp-designer-field-group-title { color: #6b7280; font-weight: 600; margin-bottom: 6px; }
 .hp-designer-field-group-title.hp-designer-foldable { cursor: pointer; user-select: none; }
-.hp-designer-font-wrap { flex: 1; display: flex; min-width: 0; }
-.hp-designer-src-wrap { flex: 1; display: flex; gap: 4px; min-width: 0; }
+.hp-designer-font-wrap { width: 100%; display: flex; min-width: 0; }
+.hp-designer-font-wrap input { flex: 1; min-width: 0; }
+.hp-designer-src-wrap { width: 100%; display: flex; gap: 4px; min-width: 0; }
 .hp-designer-src-wrap input { flex: 1; min-width: 0; }
 .hp-designer-pick { padding: 3px 6px; font: inherit; border: 1px solid #d7dce3; border-radius: 4px; background: #fafbfc; cursor: pointer; white-space: nowrap; }
-.hp-designer-field { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-.hp-designer-field > label { flex: 0 0 62px; color: #4b5563; }
+/* 字段行：标签在上、控件在下并占满整行 */
+.hp-designer-field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; margin: 0 0 9px; }
+.hp-designer-field > label { color: #4b5563; }
 .hp-designer-field input[type=text], .hp-designer-field input[type=number], .hp-designer-field select,
-.hp-designer-field textarea { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #d7dce3; border-radius: 4px; font: inherit; }
+.hp-designer-field textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d7dce3;
+  border-radius: 3px; font: inherit; }
 .hp-designer-field textarea { resize: vertical; }
-.hp-designer-field textarea.hp-designer-textarea { min-height: 52px; line-height: 1.5; }
-.hp-designer-field:has(textarea.hp-designer-textarea) { align-items: flex-start; }
-.hp-designer-field:has(textarea.hp-designer-textarea) > label { padding-top: 5px; }
+.hp-designer-field textarea.hp-designer-textarea { min-height: 54px; line-height: 1.5; }
+/* 两列栅格：简单控件各占一半，复合/多行控件整行 */
+.hp-designer-grid { display: flex; flex-wrap: wrap; align-items: flex-start; margin: 0 -4px; }
+.hp-designer-grid > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
+.hp-designer-grid > .hp-designer-field.is-row { width: 100%; }
+.hp-designer-grid > .hp-designer-field-group { width: 100%; padding-left: 4px; padding-right: 4px; box-sizing: border-box; }
+.hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body { display: flex; flex-wrap: wrap; align-items: flex-start; margin: 0 -4px; }
+.hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
+.hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field.is-row { width: 100%; }
 .hp-designer-field input.is-error, .hp-designer-field textarea.is-error { border-color: #e5484d; }
-.hp-designer-num { flex: 1; display: flex; align-items: center; gap: 4px; }
+.hp-designer-num { width: 100%; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
 .hp-designer-num span { color: #9aa4b2; }
+.hp-designer-sync-lock { flex: 0 0 auto; width: 20px; padding: 2px 0; border: none; background: none;
+  cursor: pointer; font-size: 12px; line-height: 1; text-align: center; }
 .hp-designer-code { font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 11px !important; }
 .hp-designer-code-tip { color: #9aa4b2; font-size: 11px; }
 .hp-designer-switch input { width: 16px; height: 16px; }
@@ -1254,5 +1360,6 @@ export const PROPS_CSS = `
 .hp-designer-col-props { flex: 1; min-width: 0; margin: 6px 0; }
 .hp-designer-col-props-head { font-weight: 600; color: #1f6feb; margin-bottom: 8px; padding: 4px 6px; background: #e8f0fe; border-radius: 4px; }
 /* 列属性 label 按内容自适应宽度（含 6 字 label 如「二维码容错率」），nowrap 避免换行导致控件右移、左侧留白 */
+.hp-designer-col-props .hp-designer-field { flex-direction: row; align-items: center; gap: 8px; }
 .hp-designer-col-props .hp-designer-field > label { flex: 0 0 auto; white-space: nowrap; min-width: 72px; }
 `;

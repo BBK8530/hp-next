@@ -20,7 +20,7 @@ export const imageElement = defineElement({
           title: '基础',
           children: [
             { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
-            { kind: 'field', key: 'src', label: '图片地址', control: { type: 'text', placeholder: 'https:// 或 base64' } },
+            { kind: 'field', key: 'src', label: '图片地址', control: { type: 'text', placeholder: 'https:// 或 base64' }, row: true },
             { kind: 'field', key: 'fit', label: '填充方式', control: { type: 'select', options: fitOptions } },
             {
               kind: 'field', key: 'showInPage', label: '显示规则',

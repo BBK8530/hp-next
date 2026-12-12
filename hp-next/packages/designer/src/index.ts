@@ -62,7 +62,7 @@ export {
   SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
-export { insertTableColumn, deleteTableColumn, countLeafColumns } from './property-panel.js';
+export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode } from './property-panel.js';
 export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';

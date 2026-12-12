@@ -30,6 +30,7 @@ export const pageNumberElement = defineElement({
               key: 'format',
               label: '格式',
               control: { type: 'text', placeholder: '第 {{pageNumber}} 页 / 共 {{totalPages}} 页' },
+              row: true,
             },
           ],
         },

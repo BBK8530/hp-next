@@ -32,6 +32,14 @@ const dataType: SchemaNode = {
   kind: 'custom', key: 'dataType', label: '数据类型', component: { kind: 'dataType' },
 };
 
+/** 旋转 / 允许拖动：所有元素都放在「高级」Tab 末尾（元素自己已声明时不重复注入） */
+const rotate: SchemaNode = {
+  kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 },
+};
+const draggable: SchemaNode = {
+  kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true },
+};
+
 /** 通用外壳：core 的 boxStyleOf 已对所有元素渲染，这里补上控制面板入口 */
 const wrapperFields: SchemaNode[] = [
   { kind: 'field', key: 'borderLeft', label: '左边框', control: { type: 'select', options: textBorderOptions } },
@@ -80,12 +88,16 @@ interface Compat {
   border?: SchemaNode[];
 }
 
-const COMMON: Compat = { basic: [coordinate, widthHeight], style: [transform] };
+const COMMON: Compat = {
+  basic: [coordinate, widthHeight],
+  style: [transform],
+  advanced: [rotate, draggable],
+};
 
 const BY_TYPE: Record<string, Compat> = {
   text: { ...COMMON, style: [transform, dataType], border: [optionsGroup] },
-  longText: { ...COMMON, advanced: [axis], border: [optionsGroup, ...wrapperFields] },
-  table: { ...COMMON, advanced: [axis] },
+  longText: { ...COMMON, advanced: [axis, rotate, draggable], border: [optionsGroup, ...wrapperFields] },
+  table: { ...COMMON, advanced: [axis, rotate, draggable] },
   image: COMMON,
   barcode: { ...COMMON, style: [transform, textVerticalAlign] },
   qrcode: { ...COMMON, style: [transform, textVerticalAlign] },
@@ -94,6 +106,9 @@ const BY_TYPE: Record<string, Compat> = {
   rect: COMMON,
   oval: COMMON,
   html: COMMON,
+  // 这两个元素没有「高级」Tab，由下面按需新建，保证面板结构与其它元素一致
+  pageNumber: { basic: [coordinate, widthHeight], advanced: [rotate, draggable] },
+  seal: { basic: [coordinate, widthHeight], advanced: [rotate, draggable] },
 };
 
 const keyOf = (n: SchemaNode): string => (n.kind === 'field' || n.kind === 'custom' ? n.key : '');
@@ -113,6 +128,24 @@ function existingKeys(tab: Tab): Set<string> {
 }
 
 /**
+ * 基础 Tab 的排布：数据字段在前，几何控件紧随其后，其余开关置后。
+ * 这组 key 就是「数据字段」——用来定位几何控件的插入点。
+ */
+const LEADING_DATA_KEYS = new Set([
+  'title', 'field', 'testData', 'src', 'format', 'text', 'bottomText',
+]);
+
+/** 插到开头那段数据字段之后；一个都没有时放到最前面 */
+function insertAfterData(tab: Tab, nodes: SchemaNode[]): void {
+  const list = tab.children;
+  let at = 0;
+  list.forEach((n, i) => {
+    if (LEADING_DATA_KEYS.has(keyOf(n))) at = i + 1;
+  });
+  list.splice(at, 0, ...nodes);
+}
+
+/**
  * 给元素 schema 注入兼容属性，返回新数组（不改入参）。
  * 只有 tabs 结构的 schema 参与；非 tabs 的扩展元素保持原样。
  */
@@ -123,24 +156,33 @@ export function compatSchema(type: string, schema: SchemaNode[]): SchemaNode[] {
     if (node.kind !== 'tabs') return node;
 
     const find = (title: string) => node.children.find((t) => t.title === title);
-    const add = (title: string, nodes: SchemaNode[] | undefined) => {
+    const missingOf = (tab: Tab, nodes: SchemaNode[]) => {
+      const have = existingKeys(tab);
+      return nodes.filter((n) => !have.has(keyOf(n)));
+    };
+    /** 目标 Tab 不存在时按需新建（只用于「高级」） */
+    const add = (title: string, nodes: SchemaNode[] | undefined, create = false) => {
       if (!nodes || !nodes.length) return;
       const tab = find(title);
-      if (!tab) return;
-      const have = existingKeys(tab);
-      const missing = nodes.filter((n) => !have.has(keyOf(n)));
-      if (missing.length) tab.children.push(...missing);
+      if (tab) {
+        const missing = missingOf(tab, nodes);
+        if (!missing.length) return;
+        if (title === '基础') insertAfterData(tab, missing);
+        else tab.children.push(...missing);
+        return;
+      }
+      if (!create) return;
+      node.children.push({ title, children: nodes });
     };
 
     add('基础', compat.basic);
     add('样式', compat.style);
-    add('高级', compat.advanced);
+    add('高级', compat.advanced, true);
 
     if (compat.border?.length) {
       const tab = find('边框');
       if (tab) {
-        const have = existingKeys(tab);
-        tab.children.push(...compat.border.filter((n) => !have.has(keyOf(n))));
+        tab.children.push(...missingOf(tab, compat.border));
       } else {
         const have = new Set(node.children.flatMap((t) => [...existingKeys(t)]));
         const missing = compat.border.filter((n) => !have.has(keyOf(n)));
