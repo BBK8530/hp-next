@@ -71,12 +71,12 @@
     <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。参照列后的「一致 / 不一致」表示本工程面板标签是否与参照面板文案相同（参照用动态标签时，命中任一候选即算一致）。勾选状态自动保存在本机浏览器。</p>
   </header>
   <div class="meta">
-    <div>对照属性<b>293</b></div>
-    <div>两边都有<b>245</b></div>
+    <div>对照属性<b>316</b></div>
+    <div>两边都有<b>268</b></div>
     <div>仅本工程<b>48</b></div>
     <div>仅参照<b>0</b></div>
     <div>中文名不一致<b>0</b></div>
-    <div>本工程元素<b>13</b></div>
+    <div>本工程元素<b>14</b></div>
   </div>
   <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 48 项」是本工程扩展属性。</div>
   <section class="legend">
@@ -96,7 +96,7 @@
     <button id="reset">清除勾选</button>
     <span class="progress" id="progress"></span>
   </div>
-  <nav class="toc"><a href="#g-text">文本</a><a href="#g-longText">长文本</a><a href="#g-table">表格</a><a href="#g-image">图片</a><a href="#g-barcode">条形码</a><a href="#g-qrcode">二维码</a><a href="#g-hline">横线</a><a href="#g-vline">竖线</a><a href="#g-rect">矩形</a><a href="#g-oval">椭圆</a><a href="#g-html">HTML</a><a href="#g-seal">电子印章</a><a href="#g-pageNumber">页码</a><a href="#aux">参照侧配置</a></nav>
+  <nav class="toc"><a href="#g-text">文本</a><a href="#g-longText">长文本</a><a href="#g-table">表格</a><a href="#g-tableColumn">表格列</a><a href="#g-image">图片</a><a href="#g-barcode">条形码</a><a href="#g-qrcode">二维码</a><a href="#g-hline">横线</a><a href="#g-vline">竖线</a><a href="#g-rect">矩形</a><a href="#g-oval">椭圆</a><a href="#g-html">HTML</a><a href="#g-seal">电子印章</a><a href="#g-pageNumber">页码</a><a href="#aux">参照侧配置</a></nav>
   <main id="main"><section class="grp" id="g-text">
     <div class="grp-head">
       <h2>文本 <code>text</code></h2>
@@ -917,6 +917,154 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::draggable::ours-only"><span>已核对</span></label></td>
+  </tr></tbody>
+    </table>
+  </section><section class="grp" id="g-tableColumn">
+    <div class="grp-head">
+      <h2>表格列 <code>tableColumn</code></h2>
+      <div class="grp-stat"><span class="pill both">两边都有 23</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+    </div>
+    <p class="note">表格列属性面板（点画布表头后出现），不属于独立元素</p>
+    <table>
+      <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="title 标题 标题 ">
+    <td class="c-key"><code>title</code></td>
+    <td class="c-ours">标题</td>
+    <td class="c-ref">标题 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::title::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="align 单元格左右对齐 单元格左右对齐 ">
+    <td class="c-key"><code>align</code></td>
+    <td class="c-ours">单元格左右对齐</td>
+    <td class="c-ref">单元格左右对齐 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::align::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="halign 表格头单元格左右对齐 表格头单元格左右对齐 ">
+    <td class="c-key"><code>halign</code></td>
+    <td class="c-ours">表格头单元格左右对齐</td>
+    <td class="c-ref">表格头单元格左右对齐 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::halign::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="valign 单元格上下对齐 单元格上下对齐 ">
+    <td class="c-key"><code>vAlign</code></td>
+    <td class="c-ours">单元格上下对齐</td>
+    <td class="c-ref">单元格上下对齐 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::vAlign::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tabletexttype 字段类型 字段类型 ">
+    <td class="c-key"><code>tableTextType</code></td>
+    <td class="c-ours">字段类型</td>
+    <td class="c-ref">字段类型 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableTextType::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablebarcodemode 条形码格式 条形码格式 ">
+    <td class="c-key"><code>tableBarcodeMode</code></td>
+    <td class="c-ours">条形码格式</td>
+    <td class="c-ref">条形码格式 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableBarcodeMode::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableqrcodelevel 二维码容错率 二维码容错率 ">
+    <td class="c-key"><code>tableQRCodeLevel</code></td>
+    <td class="c-ours">二维码容错率</td>
+    <td class="c-ref">二维码容错率 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableQRCodeLevel::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablecolumnheight 单元格高度 单元格高度 ">
+    <td class="c-key"><code>tableColumnHeight</code></td>
+    <td class="c-ours">单元格高度</td>
+    <td class="c-ref">单元格高度 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableColumnHeight::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showcodetitle 显示码值 显示码值 ">
+    <td class="c-key"><code>showCodeTitle</code></td>
+    <td class="c-ours">显示码值</td>
+    <td class="c-ref">显示码值 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::showCodeTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="paddingleft 左内边距 左内边距 ">
+    <td class="c-key"><code>paddingLeft</code></td>
+    <td class="c-ours">左内边距</td>
+    <td class="c-ref">左内边距 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::paddingLeft::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="paddingright 右内边距 右内边距 ">
+    <td class="c-key"><code>paddingRight</code></td>
+    <td class="c-ours">右内边距</td>
+    <td class="c-ref">右内边距 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::paddingRight::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummarytitle 底部聚合标题 底部聚合标题 ">
+    <td class="c-key"><code>tableSummaryTitle</code></td>
+    <td class="c-ours">底部聚合标题</td>
+    <td class="c-ref">底部聚合标题 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummarytext 底部聚合文本 底部聚合文本 ">
+    <td class="c-key"><code>tableSummaryText</code></td>
+    <td class="c-ours">底部聚合文本</td>
+    <td class="c-ref">底部聚合文本 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryText::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummarycolspan 底部聚合合并列数 底部聚合合并列数 ">
+    <td class="c-key"><code>tableSummaryColspan</code></td>
+    <td class="c-ours">底部聚合合并列数</td>
+    <td class="c-ref">底部聚合合并列数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryColspan::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummary 底部聚合类型 底部聚合类型 ">
+    <td class="c-key"><code>tableSummary</code></td>
+    <td class="c-ours">底部聚合类型</td>
+    <td class="c-ref">底部聚合类型 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummary::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummaryalign 底部聚合类型左右对齐 底部聚合类型左右对齐 ">
+    <td class="c-key"><code>tableSummaryAlign</code></td>
+    <td class="c-ours">底部聚合类型左右对齐</td>
+    <td class="c-ref">底部聚合类型左右对齐 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryAlign::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummarynumformat 底部聚合小数 底部聚合小数 ">
+    <td class="c-key"><code>tableSummaryNumFormat</code></td>
+    <td class="c-ours">底部聚合小数</td>
+    <td class="c-ref">底部聚合小数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryNumFormat::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablesummaryformatter 底部聚合格式化函数 底部聚合格式化函数 ">
+    <td class="c-key"><code>tableSummaryFormatter</code></td>
+    <td class="c-ours">底部聚合格式化函数</td>
+    <td class="c-ref">底部聚合格式化函数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::tableSummaryFormatter::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="uppercase 转大小写 转大小写 ">
+    <td class="c-key"><code>upperCase</code></td>
+    <td class="c-ours">转大小写</td>
+    <td class="c-ref">转大小写 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::upperCase::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="renderformatter 单元格渲染函数 单元格渲染函数 ">
+    <td class="c-key"><code>renderFormatter</code></td>
+    <td class="c-ours">单元格渲染函数</td>
+    <td class="c-ref">单元格渲染函数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::renderFormatter::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter2 单元格格式化函数 单元格格式化函数 ">
+    <td class="c-key"><code>formatter2</code></td>
+    <td class="c-ours">单元格格式化函数</td>
+    <td class="c-ref">单元格格式化函数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::formatter2::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler2 单元格样式函数 单元格样式函数 ">
+    <td class="c-key"><code>styler2</code></td>
+    <td class="c-ours">单元格样式函数</td>
+    <td class="c-ref">单元格样式函数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::styler2::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="stylerheader 表格头样式函数 表格头样式函数 ">
+    <td class="c-key"><code>stylerHeader</code></td>
+    <td class="c-ours">表格头样式函数</td>
+    <td class="c-ref">表格头样式函数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">列</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="tableColumn::stylerHeader::both"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-image">
@@ -1990,10 +2138,6 @@
     <div class="grp-head"><h2>纸张 <code>panel</code></h2><span class="tag-aux">非元素 · 参照侧配置</span></div>
     <table><thead><tr><th>属性 key</th><th>参照库中文名</th></tr></thead>
     <tbody><tr data-search="panelpaperrule 打印规则"><td class="c-key"><code>panelPaperRule</code></td><td class="c-ref">打印规则</td></tr><tr data-search="panelpagerule 分页规则"><td class="c-key"><code>panelPageRule</code></td><td class="c-ref">分页规则</td></tr><tr data-search="firstpaperfooter 首页页尾"><td class="c-key"><code>firstPaperFooter</code></td><td class="c-ref">首页页尾</td></tr><tr data-search="evenpaperfooter 偶数页页尾"><td class="c-key"><code>evenPaperFooter</code></td><td class="c-ref">偶数页页尾</td></tr><tr data-search="oddpaperfooter 奇数页页尾"><td class="c-key"><code>oddPaperFooter</code></td><td class="c-ref">奇数页页尾</td></tr><tr data-search="lastpaperfooter 尾页页尾"><td class="c-key"><code>lastPaperFooter</code></td><td class="c-ref">尾页页尾</td></tr><tr data-search="leftoffset 左偏移"><td class="c-key"><code>leftOffset</code></td><td class="c-ref">左偏移</td></tr><tr data-search="topoffset 顶部偏移"><td class="c-key"><code>topOffset</code></td><td class="c-ref">顶部偏移</td></tr><tr data-search="fontfamily 字体"><td class="c-key"><code>fontFamily</code></td><td class="c-ref">字体</td></tr><tr data-search="orient 纸张方向(仅自定义纸质有效)"><td class="c-key"><code>orient</code></td><td class="c-ref">纸张方向(仅自定义纸质有效)</td></tr><tr data-search="papernumberdisabled 显示页码"><td class="c-key"><code>paperNumberDisabled</code></td><td class="c-ref">显示页码</td></tr><tr data-search="papernumbercontinue 页码续排"><td class="c-key"><code>paperNumberContinue</code></td><td class="c-ref">页码续排</td></tr><tr data-search="papernumberformat 页码格式"><td class="c-key"><code>paperNumberFormat</code></td><td class="c-ref">页码格式</td></tr><tr data-search="watermarkoptions 水印功能"><td class="c-key"><code>watermarkOptions</code></td><td class="c-ref">水印功能</td></tr><tr data-search="panellayoutoptions 面板排列"><td class="c-key"><code>panelLayoutOptions</code></td><td class="c-ref">面板排列</td></tr></tbody></table>
-  </section><section class="grp aux" id="g-tableColumn">
-    <div class="grp-head"><h2>表格列 <code>tableColumn</code></h2><span class="tag-aux">非元素 · 参照侧配置</span></div>
-    <table><thead><tr><th>属性 key</th><th>参照库中文名</th></tr></thead>
-    <tbody><tr data-search="title 标题"><td class="c-key"><code>title</code></td><td class="c-ref">标题</td></tr><tr data-search="align 单元格左右对齐"><td class="c-key"><code>align</code></td><td class="c-ref">单元格左右对齐</td></tr><tr data-search="halign 表格头单元格左右对齐"><td class="c-key"><code>halign</code></td><td class="c-ref">表格头单元格左右对齐</td></tr><tr data-search="valign 单元格上下对齐"><td class="c-key"><code>vAlign</code></td><td class="c-ref">单元格上下对齐</td></tr><tr data-search="tabletexttype 字段类型"><td class="c-key"><code>tableTextType</code></td><td class="c-ref">字段类型</td></tr><tr data-search="tablebarcodemode 条形码格式"><td class="c-key"><code>tableBarcodeMode</code></td><td class="c-ref">条形码格式</td></tr><tr data-search="tableqrcodelevel 二维码容错率"><td class="c-key"><code>tableQRCodeLevel</code></td><td class="c-ref">二维码容错率</td></tr><tr data-search="tablecolumnheight 单元格高度"><td class="c-key"><code>tableColumnHeight</code></td><td class="c-ref">单元格高度</td></tr><tr data-search="showcodetitle 显示码值"><td class="c-key"><code>showCodeTitle</code></td><td class="c-ref">显示码值</td></tr><tr data-search="paddingleft 左内边距"><td class="c-key"><code>paddingLeft</code></td><td class="c-ref">左内边距</td></tr><tr data-search="paddingright 右内边距"><td class="c-key"><code>paddingRight</code></td><td class="c-ref">右内边距</td></tr><tr data-search="tablesummarytitle 底部聚合标题"><td class="c-key"><code>tableSummaryTitle</code></td><td class="c-ref">底部聚合标题</td></tr><tr data-search="tablesummarytext 底部聚合文本"><td class="c-key"><code>tableSummaryText</code></td><td class="c-ref">底部聚合文本</td></tr><tr data-search="tablesummarycolspan 底部聚合合并列数"><td class="c-key"><code>tableSummaryColspan</code></td><td class="c-ref">底部聚合合并列数</td></tr><tr data-search="tablesummary 底部聚合类型"><td class="c-key"><code>tableSummary</code></td><td class="c-ref">底部聚合类型</td></tr><tr data-search="tablesummaryalign 底部聚合类型左右对齐"><td class="c-key"><code>tableSummaryAlign</code></td><td class="c-ref">底部聚合类型左右对齐</td></tr><tr data-search="tablesummarynumformat 底部聚合小数"><td class="c-key"><code>tableSummaryNumFormat</code></td><td class="c-ref">底部聚合小数</td></tr><tr data-search="tablesummaryformatter 底部聚合格式化函数"><td class="c-key"><code>tableSummaryFormatter</code></td><td class="c-ref">底部聚合格式化函数</td></tr><tr data-search="uppercase 转大小写"><td class="c-key"><code>upperCase</code></td><td class="c-ref">转大小写</td></tr><tr data-search="renderformatter 单元格渲染函数"><td class="c-key"><code>renderFormatter</code></td><td class="c-ref">单元格渲染函数</td></tr><tr data-search="formatter2 单元格格式化函数"><td class="c-key"><code>formatter2</code></td><td class="c-ref">单元格格式化函数</td></tr><tr data-search="styler2 单元格样式函数"><td class="c-key"><code>styler2</code></td><td class="c-ref">单元格样式函数</td></tr><tr data-search="stylerheader 表格头样式函数"><td class="c-key"><code>stylerHeader</code></td><td class="c-ref">表格头样式函数</td></tr></tbody></table>
   </section></div>
   <footer>
     数据来源：本工程 <code>.tmp/props/catalog.json</code>（由 <code>props:catalog</code> 生成）；参照实现 <code>hiprint.config.js</code> 的 supportOptions 与 <code>hiprint.bundle.js</code> 的 option item 标签。<br>

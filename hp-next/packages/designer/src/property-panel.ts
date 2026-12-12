@@ -1105,13 +1105,17 @@ export class PropertyPanel {
     head.textContent = `${String(col.title ?? col.field ?? `列${idx + 1}`)} - 列属性`;
     wrap.appendChild(head);
 
+    // 与元素面板同一套排布：标签在上、控件在下，两列栅格，多行/复合控件整行
+    const grid = document.createElement('div');
+    grid.className = 'hp-designer-grid';
+
     for (const node of COLUMN_PROPS_SCHEMA) {
       if (node.kind !== 'field') continue;
       // 条件字段（条码/二维码专有项）按列当前值判定
       if (node.when && !node.when(col)) continue;
 
       const row = document.createElement('div');
-      row.className = 'hp-designer-field';
+      row.className = this.rowClassOf(node);
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
       row.appendChild(lab);
@@ -1132,8 +1136,9 @@ export class PropertyPanel {
       };
 
       row.appendChild(this.columnControlOf(node.control, col[node.key], commit));
-      wrap.appendChild(row);
+      grid.appendChild(row);
     }
+    wrap.appendChild(grid);
     return wrap;
   }
 
@@ -1147,6 +1152,15 @@ export class PropertyPanel {
         input.value = value === undefined || value === null ? '' : String(value);
         input.addEventListener('change', () => commit(input.value));
         return input;
+      }
+      case 'textarea': {
+        const ta = document.createElement('textarea');
+        ta.className = 'hp-designer-textarea';
+        ta.rows = 3;
+        if ('placeholder' in control && control.placeholder) ta.placeholder = control.placeholder;
+        ta.value = value === undefined || value === null ? '' : String(value);
+        ta.addEventListener('change', () => commit(ta.value));
+        return ta;
       }
       case 'number': {
         const input = document.createElement('input');
@@ -1359,7 +1373,8 @@ export const PROPS_CSS = `
 /* 列属性 */
 .hp-designer-col-props { flex: 1; min-width: 0; margin: 6px 0; }
 .hp-designer-col-props-head { font-weight: 600; color: #1f6feb; margin-bottom: 8px; padding: 4px 6px; background: #e8f0fe; border-radius: 4px; }
-/* 列属性 label 按内容自适应宽度（含 6 字 label 如「二维码容错率」），nowrap 避免换行导致控件右移、左侧留白 */
-.hp-designer-col-props .hp-designer-field { flex-direction: row; align-items: center; gap: 8px; }
-.hp-designer-col-props .hp-designer-field > label { flex: 0 0 auto; white-space: nowrap; min-width: 72px; }
+/* 列面板标签较长（10 字会在半列折两行）：同一行的两个字段等高、标签顶部对齐、控件底部对齐，
+   避免折行那一侧的控件被推下去 */
+.hp-designer-col-props .hp-designer-grid { align-items: stretch; }
+.hp-designer-col-props .hp-designer-field { justify-content: space-between; }
 `;

@@ -14,6 +14,7 @@ import {
   barcodeElement, qrcodeElement, imageElement, lineElement, vlineElement,
   rectElement, ovalElement, htmlElement,
 } from '@hp/elements';
+import { COLUMN_PROPS_SCHEMA } from '@hp/designer';
 import type { Control, ElementDefinition, SchemaNode } from '@hp/core';
 
 const DEFS: ElementDefinition[] = [
@@ -62,6 +63,23 @@ for (const d of DEFS) {
   meta.push({ type: d.type, name: d.name, group: d.group, defaultSize: d.defaultSize, defaultOptions: d.defaultOptions ?? {} });
 }
 
+// 表格列属性面板：不是独立元素，但同样由 schema 驱动，按 tableColumn 收录，
+// 与参照的 `tableColumn.supportOptions` 逐项对照。
+// 只进 props，不进 elements / byKey —— 它不是可用元素，也不参与元素级审计。
+const columnProps: PropEntry[] = [];
+for (const n of COLUMN_PROPS_SCHEMA) {
+  if (n.kind !== 'field') continue;
+  columnProps.push({
+    type: 'tableColumn',
+    key: n.key,
+    label: n.label,
+    control: n.control,
+    tab: '列',
+    when: n.when?.toString(),
+    def: undefined,
+  });
+}
+
 const byKey = new Map<string, { control: string; types: string[]; tabs: string[]; labels: string[]; conditional: boolean }>();
 for (const p of all) {
   const ctlType = (p.control as { type: string }).type;
@@ -75,9 +93,10 @@ for (const p of all) {
 
 const dir = path.resolve(import.meta.dirname, '../../.tmp/props');
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, 'catalog.json'), JSON.stringify({ props: all, byKey: [...byKey], elements: meta }, null, 1));
+const props = [...all, ...columnProps];
+fs.writeFileSync(path.join(dir, 'catalog.json'), JSON.stringify({ props, byKey: [...byKey], elements: meta }, null, 1));
 
 const byType = new Map<string, number>();
-for (const p of all) byType.set(p.type, (byType.get(p.type) ?? 0) + 1);
-console.log(`元素 ${DEFS.length} 个，schema 项 ${all.length} 条，唯一 key ${byKey.size} 个`);
+for (const p of props) byType.set(p.type, (byType.get(p.type) ?? 0) + 1);
+console.log(`元素 ${DEFS.length} 个，schema 项 ${all.length} 条，列属性 ${columnProps.length} 条，唯一 key ${byKey.size} 个`);
 console.log('每元素属性数：' + [...byType].map(([t, c]) => `${t}=${c}`).join(' '));

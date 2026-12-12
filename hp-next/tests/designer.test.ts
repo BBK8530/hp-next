@@ -1001,6 +1001,48 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
       expect(keys).toContain(k);
     }
   });
+
+  it('列属性面板顺序与文案对齐参照 tableColumn', () => {
+    // 参照 hiprint.config.js 的 tableColumn.supportOptions 顺序，后面是 bundle 里的面板文案
+    const expected: Array<[string, string]> = [
+      ['title', '标题'],
+      ['align', '单元格左右对齐'],
+      ['halign', '表格头单元格左右对齐'],
+      ['vAlign', '单元格上下对齐'],
+      ['tableTextType', '字段类型'],
+      ['tableBarcodeMode', '条形码格式'],
+      ['tableQRCodeLevel', '二维码容错率'],
+      ['tableColumnHeight', '单元格高度'],
+      ['showCodeTitle', '显示码值'],
+      ['paddingLeft', '左内边距'],
+      ['paddingRight', '右内边距'],
+      ['tableSummaryTitle', '底部聚合标题'],
+      ['tableSummaryText', '底部聚合文本'],
+      ['tableSummaryColspan', '底部聚合合并列数'],
+      ['tableSummary', '底部聚合类型'],
+      ['tableSummaryAlign', '底部聚合类型左右对齐'],
+      ['tableSummaryNumFormat', '底部聚合小数'],
+      ['tableSummaryFormatter', '底部聚合格式化函数'],
+      ['upperCase', '转大小写'],
+      ['renderFormatter', '单元格渲染函数'],
+      ['formatter2', '单元格格式化函数'],
+      ['styler2', '单元格样式函数'],
+      ['stylerHeader', '表格头样式函数'],
+    ];
+    const actual = COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n.label]);
+    expect(actual).toEqual(expected);
+  });
+
+  it('列属性面板与元素面板同一套整行规则', () => {
+    const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
+    // 列名用多行文本，四个函数项用代码编辑：都压不到半列宽
+    for (const key of ['title', 'tableSummaryFormatter', 'renderFormatter', 'formatter2', 'styler2', 'stylerHeader']) {
+      expect(isFullRowNode(byKey.get(key)!), `${key} 应为整行`).toBe(true);
+    }
+    for (const key of ['align', 'vAlign', 'tableTextType', 'paddingLeft', 'tableSummary', 'upperCase']) {
+      expect(isFullRowNode(byKey.get(key)!), `${key} 应占半列`).toBe(false);
+    }
+  });
 });
 
 // ============================================================================

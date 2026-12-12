@@ -5,6 +5,9 @@
  * 每项都是一个手写控件类。新实现把字段收敛成一份 schema，由 PropertyPanel
  * 的 `column-props` 控件统一渲染，写回走 SetColumnOptionCommand（目标是
  * `options.columns[i]` 这个列对象，不是元素顶层 options）。
+ *
+ * 顺序与文案按参照的 tableColumn 面板排：标题、对齐三项、字段类型、条码相关、
+ * 内边距、底部聚合一组、转换与四个函数项。
  */
 import type { SchemaNode } from '@hp/core';
 
@@ -13,11 +16,12 @@ const CODE = (signature: string) => ({ type: 'code' as const, lang: 'js' as cons
 /** 23 个列级属性 */
 export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
   {
-    kind: 'field', key: 'title', label: '列名',
-    control: { type: 'text', placeholder: '列名；用 列名#字段 可同时改绑定字段' },
+    // 参照用多行文本编辑列名，这里保持一致：可写 `列名#字段` 同时改绑定字段
+    kind: 'field', key: 'title', label: '标题',
+    control: { type: 'textarea', placeholder: '列名；用 列名#字段 可同时改绑定字段' },
   },
   {
-    kind: 'field', key: 'align', label: '水平对齐',
+    kind: 'field', key: 'align', label: '单元格左右对齐',
     control: {
       type: 'select', options: [
         { label: '默认', value: '' },
@@ -28,7 +32,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
   },
   {
-    kind: 'field', key: 'halign', label: '表头对齐',
+    kind: 'field', key: 'halign', label: '表格头单元格左右对齐',
     control: {
       type: 'select', options: [
         { label: '跟随水平对齐', value: '' },
@@ -39,7 +43,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
   },
   {
-    kind: 'field', key: 'vAlign', label: '垂直对齐',
+    kind: 'field', key: 'vAlign', label: '单元格上下对齐',
     control: {
       type: 'select', options: [
         { label: '居中', value: 'middle' },
@@ -101,12 +105,12 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     when: (o) => o.tableTextType === 'qrcode',
   },
   {
-    kind: 'field', key: 'tableColumnHeight', label: '列高',
+    kind: 'field', key: 'tableColumnHeight', label: '单元格高度',
     control: { type: 'number', suffix: 'pt', min: 0, max: 200, step: 1 },
     when: (o) => o.tableTextType === 'barcode' || o.tableTextType === 'qrcode' || o.tableTextType === 'image',
   },
   {
-    kind: 'field', key: 'showCodeTitle', label: '码值显示',
+    kind: 'field', key: 'showCodeTitle', label: '显示码值',
     control: {
       type: 'select', options: [
         { label: '默认', value: '' },
@@ -119,7 +123,18 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
   { kind: 'field', key: 'paddingLeft', label: '左内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
   { kind: 'field', key: 'paddingRight', label: '右内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
   {
-    kind: 'field', key: 'tableSummary', label: '汇总方式',
+    kind: 'field', key: 'tableSummaryTitle', label: '底部聚合标题',
+    control: { type: 'text', placeholder: '空=默认（计数:/合计:），false=隐藏' },
+  },
+  {
+    kind: 'field', key: 'tableSummaryText',
+    label: '底部聚合文本',
+    control: { type: 'text', placeholder: 'tableSummary=text 时显示的文本' },
+    when: (o) => o.tableSummary === 'text',
+  },
+  { kind: 'field', key: 'tableSummaryColspan', label: '底部聚合合并列数', control: { type: 'number', min: 1, max: 20, step: 1 } },
+  {
+    kind: 'field', key: 'tableSummary', label: '底部聚合类型',
     control: {
       type: 'select', options: [
         { label: '无', value: '' },
@@ -133,18 +148,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
   },
   {
-    kind: 'field', key: 'tableSummaryTitle', label: '汇总标题',
-    control: { type: 'text', placeholder: '空=默认（计数:/合计:），false=隐藏' },
-  },
-  {
-    kind: 'field', key: 'tableSummaryText',
-    label: '汇总文本',
-    control: { type: 'text', placeholder: 'tableSummary=text 时显示的文本' },
-    when: (o) => o.tableSummary === 'text',
-  },
-  { kind: 'field', key: 'tableSummaryColspan', label: '汇总跨列', control: { type: 'number', min: 1, max: 20, step: 1 } },
-  {
-    kind: 'field', key: 'tableSummaryAlign', label: '汇总对齐',
+    kind: 'field', key: 'tableSummaryAlign', label: '底部聚合类型左右对齐',
     control: {
       type: 'select', options: [
         { label: '默认', value: '' },
@@ -155,15 +159,15 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
   },
   {
-    kind: 'field', key: 'tableSummaryNumFormat', label: '汇总小数位',
+    kind: 'field', key: 'tableSummaryNumFormat', label: '底部聚合小数',
     control: { type: 'number', min: 0, max: 6, step: 1 },
   },
   {
-    kind: 'field', key: 'tableSummaryFormatter', label: '汇总函数',
+    kind: 'field', key: 'tableSummaryFormatter', label: '底部聚合格式化函数',
     control: CODE('(options, rows, data, pageRows) => HTML'),
   },
   {
-    kind: 'field', key: 'upperCase', label: '转中文大写',
+    kind: 'field', key: 'upperCase', label: '转大小写',
     control: {
       type: 'select', options: [
         { label: '否', value: '' },
@@ -173,8 +177,8 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
       ],
     },
   },
-  { kind: 'field', key: 'renderFormatter', label: '渲染函数', control: CODE('(value, row, index, options) => HTML') },
-  { kind: 'field', key: 'formatter2', label: '取值函数', control: CODE('(value, row, index, options) => any') },
-  { kind: 'field', key: 'styler2', label: '单元格样式', control: CODE('(value, row, index, options) => CSS') },
-  { kind: 'field', key: 'stylerHeader', label: '表头样式', control: CODE('(value, options) => CSS') },
+  { kind: 'field', key: 'renderFormatter', label: '单元格渲染函数', control: CODE('(value, row, index, options) => HTML') },
+  { kind: 'field', key: 'formatter2', label: '单元格格式化函数', control: CODE('(value, row, index, options) => any') },
+  { kind: 'field', key: 'styler2', label: '单元格样式函数', control: CODE('(value, row, index, options) => CSS') },
+  { kind: 'field', key: 'stylerHeader', label: '表格头样式函数', control: CODE('(value, options) => CSS') },
 ];
