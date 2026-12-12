@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>属性依赖清单 · hp-next 文档</title>
+  <link rel="stylesheet" href="./docs.css" />
+  <style>
+    /* 本页专用：依赖表的窄列与标签 */
+    main { max-width: 1000px; }
+    .deps th:nth-child(1), .deps td:nth-child(1) { width: 26%; }
+    .deps th:nth-child(2), .deps td:nth-child(2) { width: 30%; }
+    .deps td code { white-space: nowrap; }
+    .deps td .cn { color: var(--faint); font-size: 12px; margin-left: 4px; }
+    .kind { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 9px;
+      font-size: 11px; white-space: nowrap; border: 1px solid var(--bd); color: var(--muted); background: #fafbfc; }
+    .kind.path { border-color: #cfe0fb; background: #f0f7ff; color: #1b4f9c; }      /* 决定走哪条渲染分支 */
+    .kind.show { border-color: #d8c7f5; background: #f6f1ff; color: #5b3ea8; }      /* 面板可见性 */
+    .kind.cap  { border-color: #f5e0a3; background: #fff8e6; color: #7a5600; }      /* 容量/分页 */
+    .kind.css  { border-color: #bfe6cb; background: #eefaf1; color: #176c33; }      /* 样式覆盖/盒模型 */
+    .kind.val  { border-color: #f3c9c5; background: #fdf0ef; color: #992b22; }      /* 取值含义被改写 */
+    .stat { display: flex; flex-wrap: wrap; gap: 26px; margin: 18px 0 6px; }
+    .stat div { font-size: 13px; color: var(--muted); }
+    .stat b { display: block; font-size: 22px; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .grp-tag { font-size: 12px; color: var(--faint); font-weight: 400; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">hp-<span>next</span> 文档</div>
+    <nav>
+      <a href="development.html">开发上手</a>
+      <a href="usage.html">使用指南</a>
+      <a href="replacement-checklist.html">能力差距清单</a>
+      <a href="property-compare.html">属性对照清单</a>
+      <a href="property-deps.html" class="active">属性依赖清单</a>
+      <a href="/designer.html">设计器</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="back" href="/">← 返回入口导航</a>
+  </div>
+
+  <div class="layout">
+    <aside class="toc">
+      <div class="toc-title">目录</div>
+      <a href="#howto">0. 怎么用这份清单</a>
+      <a href="#common">1. 所有元素通用</a>
+      <a href="#text">2. 文本 text</a>
+      <a href="#longtext">3. 长文本 longText</a>
+      <a href="#table">4. 表格 table</a>
+      <a href="#column">5. 表格列 columns[i]</a>
+      <a href="#code">6. 条码 / 二维码</a>
+      <a href="#image">7. 图片 image</a>
+      <a href="#shape">8. 线条与形状</a>
+      <a href="#seal">9. 印章 / 页码</a>
+      <a href="#when">10. 面板可见性</a>
+      <a href="#findings">11. 三条例外结论</a>
+    </aside>
+
+    <main>
+      <header>
+        <h1><span class="kicker">DEPS</span>属性依赖清单</h1>
+        <p class="lead">
+          排查「某个属性改了没反应」时先看这里：很多属性的效果取决于另一个属性的取值——
+          换了渲染分支、被更具体的属性覆盖、或者要跨页、要有数据才看得出来。
+          下面按元素分组，逐条写「属性 ← 受哪些影响 ← 怎么影响」。
+        </p>
+      </header>
+
+      <div class="stat">
+        <div><b>72</b>条依赖关系</div>
+        <div><b>10</b>个分组</div>
+        <div><b>5</b>类影响方式</div>
+        <div><b>3</b>条代码层结论</div>
+      </div>
+
+      <h2 id="howto"><span class="num">0</span>怎么用这份清单</h2>
+      <p>
+        每条依赖都标了影响类型，配色与下表一致。「判定方式」一列来自实际渲染代码，
+        不是推断：<code>packages/core/src/layout.ts</code>（分区、分页、可见性）、
+        <code>packages/core/src/decorations.ts</code>（外框样式）、
+        <code>packages/core/src/box.ts</code>（旋转与盒模型），以及
+        <code>packages/elements/src/*.ts</code> 各元素的 <code>render</code> 与 <code>paginate</code>。
+      </p>
+      <table>
+        <thead><tr><th>影响类型</th><th>含义</th><th>典型表现</th></tr></thead>
+        <tbody>
+          <tr><td><span class="kind path">分支</span></td><td>前一个属性决定走哪条渲染/取值路径</td><td><code>textType</code> 选了条形码，文本那几个样式就不再参与</td></tr>
+          <tr><td><span class="kind show">可见</span></td><td>面板上这一项直接消失或出现</td><td>隐藏明文后「条码文本模式」不再显示</td></tr>
+          <tr><td><span class="kind cap">容量</span></td><td>影响可用高度、行数上限、分页落点</td><td>表头字号变大，每页能放的行数变少</td></tr>
+          <tr><td><span class="kind css">覆盖</span></td><td>更具体的属性优先，或改动盒模型与样式</td><td><code>halign</code> 有值时不看 <code>align</code></td></tr>
+          <tr><td><span class="kind val">取值</span></td><td>改写值的含义或来源，值本身被替换</td><td>绑了字段后「标题」变成前缀，不再是内容</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="common"><span class="num">1</span>所有元素通用</h2>
+      <p>这一组在 <code>layout</code> / <code>decorations</code> / <code>box</code> 层统一处理，与元素类型无关。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>borderLeft</code> / <code>Top</code> / <code>Right</code> / <code>Bottom</code><span class="cn">四边框</span></td>
+            <td><code>borderWidth</code>、<code>borderColor</code></td>
+            <td><span class="kind css">覆盖</span>三件套一起才画出线；四边全空则边框完全不存在，单设宽高色无效。线条类（<code>hline</code>/<code>vline</code>/<code>rect</code>/<code>oval</code>）在 <code>BORDERLESS_TYPES</code> 里，直接不读这四项。</td>
+          </tr>
+          <tr>
+            <td><code>borderWidth</code>、<code>borderColor</code><span class="cn">边框宽度 / 颜色</span></td>
+            <td>四边任一非空</td>
+            <td><span class="kind css">覆盖</span>只提供宽度与颜色，本身不产生边框；同时因 <code>box-sizing: border-box</code>，边框会向内挤压内容区。</td>
+          </tr>
+          <tr>
+            <td>内容区宽度 / 折行结果</td>
+            <td><code>borderWidth</code>、<code>contentPaddingTop/Right/Bottom/Left</code></td>
+            <td><span class="kind cap">容量</span>外框是 border-box，边框与内边距都从声明宽高里扣，扣完才是文字可排布的宽度——所以改内边距会连带改变折行与行高。</td>
+          </tr>
+          <tr>
+            <td><code>top</code>、<code>height</code> 的<strong>分区含义</strong><span class="cn">页眉带 / 页脚带</span></td>
+            <td><code>fixed</code></td>
+            <td><span class="kind path">分支</span>不设 <code>fixed</code> 时按 <code>top + height ≤ paperHeader</code> 归页眉带、<code>top ≥ paperFooter</code> 归页脚带；一旦 <code>fixed</code> 为真，先判为固定元素，这两个带判定不再生效。</td>
+          </tr>
+          <tr>
+            <td><code>pageBreak</code><span class="cn">强制分页</span></td>
+            <td><code>top</code>（当前落点）</td>
+            <td><span class="kind cap">容量</span>已经贴在正文区顶部（<code>top + delta ≤ bodyTop</code>）时不换页，否则会凭空多出一张空白页；生效时该元素与它之后的所有内容整体从新页开始。</td>
+          </tr>
+          <tr>
+            <td><code>showInPage</code><span class="cn">显示规则</span></td>
+            <td><code>unShowInPage</code>、总页数</td>
+            <td><span class="kind path">分支</span><code>first</code>/<code>even</code>/<code>last</code> 分支直接返回，<code>unShowInPage</code> 被忽略；只有 <code>odd</code> 与「空」两种情况会用到 <code>unShowInPage</code>。总页数为 1 时 first / last / odd 结果重合。</td>
+          </tr>
+          <tr>
+            <td><code>unShowInPage</code><span class="cn">隐藏规则</span></td>
+            <td><code>showInPage</code></td>
+            <td><span class="kind path">分支</span>同上，被 <code>showInPage</code> 的非空分支压制；<code>showInPage='last'</code> 搭配 <code>unShowInPage='last'</code> 会得到「永不显示」。</td>
+          </tr>
+          <tr>
+            <td><code>formatter</code><span class="cn">格式化函数</span></td>
+            <td><code>field</code></td>
+            <td><span class="kind val">取值</span>先在 layout 预取阶段按 <code>field</code> 取值、再过 formatter，结果成为元素看到的值。<code>image</code> 是唯一例外：未绑字段时在 render 里对 <code>src</code> 再套一次。</td>
+          </tr>
+          <tr>
+            <td><code>styler</code><span class="cn">样式函数</span></td>
+            <td>同属性上的常规样式（<code>color</code>、<code>fontSize</code> 等）</td>
+            <td><span class="kind css">覆盖</span>返回的样式串拼进元素根节点，与面板属性同属性时后者被覆盖。</td>
+          </tr>
+          <tr>
+            <td><code>fontFamily</code><span class="cn">字体</span></td>
+            <td>面板字体</td>
+            <td><span class="kind val">取值</span>元素未设时写 <code>inherit</code>，实际生效的是页容器字体；测量用解析后的具体字体名，所以改面板字体可能改变折行。</td>
+          </tr>
+          <tr>
+            <td><code>textContentWrap</code><span class="cn">内容换行</span></td>
+            <td>元素类型</td>
+            <td><span class="kind path">分支</span>只写成 <code>data-wrap</code> 属性，CSS 规则只匹配 <code>.hp-text</code>，因此只在 <code>text</code> 元素上有效。</td>
+          </tr>
+          <tr>
+            <td><code>zIndex</code><span class="cn">元素层级</span></td>
+            <td>是否与其他元素重叠</td>
+            <td><span class="kind css">覆盖</span>单独改看不出变化，要有叠压才体现。</td>
+          </tr>
+          <tr>
+            <td><code>rotate</code><span class="cn">旋转角度</span></td>
+            <td>—</td>
+            <td><span class="kind css">覆盖</span>只输出 <code>transform: rotate()</code>，不改变布局盒，所以不影响自身或其他元素的位置，也不影响分页。</td>
+          </tr>
+          <tr>
+            <td><code>draggable</code><span class="cn">允许拖动</span></td>
+            <td>—</td>
+            <td><span class="kind path">分支</span>不依赖其他属性，但影响设计器交互：false 时拖动入口与多选平移都跳过该元素；缩放手柄不受影响。</td>
+          </tr>
+          <tr>
+            <td><code>axis</code><span class="cn">拖动方向</span></td>
+            <td>—</td>
+            <td><span class="kind val">取值</span><strong>当前没有任何消费点</strong>：渲染与设计器都不读它，改档位无任何效果（详见第 11 节）。</td>
+          </tr>
+          <tr>
+            <td><code>title</code><span class="cn">标题</span></td>
+            <td><code>field</code></td>
+            <td><span class="kind val">取值</span>绑了字段：<code>title</code> 变成前缀「标题：」；未绑字段：<code>title</code> 就是内容本身。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="text"><span class="num">2</span>文本 text</h2>
+      <p>这个元素有两套渲染路径：文本路径与码型路径（<code>textType</code> 为 barcode / qrcode），两套读的属性集合不一样。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>hideTitle</code><span class="cn">标题显示隐藏</span></td>
+            <td><code>field</code>、<code>title</code>、<code>textType</code></td>
+            <td><span class="kind path">分支</span>只有绑了字段才有「前缀」可隐藏，未绑字段时该属性无效；码型路径下它只控制明文行，标题本来就不打印。</td>
+          </tr>
+          <tr>
+            <td><code>dataType.format</code><span class="cn">数据类型 / 格式</span></td>
+            <td><code>dataType</code> 自身取值</td>
+            <td><span class="kind val">取值</span>日期时间未填格式时用 <code>yyyy-MM-dd HH:mm:ss</code>；布尔类型把 <code>format</code> 当 <code>true:false</code> 文案，缺省 <code>true:false</code>。只影响 <code>text</code>，<code>longText</code> 不读 <code>dataType</code>。</td>
+          </tr>
+          <tr>
+            <td><code>upperCase</code><span class="cn">转大小写</span></td>
+            <td><code>dataType</code>、<code>textType</code></td>
+            <td><span class="kind val">取值</span>串在数据类型之后（先格式化再转大写）；码型分支提前返回，<strong>不经过大小写转换</strong>。</td>
+          </tr>
+          <tr>
+            <td>码型属性组：<code>barcodeMode</code>、<code>barWidth</code>、<code>barAutoWidth</code>、<code>barTextMode</code>、<code>barColor</code>、<code>qrCodeLevel</code></td>
+            <td><code>textType</code></td>
+            <td><span class="kind path">分支</span>只有 <code>textType</code> 为 barcode / qrcode 才进入码型渲染；走文本路径时这些属性全部被忽略。<code>barcodeMode</code> 仅 barcode，<code>qrCodeLevel</code> 仅 qrcode。</td>
+          </tr>
+          <tr>
+            <td><code>barColor</code><span class="cn">条码颜色</span></td>
+            <td><code>textType</code>、<code>color</code></td>
+            <td><span class="kind val">取值</span>仅在码型下生效；码型画码色取 <code>barColor ?? color</code>，所以没设 <code>barColor</code> 时改 <code>color</code> 会连码色一起变。</td>
+          </tr>
+          <tr>
+            <td><code>color</code><span class="cn">字体颜色</span></td>
+            <td><code>textType</code>、<code>barColor</code></td>
+            <td><span class="kind val">取值</span>文本路径下是文字色；码型路径下只作为码色的回退值，且明文行另有 <code>plainColor</code> 通道与它同源。</td>
+          </tr>
+          <tr>
+            <td><code>barAutoWidth</code><span class="cn">条码自动增宽</span></td>
+            <td><code>barWidth</code>、<code>width</code></td>
+            <td><span class="kind cap">容量</span>码的自然宽度（受 <code>barWidth</code> 影响）超过声明的 <code>width</code> 时才把宽度回传加宽；不超则无变化。</td>
+          </tr>
+          <tr>
+            <td><code>lineHeight</code><span class="cn">字体行高</span></td>
+            <td><code>fontSize</code></td>
+            <td><span class="kind val">取值</span>未设时按 <code>fontSize × 1.083</code> 计算，所以调字号会连带调行高；行高与字号一起决定折行与是否裁切（内容区 <code>overflow: hidden</code>）。</td>
+          </tr>
+          <tr>
+            <td><code>textAlign</code><span class="cn">左右对齐</span></td>
+            <td>—</td>
+            <td><span class="kind css">覆盖</span>同时驱动 <code>text-align</code> 与 flex 的 <code>justify-content</code>；为空时两处取值不一致，文字可能贴左但仍按左对齐排版。</td>
+          </tr>
+          <tr>
+            <td><code>textContentVerticalAlign</code><span class="cn">垂直对齐</span></td>
+            <td><code>height</code>、<code>lineHeight</code></td>
+            <td><span class="kind cap">容量</span>要与行高、声明高度拉开余量才看得出居中或靠底；内容刚好填满时三种档位视觉一致。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="longtext"><span class="num">3</span>长文本 longText</h2>
+      <p>长文本按行折行后分页，高度与容量互相牵动，是依赖最多的一类。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>lHeight</code><span class="cn">最低高度</span></td>
+            <td>内容实际高度、是否分页</td>
+            <td><span class="kind cap">容量</span>只在内容较少且单页时作为下限（取 <code>max(内容高度, lHeight)</code>）；一旦分页，说明内容已超过它，该值被忽略。</td>
+          </tr>
+          <tr>
+            <td><code>height</code> 的截断效果</td>
+            <td><code>lineHeight</code></td>
+            <td><span class="kind cap">容量</span>单页渲染时可见行数上限 = <code>height / lineHeight</code>，超出部分被裁掉；行高变化会改变这个上限。</td>
+          </tr>
+          <tr>
+            <td>折行结果</td>
+            <td><code>width</code>、<code>longTextIndent</code>、<code>letterSpacing</code>、<code>fontSize</code>、<code>fontFamily</code></td>
+            <td><span class="kind cap">容量</span>按「<code>width</code> − 缩进」量宽，字间距计入宽度，字体不同宽度不同——任一项变化都会改变每行字数与总页数。</td>
+          </tr>
+          <tr>
+            <td><code>hideTitle</code><span class="cn">标题显示隐藏</span></td>
+            <td><code>field</code>、<code>title</code></td>
+            <td><span class="kind val">取值</span>与 <code>text</code> 同规则：未绑字段时标题即内容，隐藏会变成空白。</td>
+          </tr>
+          <tr>
+            <td><code>leftSpaceRemoved</code><span class="cn">移除段落左侧空白</span></td>
+            <td>文本内容（含标题前缀）</td>
+            <td><span class="kind val">取值</span>按段去掉行首空白；只有显式 <code>false</code> / <code>'false'</code> / <code>0</code> 才保留。</td>
+          </tr>
+          <tr>
+            <td><code>letterSpacing</code><span class="cn">字间距</span></td>
+            <td>测量与输出必须同源</td>
+            <td><span class="kind css">覆盖</span>测量已计入字间距，输出也写同一值；两侧不一致会算得宽、排得窄，右侧空一块。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="table"><span class="num">4</span>表格 table（元素级）</h2>
+      <p>表格的属性大多围绕「每页装得下多少」相互影响，判定里拿不到的前提（比如只有一页）就看不到差别。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>tableHeaderRepeat</code><span class="cn">表格头显示</span></td>
+            <td>分页结果、表头高度</td>
+            <td><span class="kind cap">容量</span><code>first</code> 只在首页出、<code>none</code> 完全不出、其余每页都出；只有一页时三档看不出差别。表头高度会从每页容量里扣掉。</td>
+          </tr>
+          <tr>
+            <td><code>tableFooterRepeat</code><span class="cn">表格脚显示</span></td>
+            <td><code>tableSummary</code>、<code>tableSummaryFormatter</code>、<code>tableSummaryScope</code></td>
+            <td><span class="kind path">分支</span>没有任何汇总列且没有脚函数时，根本不出表尾；<code>tableSummaryScope='all'</code>（旧模板遗留，不在面板）等价于 <code>last</code>。每页出表尾还会从容量里预留一行。</td>
+          </tr>
+          <tr>
+            <td><code>rowOverflow</code><span class="cn">超高行</span></td>
+            <td>列上的 <code>renderFormatter</code></td>
+            <td><span class="kind path">分支</span>含渲染函数的单元格无法按行拆分，即使选了切分也会退化为 <code>warn</code>（整行独占一页并告警）。</td>
+          </tr>
+          <tr>
+            <td><code>autoCompletion</code><span class="cn">自动补全</span></td>
+            <td>可用高度、表头高度、表尾预留、<code>maxRows</code>、是否有数据</td>
+            <td><span class="kind cap">容量</span>按「每页容量 − 表头」补空行撑满高度；补行数再被 <code>maxRows</code> 截断。空数据时同样会补行，撑住后续元素的位置。</td>
+          </tr>
+          <tr>
+            <td><code>maxRows</code><span class="cn">每页最大行数</span></td>
+            <td><code>autoCompletion</code></td>
+            <td><span class="kind cap">容量</span>既是分页上限也是补行上限：开启补全后取 <code>min(补行数, maxRows)</code>。</td>
+          </tr>
+          <tr>
+            <td><code>gridColumns</code><span class="cn">一行多组</span></td>
+            <td>合并单元格</td>
+            <td><span class="kind path">分支</span>跨组合并会破坏 rowspan 语义，存在合并时强行退化为单组并告警——设为 2 以上也可能看不出「一行多组」。</td>
+          </tr>
+          <tr>
+            <td><code>lHeight</code><span class="cn">最低高度</span></td>
+            <td>内容实际高度</td>
+            <td><span class="kind cap">容量</span>只在显式设置时覆盖高度，取 <code>max(内容高度, lHeight)</code>，与长文本同规则。</td>
+          </tr>
+          <tr>
+            <td><code>tableHeaderFontSize</code> / <code>FontWeight</code> / <code>Border</code> / <code>CellBorder</code><span class="cn">表头样式</span></td>
+            <td>每页可放行数</td>
+            <td><span class="kind cap">容量</span>表头字号与边框改变表头行高，进而改变每页容量与分页落点——看起来只是样式，实际会改变页数。</td>
+          </tr>
+          <tr>
+            <td>空数据时的表头</td>
+            <td><code>tableHeaderRepeat</code></td>
+            <td><span class="kind path">分支</span>只要不是 <code>none</code>，一行数据都没有时表头照出，再按 <code>autoCompletion</code> 补空行。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="column"><span class="num">5</span>表格列 columns[i]</h2>
+      <p>列属性写回的是 <code>options.columns[i]</code>，不是元素顶层；下面 6 项在面板上按「字段类型」隐显。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>tableBarcodeMode</code><span class="cn">条形码格式</span></td>
+            <td><code>tableTextType='barcode'</code></td>
+            <td><span class="kind show">可见</span>面板 <code>when</code> 条件与渲染读取都以此为前提；改成文本后该设置保留但不生效。</td>
+          </tr>
+          <tr>
+            <td><code>tableQRCodeLevel</code><span class="cn">二维码容错率</span></td>
+            <td><code>tableTextType='qrcode'</code></td>
+            <td><span class="kind show">可见</span>同上，仅二维码列有意义。</td>
+          </tr>
+          <tr>
+            <td><code>tableColumnHeight</code><span class="cn">单元格高度</span></td>
+            <td><code>tableTextType</code> ∈ {barcode, qrcode, image}</td>
+            <td><span class="kind cap">容量</span>只有码列与图片列用它，格高取 <code>max(行高 + 内边距, 该值)</code>（缺省 30）；文本列设了也不读。</td>
+          </tr>
+          <tr>
+            <td><code>showCodeTitle</code><span class="cn">显示码值</span></td>
+            <td><code>tableTextType</code> ∈ {barcode, qrcode}</td>
+            <td><span class="kind path">分支</span>直接决定该列码图下方文字显隐（内部按 <code>hideTitle: !showCodeTitle</code> 处理），与元素级 <code>hideTitle</code> 无关。</td>
+          </tr>
+          <tr>
+            <td><code>tableSummaryText</code><span class="cn">底部聚合文本</span></td>
+            <td><code>tableSummary='text'</code></td>
+            <td><span class="kind show">可见</span>只在聚合类型选「文本」时出现在面板并被读取。</td>
+          </tr>
+          <tr>
+            <td><code>tableSummaryTitle</code> / <code>Colspan</code> / <code>Align</code> / <code>NumFormat</code> / <code>Formatter</code></td>
+            <td><code>tableSummary</code> 非空</td>
+            <td><span class="kind path">分支</span>聚合类型为空时这一组全部不参与渲染；<code>Colspan</code> 还受列数与 <code>gridColumns</code> 限制，<code>Title=false</code> 表示隐藏标题。</td>
+          </tr>
+          <tr>
+            <td><code>halign</code><span class="cn">表格头左右对齐</span></td>
+            <td><code>align</code></td>
+            <td><span class="kind css">覆盖</span>取值 <code>halign ?? align ?? center</code>：选「跟随水平对齐」时才看 <code>align</code>，两者都空则居中。</td>
+          </tr>
+          <tr>
+            <td><code>renderFormatter</code><span class="cn">单元格渲染函数</span></td>
+            <td>行高估算与拆分策略</td>
+            <td><span class="kind cap">容量</span>内容高度由函数产出、无法预估，该行可能被判为不可拆；同时与 <code>rowOverflow</code> 联动（见第 4 节）。</td>
+          </tr>
+          <tr>
+            <td><code>upperCase</code> / <code>formatter2</code> / <code>styler2</code><span class="cn">转大小写 / 单元格格式化 / 样式</span></td>
+            <td>单元格值、<code>tableTextType='sequence'</code></td>
+            <td><span class="kind val">取值</span>作用于单元格值；序号列的值是行号而非字段值，转换与格式化看到的就是行号。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="code"><span class="num">6</span>条形码 / 二维码（独立元素）</h2>
+      <p>与 <code>text</code> 的码型路径是两套实现：属性名不同（<code>barcodeType</code> vs <code>barcodeMode</code>），取值穿透规则也不同。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>hideTitle</code><span class="cn">标题显示隐藏</span></td>
+            <td><code>includeText</code></td>
+            <td><span class="kind val">取值</span><code>includeText</code> 是等价别名，显式 <code>false</code> 同样隐藏明文；两者都空则显示明文。</td>
+          </tr>
+          <tr>
+            <td><code>barTextMode</code><span class="cn">条码文本模式</span></td>
+            <td><code>hideTitle</code></td>
+            <td><span class="kind show">可见</span>面板条件是 <code>!hiddenOf(o)</code>：选了隐藏明文，这一项直接从面板消失；模式默认 <code>text</code>（明文另起一行）。</td>
+          </tr>
+          <tr>
+            <td><code>barWidth</code><span class="cn">条码宽度</span></td>
+            <td><code>barAutoWidth</code></td>
+            <td><span class="kind cap">容量</span>作为码的 scale 参与自然宽度计算；只有开启自动增宽且自然宽度超过 <code>width</code> 时，宽度才会真正变化。</td>
+          </tr>
+          <tr>
+            <td><code>barAutoWidth</code><span class="cn">条码自动增宽</span></td>
+            <td><code>width</code>、<code>barWidth</code></td>
+            <td><span class="kind cap">容量</span>没有声明宽度就没有比较基准；撑开后的宽度回传给布局，会改变该元素的声明宽度。</td>
+          </tr>
+          <tr>
+            <td><code>barColor</code> 与 <code>color</code><span class="cn">条码颜色 / 字体颜色</span></td>
+            <td>渲染对象不同</td>
+            <td><span class="kind val">取值</span><code>barColor</code> 只给码图，<code>color</code> 只给明文行，互不回退（与 <code>text</code> 码型的 <code>??</code> 回退规则不同）。</td>
+          </tr>
+          <tr>
+            <td><code>barcodeType</code><span class="cn">条码类型</span></td>
+            <td>元素类型</td>
+            <td><span class="kind path">分支</span>只有条形码元素读它，二维码元素读 <code>qrcodeType</code>；互换元素类型后设置不再生效。</td>
+          </tr>
+          <tr>
+            <td><code>qrCodeLevel</code><span class="cn">二维码容错率</span></td>
+            <td>元素类型</td>
+            <td><span class="kind path">分支</span>只有二维码读取；条形码元素上不读。</td>
+          </tr>
+          <tr>
+            <td><code>testData</code><span class="cn">测试数据</span></td>
+            <td><code>field</code>、值的空串判定</td>
+            <td><span class="kind val">取值</span>源码是 <code>ctx.value || testData || title</code>：绑了字段优先用字段值，<strong>空串会继续往前穿透</strong>到 testData、再到 title。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="image"><span class="num">7</span>图片 image</h2>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>src</code><span class="cn">图片地址</span></td>
+            <td><code>field</code></td>
+            <td><span class="kind val">取值</span>绑了字段就用字段值覆盖静态 <code>src</code>；字段值为空则渲染成「无图片」占位。</td>
+          </tr>
+          <tr>
+            <td><code>formatter</code><span class="cn">格式化函数</span></td>
+            <td><code>field</code></td>
+            <td><span class="kind path">分支</span>绑字段时在 layout 预取阶段已应用一次，render 里不再套第二遍；未绑字段时才在 render 里对 <code>src</code> 应用。</td>
+          </tr>
+          <tr>
+            <td><code>fit</code>、<code>borderRadius</code><span class="cn">填充方式 / 圆角</span></td>
+            <td><code>src</code> 非空</td>
+            <td><span class="kind path">分支</span>空地址走的是虚线占位块，这两项看不出任何效果。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="shape"><span class="num">8</span>线条与形状</h2>
+      <p><code>hline</code> / <code>vline</code> / <code>rect</code> / <code>oval</code> 用 <code>borderStyle</code> + <code>borderWidth</code> + <code>borderColor</code> 当描边，四边 <code>border*</code> 被忽略。</p>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>borderStyle</code><span class="cn">线型</span></td>
+            <td><code>borderWidth</code>、<code>borderColor</code></td>
+            <td><span class="kind css">覆盖</span>三者共同构成描边；改颜色或粗细都要有线型才画得出线，缺一项就是默认值兜底。</td>
+          </tr>
+          <tr>
+            <td><code>width</code> / <code>height</code><span class="cn">线长与位置</span></td>
+            <td>—</td>
+            <td><span class="kind cap">容量</span>横线取 <code>width</code> 为线长、靠 <code>translateY(50%)</code> 放在垂直中点；竖线相反。线的粗细由 <code>borderWidth</code> 决定，不是 <code>height</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="seal"><span class="num">9</span>印章 seal / 页码 pageNumber</h2>
+      <table class="deps">
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>印章字号</td>
+            <td><code>text</code> 字数</td>
+            <td><span class="kind val">取值</span>没有字号控件：环形文字 &gt;14 字用 9pt、&gt;9 字用 11pt、其余 13pt；改字数会连带改字号。</td>
+          </tr>
+          <tr>
+            <td><code>color</code><span class="cn">印泥颜色</span></td>
+            <td>—</td>
+            <td><span class="kind css">覆盖</span>同时给圆环、五角星、环形文字、落款上色，一处改动四处跟随。</td>
+          </tr>
+          <tr>
+            <td><code>bottomText</code><span class="cn">横排文字</span></td>
+            <td>—</td>
+            <td><span class="kind path">分支</span>有值才画落款一行，空串不占位。</td>
+          </tr>
+          <tr>
+            <td><code>format</code><span class="cn">页码格式</span></td>
+            <td>分页结果</td>
+            <td><span class="kind val">取值</span><code>{{pageNumber}}</code> 与 <code>{{totalPages}}</code> 由引擎回填；元素 <code>repeat='each'</code>，逐页渲染，总页数变化会改变后一个占位符。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="when"><span class="num">10</span>面板可见性（schema <code>when</code>）</h2>
+      <p>这一层的依赖只影响面板上显不显示，值仍会写进模板、渲染仍可能读它。</p>
+      <table class="deps">
+        <thead><tr><th>面板项</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>列：条形码格式 / 二维码容错率 / 单元格高度 / 显示码值</td>
+            <td>列 <code>tableTextType</code></td>
+            <td><span class="kind show">可见</span>分别是 barcode、qrcode、{barcode,qrcode,image}、{barcode,qrcode} 四种条件。</td>
+          </tr>
+          <tr>
+            <td>列：底部聚合文本</td>
+            <td>列 <code>tableSummary='text'</code></td>
+            <td><span class="kind show">可见</span>切换聚合类型后该项隐显。</td>
+          </tr>
+          <tr>
+            <td>表格：一行多组相关两项</td>
+            <td><code>gridColumns &gt; 1</code></td>
+            <td><span class="kind show">可见</span>只有开了多组才出现。</td>
+          </tr>
+          <tr>
+            <td>条形码：条码文本模式</td>
+            <td><code>hideTitle</code></td>
+            <td><span class="kind show">可见</span>隐藏明文后该控件消失。</td>
+          </tr>
+          <tr>
+            <td>文本：条码颜色</td>
+            <td><code>textType ≠ text</code></td>
+            <td><span class="kind show">可见</span>只有码型下出现。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="findings"><span class="num">11</span>三条例外结论</h2>
+      <p>这三条在面板上看不出来，是读代码确认的结果，单独记在这里。</p>
+
+      <div class="callout warn">
+        <span class="t">1. axis（拖动方向）没有任何消费点</span>
+        渲染与设计器都不读 <code>options.axis</code>。矩阵里该类 11 项全部跳过不是验证方法不够，
+        而是该属性当前不影响任何输出。要么补上「拖动时限制方向」的实现，要么把它从面板撤掉。
+      </div>
+
+      <div class="callout tip">
+        <span class="t">2. testData 只影响设计态预览</span>
+        设计器画布只取 <code>options.testData</code>（<code>designer/src/render.ts</code>），
+        打印链路用的是 <code>printData</code>。所以设计态看着有值、导出却是空，通常是这里的问题；
+        唯一例外是 <code>text</code> 的码型路径，它会把 <code>testData</code> 当码值来源。
+      </div>
+
+      <div class="callout danger">
+        <span class="t">3. 同一个空值，两种穿透规则</span>
+        <code>text</code> 码型取 <code>raw ?? testData ?? title</code>：字段值是空串时<strong>不会</strong>退回 testData。
+        独立 <code>barcode</code>/<code>qrcode</code> 元素取 <code>ctx.value || testData || title</code>：空串<strong>会</strong>继续往前找。
+        同一份模板换个元素类型，码值可能不同。
+      </div>
+
+      <p class="back-top"><a href="#">↑ 回到顶部</a></p>
+    </main>
+  </div>
+</body>
+</html>
