@@ -92,16 +92,16 @@ export const textElement = defineElement({
         {
           title: '基础',
           children: [
-            // 文本元素的「文字内容」：未绑定字段时 title 就是显示的静态文字；
+            // 文本元素的「标题」：未绑定字段时 title 就是显示的静态文字；
             // 绑定字段后 title 退化为前缀（如「订单编号：」），这里用 textarea。
-            { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
-            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'textarea', placeholder: '请输入标题' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             // 位置坐标/宽高大小在此显式声明，compat 注入会按 key 去重，不会再追加到末尾。
             { kind: 'custom', key: 'coordinate', label: '位置坐标', component: { kind: 'coordinate' } },
             { kind: 'custom', key: 'widthHeight', label: '宽高大小', component: { kind: 'widthHeight' } },
             {
-              kind: 'field', key: 'hideTitle', label: '标题显示',
+              kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -126,13 +126,13 @@ export const textElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
             {
-              kind: 'field', key: 'textDecoration', label: '修饰线',
+              kind: 'field', key: 'textDecoration', label: '文本修饰',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -165,10 +165,10 @@ export const textElement = defineElement({
               },
             },
             {
-              kind: 'field', key: 'lineHeight', label: '行高',
+              kind: 'field', key: 'lineHeight', label: '字体行高',
               control: { type: 'select', options: lineHeightOptions },
             },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -190,7 +190,7 @@ export const textElement = defineElement({
               kind: 'field', key: 'borderBottom', label: '下边框',
               control: { type: 'select', options: textBorderOptions },
             },
-            { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'select', options: borderWidthOptions } },
+            { kind: 'field', key: 'borderWidth', label: '边框大小', control: { type: 'select', options: borderWidthOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
             { kind: 'field', key: 'contentPaddingLeft', label: '左内边距', control: { type: 'select', options: paddingOptions } },
             { kind: 'field', key: 'contentPaddingTop', label: '上内边距', control: { type: 'select', options: paddingOptions } },
@@ -202,7 +202,7 @@ export const textElement = defineElement({
           title: '高级',
           children: [
             {
-              kind: 'field', key: 'textType', label: '内容类型',
+              kind: 'field', key: 'textType', label: '打印类型',
               control: {
                 type: 'select', options: [
                   { label: '文本', value: 'text' },
@@ -212,7 +212,7 @@ export const textElement = defineElement({
               },
             },
             {
-              kind: 'field', key: 'barcodeMode', label: '条码格式',
+              kind: 'field', key: 'barcodeMode', label: '条形码格式',
               control: {
                 type: 'select', options: [
                   { label: 'Code128', value: 'code128' },
@@ -233,21 +233,21 @@ export const textElement = defineElement({
               },
               when: (o) => String(o.textType ?? 'text') === 'barcode',
             },
-            { kind: 'field', key: 'barWidth', label: '条宽', control: { type: 'select', options: barWidthOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
-            { kind: 'field', key: 'barTextMode', label: '明文位置', control: { type: 'select', options: barTextModeOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
+            { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
+            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => String(o.textType ?? 'text') === 'barcode' },
             {
-              kind: 'field', key: 'barAutoWidth', label: '自动增宽',
+              kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
               control: { type: 'switch' },
               when: (o) => String(o.textType ?? 'text') === 'barcode',
             },
-            { kind: 'field', key: 'qrCodeLevel', label: '容错率', control: { type: 'select', options: qrCodeLevelOptions }, when: (o) => String(o.textType ?? 'text') === 'qrcode' },
+            { kind: 'field', key: 'qrCodeLevel', label: '二维码容错率', control: { type: 'select', options: qrCodeLevelOptions }, when: (o) => String(o.textType ?? 'text') === 'qrcode' },
             {
-              kind: 'field', key: 'barColor', label: '码颜色',
+              kind: 'field', key: 'barColor', label: '条码颜色',
               control: { type: 'color' },
               when: (o) => String(o.textType ?? 'text') !== 'text',
             },
             {
-              kind: 'field', key: 'upperCase', label: '转中文大写',
+              kind: 'field', key: 'upperCase', label: '转大小写',
               control: {
                 type: 'select', options: [
                   { label: '小写 十点八', value: '0' },

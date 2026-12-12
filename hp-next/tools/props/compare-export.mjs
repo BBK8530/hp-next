@@ -60,6 +60,7 @@ const nameLocs = [...bundle.matchAll(/this\.name\s*=\s*['"]([A-Za-z][\w]*)['"]/g
   key: m[1],
 }));
 const CJK = /[\u4e00-\u9fff]/;
+/** key -> 参照侧中文名候选（动态标签会有多个，如「线宽 / 边框大小」） */
 const refLabelMap = new Map();
 for (let i = 0; i < nameLocs.length; i++) {
   const { pos, key } = nameLocs[i];
@@ -83,10 +84,19 @@ for (let i = 0; i < nameLocs.length; i++) {
     }
     if (c.length) label = [...new Set(c)].join(' / ');
   }
-  if (label && !refLabelMap.has(key)) refLabelMap.set(key, label);
+  if (label && !refLabelMap.has(key)) refLabelMap.set(key, label.split(' / '));
 }
-function refLabel(key, _type) {
-  return refLabelMap.get(key) || '';
+function refCandidates(key) {
+  return refLabelMap.get(key) || [];
+}
+function refLabel(key) {
+  return refCandidates(key).join(' / ');
+}
+/** 中文名是否与参照一致：本工程标签命中参照的任一候选即算一致 */
+function labelAligned(ours, key) {
+  const c = refCandidates(key);
+  if (!c.length) return null;
+  return c.includes(ours);
 }
 
 /* ---------- 差异分类：把 ref-only 项按「本工程实际状态」归类 ---------- *
@@ -141,8 +151,9 @@ for (const type of order) {
     rows.push({
       key: o.key,
       ours: o.label,
-      ref: inRef ? refLabel(o.key, type) : '',
+      ref: inRef ? refLabel(o.key) : '',
       rel: inRef ? 'both' : 'ours-only',
+      aligned: inRef ? labelAligned(o.label, o.key) : null,
       tab: o.tab,
       control: o.control,
     });
@@ -159,7 +170,12 @@ for (const type of order) {
     name: ourName.get(type) || refTypeName[type] || type,
     note: extraNote[type] || '',
     rows,
-    stat: { both, oursOnly: rows.filter((r) => r.rel === 'ours-only').length, refOnly: rows.filter((r) => r.rel === 'ref-only').length },
+    stat: {
+      both,
+      oursOnly: rows.filter((r) => r.rel === 'ours-only').length,
+      refOnly: rows.filter((r) => r.rel === 'ref-only').length,
+      mislabel: rows.filter((r) => r.aligned === false).length,
+    },
   });
 }
 // 参照的辅助配置（纸张 / 表格列）：非元素，单独一节
@@ -169,13 +185,19 @@ for (const type of ['panel', 'tableColumn']) {
   auxGroups.push({
     type,
     name: refTypeName[type],
-    rows: keys.map((k) => ({ key: k, ref: refLabel(k, type) })),
+    rows: keys.map((k) => ({ key: k, ref: refLabel(k) })),
   });
 }
 
 const sum = groups.reduce(
-  (a, g) => ({ both: a.both + g.stat.both, oursOnly: a.oursOnly + g.stat.oursOnly, refOnly: a.refOnly + g.stat.refOnly, total: a.total + g.rows.length }),
-  { both: 0, oursOnly: 0, refOnly: 0, total: 0 },
+  (a, g) => ({
+    both: a.both + g.stat.both,
+    oursOnly: a.oursOnly + g.stat.oursOnly,
+    refOnly: a.refOnly + g.stat.refOnly,
+    mislabel: a.mislabel + g.stat.mislabel,
+    total: a.total + g.rows.length,
+  }),
+  { both: 0, oursOnly: 0, refOnly: 0, mislabel: 0, total: 0 },
 );
 // ref-only 按分类统计
 const diffStat = {};
@@ -191,10 +213,17 @@ function rowHtml(g, r) {
   const id = `${g.type}::${r.key}::${r.rel}`;
   const cls = r.rel === 'ref-only' && r.diff
     ? `<span class="diff-cls d-${r.diff}">${DIFF_CLASS[r.diff].label}</span>` : '';
-  return `<tr data-rel="${r.rel}" data-diff="${r.diff || ''}" data-search="${esc((r.key + ' ' + r.ours + ' ' + r.ref + ' ' + cls).toLowerCase())}">
+  // 中文名对齐标记：参照没有该项标 —，其余要么「一致」要么「不一致」
+  const mis = r.aligned === false;
+  const mark = r.rel !== 'both' || r.aligned === null
+    ? '<span class="label-ok none">—</span>'
+    : mis
+      ? '<span class="label-ok bad">不一致</span>'
+      : '<span class="label-ok ok">一致</span>';
+  return `<tr data-rel="${r.rel}" data-diff="${r.diff || ''}" data-mis="${mis ? '1' : '0'}" data-search="${esc((r.key + ' ' + r.ours + ' ' + r.ref + ' ' + cls).toLowerCase())}">
     <td class="c-key"><code>${esc(r.key)}</code></td>
     <td class="c-ours">${r.ours ? esc(r.ours) : '<span class="dash">—</span>'}</td>
-    <td class="c-ref">${r.ref ? esc(r.ref) : '<span class="dash">—</span>'}</td>
+    <td class="c-ref">${r.ref ? esc(r.ref) : '<span class="dash">—</span>'} ${mark}</td>
     <td class="c-rel"><span class="pill ${r.rel}">${badge[r.rel]}</span>${cls}${r.tab ? `<span class="tab">${esc(r.tab)}</span>` : ''}</td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="${esc(id)}"><span>已核对</span></label></td>
   </tr>`;
@@ -256,6 +285,10 @@ const html = `<!doctype html>
   tbody tr:hover{background:#f7faff}
   .c-key{width:24%}.c-ours{width:23%}.c-ref{width:23%}.c-rel{width:20%}.c-check{width:10%;white-space:nowrap}
   .dash{color:#c9cdd4}
+  .label-ok{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;font-size:10px;white-space:nowrap;border:1px solid transparent}
+  .label-ok.ok{background:#e8f7ee;color:#15734a;border-color:#c6ead8}
+  .label-ok.bad{background:#ffe8e8;color:#c0392b;border-color:#ffcccc;font-weight:600}
+  .label-ok.none{color:#c9cdd4}
   .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;white-space:nowrap}
   .pill.both{background:var(--both);color:var(--both-ink)}
   .pill.ours-only{background:var(--ours);color:var(--ours-ink)}
@@ -286,13 +319,14 @@ const html = `<!doctype html>
 <div class="wrap">
   <header>
     <h1>元素属性对照清单</h1>
-    <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。勾选状态自动保存在本机浏览器。</p>
+    <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。参照列后的「一致 / 不一致」表示本工程面板标签是否与参照面板文案相同（参照用动态标签时，命中任一候选即算一致）。勾选状态自动保存在本机浏览器。</p>
   </header>
   <div class="meta">
     <div>对照属性<b>${sum.total}</b></div>
     <div>两边都有<b>${sum.both}</b></div>
     <div>仅本工程<b>${sum.oursOnly}</b></div>
     <div>仅参照<b>${sum.refOnly}</b></div>
+    <div>中文名不一致<b>${sum.mislabel}</b></div>
     <div>本工程元素<b>${groups.length}</b></div>
   </div>
   <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 ${sum.oursOnly} 项」是本工程扩展属性。</div>
@@ -310,6 +344,7 @@ const html = `<!doctype html>
     <button id="showAll">显示全部</button>
     <button id="showDiff">只看差异项</button>
     <button id="showExt">只看本工程扩展</button>
+    <button id="showMis">只看文案不一致</button>
     <button id="reset">清除勾选</button>
     <span class="progress" id="progress"></span>
   </div>
@@ -349,6 +384,9 @@ const html = `<!doctype html>
   document.getElementById('showExt').addEventListener('click',function(){
     document.querySelectorAll('tbody tr').forEach(function(tr){tr.classList.toggle('hidden',tr.dataset.rel!=='ours-only')});
   });
+  document.getElementById('showMis').addEventListener('click',function(){
+    document.querySelectorAll('tbody tr').forEach(function(tr){tr.classList.toggle('hidden',tr.dataset.mis!=='1')});
+  });
   document.getElementById('showAll').addEventListener('click',function(){
     document.querySelectorAll('tr').forEach(function(tr){tr.classList.remove('hidden')});
   });
@@ -366,3 +404,4 @@ const outPath = path.join(ROOT, 'docs/property-compare.html');
 fs.writeFileSync(outPath, html, 'utf8');
 console.log(`已生成 ${path.relative(ROOT, outPath)}`);
 console.log(`对照属性 ${sum.total}：两边都有 ${sum.both} / 仅本工程 ${sum.oursOnly} / 仅参照 ${sum.refOnly}`);
+console.log(`中文名：一致 ${sum.both - sum.mislabel} / 不一致 ${sum.mislabel}`);

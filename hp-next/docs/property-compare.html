@@ -34,6 +34,10 @@
   tbody tr:hover{background:#f7faff}
   .c-key{width:24%}.c-ours{width:23%}.c-ref{width:23%}.c-rel{width:20%}.c-check{width:10%;white-space:nowrap}
   .dash{color:#c9cdd4}
+  .label-ok{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;font-size:10px;white-space:nowrap;border:1px solid transparent}
+  .label-ok.ok{background:#e8f7ee;color:#15734a;border-color:#c6ead8}
+  .label-ok.bad{background:#ffe8e8;color:#c0392b;border-color:#ffcccc;font-weight:600}
+  .label-ok.none{color:#c9cdd4}
   .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;white-space:nowrap}
   .pill.both{background:var(--both);color:var(--both-ink)}
   .pill.ours-only{background:var(--ours);color:var(--ours-ink)}
@@ -64,16 +68,17 @@
 <div class="wrap">
   <header>
     <h1>元素属性对照清单</h1>
-    <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。勾选状态自动保存在本机浏览器。</p>
+    <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。参照列后的「一致 / 不一致」表示本工程面板标签是否与参照面板文案相同（参照用动态标签时，命中任一候选即算一致）。勾选状态自动保存在本机浏览器。</p>
   </header>
   <div class="meta">
-    <div>对照属性<b>263</b></div>
+    <div>对照属性<b>293</b></div>
     <div>两边都有<b>245</b></div>
-    <div>仅本工程<b>18</b></div>
+    <div>仅本工程<b>48</b></div>
     <div>仅参照<b>0</b></div>
+    <div>中文名不一致<b>0</b></div>
     <div>本工程元素<b>13</b></div>
   </div>
-  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 18 项」是本工程扩展属性。</div>
+  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 48 项」是本工程扩展属性。</div>
   <section class="legend">
     <h3>参照属性落点说明（无未覆盖项）</h3>
     <table>
@@ -87,6 +92,7 @@
     <button id="showAll">显示全部</button>
     <button id="showDiff">只看差异项</button>
     <button id="showExt">只看本工程扩展</button>
+    <button id="showMis">只看文案不一致</button>
     <button id="reset">清除勾选</button>
     <span class="progress" id="progress"></span>
   </div>
@@ -94,1709 +100,1889 @@
   <main id="main"><section class="grp" id="g-text">
     <div class="grp-head">
       <h2>文本 <code>text</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 44</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 44</span> <span class="pill ours-only">仅本工程 4</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="title 文字内容 标题 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="title 标题 标题 ">
     <td class="c-key"><code>title</code></td>
-    <td class="c-ours">文字内容</td>
-    <td class="c-ref">标题</td>
+    <td class="c-ours">标题</td>
+    <td class="c-ref">标题 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::title::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="field 绑定字段 字段名 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">绑定字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="testdata 测试数据 测试数据 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="testdata 测试数据 测试数据 ">
     <td class="c-key"><code>testData</code></td>
     <td class="c-ours">测试数据</td>
-    <td class="c-ref">测试数据</td>
+    <td class="c-ref">测试数据 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::testData::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="hidetitle 标题显示 标题显示隐藏 ">
-    <td class="c-key"><code>hideTitle</code></td>
-    <td class="c-ours">标题显示</td>
-    <td class="c-ref">标题显示隐藏</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::hideTitle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontfamily 字体 字体 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="hidetitle 标题显示隐藏 标题显示隐藏 ">
+    <td class="c-key"><code>hideTitle</code></td>
+    <td class="c-ours">标题显示隐藏</td>
+    <td class="c-ref">标题显示隐藏 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::hideTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontfamily 字体 字体 ">
     <td class="c-key"><code>fontFamily</code></td>
     <td class="c-ours">字体</td>
-    <td class="c-ref">字体</td>
+    <td class="c-ref">字体 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::fontFamily::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontsize 字号 字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontsize 字体大小 字体大小 ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref">字体大小</td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref">字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::fontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontweight 字体粗细 字体粗细 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontweight 字体粗细 字体粗细 ">
     <td class="c-key"><code>fontWeight</code></td>
     <td class="c-ours">字体粗细</td>
-    <td class="c-ref">字体粗细</td>
+    <td class="c-ref">字体粗细 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::fontWeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="letterspacing 字间距 字间距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="letterspacing 字间距 字间距 ">
     <td class="c-key"><code>letterSpacing</code></td>
     <td class="c-ours">字间距</td>
-    <td class="c-ref">字间距</td>
+    <td class="c-ref">字间距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::letterSpacing::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="color 颜色 字体颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="color 字体颜色 字体颜色 ">
     <td class="c-key"><code>color</code></td>
-    <td class="c-ours">颜色</td>
-    <td class="c-ref">字体颜色</td>
+    <td class="c-ours">字体颜色</td>
+    <td class="c-ref">字体颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::color::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 背景色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
-    <td class="c-ours">背景色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ours">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textdecoration 修饰线 文本修饰 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textdecoration 文本修饰 文本修饰 ">
     <td class="c-key"><code>textDecoration</code></td>
-    <td class="c-ours">修饰线</td>
-    <td class="c-ref">文本修饰</td>
+    <td class="c-ours">文本修饰</td>
+    <td class="c-ref">文本修饰 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::textDecoration::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textalign 左右对齐 左右对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textalign 左右对齐 左右对齐 ">
     <td class="c-key"><code>textAlign</code></td>
     <td class="c-ours">左右对齐</td>
-    <td class="c-ref">左右对齐</td>
+    <td class="c-ref">左右对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::textAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
     <td class="c-key"><code>textContentVerticalAlign</code></td>
     <td class="c-ours">上下对齐</td>
-    <td class="c-ref">上下对齐</td>
+    <td class="c-ref">上下对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::textContentVerticalAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textcontentwrap 文本换行 文本换行 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentwrap 文本换行 文本换行 ">
     <td class="c-key"><code>textContentWrap</code></td>
     <td class="c-ours">文本换行</td>
-    <td class="c-ref">文本换行</td>
+    <td class="c-ref">文本换行 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::textContentWrap::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lineheight 行高 字体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lineheight 字体行高 字体行高 ">
     <td class="c-key"><code>lineHeight</code></td>
-    <td class="c-ours">行高</td>
-    <td class="c-ref">字体行高</td>
+    <td class="c-ours">字体行高</td>
+    <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="datatype 数据类型 数据类型 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="datatype 数据类型 数据类型 ">
     <td class="c-key"><code>dataType</code></td>
     <td class="c-ours">数据类型</td>
-    <td class="c-ref">数据类型</td>
+    <td class="c-ref">数据类型 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::dataType::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderleft 左边框 左边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderleft 左边框 左边框 ">
     <td class="c-key"><code>borderLeft</code></td>
     <td class="c-ours">左边框</td>
-    <td class="c-ref">左边框</td>
+    <td class="c-ref">左边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderLeft::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordertop 上边框 上边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordertop 上边框 上边框 ">
     <td class="c-key"><code>borderTop</code></td>
     <td class="c-ours">上边框</td>
-    <td class="c-ref">上边框</td>
+    <td class="c-ref">上边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderTop::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderright 右边框 右边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderright 右边框 右边框 ">
     <td class="c-key"><code>borderRight</code></td>
     <td class="c-ours">右边框</td>
-    <td class="c-ref">右边框</td>
+    <td class="c-ref">右边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderRight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderbottom 下边框 下边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderbottom 下边框 下边框 ">
     <td class="c-key"><code>borderBottom</code></td>
     <td class="c-ours">下边框</td>
-    <td class="c-ref">下边框</td>
+    <td class="c-ref">下边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderBottom::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 边框宽度 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 边框大小 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
-    <td class="c-ours">边框宽度</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ours">边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">边框颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingleft 左内边距 左内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingleft 左内边距 左内边距 ">
     <td class="c-key"><code>contentPaddingLeft</code></td>
     <td class="c-ours">左内边距</td>
-    <td class="c-ref">左内边距</td>
+    <td class="c-ref">左内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::contentPaddingLeft::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingtop 上内边距 上内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingtop 上内边距 上内边距 ">
     <td class="c-key"><code>contentPaddingTop</code></td>
     <td class="c-ours">上内边距</td>
-    <td class="c-ref">上内边距</td>
+    <td class="c-ref">上内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::contentPaddingTop::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingright 右内边距 右内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingright 右内边距 右内边距 ">
     <td class="c-key"><code>contentPaddingRight</code></td>
     <td class="c-ours">右内边距</td>
-    <td class="c-ref">右内边距</td>
+    <td class="c-ref">右内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::contentPaddingRight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingbottom 下内边距 下内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingbottom 下内边距 下内边距 ">
     <td class="c-key"><code>contentPaddingBottom</code></td>
     <td class="c-ours">下内边距</td>
-    <td class="c-ref">下内边距</td>
+    <td class="c-ref">下内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::contentPaddingBottom::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="optionsgroup 边框设置 边框设置 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="optionsgroup 边框设置 边框设置 ">
     <td class="c-key"><code>optionsGroup</code></td>
     <td class="c-ours">边框设置</td>
-    <td class="c-ref">边框设置</td>
+    <td class="c-ref">边框设置 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::optionsGroup::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="texttype 内容类型 打印类型 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="texttype 打印类型 打印类型 ">
     <td class="c-key"><code>textType</code></td>
-    <td class="c-ours">内容类型</td>
-    <td class="c-ref">打印类型</td>
+    <td class="c-ours">打印类型</td>
+    <td class="c-ref">打印类型 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::textType::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barcodemode 条码格式 条形码格式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barcodemode 条形码格式 条形码格式 ">
     <td class="c-key"><code>barcodeMode</code></td>
-    <td class="c-ours">条码格式</td>
-    <td class="c-ref">条形码格式</td>
+    <td class="c-ours">条形码格式</td>
+    <td class="c-ref">条形码格式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barcodeMode::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barwidth 条宽 条码宽度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barwidth 条码宽度 条码宽度 ">
     <td class="c-key"><code>barWidth</code></td>
-    <td class="c-ours">条宽</td>
-    <td class="c-ref">条码宽度</td>
+    <td class="c-ours">条码宽度</td>
+    <td class="c-ref">条码宽度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bartextmode 明文位置 条码文本模式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bartextmode 条码文本模式 条码文本模式 ">
     <td class="c-key"><code>barTextMode</code></td>
-    <td class="c-ours">明文位置</td>
-    <td class="c-ref">条码文本模式</td>
+    <td class="c-ours">条码文本模式</td>
+    <td class="c-ref">条码文本模式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barTextMode::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barautowidth 自动增宽 条码自动增宽 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barautowidth 条码自动增宽 条码自动增宽 ">
     <td class="c-key"><code>barAutoWidth</code></td>
-    <td class="c-ours">自动增宽</td>
-    <td class="c-ref">条码自动增宽</td>
+    <td class="c-ours">条码自动增宽</td>
+    <td class="c-ref">条码自动增宽 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barAutoWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="qrcodelevel 容错率 二维码容错率 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="qrcodelevel 二维码容错率 二维码容错率 ">
     <td class="c-key"><code>qrCodeLevel</code></td>
-    <td class="c-ours">容错率</td>
-    <td class="c-ref">二维码容错率</td>
+    <td class="c-ours">二维码容错率</td>
+    <td class="c-ref">二维码容错率 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::qrCodeLevel::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="barcolor 码颜色  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="barcolor 条码颜色  ">
     <td class="c-key"><code>barColor</code></td>
-    <td class="c-ours">码颜色</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ours">条码颜色</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barColor::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="uppercase 转中文大写  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="uppercase 转大小写  ">
     <td class="c-key"><code>upperCase</code></td>
-    <td class="c-ours">转中文大写</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ours">转大小写</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::upperCase::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter 格式化函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
     <td class="c-ours">格式化函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
     <td class="c-ours">样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
     <td class="c-key"><code>showInPage</code></td>
     <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
     <td class="c-key"><code>unShowInPage</code></td>
     <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-longText">
     <div class="grp-head">
       <h2>长文本 <code>longText</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 37</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 37</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="title 文字内容 标题 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="title 标题 标题 ">
     <td class="c-key"><code>title</code></td>
-    <td class="c-ours">文字内容</td>
-    <td class="c-ref">标题</td>
+    <td class="c-ours">标题</td>
+    <td class="c-ref">标题 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::title::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="field 绑定字段 字段名 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">绑定字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="testdata 测试数据 测试数据 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="testdata 测试数据 测试数据 ">
     <td class="c-key"><code>testData</code></td>
     <td class="c-ours">测试数据</td>
-    <td class="c-ref">测试数据</td>
+    <td class="c-ref">测试数据 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::testData::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="hidetitle 标题显示 标题显示隐藏 ">
-    <td class="c-key"><code>hideTitle</code></td>
-    <td class="c-ours">标题显示</td>
-    <td class="c-ref">标题显示隐藏</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::hideTitle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontfamily 字体 字体 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="hidetitle 标题显示隐藏 标题显示隐藏 ">
+    <td class="c-key"><code>hideTitle</code></td>
+    <td class="c-ours">标题显示隐藏</td>
+    <td class="c-ref">标题显示隐藏 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::hideTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontfamily 字体 字体 ">
     <td class="c-key"><code>fontFamily</code></td>
     <td class="c-ours">字体</td>
-    <td class="c-ref">字体</td>
+    <td class="c-ref">字体 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::fontFamily::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontsize 字号 字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontsize 字体大小 字体大小 ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref">字体大小</td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref">字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::fontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontweight 字体粗细 字体粗细 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontweight 字体粗细 字体粗细 ">
     <td class="c-key"><code>fontWeight</code></td>
     <td class="c-ours">字体粗细</td>
-    <td class="c-ref">字体粗细</td>
+    <td class="c-ref">字体粗细 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::fontWeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="letterspacing 字间距 字间距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="letterspacing 字间距 字间距 ">
     <td class="c-key"><code>letterSpacing</code></td>
     <td class="c-ours">字间距</td>
-    <td class="c-ref">字间距</td>
+    <td class="c-ref">字间距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::letterSpacing::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textalign 对齐 左右对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textalign 左右对齐 左右对齐 ">
     <td class="c-key"><code>textAlign</code></td>
-    <td class="c-ours">对齐</td>
-    <td class="c-ref">左右对齐</td>
+    <td class="c-ours">左右对齐</td>
+    <td class="c-ref">左右对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::textAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lineheight 行高 字体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lineheight 字体行高 字体行高 ">
     <td class="c-key"><code>lineHeight</code></td>
-    <td class="c-ours">行高</td>
-    <td class="c-ref">字体行高</td>
+    <td class="c-ours">字体行高</td>
+    <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="color 颜色 字体颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="color 字体颜色 字体颜色 ">
     <td class="c-key"><code>color</code></td>
-    <td class="c-ours">颜色</td>
-    <td class="c-ref">字体颜色</td>
+    <td class="c-ours">字体颜色</td>
+    <td class="c-ref">字体颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::color::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="longtextindent 首行缩进 每行缩进 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="longtextindent 每行缩进 每行缩进 ">
     <td class="c-key"><code>longTextIndent</code></td>
-    <td class="c-ours">首行缩进</td>
-    <td class="c-ref">每行缩进</td>
+    <td class="c-ours">每行缩进</td>
+    <td class="c-ref">每行缩进 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::longTextIndent::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="leftspaceremoved 去左侧空白 移除段落左侧空白 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="leftspaceremoved 移除段落左侧空白 移除段落左侧空白 ">
     <td class="c-key"><code>leftSpaceRemoved</code></td>
-    <td class="c-ours">去左侧空白</td>
-    <td class="c-ref">移除段落左侧空白</td>
+    <td class="c-ours">移除段落左侧空白</td>
+    <td class="c-ref">移除段落左侧空白 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::leftSpaceRemoved::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lheight 最低高度 最低高度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lheight 最低高度 最低高度 ">
     <td class="c-key"><code>lHeight</code></td>
     <td class="c-ours">最低高度</td>
-    <td class="c-ref">最低高度</td>
+    <td class="c-ref">最低高度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::lHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="optionsgroup 边框设置 边框设置 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="optionsgroup 边框设置 边框设置 ">
     <td class="c-key"><code>optionsGroup</code></td>
     <td class="c-ours">边框设置</td>
-    <td class="c-ref">边框设置</td>
+    <td class="c-ref">边框设置 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::optionsGroup::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderleft 左边框 左边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderleft 左边框 左边框 ">
     <td class="c-key"><code>borderLeft</code></td>
     <td class="c-ours">左边框</td>
-    <td class="c-ref">左边框</td>
+    <td class="c-ref">左边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderLeft::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordertop 上边框 上边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordertop 上边框 上边框 ">
     <td class="c-key"><code>borderTop</code></td>
     <td class="c-ours">上边框</td>
-    <td class="c-ref">上边框</td>
+    <td class="c-ref">上边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderTop::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderright 右边框 右边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderright 右边框 右边框 ">
     <td class="c-key"><code>borderRight</code></td>
     <td class="c-ours">右边框</td>
-    <td class="c-ref">右边框</td>
+    <td class="c-ref">右边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderRight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderbottom 下边框 下边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderbottom 下边框 下边框 ">
     <td class="c-key"><code>borderBottom</code></td>
     <td class="c-ours">下边框</td>
-    <td class="c-ref">下边框</td>
+    <td class="c-ref">下边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderBottom::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 边框宽度 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 边框大小 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
-    <td class="c-ours">边框宽度</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ours">边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">边框颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingleft 左内边距 左内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingleft 左内边距 左内边距 ">
     <td class="c-key"><code>contentPaddingLeft</code></td>
     <td class="c-ours">左内边距</td>
-    <td class="c-ref">左内边距</td>
+    <td class="c-ref">左内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::contentPaddingLeft::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingtop 上内边距 上内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingtop 上内边距 上内边距 ">
     <td class="c-key"><code>contentPaddingTop</code></td>
     <td class="c-ours">上内边距</td>
-    <td class="c-ref">上内边距</td>
+    <td class="c-ref">上内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::contentPaddingTop::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingright 右内边距 右内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingright 右内边距 右内边距 ">
     <td class="c-key"><code>contentPaddingRight</code></td>
     <td class="c-ours">右内边距</td>
-    <td class="c-ref">右内边距</td>
+    <td class="c-ref">右内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::contentPaddingRight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="contentpaddingbottom 下内边距 下内边距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="contentpaddingbottom 下内边距 下内边距 ">
     <td class="c-key"><code>contentPaddingBottom</code></td>
     <td class="c-ours">下内边距</td>
-    <td class="c-ref">下内边距</td>
+    <td class="c-ref">下内边距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::contentPaddingBottom::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 背景颜色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
     <td class="c-ours">背景颜色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">边框</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
     <td class="c-key"><code>showInPage</code></td>
     <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
     <td class="c-key"><code>unShowInPage</code></td>
     <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter 格式化函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
     <td class="c-ours">格式化函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
     <td class="c-ours">样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-table">
     <div class="grp-head">
       <h2>表格 <code>table</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 39</span> <span class="pill ours-only">仅本工程 4</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 39</span> <span class="pill ours-only">仅本工程 6</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="field 数据字段 字段名 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">数据字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="testdata 测试数据  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="testdata 测试数据  ">
     <td class="c-key"><code>testData</code></td>
     <td class="c-ours">测试数据</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::testData::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderrepeat 重复表头 表格头显示 ">
-    <td class="c-key"><code>tableHeaderRepeat</code></td>
-    <td class="c-ours">重复表头</td>
-    <td class="c-ref">表格头显示</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderRepeat::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablefooterrepeat 表尾重复 表格脚显示 ">
-    <td class="c-key"><code>tableFooterRepeat</code></td>
-    <td class="c-ours">表尾重复</td>
-    <td class="c-ref">表格脚显示</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableFooterRepeat::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="autocompletion 自动补行 自动补全 ">
-    <td class="c-key"><code>autoCompletion</code></td>
-    <td class="c-ours">自动补行</td>
-    <td class="c-ref">自动补全</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::autoCompletion::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="maxrows 每页最大行 每页最大行数 ">
-    <td class="c-key"><code>maxRows</code></td>
-    <td class="c-ours">每页最大行</td>
-    <td class="c-ref">每页最大行数</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::maxRows::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="columns 列  ">
-    <td class="c-key"><code>columns</code></td>
-    <td class="c-ours">列</td>
-    <td class="c-ref"><span class="dash">—</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::columns::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontfamily 字体 字体 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderrepeat 表格头显示 表格头显示 ">
+    <td class="c-key"><code>tableHeaderRepeat</code></td>
+    <td class="c-ours">表格头显示</td>
+    <td class="c-ref">表格头显示 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderRepeat::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablefooterrepeat 表格脚显示 表格脚显示 ">
+    <td class="c-key"><code>tableFooterRepeat</code></td>
+    <td class="c-ours">表格脚显示</td>
+    <td class="c-ref">表格脚显示 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableFooterRepeat::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="autocompletion 自动补全 自动补全 ">
+    <td class="c-key"><code>autoCompletion</code></td>
+    <td class="c-ours">自动补全</td>
+    <td class="c-ref">自动补全 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::autoCompletion::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="maxrows 每页最大行数 每页最大行数 ">
+    <td class="c-key"><code>maxRows</code></td>
+    <td class="c-ours">每页最大行数</td>
+    <td class="c-ref">每页最大行数 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::maxRows::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="columns 列  ">
+    <td class="c-key"><code>columns</code></td>
+    <td class="c-ours">列</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::columns::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontfamily 字体 字体 ">
     <td class="c-key"><code>fontFamily</code></td>
     <td class="c-ours">字体</td>
-    <td class="c-ref">字体</td>
+    <td class="c-ref">字体 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::fontFamily::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontsize 字号 字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontsize 字体大小 字体大小 ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref">字体大小</td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref">字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::fontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lineheight 行高 字体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lineheight 字体行高 字体行高 ">
     <td class="c-key"><code>lineHeight</code></td>
-    <td class="c-ours">行高</td>
-    <td class="c-ref">字体行高</td>
+    <td class="c-ours">字体行高</td>
+    <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textalign 左右对齐 左右对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textalign 左右对齐 左右对齐 ">
     <td class="c-key"><code>textAlign</code></td>
     <td class="c-ours">左右对齐</td>
-    <td class="c-ref">左右对齐</td>
+    <td class="c-ref">左右对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::textAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="rowoverflow 超高行  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rowoverflow 超高行  ">
     <td class="c-key"><code>rowOverflow</code></td>
     <td class="c-ours">超高行</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::rowOverflow::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="gridcolumns 一行多组 一行多组 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="gridcolumns 一行多组 一行多组 ">
     <td class="c-key"><code>gridColumns</code></td>
     <td class="c-ours">一行多组</td>
-    <td class="c-ref">一行多组</td>
+    <td class="c-ref">一行多组 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::gridColumns::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="gridcolumnsdirection 多组排列 一行多组排列 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="gridcolumnsdirection 一行多组排列 一行多组排列 ">
     <td class="c-key"><code>gridColumnsDirection</code></td>
-    <td class="c-ours">多组排列</td>
-    <td class="c-ref">一行多组排列</td>
+    <td class="c-ours">一行多组排列</td>
+    <td class="c-ref">一行多组排列 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::gridColumnsDirection::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="gridcolumnsgutter 组间隔 一行多组间隔 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="gridcolumnsgutter 一行多组间隔 一行多组间隔 ">
     <td class="c-key"><code>gridColumnsGutter</code></td>
-    <td class="c-ours">组间隔</td>
-    <td class="c-ref">一行多组间隔</td>
+    <td class="c-ours">一行多组间隔</td>
+    <td class="c-ref">一行多组间隔 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::gridColumnsGutter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableborder 表格边框 表格边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableborder 表格边框 表格边框 ">
     <td class="c-key"><code>tableBorder</code></td>
     <td class="c-ours">表格边框</td>
-    <td class="c-ref">表格边框</td>
+    <td class="c-ref">表格边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderborder 表头行边框 表头边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderborder 表头边框 表头边框 ">
     <td class="c-key"><code>tableHeaderBorder</code></td>
-    <td class="c-ours">表头行边框</td>
-    <td class="c-ref">表头边框</td>
+    <td class="c-ours">表头边框</td>
+    <td class="c-ref">表头边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheadercellborder 表头单元格边框 表头单元格边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheadercellborder 表头单元格边框 表头单元格边框 ">
     <td class="c-key"><code>tableHeaderCellBorder</code></td>
     <td class="c-ours">表头单元格边框</td>
-    <td class="c-ref">表头单元格边框</td>
+    <td class="c-ref">表头单元格边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderCellBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderrowheight 表头行高 表头行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderrowheight 表头行高 表头行高 ">
     <td class="c-key"><code>tableHeaderRowHeight</code></td>
     <td class="c-ours">表头行高</td>
-    <td class="c-ref">表头行高</td>
+    <td class="c-ref">表头行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderRowHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderbackground 表头背景 表头背景 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderbackground 表头背景 表头背景 ">
     <td class="c-key"><code>tableHeaderBackground</code></td>
     <td class="c-ours">表头背景</td>
-    <td class="c-ref">表头背景</td>
+    <td class="c-ref">表头背景 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderBackground::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderfontsize 表头字号 表头字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderfontsize 表头字体大小 表头字体大小 ">
     <td class="c-key"><code>tableHeaderFontSize</code></td>
-    <td class="c-ours">表头字号</td>
-    <td class="c-ref">表头字体大小</td>
+    <td class="c-ours">表头字体大小</td>
+    <td class="c-ref">表头字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderFontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tableheaderfontweight 表头字体粗细 表头字体粗细 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tableheaderfontweight 表头字体粗细 表头字体粗细 ">
     <td class="c-key"><code>tableHeaderFontWeight</code></td>
     <td class="c-ours">表头字体粗细</td>
-    <td class="c-ref">表头字体粗细</td>
+    <td class="c-ref">表头字体粗细 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableHeaderFontWeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablebodyrowheight 正文行高 表体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablebodyrowheight 表体行高 表体行高 ">
     <td class="c-key"><code>tableBodyRowHeight</code></td>
-    <td class="c-ours">正文行高</td>
-    <td class="c-ref">表体行高</td>
+    <td class="c-ours">表体行高</td>
+    <td class="c-ref">表体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableBodyRowHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablebodyrowborder 正文行边框 表体行边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablebodyrowborder 表体行边框 表体行边框 ">
     <td class="c-key"><code>tableBodyRowBorder</code></td>
-    <td class="c-ours">正文行边框</td>
-    <td class="c-ref">表体行边框</td>
+    <td class="c-ours">表体行边框</td>
+    <td class="c-ref">表体行边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableBodyRowBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablebodycellborder 正文单元格边框 表体单元格边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablebodycellborder 表体单元格边框 表体单元格边框 ">
     <td class="c-key"><code>tableBodyCellBorder</code></td>
-    <td class="c-ours">正文单元格边框</td>
-    <td class="c-ref">表体单元格边框</td>
+    <td class="c-ours">表体单元格边框</td>
+    <td class="c-ref">表体单元格边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableBodyCellBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablefooterborder 表尾行边框 表尾边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablefooterborder 表尾边框 表尾边框 ">
     <td class="c-key"><code>tableFooterBorder</code></td>
-    <td class="c-ours">表尾行边框</td>
-    <td class="c-ref">表尾边框</td>
+    <td class="c-ours">表尾边框</td>
+    <td class="c-ref">表尾边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableFooterBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="tablefootercellborder 表尾单元格边框 表尾单元格边框 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="tablefootercellborder 表尾单元格边框 表尾单元格边框 ">
     <td class="c-key"><code>tableFooterCellBorder</code></td>
     <td class="c-ours">表尾单元格边框</td>
-    <td class="c-ref">表尾单元格边框</td>
+    <td class="c-ref">表尾单元格边框 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::tableFooterCellBorder::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lheight 最低高度 最低高度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lheight 最低高度 最低高度 ">
     <td class="c-key"><code>lHeight</code></td>
     <td class="c-ours">最低高度</td>
-    <td class="c-ref">最低高度</td>
+    <td class="c-ref">最低高度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::lHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="transform 旋转角度  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="transform 旋转角度  ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::transform::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="__columnprops   ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="__columnprops   ">
     <td class="c-key"><code>__columnProps</code></td>
     <td class="c-ours"><span class="dash">—</span></td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">列</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::__columnProps::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="rowscolumnsmerge 合并函数 行/列合并函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="rowscolumnsmerge 行/列合并函数 行/列合并函数 ">
     <td class="c-key"><code>rowsColumnsMerge</code></td>
-    <td class="c-ours">合并函数</td>
-    <td class="c-ref">行/列合并函数</td>
+    <td class="c-ours">行/列合并函数</td>
+    <td class="c-ref">行/列合并函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::rowsColumnsMerge::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="rowscolumnsmergeclean 合并后清空 跨页合并是否清除 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="rowscolumnsmergeclean 跨页合并是否清除 跨页合并是否清除 ">
     <td class="c-key"><code>rowsColumnsMergeClean</code></td>
-    <td class="c-ours">合并后清空</td>
-    <td class="c-ref">跨页合并是否清除</td>
+    <td class="c-ours">跨页合并是否清除</td>
+    <td class="c-ref">跨页合并是否清除 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::rowsColumnsMergeClean::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="groupsequencecontinue 跨页序号续接 分组序号续编 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="groupsequencecontinue 分组序号续编 分组序号续编 ">
     <td class="c-key"><code>groupSequenceContinue</code></td>
-    <td class="c-ours">跨页序号续接</td>
-    <td class="c-ref">分组序号续编</td>
+    <td class="c-ours">分组序号续编</td>
+    <td class="c-ref">分组序号续编 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::groupSequenceContinue::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="groupfieldsformatter 分组字段函数 分组字段函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="groupfieldsformatter 分组字段函数 分组字段函数 ">
     <td class="c-key"><code>groupFieldsFormatter</code></td>
     <td class="c-ours">分组字段函数</td>
-    <td class="c-ref">分组字段函数</td>
+    <td class="c-ref">分组字段函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::groupFieldsFormatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="groupformatter 组头函数 分组头格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="groupformatter 分组头格式化函数 分组头格式化函数 ">
     <td class="c-key"><code>groupFormatter</code></td>
-    <td class="c-ours">组头函数</td>
-    <td class="c-ref">分组头格式化函数</td>
+    <td class="c-ours">分组头格式化函数</td>
+    <td class="c-ref">分组头格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::groupFormatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="groupfooterformatter 组尾函数 分组脚格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="groupfooterformatter 分组脚格式化函数 分组脚格式化函数 ">
     <td class="c-key"><code>groupFooterFormatter</code></td>
-    <td class="c-ours">组尾函数</td>
-    <td class="c-ref">分组脚格式化函数</td>
+    <td class="c-ours">分组脚格式化函数</td>
+    <td class="c-ref">分组脚格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::groupFooterFormatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="footerformatter 表尾函数 表格脚函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="footerformatter 表格脚函数 表格脚函数 ">
     <td class="c-key"><code>footerFormatter</code></td>
-    <td class="c-ours">表尾函数</td>
-    <td class="c-ref">表格脚函数</td>
+    <td class="c-ours">表格脚函数</td>
+    <td class="c-ref">表格脚函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::footerFormatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="gridcolumnsfooterformatter 多组表尾函数 多组表格脚函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="gridcolumnsfooterformatter 多组表格脚函数 多组表格脚函数 ">
     <td class="c-key"><code>gridColumnsFooterFormatter</code></td>
-    <td class="c-ours">多组表尾函数</td>
-    <td class="c-ref">多组表格脚函数</td>
+    <td class="c-ours">多组表格脚函数</td>
+    <td class="c-ref">多组表格脚函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::gridColumnsFooterFormatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 行样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
-    <td class="c-ours">行样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ours">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="rowstyler 行样式函数(行) 行样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="rowstyler 行样式函数 行样式函数 ">
     <td class="c-key"><code>rowStyler</code></td>
-    <td class="c-ours">行样式函数(行)</td>
-    <td class="c-ref">行样式函数</td>
+    <td class="c-ours">行样式函数</td>
+    <td class="c-ref">行样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::rowStyler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="table::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-image">
     <div class="grp-head">
       <h2>图片 <code>image</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 15</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 15</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="field 绑定字段 字段名 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">绑定字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="src 图片地址 图片地址 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="src 图片地址 图片地址 ">
     <td class="c-key"><code>src</code></td>
     <td class="c-ours">图片地址</td>
-    <td class="c-ref">图片地址</td>
+    <td class="c-ref">图片地址 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::src::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fit 填充方式 图片缩放 ">
-    <td class="c-key"><code>fit</code></td>
-    <td class="c-ours">填充方式</td>
-    <td class="c-ref">图片缩放</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::fit::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
-    <td class="c-key"><code>unShowInPage</code></td>
-    <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderradius 圆角 边框圆角 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fit 图片缩放 图片缩放 ">
+    <td class="c-key"><code>fit</code></td>
+    <td class="c-ours">图片缩放</td>
+    <td class="c-ref">图片缩放 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::fit::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+    <td class="c-key"><code>unShowInPage</code></td>
+    <td class="c-ours">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::unShowInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderradius 边框圆角 边框圆角 ">
     <td class="c-key"><code>borderRadius</code></td>
-    <td class="c-ours">圆角</td>
-    <td class="c-ref">边框圆角</td>
+    <td class="c-ours">边框圆角</td>
+    <td class="c-ref">边框圆角 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::borderRadius::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter 格式化函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
     <td class="c-ours">格式化函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
     <td class="c-ours">样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::styler::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-barcode">
     <div class="grp-head">
       <h2>条形码 <code>barcode</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 28</span> <span class="pill ours-only">仅本工程 1</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 28</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="title 标题 标题 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="title 标题 标题 ">
     <td class="c-key"><code>title</code></td>
     <td class="c-ours">标题</td>
-    <td class="c-ref">标题</td>
+    <td class="c-ref">标题 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::title::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="field 绑定字段 字段名 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">绑定字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="testdata 测试数据 测试数据 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="testdata 测试数据 测试数据 ">
     <td class="c-key"><code>testData</code></td>
     <td class="c-ours">测试数据</td>
-    <td class="c-ref">测试数据</td>
+    <td class="c-ref">测试数据 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::testData::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barcodetype 码制 条码类型 ">
-    <td class="c-key"><code>barcodeType</code></td>
-    <td class="c-ours">码制</td>
-    <td class="c-ref">条码类型</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barcodeType::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barwidth 条宽 条码宽度 ">
-    <td class="c-key"><code>barWidth</code></td>
-    <td class="c-ours">条宽</td>
-    <td class="c-ref">条码宽度</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barautowidth 自动增宽 条码自动增宽 ">
-    <td class="c-key"><code>barAutoWidth</code></td>
-    <td class="c-ours">自动增宽</td>
-    <td class="c-ref">条码自动增宽</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barAutoWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="bartextmode 明文位置  ">
-    <td class="c-key"><code>barTextMode</code></td>
-    <td class="c-ours">明文位置</td>
-    <td class="c-ref"><span class="dash">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barTextMode::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="hidetitle 标题显示 标题显示隐藏 ">
-    <td class="c-key"><code>hideTitle</code></td>
-    <td class="c-ours">标题显示</td>
-    <td class="c-ref">标题显示隐藏</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::hideTitle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontfamily 字体 字体 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barcodetype 条码类型 条码类型 ">
+    <td class="c-key"><code>barcodeType</code></td>
+    <td class="c-ours">条码类型</td>
+    <td class="c-ref">条码类型 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barcodeType::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barwidth 条码宽度 条码宽度 ">
+    <td class="c-key"><code>barWidth</code></td>
+    <td class="c-ours">条码宽度</td>
+    <td class="c-ref">条码宽度 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barWidth::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barautowidth 条码自动增宽 条码自动增宽 ">
+    <td class="c-key"><code>barAutoWidth</code></td>
+    <td class="c-ours">条码自动增宽</td>
+    <td class="c-ref">条码自动增宽 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barAutoWidth::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="bartextmode 条码文本模式  ">
+    <td class="c-key"><code>barTextMode</code></td>
+    <td class="c-ours">条码文本模式</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barTextMode::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="hidetitle 标题显示隐藏 标题显示隐藏 ">
+    <td class="c-key"><code>hideTitle</code></td>
+    <td class="c-ours">标题显示隐藏</td>
+    <td class="c-ref">标题显示隐藏 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::hideTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontfamily 字体 字体 ">
     <td class="c-key"><code>fontFamily</code></td>
     <td class="c-ours">字体</td>
-    <td class="c-ref">字体</td>
+    <td class="c-ref">字体 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::fontFamily::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontsize 字号 字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontsize 字体大小 字体大小 ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref">字体大小</td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref">字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::fontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontweight 字体粗细 字体粗细 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontweight 字体粗细 字体粗细 ">
     <td class="c-key"><code>fontWeight</code></td>
     <td class="c-ours">字体粗细</td>
-    <td class="c-ref">字体粗细</td>
+    <td class="c-ref">字体粗细 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::fontWeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="letterspacing 字间距 字间距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="letterspacing 字间距 字间距 ">
     <td class="c-key"><code>letterSpacing</code></td>
     <td class="c-ours">字间距</td>
-    <td class="c-ref">字间距</td>
+    <td class="c-ref">字间距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::letterSpacing::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="color 颜色 字体颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="color 字体颜色 字体颜色 ">
     <td class="c-key"><code>color</code></td>
-    <td class="c-ours">颜色</td>
-    <td class="c-ref">字体颜色</td>
+    <td class="c-ours">字体颜色</td>
+    <td class="c-ref">字体颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::color::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 背景色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
-    <td class="c-ours">背景色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ours">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barcolor 码颜色 条码颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barcolor 条码颜色 条码颜色 ">
     <td class="c-key"><code>barColor</code></td>
-    <td class="c-ours">码颜色</td>
-    <td class="c-ref">条码颜色</td>
+    <td class="c-ours">条码颜色</td>
+    <td class="c-ref">条码颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::barColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textalign 左右对齐 左右对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textalign 左右对齐 左右对齐 ">
     <td class="c-key"><code>textAlign</code></td>
     <td class="c-ours">左右对齐</td>
-    <td class="c-ref">左右对齐</td>
+    <td class="c-ref">左右对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::textAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lineheight 行高 字体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lineheight 字体行高 字体行高 ">
     <td class="c-key"><code>lineHeight</code></td>
-    <td class="c-ours">行高</td>
-    <td class="c-ref">字体行高</td>
+    <td class="c-ours">字体行高</td>
+    <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
     <td class="c-key"><code>textContentVerticalAlign</code></td>
     <td class="c-ours">上下对齐</td>
-    <td class="c-ref">上下对齐</td>
+    <td class="c-ref">上下对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::textContentVerticalAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter 格式化函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
     <td class="c-ours">格式化函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
     <td class="c-ours">样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
     <td class="c-key"><code>showInPage</code></td>
     <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
     <td class="c-key"><code>unShowInPage</code></td>
     <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::unShowInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-qrcode">
     <div class="grp-head">
       <h2>二维码 <code>qrcode</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 27</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 27</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="title 标题 标题 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="title 标题 标题 ">
     <td class="c-key"><code>title</code></td>
     <td class="c-ours">标题</td>
-    <td class="c-ref">标题</td>
+    <td class="c-ref">标题 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::title::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="field 绑定字段 字段名 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="field 字段名 字段名 ">
     <td class="c-key"><code>field</code></td>
-    <td class="c-ours">绑定字段</td>
-    <td class="c-ref">字段名</td>
+    <td class="c-ours">字段名</td>
+    <td class="c-ref">字段名 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::field::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="testdata 测试数据 测试数据 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="testdata 测试数据 测试数据 ">
     <td class="c-key"><code>testData</code></td>
     <td class="c-ours">测试数据</td>
-    <td class="c-ref">测试数据</td>
+    <td class="c-ref">测试数据 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::testData::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="qrcodetype 码制 二维码类型 ">
-    <td class="c-key"><code>qrcodeType</code></td>
-    <td class="c-ours">码制</td>
-    <td class="c-ref">二维码类型</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::qrcodeType::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="qrcodelevel 容错率 二维码容错率 ">
-    <td class="c-key"><code>qrCodeLevel</code></td>
-    <td class="c-ours">容错率</td>
-    <td class="c-ref">二维码容错率</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::qrCodeLevel::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="hidetitle 标题显示 标题显示隐藏 ">
-    <td class="c-key"><code>hideTitle</code></td>
-    <td class="c-ours">标题显示</td>
-    <td class="c-ref">标题显示隐藏</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::hideTitle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontfamily 字体 字体 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="qrcodetype 二维码类型 二维码类型 ">
+    <td class="c-key"><code>qrcodeType</code></td>
+    <td class="c-ours">二维码类型</td>
+    <td class="c-ref">二维码类型 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::qrcodeType::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="qrcodelevel 二维码容错率 二维码容错率 ">
+    <td class="c-key"><code>qrCodeLevel</code></td>
+    <td class="c-ours">二维码容错率</td>
+    <td class="c-ref">二维码容错率 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::qrCodeLevel::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="hidetitle 标题显示隐藏 标题显示隐藏 ">
+    <td class="c-key"><code>hideTitle</code></td>
+    <td class="c-ours">标题显示隐藏</td>
+    <td class="c-ref">标题显示隐藏 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::hideTitle::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontfamily 字体 字体 ">
     <td class="c-key"><code>fontFamily</code></td>
     <td class="c-ours">字体</td>
-    <td class="c-ref">字体</td>
+    <td class="c-ref">字体 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::fontFamily::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontsize 字号 字体大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontsize 字体大小 字体大小 ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref">字体大小</td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref">字体大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::fontSize::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fontweight 字体粗细 字体粗细 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fontweight 字体粗细 字体粗细 ">
     <td class="c-key"><code>fontWeight</code></td>
     <td class="c-ours">字体粗细</td>
-    <td class="c-ref">字体粗细</td>
+    <td class="c-ref">字体粗细 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::fontWeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="letterspacing 字间距 字间距 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="letterspacing 字间距 字间距 ">
     <td class="c-key"><code>letterSpacing</code></td>
     <td class="c-ours">字间距</td>
-    <td class="c-ref">字间距</td>
+    <td class="c-ref">字间距 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::letterSpacing::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="color 颜色 字体颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="color 字体颜色 字体颜色 ">
     <td class="c-key"><code>color</code></td>
-    <td class="c-ours">颜色</td>
-    <td class="c-ref">字体颜色</td>
+    <td class="c-ours">字体颜色</td>
+    <td class="c-ref">字体颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::color::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 背景色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
-    <td class="c-ours">背景色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ours">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="barcolor 码颜色 条码颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="barcolor 条码颜色 条码颜色 ">
     <td class="c-key"><code>barColor</code></td>
-    <td class="c-ours">码颜色</td>
-    <td class="c-ref">条码颜色</td>
+    <td class="c-ours">条码颜色</td>
+    <td class="c-ref">条码颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::barColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textalign 左右对齐 左右对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textalign 左右对齐 左右对齐 ">
     <td class="c-key"><code>textAlign</code></td>
     <td class="c-ours">左右对齐</td>
-    <td class="c-ref">左右对齐</td>
+    <td class="c-ref">左右对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::textAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="lineheight 行高 字体行高 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="lineheight 字体行高 字体行高 ">
     <td class="c-key"><code>lineHeight</code></td>
-    <td class="c-ours">行高</td>
-    <td class="c-ref">字体行高</td>
+    <td class="c-ours">字体行高</td>
+    <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
     <td class="c-key"><code>textContentVerticalAlign</code></td>
     <td class="c-ours">上下对齐</td>
-    <td class="c-ref">上下对齐</td>
+    <td class="c-ref">上下对齐 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::textContentVerticalAlign::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter 格式化函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
     <td class="c-ours">格式化函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="styler 样式函数 样式函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="styler 样式函数 样式函数 ">
     <td class="c-key"><code>styler</code></td>
     <td class="c-ours">样式函数</td>
-    <td class="c-ref">样式函数</td>
+    <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
     <td class="c-key"><code>showInPage</code></td>
     <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
     <td class="c-key"><code>unShowInPage</code></td>
     <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::unShowInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-hline">
     <div class="grp-head">
       <h2>横线 <code>hline</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 线宽 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 线宽 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
     <td class="c-ours">线宽</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderstyle 线型 样式 / 边框样式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderstyle 样式 样式 / 边框样式 ">
     <td class="c-key"><code>borderStyle</code></td>
-    <td class="c-ours">线型</td>
-    <td class="c-ref">样式 / 边框样式</td>
+    <td class="c-ours">样式</td>
+    <td class="c-ref">样式 / 边框样式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::borderStyle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-vline">
     <div class="grp-head">
       <h2>竖线 <code>vline</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 线宽 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 线宽 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
     <td class="c-ours">线宽</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderstyle 线型 样式 / 边框样式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderstyle 样式 样式 / 边框样式 ">
     <td class="c-key"><code>borderStyle</code></td>
-    <td class="c-ours">线型</td>
-    <td class="c-ref">样式 / 边框样式</td>
+    <td class="c-ours">样式</td>
+    <td class="c-ref">样式 / 边框样式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::borderStyle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-rect">
     <div class="grp-head">
       <h2>矩形 <code>rect</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 边框宽度 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 边框大小 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
-    <td class="c-ours">边框宽度</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ours">边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderstyle 线型 样式 / 边框样式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderstyle 边框样式 样式 / 边框样式 ">
     <td class="c-key"><code>borderStyle</code></td>
-    <td class="c-ours">线型</td>
-    <td class="c-ref">样式 / 边框样式</td>
+    <td class="c-ours">边框样式</td>
+    <td class="c-ref">样式 / 边框样式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::borderStyle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">边框颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 填充颜色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
-    <td class="c-ours">填充颜色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ours">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-oval">
     <div class="grp-head">
       <h2>椭圆 <code>oval</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 0</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderwidth 边框宽度 线宽 / 边框大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderwidth 边框大小 线宽 / 边框大小 ">
     <td class="c-key"><code>borderWidth</code></td>
-    <td class="c-ours">边框宽度</td>
-    <td class="c-ref">线宽 / 边框大小</td>
+    <td class="c-ours">边框大小</td>
+    <td class="c-ref">线宽 / 边框大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::borderWidth::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="borderstyle 线型 样式 / 边框样式 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="borderstyle 边框样式 样式 / 边框样式 ">
     <td class="c-key"><code>borderStyle</code></td>
-    <td class="c-ours">线型</td>
-    <td class="c-ref">样式 / 边框样式</td>
+    <td class="c-ours">边框样式</td>
+    <td class="c-ref">样式 / 边框样式 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::borderStyle::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="bordercolor 边框颜色 颜色 / 边框颜色 ">
     <td class="c-key"><code>borderColor</code></td>
     <td class="c-ours">边框颜色</td>
-    <td class="c-ref">颜色 / 边框颜色</td>
+    <td class="c-ref">颜色 / 边框颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::borderColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="backgroundcolor 填充颜色 背景颜色 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="backgroundcolor 背景颜色 背景颜色 ">
     <td class="c-key"><code>backgroundColor</code></td>
-    <td class="c-ours">填充颜色</td>
-    <td class="c-ref">背景颜色</td>
+    <td class="c-ours">背景颜色</td>
+    <td class="c-ref">背景颜色 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::backgroundColor::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="transform 旋转角度 旋转角度 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度</td>
+    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::transform::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::axis::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-html">
     <div class="grp-head">
       <h2>HTML <code>html</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 9</span> <span class="pill ours-only">仅本工程 1</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 9</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="both" data-diff="" data-search="showinpage 显示规则 显示规则 ">
-    <td class="c-key"><code>showInPage</code></td>
-    <td class="c-ours">显示规则</td>
-    <td class="c-ref">显示规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::showInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="fixed 位置固定 位置固定 ">
-    <td class="c-key"><code>fixed</code></td>
-    <td class="c-ours">位置固定</td>
-    <td class="c-ref">位置固定</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::fixed::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="unshowinpage 隐藏规则 隐藏规则 ">
-    <td class="c-key"><code>unShowInPage</code></td>
-    <td class="c-ours">隐藏规则</td>
-    <td class="c-ref">隐藏规则</td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="coordinate 位置坐标 位置坐标 ">
+      <tbody><tr data-rel="both" data-diff="" data-mis="0" data-search="coordinate 位置坐标 位置坐标 ">
     <td class="c-key"><code>coordinate</code></td>
     <td class="c-ours">位置坐标</td>
-    <td class="c-ref">位置坐标</td>
+    <td class="c-ref">位置坐标 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::coordinate::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="widthheight 宽高大小 宽高大小 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="widthheight 宽高大小 宽高大小 ">
     <td class="c-key"><code>widthHeight</code></td>
     <td class="c-ours">宽高大小</td>
-    <td class="c-ref">宽高大小</td>
+    <td class="c-ref">宽高大小 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::widthHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="zindex 层级 元素层级 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="showinpage 显示规则 显示规则 ">
+    <td class="c-key"><code>showInPage</code></td>
+    <td class="c-ours">显示规则</td>
+    <td class="c-ref">显示规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::showInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="fixed 位置固定 位置固定 ">
+    <td class="c-key"><code>fixed</code></td>
+    <td class="c-ours">位置固定</td>
+    <td class="c-ref">位置固定 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::fixed::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="unshowinpage 隐藏规则 隐藏规则 ">
+    <td class="c-key"><code>unShowInPage</code></td>
+    <td class="c-ours">隐藏规则</td>
+    <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
+    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::unShowInPage::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
-    <td class="c-ours">层级</td>
-    <td class="c-ref">元素层级</td>
+    <td class="c-ours">元素层级</td>
+    <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="transform 旋转角度  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="transform 旋转角度  ">
     <td class="c-key"><code>transform</code></td>
     <td class="c-ours">旋转角度</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::transform::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="pagebreak 强制分页 强制分页 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
-    <td class="c-ref">强制分页</td>
+    <td class="c-ref">强制分页 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::pageBreak::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="axis 拖动方向 拖动方向 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="axis 拖动方向 拖动方向 ">
     <td class="c-key"><code>axis</code></td>
     <td class="c-ours">拖动方向</td>
-    <td class="c-ref">拖动方向</td>
+    <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-search="formatter html 生成函数 格式化函数 ">
+  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="formatter 格式化函数 格式化函数 ">
     <td class="c-key"><code>formatter</code></td>
-    <td class="c-ours">HTML 生成函数</td>
-    <td class="c-ref">格式化函数</td>
+    <td class="c-ours">格式化函数</td>
+    <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::formatter::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-seal">
     <div class="grp-head">
       <h2>电子印章 <code>seal</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 6</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 10</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     <p class="note">本工程扩展元素，参照实现无独立类型</p>
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="ours-only" data-diff="" data-search="text 环形文字  ">
+      <tbody><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="text 环形文字  ">
     <td class="c-key"><code>text</code></td>
     <td class="c-ours">环形文字</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::text::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="bottomtext 横排文字  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="bottomtext 横排文字  ">
     <td class="c-key"><code>bottomText</code></td>
     <td class="c-ours">横排文字</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::bottomText::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="star 显示五角星  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="coordinate 位置坐标  ">
+    <td class="c-key"><code>coordinate</code></td>
+    <td class="c-ours">位置坐标</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::coordinate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="widthheight 宽高大小  ">
+    <td class="c-key"><code>widthHeight</code></td>
+    <td class="c-ours">宽高大小</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::widthHeight::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="star 显示五角星  ">
     <td class="c-key"><code>star</code></td>
     <td class="c-ours">显示五角星</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::star::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="color 印泥颜色  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="color 印泥颜色  ">
     <td class="c-key"><code>color</code></td>
     <td class="c-ours">印泥颜色</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::color::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="opacity 不透明度  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="opacity 不透明度  ">
     <td class="c-key"><code>opacity</code></td>
     <td class="c-ours">不透明度</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::opacity::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="rotation 旋转  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotation 旋转  ">
     <td class="c-key"><code>rotation</code></td>
     <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::rotation::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-pageNumber">
     <div class="grp-head">
       <h2>页码 <code>pageNumber</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 4</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 8</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     <p class="note">本工程扩展元素，参照实现用页码控件实现</p>
     <table>
       <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="ours-only" data-diff="" data-search="format 格式  ">
+      <tbody><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="format 格式  ">
     <td class="c-key"><code>format</code></td>
     <td class="c-ours">格式</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::format::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="fontsize 字号  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="coordinate 位置坐标  ">
+    <td class="c-key"><code>coordinate</code></td>
+    <td class="c-ours">位置坐标</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::coordinate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="widthheight 宽高大小  ">
+    <td class="c-key"><code>widthHeight</code></td>
+    <td class="c-ours">宽高大小</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::widthHeight::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="fontsize 字体大小  ">
     <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字号</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ours">字体大小</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::fontSize::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="color 颜色  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="color 字体颜色  ">
     <td class="c-key"><code>color</code></td>
-    <td class="c-ours">颜色</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ours">字体颜色</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::color::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-search="textalign 对齐  ">
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="textalign 左右对齐  ">
     <td class="c-key"><code>textAlign</code></td>
-    <td class="c-ours">对齐</td>
-    <td class="c-ref"><span class="dash">—</span></td>
+    <td class="c-ours">左右对齐</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::textAlign::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::rotate::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
+    <td class="c-key"><code>draggable</code></td>
+    <td class="c-ours">允许拖动</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section></main>
@@ -1841,6 +2027,9 @@
   });
   document.getElementById('showExt').addEventListener('click',function(){
     document.querySelectorAll('tbody tr').forEach(function(tr){tr.classList.toggle('hidden',tr.dataset.rel!=='ours-only')});
+  });
+  document.getElementById('showMis').addEventListener('click',function(){
+    document.querySelectorAll('tbody tr').forEach(function(tr){tr.classList.toggle('hidden',tr.dataset.mis!=='1')});
   });
   document.getElementById('showAll').addEventListener('click',function(){
     document.querySelectorAll('tr').forEach(function(tr){tr.classList.remove('hidden')});

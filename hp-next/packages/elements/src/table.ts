@@ -1528,14 +1528,14 @@ export const tableElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'field', label: '数据字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             {
               kind: 'field', key: 'testData', label: '测试数据',
               control: { type: 'textarea' },
             },
-            { kind: 'field', key: 'tableHeaderRepeat', label: '重复表头', control: { type: 'switch' } },
+            { kind: 'field', key: 'tableHeaderRepeat', label: '表格头显示', control: { type: 'switch' } },
             {
-              kind: 'field', key: 'tableFooterRepeat', label: '表尾重复',
+              kind: 'field', key: 'tableFooterRepeat', label: '表格脚显示',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -1545,8 +1545,8 @@ export const tableElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'autoCompletion', label: '自动补行', control: { type: 'switch' } },
-            { kind: 'field', key: 'maxRows', label: '每页最大行', control: { type: 'number', min: 0, max: 200, step: 1 } },
+            { kind: 'field', key: 'autoCompletion', label: '自动补全', control: { type: 'switch' } },
+            { kind: 'field', key: 'maxRows', label: '每页最大行数', control: { type: 'number', min: 0, max: 200, step: 1 } },
             { kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' } },
           ],
         },
@@ -1554,9 +1554,9 @@ export const tableElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             {
-              kind: 'field', key: 'lineHeight', label: '行高',
+              kind: 'field', key: 'lineHeight', label: '字体行高',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -1586,7 +1586,7 @@ export const tableElement = defineElement({
               },
             },
             {
-              kind: 'field', key: 'gridColumnsDirection', label: '多组排列',
+              kind: 'field', key: 'gridColumnsDirection', label: '一行多组排列',
               control: {
                 type: 'select',
                 options: [
@@ -1597,7 +1597,7 @@ export const tableElement = defineElement({
               when: (o) => Number(o.gridColumns ?? 1) > 1,
             },
             {
-              kind: 'field', key: 'gridColumnsGutter', label: '组间隔',
+              kind: 'field', key: 'gridColumnsGutter', label: '一行多组间隔',
               control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 },
               when: (o) => Number(o.gridColumns ?? 1) > 1,
             },
@@ -1611,16 +1611,16 @@ export const tableElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'tableHeaderBorder', label: '表头行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableHeaderBorder', label: '表头边框', control: { type: 'select', options: tableBorderOptions } },
             { kind: 'field', key: 'tableHeaderCellBorder', label: '表头单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
             { kind: 'field', key: 'tableHeaderRowHeight', label: '表头行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'tableHeaderBackground', label: '表头背景', control: { type: 'color' } },
-            { kind: 'field', key: 'tableHeaderFontSize', label: '表头字号', control: { type: 'select', options: tableHeaderFontSizeOptions } },
+            { kind: 'field', key: 'tableHeaderFontSize', label: '表头字体大小', control: { type: 'select', options: tableHeaderFontSizeOptions } },
             { kind: 'field', key: 'tableHeaderFontWeight', label: '表头字体粗细', control: { type: 'select', options: tableHeaderFontWeightOptions } },
-            { kind: 'field', key: 'tableBodyRowHeight', label: '正文行高', control: { type: 'select', options: lineHeightOptions } },
-            { kind: 'field', key: 'tableBodyRowBorder', label: '正文行边框', control: { type: 'select', options: tableBorderOptions } },
-            { kind: 'field', key: 'tableBodyCellBorder', label: '正文单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
-            { kind: 'field', key: 'tableFooterBorder', label: '表尾行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableBodyRowHeight', label: '表体行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'tableBodyRowBorder', label: '表体行边框', control: { type: 'select', options: tableBorderOptions } },
+            { kind: 'field', key: 'tableBodyCellBorder', label: '表体单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
+            { kind: 'field', key: 'tableFooterBorder', label: '表尾边框', control: { type: 'select', options: tableBorderOptions } },
             { kind: 'field', key: 'tableFooterCellBorder', label: '表尾单元格边框', control: { type: 'select', options: tableCellBorderOptions } },
             { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
           ],
@@ -1635,40 +1635,40 @@ export const tableElement = defineElement({
           title: '高级',
           children: [
             {
-              kind: 'field', key: 'rowsColumnsMerge', label: '合并函数',
+              kind: 'field', key: 'rowsColumnsMerge', label: '行/列合并函数',
               control: {
                 type: 'code', lang: 'js',
                 signature: '(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]',
               },
             },
-            { kind: 'field', key: 'rowsColumnsMergeClean', label: '合并后清空', control: { type: 'switch' } },
-            { kind: 'field', key: 'groupSequenceContinue', label: '跨页序号续接', control: { type: 'switch' } },
+            { kind: 'field', key: 'rowsColumnsMergeClean', label: '跨页合并是否清除', control: { type: 'switch' } },
+            { kind: 'field', key: 'groupSequenceContinue', label: '分组序号续编', control: { type: 'switch' } },
             {
               kind: 'field', key: 'groupFieldsFormatter', label: '分组字段函数',
               control: { type: 'code', lang: 'js', signature: '(options, data) => string[]' },
             },
             {
-              kind: 'field', key: 'groupFormatter', label: '组头函数',
+              kind: 'field', key: 'groupFormatter', label: '分组头格式化函数',
               control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
             },
             {
-              kind: 'field', key: 'groupFooterFormatter', label: '组尾函数',
+              kind: 'field', key: 'groupFooterFormatter', label: '分组脚格式化函数',
               control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
             },
             {
-              kind: 'field', key: 'footerFormatter', label: '表尾函数',
+              kind: 'field', key: 'footerFormatter', label: '表格脚函数',
               control: { type: 'code', lang: 'js', signature: '(options, rows, data, pageRows, pageIndex) => HTML' },
             },
             {
-              kind: 'field', key: 'gridColumnsFooterFormatter', label: '多组表尾函数',
+              kind: 'field', key: 'gridColumnsFooterFormatter', label: '多组表格脚函数',
               control: { type: 'code', lang: 'js', signature: '(options, rows, printData, pageRows) => HTML' },
             },
             {
-              kind: 'field', key: 'styler', label: '行样式函数',
+              kind: 'field', key: 'styler', label: '样式函数',
               control: { type: 'code', lang: 'js', signature: '(value, options, index, data) => CSS' },
             },
             {
-              kind: 'field', key: 'rowStyler', label: '行样式函数(行)',
+              kind: 'field', key: 'rowStyler', label: '行样式函数',
               control: { type: 'code', lang: 'js', signature: '(row, index, options) => CSS' },
             },
           ],

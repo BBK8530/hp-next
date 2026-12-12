@@ -54,10 +54,10 @@ export const barcodeElement = defineElement({
           title: '基础',
           children: [
             { kind: 'field', key: 'title', label: '标题', control: { type: 'text' }, row: true },
-            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
-              kind: 'field', key: 'barcodeType', label: '码制',
+              kind: 'field', key: 'barcodeType', label: '条码类型',
               control: {
                 type: 'select', options: [
                   { label: 'Code128', value: 'code128' },
@@ -80,11 +80,11 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'barWidth', label: '条宽', control: { type: 'select', options: barWidthOptions } },
-            { kind: 'field', key: 'barAutoWidth', label: '自动增宽', control: { type: 'switch' } },
-            { kind: 'field', key: 'barTextMode', label: '明文位置', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
+            { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
+            { kind: 'field', key: 'barAutoWidth', label: '条码自动增宽', control: { type: 'switch' } },
+            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
-              kind: 'field', key: 'hideTitle', label: '标题显示',
+              kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -109,16 +109,16 @@ export const barcodeElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -222,10 +222,10 @@ export const qrcodeElement = defineElement({
           title: '基础',
           children: [
             { kind: 'field', key: 'title', label: '标题', control: { type: 'text' }, row: true },
-            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
-              kind: 'field', key: 'qrcodeType', label: '码制',
+              kind: 'field', key: 'qrcodeType', label: '二维码类型',
               control: {
                 type: 'select', options: [
                   { label: 'QR Code', value: 'qrcode' },
@@ -235,9 +235,9 @@ export const qrcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'qrCodeLevel', label: '容错率', control: { type: 'select', options: qrCodeLevelOptions } },
+            { kind: 'field', key: 'qrCodeLevel', label: '二维码容错率', control: { type: 'select', options: qrCodeLevelOptions } },
             {
-              kind: 'field', key: 'hideTitle', label: '标题显示',
+              kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -262,16 +262,16 @@ export const qrcodeElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '背景色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '码颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {

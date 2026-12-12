@@ -46,7 +46,7 @@ const wrapperFields: SchemaNode[] = [
   { kind: 'field', key: 'borderTop', label: '上边框', control: { type: 'select', options: textBorderOptions } },
   { kind: 'field', key: 'borderRight', label: '右边框', control: { type: 'select', options: textBorderOptions } },
   { kind: 'field', key: 'borderBottom', label: '下边框', control: { type: 'select', options: textBorderOptions } },
-  { kind: 'field', key: 'borderWidth', label: '边框宽度', control: { type: 'select', options: borderWidthOptions } },
+  { kind: 'field', key: 'borderWidth', label: '边框大小', control: { type: 'select', options: borderWidthOptions } },
   { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
   { kind: 'field', key: 'contentPaddingLeft', label: '左内边距', control: { type: 'select', options: paddingOptions } },
   { kind: 'field', key: 'contentPaddingTop', label: '上内边距', control: { type: 'select', options: paddingOptions } },

@@ -107,11 +107,11 @@ export const longTextElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'title', label: '文字内容', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
-            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'title', label: '标题', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
             {
-              kind: 'field', key: 'hideTitle', label: '标题显示',
+              kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -136,11 +136,11 @@ export const longTextElement = defineElement({
           title: '样式',
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
             {
-              kind: 'field', key: 'textAlign', label: '对齐',
+              kind: 'field', key: 'textAlign', label: '左右对齐',
               control: {
                 type: 'select', options: [
                   { label: '左', value: 'left' },
@@ -149,10 +149,10 @@ export const longTextElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'lineHeight', label: '行高', control: { type: 'select', options: lineHeightOptions } },
-            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             {
-              kind: 'field', key: 'longTextIndent', label: '首行缩进',
+              kind: 'field', key: 'longTextIndent', label: '每行缩进',
               control: {
                 type: 'select', options: [
                   { label: '默认(不缩进)', value: '' },
@@ -161,7 +161,7 @@ export const longTextElement = defineElement({
               },
             },
             {
-              kind: 'field', key: 'leftSpaceRemoved', label: '去左侧空白',
+              kind: 'field', key: 'leftSpaceRemoved', label: '移除段落左侧空白',
               control: {
                 type: 'select', options: [
                   { label: '默认', value: '' },
@@ -171,7 +171,7 @@ export const longTextElement = defineElement({
               },
             },
             { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {

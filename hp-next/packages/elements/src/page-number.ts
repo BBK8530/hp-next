@@ -37,10 +37,10 @@ export const pageNumberElement = defineElement({
         {
           title: '样式',
           children: [
-            { kind: 'field', key: 'fontSize', label: '字号', control: { type: 'select', options: fontSizeOptions } },
-            { kind: 'field', key: 'color', label: '颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             {
-              kind: 'field', key: 'textAlign', label: '对齐',
+              kind: 'field', key: 'textAlign', label: '左右对齐',
               control: {
                 type: 'select', options: [
                   { label: '左', value: 'left' },

@@ -113,7 +113,7 @@ defineElement({
   name: <span class="st">'我的文本'</span>,
   defaultOptions: { fontSize: 12 },
   defaultSize: { width: 100, height: 20 },
-  schema: [{ kind: <span class="st">'field'</span>, key: <span class="st">'field'</span>, label: <span class="st">'绑定字段'</span>, control: { type: <span class="st">'field-picker'</span> } }],
+  schema: [{ kind: <span class="st">'field'</span>, key: <span class="st">'field'</span>, label: <span class="st">'字段名'</span>, control: { type: <span class="st">'field-picker'</span> } }],
   <span class="cm">// render 返回 HTML 字符串，不碰全局、不返回活 DOM —— 因此能在 Node 里跑、能 diff、能塞给打印端</span>
   render(ctx) {
     <span class="kw">return</span> { html: <span class="st">`&lt;div&gt;${ctx.value ?? ''}&lt;/div&gt;`</span>, height: 20 };

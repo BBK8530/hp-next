@@ -38,6 +38,7 @@ import {
   insertTableColumn,
   deleteTableColumn,
   countLeafColumns,
+  isFullRowNode,
   COLUMN_PROPS_SCHEMA,
   boundsOf,
   alignRects,
@@ -395,6 +396,140 @@ describe('内置元素的设计器元数据契约', () => {
     const keys = fieldKeys('text');
     for (const k of ['textType', 'barcodeMode', 'barWidth', 'barAutoWidth', 'qrCodeLevel', 'upperCase', 'formatter', 'styler', 'pageBreak', 'showInPage', 'axis']) {
       expect(keys, `text 缺少 ${k}`).toContain(k);
+    }
+  });
+
+  it('text 基础 Tab 的字段顺序与整行占位（对齐参照面板两列栅格）', () => {
+    const tabs = (defaultRegistry.get('text')!.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const basic = tabs.children.find((t) => t.title === '基础')!;
+    // 顺序：标题 / 字段名 / 测试数据 / 位置坐标 / 宽高大小 / 标题显示隐藏 / 位置固定
+    expect(basic.children.map((n) => n.key)).toEqual([
+      'title', 'field', 'testData', 'coordinate', 'widthHeight', 'hideTitle', 'fixed',
+    ]);
+    expect(basic.children.map((n) => (n.kind === 'field' ? n.label : undefined)).filter(Boolean))
+      .toEqual(['标题', '字段名', '测试数据', '标题显示隐藏', '位置固定']);
+
+    // 整行：多行文本、字段选择、测试数据、两个复合控件；最后两个下拉各占半列
+    const rowOf = (key: string) => basic.children.find((n) => n.key === key)!;
+    for (const key of ['title', 'field', 'testData', 'coordinate', 'widthHeight']) {
+      expect(isFullRowNode(rowOf(key)), `${key} 应为整行`).toBe(true);
+    }
+    for (const key of ['hideTitle', 'fixed']) {
+      expect(rowOf(key)!.row, `${key} 不应强制整行`).toBeUndefined();
+      expect(isFullRowNode(rowOf(key)), `${key} 应占半列`).toBe(false);
+    }
+  });
+
+  it('其余元素与 text 同构：数据字段在前，位置坐标/宽高大小紧随其后', () => {
+    const basicOf = (type: string) => {
+      const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
+        children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+      };
+      return tabs.children.find((t) => t.title === '基础')!.children;
+    };
+    const cases: Array<[string, string[]]> = [
+      ['image', ['field', 'src', 'coordinate', 'widthHeight', 'fit', 'showInPage', 'unShowInPage', 'fixed']],
+      ['barcode', ['title', 'field', 'testData', 'coordinate', 'widthHeight']],
+      ['qrcode', ['title', 'field', 'testData', 'coordinate', 'widthHeight']],
+      ['longText', ['title', 'field', 'testData', 'coordinate', 'widthHeight', 'hideTitle', 'fixed']],
+      ['table', ['field', 'testData', 'coordinate', 'widthHeight']],
+      ['pageNumber', ['format', 'coordinate', 'widthHeight']],
+      ['seal', ['text', 'bottomText', 'coordinate', 'widthHeight', 'star']],
+      ['hline', ['coordinate', 'widthHeight']],
+    ];
+    for (const [type, order] of cases) {
+      expect(basicOf(type).map((n) => n.key).slice(0, order.length), `${type} 基础 Tab 顺序不符`).toEqual(order);
+    }
+  });
+
+  it('几何属性只声明一次：每个元素只有一组位置坐标/宽高大小', () => {
+    for (const type of TYPES) {
+      const all = defaultRegistry.get(type)!.schema ?? [];
+      const keys: string[] = [];
+      const walk = (nodes: import('@hp/core').SchemaNode[]) => {
+        for (const n of nodes) {
+          if (n.kind === 'field' || n.kind === 'custom') keys.push(n.key);
+          else if (n.kind === 'group') walk(n.children);
+          else for (const t of n.children) walk(t.children);
+        }
+      };
+      walk(all);
+      for (const key of ['coordinate', 'widthHeight', 'rotate', 'draggable']) {
+        expect(keys.filter((k) => k === key).length, `${type}.${key} 重复声明`).toBe(1);
+      }
+      // 通用几何字段不再以裸 X/Y/宽/高 的形式重复出现
+      for (const key of ['left', 'top', 'width', 'height']) {
+        expect(keys, `${type} 不应再有裸 ${key} 字段`).not.toContain(key);
+      }
+    }
+  });
+
+  it('同一 key 的标签在各元素间一致（参照本身按场景分文案的除外）', () => {
+    // 参照实现里这几项按元素换文案：线元素用线宽/样式/颜色，面状元素用边框大小/边框样式/边框颜色
+    const SCENE = new Set(['borderWidth', 'borderStyle', 'borderColor']);
+    // 本工程扩展元素（参照无同类型）：印章的 color 是印泥颜色，不跟字体颜色统一
+    const byKey = new Map<string, Map<string, string[]>>();
+    const walk = (type: string, nodes: import('@hp/core').SchemaNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === 'field' || n.kind === 'custom') {
+          const labels = byKey.get(n.key) ?? new Map<string, string[]>();
+          const label = (n.kind === 'field' ? n.label : n.label) ?? '';
+          const types = labels.get(label) ?? [];
+          types.push(type);
+          labels.set(label, types);
+          byKey.set(n.key, labels);
+        } else if (n.kind === 'group') walk(type, n.children);
+        else for (const t of n.children) walk(type, t.children);
+      }
+    };
+    for (const type of TYPES) walk(type, defaultRegistry.get(type)!.schema ?? []);
+
+    for (const [key, labels] of byKey) {
+      if (SCENE.has(key)) continue;
+      const variants = [...labels.keys()].filter(Boolean);
+      // label 为空的是哨兵项（如表格的列属性面板），没有文案可对齐
+      if (!variants.length) continue;
+      // 印章是扩展元素，color 取「印泥颜色」；其余元素的 color 统一为「字体颜色」
+      const effective = key === 'color' ? variants.filter((l) => l !== '印泥颜色') : variants;
+      expect(effective, `${key} 在不同元素上有多个文案：${variants.join(' / ')}`).toHaveLength(1);
+    }
+
+    // 分场景的几何/边框文案，逐项固定下来
+    const labelOf = (type: string, key: string) => {
+      const out: string[] = [];
+      const walk2 = (nodes: import('@hp/core').SchemaNode[]) => {
+        for (const n of nodes) {
+          if ((n.kind === 'field' || n.kind === 'custom') && n.key === key) out.push(n.label ?? '');
+          else if (n.kind === 'group') walk2(n.children);
+          else if (n.kind === 'tabs') for (const t of n.children) walk2(t.children);
+        }
+      };
+      walk2(defaultRegistry.get(type)!.schema ?? []);
+      return out;
+    };
+    for (const t of ['hline', 'vline']) {
+      expect(labelOf(t, 'borderWidth'), `${t} 线宽文案`).toEqual(['线宽']);
+      expect(labelOf(t, 'borderStyle'), `${t} 线型文案`).toEqual(['样式']);
+    }
+    for (const t of ['rect', 'oval', 'text', 'longText']) {
+      expect(labelOf(t, 'borderWidth'), `${t} 边框大小文案`).toEqual(['边框大小']);
+    }
+    expect(labelOf('seal', 'color'), '印章印泥颜色文案').toEqual(['印泥颜色']);
+  });
+
+  it('旋转与允许拖动统一放在「高级」Tab 末尾', () => {
+    for (const type of TYPES) {
+      const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
+        children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+      };
+      const titles = tabs.children.map((t) => t.title);
+      // 没有「高级」的元素（页面级设置类）不参与这条对齐
+      if (!titles.includes('高级')) continue;
+      const advanced = tabs.children.find((t) => t.title === '高级')!.children;
+      const keys = advanced.map((n) => n.key);
+      expect(keys.slice(-2), `${type} 高级 Tab 末尾应为旋转/允许拖动`).toEqual(['rotate', 'draggable']);
     }
   });
 });

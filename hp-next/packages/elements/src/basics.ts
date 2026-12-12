@@ -19,9 +19,9 @@ export const imageElement = defineElement({
         {
           title: '基础',
           children: [
-            { kind: 'field', key: 'field', label: '绑定字段', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'src', label: '图片地址', control: { type: 'text', placeholder: 'https:// 或 base64' }, row: true },
-            { kind: 'field', key: 'fit', label: '填充方式', control: { type: 'select', options: fitOptions } },
+            { kind: 'field', key: 'fit', label: '图片缩放', control: { type: 'select', options: fitOptions } },
             {
               kind: 'field', key: 'showInPage', label: '显示规则',
               control: {
@@ -62,8 +62,8 @@ export const imageElement = defineElement({
         {
           title: '样式',
           children: [
-            { kind: 'field', key: 'borderRadius', label: '圆角', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'borderRadius', label: '边框圆角', control: { type: 'number', suffix: 'pt', min: 0, max: 100, step: 0.5 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -182,9 +182,9 @@ export const lineElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '线宽',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -268,9 +268,9 @@ export const vlineElement = defineElement({
               kind: 'field', key: 'borderWidth', label: '线宽',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -351,13 +351,13 @@ export const rectElement = defineElement({
           title: '样式',
           children: [
             {
-              kind: 'field', key: 'borderWidth', label: '边框宽度',
+              kind: 'field', key: 'borderWidth', label: '边框大小',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderStyle', label: '边框样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '填充颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -440,13 +440,13 @@ export const ovalElement = defineElement({
           title: '样式',
           children: [
             {
-              kind: 'field', key: 'borderWidth', label: '边框宽度',
+              kind: 'field', key: 'borderWidth', label: '边框大小',
               control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
             },
-            { kind: 'field', key: 'borderStyle', label: '线型', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderStyle', label: '边框样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '填充颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -544,7 +544,7 @@ export const htmlElement = defineElement({
         {
           title: '样式',
           children: [
-            { kind: 'field', key: 'zIndex', label: '层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },
         {
@@ -570,7 +570,7 @@ export const htmlElement = defineElement({
               },
             },
             {
-              kind: 'field', key: 'formatter', label: 'HTML 生成函数',
+              kind: 'field', key: 'formatter', label: '格式化函数',
               control: { type: 'code', lang: 'js', signature: '(value, options, data) => string' },
             },
           ],
