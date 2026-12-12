@@ -6,12 +6,12 @@ import {
   mmToPt,
   ptToMm,
   defaultRegistry,
-  type LegacyTemplate,
+  type Template,
 } from '@hp/core';
 import '@hp/elements';
 import { renderTemplate } from '@hp/render-html';
 
-const tpl = (elements: LegacyTemplate['panels'][0]['printElements']): LegacyTemplate => ({
+const tpl = (elements: Template['panels'][0]['printElements']): Template => ({
   panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: elements }],
 });
 
@@ -129,7 +129,7 @@ describe('布局与输出', () => {
   });
 
   it('一个面板一页，输出 .hp-page 数量一致', async () => {
-    const t: LegacyTemplate = {
+    const t: Template = {
       panels: [
         { index: 0, width: 210, height: 297, printElements: [] },
         { index: 1, width: 210, height: 297, printElements: [] },

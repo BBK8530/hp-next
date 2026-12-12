@@ -4,14 +4,14 @@
  * 验收锚点：印章组件在注册表里就是 defineElement({...}) 一个对象，
  * 这里不写任何「印章专用」代码，它照样出现在组件库、可拖入、改色、撤销、保存、打印。
  */
-import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type LegacyTemplate } from '@hp/core';
+import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
 import '@hp/elements';
 import { createDesigner } from '@hp/designer';
 import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
   string,
-  { default: { id: string; name: string; json: LegacyTemplate; printData: Record<string, unknown>; extendCss?: string } }
+  { default: { id: string; name: string; json: Template; printData: Record<string, unknown>; extendCss?: string } }
 >;
 const list = Object.entries(fixtures)
   .filter(([p]) => !p.includes('/_'))
@@ -35,14 +35,20 @@ let previewHtml = '';
 // 预览面板（复用现有渲染链路），挂在页面底部
 const previewBox = document.createElement('div');
 previewBox.style.cssText = 'position:fixed;right:0;top:0;width:520px;height:100vh;overflow:auto;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12);display:none;padding:12px';
-previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
   <strong style="font-weight:600">预览</strong>
   <button data-p="close">关闭</button>
   <button data-p="print">打印</button>
   <button data-p="pdf">PDF(光栅)</button>
   <button data-p="pdf-vector">PDF(矢量)</button>
   <span data-p="status" style="font-size:12px;color:#6b7280"></span>
-</div><div data-p="stage"></div>`;
+</div>
+<div style="margin-bottom:10px">
+  <label style="display:block;font-size:12px;color:#57606a;margin-bottom:4px">打印数据 JSON（留空则用当前模板的默认数据）</label>
+  <textarea data-p="data" rows="6" spellcheck="false" placeholder='{"字段": "值"}' style="width:100%;font:12px/1.5 ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #d5d9de;border-radius:5px;resize:vertical;box-sizing:border-box"></textarea>
+  <div style="margin-top:6px"><button data-p="apply">应用数据并渲染</button></div>
+</div>
+<div data-p="stage"></div>`;
 document.body.appendChild(previewBox);
 
 // 图片回填演示：?imageDemo=return 用 async return 回填；?imageDemo=seturl 用 ctx.setUrl 回填。
@@ -63,15 +69,43 @@ const imageDemoOptions = imageDemo
 
 const designer = createDesigner({
   container,
-  template: JSON.parse(JSON.stringify(current.json)) as LegacyTemplate,
+  template: JSON.parse(JSON.stringify(current.json)) as Template,
   data: current.printData,
   extendCss: current.extendCss,
   fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
   ...imageDemoOptions,
 });
 
-async function renderPreview() {
-  const res = await renderTemplate(designer.template, current.printData, {
+/**
+ * 预览数据：文本框留空用当前模板默认数据；否则按 JSON 解析，
+ * 必须是对象（PrintData = Record<string, unknown>）。解析失败时保留上一次
+ * 成功的预览，不覆盖画面，只在状态栏报错。
+ */
+function resolvePreviewData(): { data: Record<string, unknown>; error?: string } {
+  const raw = (previewBox.querySelector('[data-p="data"]') as HTMLTextAreaElement).value.trim();
+  if (!raw) return { data: current.printData };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    return { data: current.printData, error: `JSON 解析失败：${String((e as Error).message ?? e)}` };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { data: current.printData, error: 'JSON 必须是对象，例如 {"字段": "值"}' };
+  }
+  return { data: parsed as Record<string, unknown> };
+}
+
+async function renderPreview(): Promise<boolean> {
+  const { data, error } = resolvePreviewData();
+  const statusEl = previewBox.querySelector('[data-p="status"]')!;
+  if (error) {
+    statusEl.textContent = error;
+    (statusEl as HTMLElement).style.color = '#c0392b';
+    return false;
+  }
+  (statusEl as HTMLElement).style.color = '';
+  const res = await renderTemplate(designer.template, data, {
     runner, measurer, htmlMeasurer, extendCss: current.extendCss,
   });
   previewHtml = res.html;
@@ -79,7 +113,8 @@ async function renderPreview() {
   lastW = res.pages[0]?.width ?? lastW;
   lastH = res.pages[0]?.height ?? lastH;
   previewBox.querySelector('[data-p="stage"]')!.innerHTML = `<style>${res.css}</style>${res.html}`;
-  previewBox.querySelector('[data-p="status"]')!.textContent = `${res.pages.length} 页`;
+  statusEl.textContent = `${res.pages.length} 页`;
+  return true;
 }
 
 designer.onPreview = () => {
@@ -90,26 +125,41 @@ designer.onPreview = () => {
 previewBox.querySelector('[data-p="close"]')!.addEventListener('click', () => {
   previewBox.style.display = 'none';
 });
+previewBox.querySelector('[data-p="apply"]')!.addEventListener('click', () => {
+  void renderPreview();
+});
+/** 打印/导出前先按当前输入框重新渲染，保证输出用的是最新 JSON 数据 */
+async function outputWithCurrentData(): Promise<boolean> {
+  const ok = await renderPreview();
+  return ok && Boolean(previewHtml);
+}
+
 previewBox.querySelector('[data-p="print"]')!.addEventListener('click', () => {
-  if (previewHtml) void printViaBrowser({ html: previewHtml, css: lastCss, widthPt: lastW, heightPt: lastH, title: current.name });
+  void outputWithCurrentData().then((ok) => {
+    if (ok) void printViaBrowser({ html: previewHtml, css: lastCss, widthPt: lastW, heightPt: lastH, title: current.name });
+  });
 });
 previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
-  if (!previewHtml) return;
-  const status = previewBox.querySelector('[data-p="status"]')!;
-  status.textContent = '生成中…';
-  void downloadPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf`, css: lastCss })
-    .then(() => { status.textContent = 'PDF 已生成'; });
+  void outputWithCurrentData().then((ok) => {
+    if (!ok) return;
+    const status = previewBox.querySelector('[data-p="status"]')!;
+    status.textContent = '生成中…';
+    void downloadPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf`, css: lastCss })
+      .then(() => { status.textContent = 'PDF 已生成'; });
+  });
 });
 
 previewBox.querySelector('[data-p="pdf-vector"]')!.addEventListener('click', () => {
-  if (!previewHtml) return;
-  const status = previewBox.querySelector('[data-p="status"]')!;
-  status.textContent = '矢量 PDF 生成中…';
-  void downloadVectorPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, {
-    filename: `${current.id}-vector.pdf`, css: lastCss,
-  })
-    .then((r) => { status.textContent = `矢量 PDF 已生成：${r.pages} 页 / ${Math.round(r.bytes / 1024)} KB`; })
-    .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
+  void outputWithCurrentData().then((ok) => {
+    if (!ok) return;
+    const status = previewBox.querySelector('[data-p="status"]')!;
+    status.textContent = '矢量 PDF 生成中…';
+    void downloadVectorPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, {
+      filename: `${current.id}-vector.pdf`, css: lastCss,
+    })
+      .then((r) => { status.textContent = `矢量 PDF 已生成：${r.pages} 页 / ${Math.round(r.bytes / 1024)} KB`; })
+      .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
+  });
 });
 
 document.title = `设计器 · ${current.id}`;
@@ -117,7 +167,7 @@ document.title = `设计器 · ${current.id}`;
 console.table(list.map((f) => f.id));
 
 type CompareGlobals = {
-  __designerTemplate?: LegacyTemplate;
+  __designerTemplate?: Template;
   __designer?: typeof designer;
   __fixtures?: Array<{ id: string; name: string }>;
   __fixtureId?: string;

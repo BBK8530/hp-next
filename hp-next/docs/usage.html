@@ -15,7 +15,6 @@
       <a href="usage.html" class="active">使用指南</a>
       <a href="replacement-checklist.html">能力差距清单</a>
       <a href="property-compare.html">属性对照清单</a>
-      <a href="/playground.html">Playground</a>
       <a href="/designer.html">设计器</a>
     </nav>
     <div class="spacer"></div>
@@ -26,9 +25,8 @@
     <aside class="toc">
       <div class="toc-title">目录</div>
       <a href="#quick">1. 快速开始</a>
-      <a href="#entries" class="sub">四个入口</a>
-      <a href="#playground">2. Playground</a>
-      <a href="#designer">3. 设计器</a>
+      <a href="#entries" class="sub">三个入口</a>
+      <a href="#designer">2. 设计器</a>
       <a href="#toolbar" class="sub">工具栏</a>
       <a href="#canvas" class="sub">画布操作</a>
       <a href="#props" class="sub">属性面板</a>
@@ -37,9 +35,9 @@
       <a href="#pages" class="sub">多页管理</a>
       <a href="#shortcuts" class="sub">快捷键</a>
       <a href="#export" class="sub">预览与导出</a>
-      <a href="#compare">4. 对比工作台</a>
-      <a href="#template">5. 模板 JSON 简介</a>
-      <a href="#faq">6. 常见问题</a>
+      <a href="#compare">3. 对比工作台</a>
+      <a href="#template">4. 模板 JSON 简介</a>
+      <a href="#faq">5. 常见问题</a>
     </aside>
 
     <main>
@@ -55,31 +53,14 @@ npm run dev
 <span class="cm"># 浏览器打开 http://localhost:5178/</span></code></pre>
       <p>导航页汇总了全部入口，每个设计器类页面都支持 <code>?fixture=&lt;id&gt;</code> 参数来指定打开哪一份模板。</p>
 
-      <h3 id="entries">四个入口</h3>
+      <h3 id="entries">三个入口</h3>
       <div class="cards">
-        <a class="card" href="/playground.html"><h4>🖨 Playground</h4><p>选模板、渲染、打印、导出光栅/矢量 PDF、注入印章。</p></a>
-        <a class="card" href="/designer.html"><h4>✏️ 设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、导出。</p></a>
+        <a class="card" href="/designer.html"><h4>✏️ 设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、渲染、打印与导出。</p></a>
         <a class="card" href="/compare/index.html"><h4>🔍 对比工作台</h4><p>新旧设计器左右并排，同一模板同步切换，肉眼比对。</p></a>
         <a class="card" href="/compare/legacy-designer.html"><h4>📜 参照设计器</h4><p>离线内置的行为基准实现，用于逐项对比。</p></a>
       </div>
 
-      <h2 id="playground"><span class="num">2</span>Playground（渲染与导出）</h2>
-      <p>顶部一条操作栏，从左到右：</p>
-      <table>
-        <thead><tr><th>控件</th><th>作用</th></tr></thead>
-        <tbody>
-          <tr><td><strong>模板下拉</strong></td><td>选择一份 fixture。切换后画布自动重绘，量测环境随模板的 <code>extendCss</code> 一起切换。</td></tr>
-          <tr><td><strong>渲染</strong></td><td>按当前模板 + 打印数据重新渲染，分页结果直接显示在下方画布。</td></tr>
-          <tr><td class="tag green" style="color:#fff">打印</td><td>调用浏览器打印对话框，样式与画布一致。</td></tr>
-          <tr><td><strong>PDF（光栅）</strong></td><td>逐页截图嵌入 PDF，兼容性好，体积较大（MB 级）。</td></tr>
-          <tr><td><strong>PDF（矢量·可选中）</strong></td><td>文字是真实字形、可选中可搜索，体积小（KB 级），静默下载。</td></tr>
-          <tr><td><strong>注入印章组件</strong></td><td>演示“加一个自定义元素”：点击后往模板塞一个电子印章对象并重绘，再点取消。印章位置固定在该模板示例坐标，仅作验收演示。</td></tr>
-        </tbody>
-      </table>
-      <p><strong>状态栏</strong>（右侧灰字）会告诉你：页数、渲染耗时（ms）、代码编译缓存数量；如果出现“代码属性错误”或“降级”提示，会一并列出，方便排查模板里的 formatter 或不支持的属性。</p>
-      <div class="callout tip"><span class="t">压测</span>在网址后加 <code>?rows=50</code>，会把模板里第一个对象数组字段替换成 50 行生成数据，用来快速验证表格跨页与性能。导出时若光栅 PDF 因画布上限自动降采样，状态栏会提示有几页被处理。</div>
-
-      <h2 id="designer"><span class="num">3</span>设计器</h2>
+      <h2 id="designer"><span class="num">2</span>设计器</h2>
       <p>打开 <code>/designer.html</code>，顶部可下拉切换模板；主体从左到右是<strong>组件库 → 画布 → 属性面板</strong>三栏。点右上角「预览/打印」会从右侧滑出预览面板。</p>
 
       <h3 id="toolbar">工具栏</h3>
@@ -149,8 +130,9 @@ npm run dev
 
       <h3 id="export">预览与导出</h3>
       <p>点「预览/打印」后右侧滑出面板，顶部有：关闭、打印、PDF（光栅）、PDF（矢量），状态栏显示页数。导出的 PDF 都是<strong>静默下载</strong>，不会弹预览窗。设计器右上角「保存 JSON」会把当前模板下载下来，格式与存量模板完全一致，可直接喂给后端或其他兼容引擎。</p>
+      <p>面板里的<strong>打印数据 JSON</strong> 文本框支持临时替换打印数据：留空时用当前模板自带的默认数据；填入一个 JSON 对象后点「应用数据并渲染」即刻按这份数据重绘。预览、打印和两种 PDF 都会按文本框里<strong>当下的数据</strong>出稿，不必先点应用。若 JSON 格式错误或不是对象，状态栏会标红提示，并保留上一次成功的预览画面。这里的数据只作用于本次输出，不会写回模板。</p>
 
-      <h2 id="compare"><span class="num">4</span>对比工作台</h2>
+      <h2 id="compare"><span class="num">3</span>对比工作台</h2>
       <p><code>compare/index.html</code> 把两套设计器左右并排放在两个同源 iframe 里。顶部提供：</p>
       <ul>
         <li><strong>模板下拉</strong>与上/下一个：切换时两个设计器同时重载到同一模板，肉眼比对属性与画布。</li>
@@ -159,7 +141,7 @@ npm run dev
       </ul>
       <p>两个设计器互不污染：参照实现写入的全局变量与本工程隔离，样式也天然隔离。顶部状态灯显示各自加载状态。本地也可一条命令拉起：<code>npm run compare</code>（默认 <code>http://localhost:5188/</code>）。</p>
 
-      <h2 id="template"><span class="num">5</span>模板 JSON 简介</h2>
+      <h2 id="template"><span class="num">4</span>模板 JSON 简介</h2>
       <p>想导入 / 微调模板时，了解三层结构就够了：</p>
       <pre><code>{
   "panels": [                         <span class="cm">// 一页 = 一个 panel</span>
@@ -182,7 +164,7 @@ npm run dev
 }</code></pre>
       <p>设计画布上字段元素显示 <code>testData</code>，真实打印用的是渲染时传入的打印数据（printData）。这两者刻意分开。</p>
 
-      <h2 id="faq"><span class="num">6</span>常见问题</h2>
+      <h2 id="faq"><span class="num">5</span>常见问题</h2>
       <table>
         <thead><tr><th>问题</th><th>说明</th></tr></thead>
         <tbody>

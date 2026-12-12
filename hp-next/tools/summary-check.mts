@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const fx = JSON.parse(await fs.readFile('fixtures/templates/template1.json', 'utf8')) as {
-  json: LegacyTemplate;
+  json: Template;
   printData: Record<string, unknown>;
 };
 
-async function summarize(label: string, template: LegacyTemplate) {
+async function summarize(label: string, template: Template) {
   const res = await layoutTemplate(template, fx.printData);
   const perPage: Array<{ page: number; count: string; sum: string; rows: number }> = [];
   res.pages.forEach((p, i) => {
@@ -26,7 +26,7 @@ async function summarize(label: string, template: LegacyTemplate) {
 
 await summarize('默认 scope=page（按页小计，对齐旧引擎）', fx.json);
 
-const allScope = JSON.parse(JSON.stringify(fx.json)) as LegacyTemplate;
+const allScope = JSON.parse(JSON.stringify(fx.json)) as Template;
 for (const el of allScope.panels[0]!.printElements!) {
   if (el.printElementType?.type === 'table') (el.options as Record<string, unknown>).tableSummaryScope = 'all';
 }

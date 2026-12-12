@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   defaultRegistry,
   defineElement,
-  type LegacyTemplate,
+  type Template,
 } from '@hp/core';
 import '@hp/elements';
 import {
@@ -57,7 +57,7 @@ import {
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
 
-const emptyTpl = (): LegacyTemplate => ({
+const emptyTpl = (): Template => ({
   panels: [{ width: 210, height: 297, printElements: [] }],
 });
 
@@ -78,7 +78,7 @@ describe('设计器文档与命令栈', () => {
     stack.execute(new AddElementCommand(doc, panel, el));
     expect(doc.panels[0]!.printElements).toHaveLength(1);
     expect(doc.panels[0]!.printElements![0]).toBe(el);
-    const json = JSON.parse(doc.toJSON()) as LegacyTemplate;
+    const json = JSON.parse(doc.toJSON()) as Template;
     expect(json.panels[0]!.printElements![0]!.printElementType.type).toBe('text');
   });
 
@@ -1024,7 +1024,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
   });
 
   it('willOutOfBounds 默认 true 且通过命令可切换、可撤销', () => {
-    const tpl: LegacyTemplate = { panels: [{ width: 210, height: 297, printElements: [] }] };
+    const tpl: Template = { panels: [{ width: 210, height: 297, printElements: [] }] };
     const doc = new DesignerDocument({ container: null as never, template: tpl }, defaultRegistry);
     const stack = new CommandStack(doc);
     expect(doc.willOutOfBounds).toBe(true);
@@ -1039,7 +1039,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
   });
 
   it('构造参数 willOutOfBounds=false 生效', () => {
-    const tpl: LegacyTemplate = { panels: [{ width: 210, height: 297 }] };
+    const tpl: Template = { panels: [{ width: 210, height: 297 }] };
     const doc = new DesignerDocument({ container: null as never, template: tpl, willOutOfBounds: false }, defaultRegistry);
     expect(doc.willOutOfBounds).toBe(false);
   });

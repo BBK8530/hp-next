@@ -10,8 +10,8 @@ import {
   mmToPt,
   watermarkHtml,
   type ElementRegistry,
-  type LegacyPanel,
-  type LegacyPrintElement,
+  type Panel,
+  type PrintElement,
 } from '@hp/core';
 import { BASE_CSS } from '@hp/render-html';
 import {
@@ -257,7 +257,7 @@ export class DesignerCanvas {
     const size = def?.defaultSize ?? FALLBACK_SIZE[type] ?? { width: 120, height: 40 };
     // defaultOptions 深拷贝：columns 这类数组不能被多个元素共享，否则改一个全变
     const base = def?.defaultOptions ? JSON.parse(JSON.stringify(def.defaultOptions)) as Record<string, unknown> : {};
-    const element: LegacyPrintElement = {
+    const element: PrintElement = {
       options: {
         ...base,
         left: snapHalf(Math.max(0, x - size.width / 2)),
@@ -391,7 +391,7 @@ export class DesignerCanvas {
   }
 
   /** 精确选中一批元素（selectByField 用） */
-  selectElements(elements: LegacyPrintElement[]): void {
+  selectElements(elements: PrintElement[]): void {
     this.selection = elements.map((el) => this.doc.handleOf(el)!).filter(Boolean);
     this.drawOverlay();
     this.onSelectionChange?.(this.selected);
@@ -441,7 +441,7 @@ export class DesignerCanvas {
   }
 
   /** 页眉/页脚线、水印、自动页码：都是面板级设计态辅助层，不进元素 DOM */
-  private renderDecorations(panel: LegacyPanel, w: number, h: number): void {
+  private renderDecorations(panel: Panel, w: number, h: number): void {
     const setLine = (el: HTMLDivElement, value: number | undefined) => {
       const top = typeof value === 'number' && Number.isFinite(value) ? value : undefined;
       el.style.display = top === undefined ? 'none' : 'block';
@@ -483,7 +483,7 @@ export class DesignerCanvas {
     this.drawOverlay();
   }
 
-  private elementHtml(el: LegacyPrintElement, _pageW: number, _pageH: number): string {
+  private elementHtml(el: PrintElement, _pageW: number, _pageH: number): string {
     const key = this.doc.keyOf(el);
     const r = renderDesignElement(el, {
       registry: this.opts.registry,
@@ -1078,7 +1078,7 @@ export class DesignerCanvas {
   /** 复制选中元素（Ctrl+C）：存入内部剪贴板 */
   copy(): void {
     if (!this.selection.length) return;
-    this.clipboard = this.selection.map((h) => JSON.parse(JSON.stringify(h.element)) as LegacyPrintElement);
+    this.clipboard = this.selection.map((h) => JSON.parse(JSON.stringify(h.element)) as PrintElement);
   }
 
   /** 粘贴（Ctrl+V）：+10pt 偏移，撤销干净 */
@@ -1092,11 +1092,11 @@ export class DesignerCanvas {
     this.onSelectionChange?.(this.selected);
   }
 
-  private clipboard: LegacyPrintElement[] = [];
+  private clipboard: PrintElement[] = [];
 }
 
 /** 从元素取几何盒 */
-function rectOf(el: LegacyPrintElement): Rect {
+function rectOf(el: PrintElement): Rect {
   return {
     left: num(el.options.left, 0), top: num(el.options.top, 0),
     width: num(el.options.width, 100), height: num(el.options.height, 20),

@@ -28,7 +28,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 // @ts-ignore  tools/ 不在 tsconfig scope 内，这个 .mjs 由 vite-node 直接加载
 import { openLegacy } from './legacy-runner.mjs';
@@ -167,7 +167,7 @@ const INTENTIONAL: Array<{ id: string; type: string; field: 'x' | 'y' | 'w' | 'h
   },
 ];
 
-function findBlocking(template: LegacyTemplate): string[] {
+function findBlocking(template: Template): string[] {
   const hit = new Set<string>();
   const walk = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
@@ -223,7 +223,7 @@ const firstLine = (s: string) => s.split('\n')[0]!.trim().slice(0, 300);
 /** 模板自带的 formatter 里常有作者遗留的 console.log（官方 demo 模板就有好几处）。
  *  本工程在 Node 里执行代码型属性会原样打印，对比时不关心这些噪声 —— 默认静默，--verbose 放行。 */
 let silencedLogs = 0;
-async function layoutQuiet(template: LegacyTemplate, data: Record<string, unknown>) {
+async function layoutQuiet(template: Template, data: Record<string, unknown>) {
   if (VERBOSE) return layoutTemplate(template, data);
   const realLog = console.log;
   console.log = () => void silencedLogs++;
@@ -254,7 +254,7 @@ async function main() {
 
   for (const id of ids) {
     const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, `${id}.json`), 'utf8')) as {
-      json: LegacyTemplate;
+      json: Template;
       printData: Record<string, unknown>;
     };
 

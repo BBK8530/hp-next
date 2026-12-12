@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const DIR = 'fixtures/templates';
@@ -9,7 +9,7 @@ const files = (await fs.readdir(DIR)).filter((f) => f.endsWith('.json') && !f.st
 
 for (const f of files) {
   const fx = JSON.parse(await fs.readFile(path.join(DIR, f), 'utf8')) as {
-    json: LegacyTemplate;
+    json: Template;
     printData: Record<string, unknown>;
   };
   const res = await layoutTemplate(fx.json, fx.printData);

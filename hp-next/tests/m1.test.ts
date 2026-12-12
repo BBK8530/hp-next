@@ -7,17 +7,17 @@ import {
   stripStyleTag,
   TextHtmlMeasurer,
   wrapLines,
-  type LegacyTemplate,
+  type Template,
 } from '@hp/core';
 import '@hp/elements';
 import { BASE_CSS, renderTemplate } from '@hp/render-html';
 
 const measurer = new ApproxMeasurer();
 
-const panel = (els: LegacyTemplate['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
+const panel = (els: Template['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
   ({
     panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, ...extra }],
-  }) as LegacyTemplate;
+  }) as Template;
 
 describe('分页数学（纯函数）', () => {
   it('空数组返回一页空内容', () => {
@@ -89,7 +89,7 @@ describe('行高 / 字间距的单位是 pt', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { v: '甲乙丙' },
     );
     return res.pages[0]!.elements[0]!.html;
@@ -130,7 +130,7 @@ describe('行高 / 字间距的单位是 pt', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { v: '一二三四五六七八九十' },
     );
     expect(res.pages[0]!.elements[0]!.html).toContain('letter-spacing:2pt');
@@ -309,7 +309,7 @@ describe('字体：元素 → 面板 的两级继承', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { v: '甲' },
     );
     return res.html;
@@ -359,7 +359,7 @@ describe('字体：元素 → 面板 的两级继承', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { v: '一二三' },
     );
     expect(res.html).toContain('font-family:inherit');
@@ -439,7 +439,7 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { rows: [{ a: 'x' }] },
     );
     // 4 行内容应该明显高于单行
@@ -468,7 +468,7 @@ describe('模板自带 extendCss', () => {
         ],
       },
     ],
-  } as LegacyTemplate;
+  } as Template;
 
   it('extendCss 拼进输出 CSS', async () => {
     const res = await renderTemplate(tpl, { v: 'x' }, { extendCss: '<style>.foo{color:red}</style>' });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import { applyUpperCase, ecLevelOf } from '@hp/elements';
 import '@hp/elements';
 
-const panel = (els: LegacyTemplate['panels'][0]['printElements'], footer = 780) =>
-  ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as LegacyTemplate;
+const panel = (els: Template['panels'][0]['printElements'], footer = 780) =>
+  ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as Template;
 
 const textEl = (options: Record<string, unknown>) => ({
   options: { left: 20, top: 20, width: 160, height: 40, ...options },

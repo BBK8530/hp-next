@@ -1,5 +1,5 @@
 import type { LayoutPage, LayoutResult } from '@hp/core';
-import { elementBoxTag, layoutTemplate, stripStyleTag, type LegacyTemplate, type PrintData } from '@hp/core';
+import { elementBoxTag, layoutTemplate, stripStyleTag, type Template, type PrintData } from '@hp/core';
 
 export const BASE_CSS = `
 .hp-root { margin: 0; padding: 0; }
@@ -58,7 +58,7 @@ export type RenderTemplateOptions = Parameters<typeof layoutTemplate>[2] & {
 
 /** 一步到位：模板 + 数据 -> 可打印 HTML */
 export async function renderTemplate(
-  template: LegacyTemplate,
+  template: Template,
   data: PrintData = {},
   opts: RenderTemplateOptions = {},
 ): Promise<RenderTemplateResult> {

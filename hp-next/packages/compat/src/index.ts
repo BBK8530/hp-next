@@ -9,7 +9,7 @@
  */
 import {
   layoutTemplate,
-  type LegacyTemplate,
+  type Template,
   type PrintData,
   type LayoutOptions,
 } from '@hp/core';
@@ -48,7 +48,7 @@ void BUILTIN_ELEMENTS;
 /** 构造模板对象时可传的选项。 */
 export interface PrintTemplateOptions extends LayoutOptions {
   /** 模板 JSON，与 render 用的是同一份格式，不经过转换层 */
-  template?: LegacyTemplate;
+  template?: Template;
   /** 打印数据 */
   data?: PrintData;
   /** 打印文档标题 */
@@ -60,7 +60,7 @@ export interface PrintTemplateOptions extends LayoutOptions {
  * 便于同一份模板换数据重复打印。
  */
 export class PrintTemplate {
-  readonly template: LegacyTemplate;
+  readonly template: Template;
   readonly data: PrintData;
   readonly options: PrintTemplateOptions;
 
@@ -82,7 +82,7 @@ export class PrintTemplate {
   }
 
   /** 返回模板 JSON 本身。输入输出同一份格式，没有转换层。 */
-  getJson(): LegacyTemplate {
+  getJson(): Template {
     return this.template;
   }
 

@@ -1,29 +1,29 @@
 /**
  * 设计器文档状态。
  *
- * 核心决策：文档模型就是 `LegacyTemplate` JSON 本身 —— 没有新模型、没有转换层。
+ * 核心决策：文档模型就是 `Template` JSON 本身 —— 没有新模型、没有转换层。
  * 属性面板改什么就写回 `options` / `printElementType`，保存就是 `JSON.stringify(doc)`。
  *
  * 元素身份用「对象引用」而不是数组下标：命令持有引用，增删元素后不会索引漂移。
  */
 import type {
   ElementRegistry,
-  LegacyPanel,
-  LegacyPrintElement,
-  LegacyTemplate,
+  Panel,
+  PrintElement,
+  Template,
   PrintData,
 } from '@hp/core';
 
 export interface ElementHandle {
-  panel: LegacyPanel;
-  element: LegacyPrintElement;
+  panel: Panel;
+  element: PrintElement;
   /** 供命令栈判定「同一元素」，无需依赖数组下标 */
   key: string;
 }
 
 export interface DesignerConfig {
   container: HTMLElement;
-  template: LegacyTemplate;
+  template: Template;
   data?: PrintData;
   registry?: ElementRegistry;
   /**
@@ -35,17 +35,17 @@ export interface DesignerConfig {
   fontFamily?: string;
   /** 模板自带 CSS，设计态预览也要注入 */
   extendCss?: string;
-  onChange?: (doc: LegacyTemplate) => void;
+  onChange?: (doc: Template) => void;
 }
 
 let seq = 0;
 
 export class DesignerDocument {
-  readonly template: LegacyTemplate;
+  readonly template: Template;
   readonly data: PrintData;
   /** 模板实例级开关：是否允许元素越出纸张（默认 true） */
   willOutOfBounds: boolean;
-  private listeners = new Set<(doc: LegacyTemplate) => void>();
+  private listeners = new Set<(doc: Template) => void>();
   /** 稳定 key：元素对象 -> 'e1'，避免用易漂移的数组下标 */
   private keys = new WeakMap<object, string>();
 
@@ -63,21 +63,21 @@ export class DesignerDocument {
     void registry;
   }
 
-  get panels(): LegacyPanel[] {
+  get panels(): Panel[] {
     return this.template.panels;
   }
 
-  panelAt(index: number): LegacyPanel | undefined {
+  panelAt(index: number): Panel | undefined {
     return this.template.panels[index];
   }
 
   /** 取面板的元素数组；不存在则建立（拖入第一个元素时用） */
-  elementsOf(panel: LegacyPanel): LegacyPrintElement[] {
+  elementsOf(panel: Panel): PrintElement[] {
     if (!Array.isArray(panel.printElements)) panel.printElements = [];
     return panel.printElements;
   }
 
-  keyOf(el: LegacyPrintElement): string {
+  keyOf(el: PrintElement): string {
     let k = this.keys.get(el);
     if (!k) {
       k = `e${++seq}`;
@@ -86,7 +86,7 @@ export class DesignerDocument {
     return k;
   }
 
-  handleOf(el: LegacyPrintElement): ElementHandle | undefined {
+  handleOf(el: PrintElement): ElementHandle | undefined {
     for (const panel of this.template.panels) {
       const idx = (panel.printElements ?? []).indexOf(el);
       if (idx >= 0) return { panel, element: el, key: this.keyOf(el) };
@@ -104,7 +104,7 @@ export class DesignerDocument {
     return undefined;
   }
 
-  onChange(cb: (doc: LegacyTemplate) => void): () => void {
+  onChange(cb: (doc: Template) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
@@ -120,7 +120,7 @@ export class DesignerDocument {
   }
 
   /** 用外部 JSON 替换整个面板数组；调用方包在 ReplaceDocumentCommand 里以可撤销 */
-  replacePanels(panels: LegacyPanel[]): void {
+  replacePanels(panels: Panel[]): void {
     this.template.panels.splice(0, this.template.panels.length, ...panels);
   }
 

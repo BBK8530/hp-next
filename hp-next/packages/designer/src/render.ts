@@ -17,7 +17,7 @@ import {
   pt,
   type ElementDefinition,
   type ElementRegistry,
-  type LegacyPrintElement,
+  type PrintElement,
   type PrintData,
   type RenderContext,
   type TextMeasurer,
@@ -76,7 +76,7 @@ function setField(data: PrintData, field: string, value: unknown): void {
  * 其余顶层字段保留，供 formatter/styler 里引用别的字段时使用。
  */
 function designDataOf(
-  el: LegacyPrintElement,
+  el: PrintElement,
   type: string,
   external: PrintData | undefined,
 ): { data: PrintData; field: string | undefined } {
@@ -107,7 +107,7 @@ function designDataOf(
  * formatter/styler 用 compileSync 同步求值（设计态改动频繁，性能足够）。
  */
 export function renderDesignElement(
-  el: LegacyPrintElement,
+  el: PrintElement,
   opts: DesignRenderOptions,
 ): DesignRenderResult {
   const type = String(el.printElementType?.type ?? 'unknown');

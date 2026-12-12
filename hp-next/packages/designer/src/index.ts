@@ -13,8 +13,8 @@ import {
   defaultRegistry,
   DomHtmlMeasurer,
   type ElementRegistry,
-  type LegacyPanel,
-  type LegacyTemplate,
+  type Panel,
+  type Template,
 } from '@hp/core';
 import {
   CommandStack,
@@ -93,7 +93,7 @@ export interface CreateDesignerOptions extends DesignerConfig {
 
 export interface Designer {
   /** 当前模板（引用，实时反映编辑） */
-  readonly template: LegacyTemplate;
+  readonly template: Template;
   /** 序列化保存：输出模板 JSON */
   toJSON(): string;
   undo(): void;
@@ -114,7 +114,7 @@ export interface Designer {
 
   // —— O1 多选 / 对齐分布 ——
   selectAll(): void;
-  getSelected(): LegacyTemplate['panels'][number]['printElements'];
+  getSelected(): Template['panels'][number]['printElements'];
   align(mode: AlignMode): void;
   distribute(axis: Axis): void;
   space(axis: Axis, gap?: number): void;
@@ -130,7 +130,7 @@ export interface Designer {
   readonly willOutOfBounds: boolean;
 
   // —— O3 导入 / 清空 ——
-  importTemplate(json: string | LegacyTemplate): void;
+  importTemplate(json: string | Template): void;
   clear(): void;
 
   // —— O6 复制粘贴 ——
@@ -403,7 +403,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     // O3 导入 / 清空
     importTemplate: (input) => {
       try {
-        const tpl = typeof input === 'string' ? (JSON.parse(input) as LegacyTemplate) : input;
+        const tpl = typeof input === 'string' ? (JSON.parse(input) as Template) : input;
         if (!tpl || !Array.isArray(tpl.panels)) throw new Error('模板缺少 panels 数组');
         stack.execute(new ReplaceDocumentCommand(doc, tpl.panels));
         canvas.setPanel(0);

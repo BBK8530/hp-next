@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPageNumber, layoutTemplate, timeFormat, watermarkHtml, type LegacyTemplate } from '@hp/core';
+import { formatPageNumber, layoutTemplate, timeFormat, watermarkHtml, type Template } from '@hp/core';
 import '@hp/elements';
 
 /** 只解码 data URI 里的 SVG，别把样式里的 `100%` 一起解码（会 URI malformed） */
@@ -8,10 +8,10 @@ const svgOf = (html: string) => {
   return m ? decodeURIComponent(m[1]!) : '';
 };
 
-const onePanel = (els: LegacyTemplate['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
+const onePanel = (els: Template['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
   ({
     panels: [{ index: 0, width: 210, height: 297, paperHeader: 49.5, paperFooter: 780, printElements: els, ...extra }],
-  }) as LegacyTemplate;
+  }) as Template;
 
 describe('页码格式（旧引擎是 eval 模板字符串）', () => {
   it('默认是 ${paperNo}-${paperCount}', () => {
@@ -90,7 +90,7 @@ describe('面板级自动页码', () => {
         { index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, paperNumberContinue: false },
         { index: 1, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, paperNumberContinue: false },
       ],
-    } as LegacyTemplate;
+    } as Template;
     const res = await layoutTemplate(two, {});
     const nums = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!.html);
     expect(nums[0]).toContain('>1-1<');
@@ -103,7 +103,7 @@ describe('面板级自动页码', () => {
         { index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
         { index: 1, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
       ],
-    } as LegacyTemplate;
+    } as Template;
     const res = await layoutTemplate(two, {});
     expect(res.pages).toHaveLength(2);
     const nums = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!.html);

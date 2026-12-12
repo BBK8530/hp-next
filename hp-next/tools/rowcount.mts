@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
-const fx = JSON.parse(await fs.readFile('fixtures/templates/template7.json','utf8')) as {json: LegacyTemplate; printData: Record<string, unknown>};
+const fx = JSON.parse(await fs.readFile('fixtures/templates/template7.json','utf8')) as {json: Template; printData: Record<string, unknown>};
 const res = await layoutTemplate(fx.json, fx.printData);
 let total = 0;
 const perPage: number[] = [];

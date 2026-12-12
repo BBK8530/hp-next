@@ -64,12 +64,11 @@ npm run compare          # 设计器对比工作台：本工程 vs 参照实现�
 
 ## 入口导航页
 
-根路径 `/` 是统一导航页，汇总四个入口：
+根路径 `/` 是统一导航页，汇总三个入口：
 
 | 入口 | 路径 | 说明 |
 | --- | --- | --- |
-| playground | `/playground.html` | 切 fixture / 渲染 / 打印 / 光栅或矢量 PDF / 注入印章组件 |
-| 设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现 |
+| 设计器 | `/designer.html?fixture=<id>` | hp-next ESM 实现：编辑 / 渲染 / 打印 / 光栅或矢量 PDF |
 | 对比工作台 | `/compare/index.html?fixture=<id>` | 两套设计器并排对比 |
 | 参照设计器 | `/compare/legacy-designer.html?fixture=<id>` | 离线参照实现（0.0.62 UMD） |
 | 使用指南 | `/docs/usage.html` | 面向使用者：渲染 / 打印 / 设计模板 / 导出 PDF |
@@ -138,13 +137,12 @@ tools/
 
 ```
 index.html         入口导航页（根路径 /）
-playground.html    playground 渲染页
-designer.html      设计器宿主页
+designer.html      设计器宿主页（编辑 / 渲染 / 打印 / PDF）
 packages/
   core/         单位 · 模板模型 · defineElement · CodeRunner · measure · paginate · layout
   elements/     text / seal / longText / table / pageNumber / image / line / rect / oval / html
   render-html/  pages -> HTML · iframe 打印
-  playground/   切 fixture / 渲染 / 打印 / 注入印章组件
+  playground/   设计器宿主页启动脚本（designer-main.ts）
 fixtures/
   templates/    22 份输入（15 个官方 demo + all-elements + 6 份模拟业务样本；two-tables 用到了参照实现不支持的 pageNumber）
   golden/       参照实现缓存快照（full.html / meta.json / 截图），非判据
@@ -549,7 +547,7 @@ td   { padding: 1px }
 | 差距 | 证据 | 归属 |
 |---|---|---|
 | `renderFormatter` 的量测 | 主判据 `--live` 已在浏览器侧用真实 DOM 量高；`--from-snapshot` 离线模式降级为估算。template4 仍有 1.59pt 阻塞偏差，属于量测口径收敛问题，不是工具运行位置问题 | 量测口径收敛 |
-| ~~JSON 格式转换~~ | **不需要**：存量模板 JSON 直接作为文档模型（`LegacyTemplate`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
+| ~~JSON 格式转换~~ | **不需要**：存量模板 JSON 直接作为文档模型（`Template`），输入输出同一份格式，没有 `toLegacy`。只有设计器改用别的模型时才需要 | 已裁掉 |
 | ~~行高模型不同~~ | **已对齐（按纸面）**：参照实现的默认值来自 `print-lock.css` 在 **print 媒体**下的四条声明（9pt 字号、9.75pt 行高、`padding: 0 4pt`、`td { height: 18pt }`），模板里普遍不写 `fontSize` / `cellPadding`。我们先后错过两次：默认 8pt / 2pt 是**自己编的**、默认 12pt / 0.75pt 是**照 screen 草稿反推的**。现在按纸面取 9pt，行高 `max(18, 行数 × 9.75)`，实测逐行吻合：template2 参照 53.31px / 本工程 53.33px、template1 参照 3 页 / 本工程 3 页、template7 参照 8 页 / 本工程 8 页且文字差异 0 页 | ✅ 已完成 |
 | ~~template2 参照实现丢行~~ | **已不成立**：40 行数据、参照实现 40 个 `<tr>`、页数 1/1、文字 0 页差异。早期在 screen 判据下曾看到「参照 20 行 / 本工程 40 行」，切到 print 并把行高按纸面重定后再也复现不出来 —— 当时是我们的行高口径不对，不是参照实现丢行。真正会丢行的是 `tall-row`（单行高于一页，参照实现整行丢掉） | 撤销 |
 | ~~barcode / qrcode~~ | 已实现（矢量 SVG）；`Code128/39/93/EAN13/EAN8/UPCA/ITF14/DataMatrix/PDF417/QR/MicroQR` | ✅ 已完成 |
@@ -892,7 +890,7 @@ await downloadVectorPdf(html, { widthPt: 595.28, heightPt: 841.89 }, {
   第③④⑤项专门防「文本/锚点/墨迹都正常但画面错」的图形类 bug。
   指定模板：`PDF_FIXTURE=biz-delivery-note npm run pdf:visual`。
   实测 template1（3 页）、biz-delivery-note（2 页）、codes-demo、all-elements 都通过。
-- Playground 与设计器预览都有「PDF（矢量·可选中）」按钮可直接对比。
+- 设计器预览面板有「PDF（矢量·可选中）」按钮可直接对比。
 
 ## 怎么验证渲染没出血
 

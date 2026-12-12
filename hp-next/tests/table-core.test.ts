@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { collectCodeSources, layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { collectCodeSources, layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
-const panel = (els: LegacyTemplate['panels'][0]['printElements'], footer = 780) =>
-  ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as LegacyTemplate;
+const panel = (els: Template['panels'][0]['printElements'], footer = 780) =>
+  ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as Template;
 
 const tableEl = (options: Record<string, unknown>) => ({
   options: { left: 20, top: 20, width: 500, field: 'rows', fontSize: 8, ...options },
@@ -776,7 +776,7 @@ describe('一行多组的分页容量', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { rows },
     );
 
@@ -855,7 +855,7 @@ describe('跨页续接的合并单元格（rowsColumnsMergeClean）', () => {
             ],
           },
         ],
-      } as LegacyTemplate,
+      } as Template,
       { rows: Array.from({ length: 12 }, (_, i) => ({ g: '合并组', v: `V${i}` })) },
     );
 

@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const fx = JSON.parse(await fs.readFile('fixtures/templates/group-demo.json', 'utf8')) as {
-  json: LegacyTemplate; printData: Record<string, unknown>;
+  json: Template; printData: Record<string, unknown>;
 };
 const res = await layoutTemplate(fx.json, fx.printData);
 console.log('页数:', res.pages.length, '警告:', res.warnings);

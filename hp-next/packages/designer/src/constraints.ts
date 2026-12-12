@@ -10,11 +10,11 @@
  *    判定用的是「(a) 元素左上角、(b) 纸张宽高」和元素当前 width/height。
  */
 import { mmToPt } from '@hp/core';
-import type { LegacyElementOptions, LegacyPanel } from '@hp/core';
+import type { ElementOptions, Panel } from '@hp/core';
 import type { Rect } from './commands.js';
 
 /** 元素是否允许拖动；undefined / true / 'true' 都视为允许（默认 true） */
-export function isDraggable(options: LegacyElementOptions | Record<string, unknown>): boolean {
+export function isDraggable(options: ElementOptions | Record<string, unknown>): boolean {
   const v = (options as Record<string, unknown>).draggable;
   return v !== false && v !== 'false';
 }
@@ -23,7 +23,7 @@ export function isDraggable(options: LegacyElementOptions | Record<string, unkno
  * 纸内判定，检查四条边界：
  *   left < 0 || top < 0 || left + width > panelW || top + height > panelH
  */
-export function withinPaper(rect: Rect, panel: LegacyPanel): boolean {
+export function withinPaper(rect: Rect, panel: Panel): boolean {
   const w = mmToPt(panel.width ?? 210);
   const h = mmToPt(panel.height ?? 297);
   return rect.left >= 0 && rect.top >= 0
@@ -39,7 +39,7 @@ export function settleRect(
   rect: Rect,
   from: Rect,
   allowOutOfBounds: boolean,
-  panel: LegacyPanel,
+  panel: Panel,
 ): Rect {
   if (allowOutOfBounds) return rect;
   return withinPaper(rect, panel) ? rect : { ...from };
@@ -54,7 +54,7 @@ export function settleRect(
 export function clampLineTop(
   which: 'header' | 'footer',
   value: number,
-  panel: LegacyPanel,
+  panel: Panel,
 ): number {
   const pageH = mmToPt(panel.height ?? 297);
   const header = typeof panel.paperHeader === 'number' ? panel.paperHeader : 0;

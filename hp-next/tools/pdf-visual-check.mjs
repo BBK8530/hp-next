@@ -43,7 +43,7 @@ let expectedAnchors;
 let expectedGraphics;
 try {
   const page = await browser.newPage();
-  await page.goto(`${BASE}/playground.html`, { waitUntil: 'networkidle0' });
+  await page.goto(`${BASE}/designer.html`, { waitUntil: 'networkidle0' });
   await page.evaluate(() => document.fonts.ready);
   const fx = await (await fetch(`${BASE}/fixtures/templates/${FIXTURE}.json`)).json();
   const out = await page.evaluate(async (fx) => {

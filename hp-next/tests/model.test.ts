@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const load = async (id: string) => {
   const raw = await readFile(`fixtures/templates/${id}.json`, 'utf8');
-  return JSON.parse(raw) as { json: LegacyTemplate; printData: Record<string, unknown> };
+  return JSON.parse(raw) as { json: Template; printData: Record<string, unknown> };
 };
 
 /**
@@ -18,7 +18,7 @@ describe('文档模型：旧 JSON 零转换', () => {
   for (const id of ['template1', 'template4', 'template7', 'group-demo', 'deco-demo']) {
     it(`${id}：layout 不修改输入 JSON`, async () => {
       const fx = await load(id);
-      const before = JSON.parse(JSON.stringify(fx.json)) as LegacyTemplate;
+      const before = JSON.parse(JSON.stringify(fx.json)) as Template;
       await layoutTemplate(fx.json, fx.printData);
       expect(fx.json).toEqual(before);
     });
@@ -26,7 +26,7 @@ describe('文档模型：旧 JSON 零转换', () => {
     it(`${id}：JSON 往返后渲染结果一致`, async () => {
       const fx = await load(id);
       const direct = await layoutTemplate(fx.json, fx.printData);
-      const roundTripped = JSON.parse(JSON.stringify(fx.json)) as LegacyTemplate;
+      const roundTripped = JSON.parse(JSON.stringify(fx.json)) as Template;
       const again = await layoutTemplate(roundTripped, fx.printData);
 
       expect(again.pages.length).toBe(direct.pages.length);

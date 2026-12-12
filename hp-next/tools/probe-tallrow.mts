@@ -1,7 +1,7 @@
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
-const panel = (els: any[], footer = 200): LegacyTemplate =>
+const panel = (els: any[], footer = 200): Template =>
   ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] });
 
 const longText = '超长内容'.repeat(400); // 单格内容极长，行高必然超过一页

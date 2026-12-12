@@ -4,7 +4,7 @@
  * 命令持有元素对象引用而不是数组下标 —— 增删元素后不会索引漂移。
  * 连续拖动 / 连续输入用 merge 合成一条，避免一次拖动产生几十条历史。
  */
-import type { LegacyPanel, LegacyPrintElement } from '@hp/core';
+import type { Panel, PrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
 export interface Command {
@@ -27,7 +27,7 @@ export class SetColumnOptionCommand implements Command {
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
-    private element: LegacyPrintElement,
+    private element: PrintElement,
     private col: Record<string, unknown>,
     private key: string,
     private from: unknown,
@@ -58,7 +58,7 @@ export class SetColumnsCommand implements Command {
   readonly label = '修改表格列';
   constructor(
     private doc: DesignerDocument,
-    private element: LegacyPrintElement,
+    private element: PrintElement,
     private from: unknown,
     private to: unknown,
   ) {}
@@ -77,8 +77,8 @@ export class AddElementCommand implements Command {
   private index = -1;
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
-    private element: LegacyPrintElement,
+    private panel: Panel,
+    private element: PrintElement,
   ) {}
 
   do(): void {
@@ -99,8 +99,8 @@ export class DeleteElementCommand implements Command {
   private index = -1;
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
-    private element: LegacyPrintElement,
+    private panel: Panel,
+    private element: PrintElement,
   ) {}
 
   do(): void {
@@ -123,7 +123,7 @@ export class SetPanelOptionsCommand implements Command {
 
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
+    private panel: Panel,
     private to: Record<string, unknown>,
   ) {}
 
@@ -165,7 +165,7 @@ export class SetWillOutOfBoundsCommand implements Command {
 /** 新增面板：尺寸沿用当前页，撤销后对象引用不变 */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';
-  private panel: LegacyPanel;
+  private panel: Panel;
   private index: number;
 
   constructor(
@@ -183,7 +183,7 @@ export class AddPanelCommand implements Command {
   }
 
   /** 插入后的面板对象（切页用，命令执行前也可读） */
-  get created(): LegacyPanel {
+  get created(): Panel {
     return this.panel;
   }
 
@@ -204,7 +204,7 @@ export class RemovePanelCommand implements Command {
 
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
+    private panel: Panel,
   ) {}
 
   do(): void {
@@ -234,7 +234,7 @@ abstract class GeometryCommand implements Command {
   protected to: Rect;
   constructor(
     protected doc: DesignerDocument,
-    protected element: LegacyPrintElement,
+    protected element: PrintElement,
     protected from: Rect,
     to: Rect,
   ) {
@@ -286,7 +286,7 @@ export class SetOptionCommand implements Command {
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
-    private element: LegacyPrintElement,
+    private element: PrintElement,
     private key: string,
     private from: unknown,
     to: unknown,
@@ -323,7 +323,7 @@ export class SetOptionCommand implements Command {
 
 /** 单个元素的变更前 / 变更后几何对，批量命令持有 */
 export interface MovePair {
-  element: LegacyPrintElement;
+  element: PrintElement;
   from: Rect;
   to: Rect;
 }
@@ -337,7 +337,7 @@ export class MultiMoveCommand implements Command {
   private to: Rect[];
   constructor(
     private doc: DesignerDocument,
-    private elements: LegacyPrintElement[],
+    private elements: PrintElement[],
     private from: Rect[],
     to: Rect[],
   ) {
@@ -374,7 +374,7 @@ export class MultiSetOptionCommand implements Command {
   private fromValues: unknown[];
   constructor(
     private doc: DesignerDocument,
-    private elements: LegacyPrintElement[],
+    private elements: PrintElement[],
     private key: string,
     from: unknown[],
     to: unknown,
@@ -384,7 +384,7 @@ export class MultiSetOptionCommand implements Command {
     this.to = to;
   }
 
-  private bag(el: LegacyPrintElement): Record<string, unknown> {
+  private bag(el: PrintElement): Record<string, unknown> {
     if (this.target === 'typeOptions') return (el.printElementType ??= { type: '' }) as Record<string, unknown>;
     return el.options as Record<string, unknown>;
   }
@@ -406,11 +406,11 @@ export class MultiSetOptionCommand implements Command {
 /** 复制一批元素：深拷贝 + +10pt 错位偏移，一次撤销全部移除 */
 export class CopyElementsCommand implements Command {
   readonly label = '粘贴元素';
-  private copied: LegacyPrintElement[] | null = null;
+  private copied: PrintElement[] | null = null;
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
-    private source: LegacyPrintElement[],
+    private panel: Panel,
+    private source: PrintElement[],
   ) {}
 
   do(): void {
@@ -420,7 +420,7 @@ export class CopyElementsCommand implements Command {
       return;
     }
     this.copied = this.source.map((el) => {
-      const clone = JSON.parse(JSON.stringify(el)) as LegacyPrintElement;
+      const clone = JSON.parse(JSON.stringify(el)) as PrintElement;
       clone.options.left = (Number(clone.options.left) || 0) + 10;
       clone.options.top = (Number(clone.options.top) || 0) + 10;
       return clone;
@@ -441,9 +441,9 @@ export class CopyElementsCommand implements Command {
 /** 整份模板替换：导入 JSON / 清空画布。保存元素对象引用，撤销后 key 不变 */
 export class ReplaceDocumentCommand implements Command {
   readonly label = '替换模板';
-  private fromPanels: LegacyPanel[];
-  private toPanels: LegacyPanel[];
-  constructor(private doc: DesignerDocument, toPanels: LegacyPanel[]) {
+  private fromPanels: Panel[];
+  private toPanels: Panel[];
+  constructor(private doc: DesignerDocument, toPanels: Panel[]) {
     // 保存引用数组（不是深拷贝），撤销后元素对象与 key 都保持稳定
     this.fromPanels = doc.template.panels.slice();
     this.toPanels = toPanels;
@@ -466,7 +466,7 @@ export class SetPaperCommand implements Command {
   private from: { width: number; height: number };
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
+    private panel: Panel,
     private to: { width: number; height: number },
   ) {
     this.from = { width: panel.width, height: panel.height };
@@ -498,7 +498,7 @@ export class RotatePaperCommand implements Command {
 
   constructor(
     private doc: DesignerDocument,
-    private panel: LegacyPanel,
+    private panel: Panel,
   ) {
     this.from = { width: panel.width, height: panel.height, rotate: panel.rotate };
     this.to = {
@@ -524,7 +524,7 @@ export class RotateCommand implements Command {
   private to: number;
   constructor(
     private doc: DesignerDocument,
-    private element: LegacyPrintElement,
+    private element: PrintElement,
     private from: number,
     to: number,
   ) {

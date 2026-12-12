@@ -14,7 +14,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         nav: fromRoot('index.html'),
-        playground: fromRoot('playground.html'),
         designer: fromRoot('designer.html'),
         compare: fromRoot('compare/index.html'),
         legacyDesigner: fromRoot('compare/legacy-designer.html'),

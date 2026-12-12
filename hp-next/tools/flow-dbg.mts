@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
-import { layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const fx = JSON.parse(await fs.readFile('fixtures/templates/template1.json', 'utf8')) as {
-  json: LegacyTemplate;
+  json: Template;
   printData: Record<string, unknown>;
 };
 const res = await layoutTemplate(fx.json, fx.printData);

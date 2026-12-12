@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { hpNext, PrintTemplate } from '@hp/compat';
-import type { LegacyTemplate } from '@hp/core';
+import type { Template } from '@hp/core';
 
-const simpleTemplate: LegacyTemplate = {
+const simpleTemplate: Template = {
   panels: [
     {
       width: 100,

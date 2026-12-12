@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { boxStyleOf, layoutTemplate, type LegacyTemplate } from '@hp/core';
+import { boxStyleOf, layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
-const one = (els: LegacyTemplate['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
+const one = (els: Template['panels'][0]['printElements'], extra: Record<string, unknown> = {}) =>
   ({
     panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els, ...extra }],
-  }) as LegacyTemplate;
+  }) as Template;
 
 describe('通用盒样式（背景 / 边框 / 内边距 / 层级）', () => {
   it('背景色、四边边框、内边距、z-index、文本修饰', () => {

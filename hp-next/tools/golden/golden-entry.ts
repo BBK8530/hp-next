@@ -11,7 +11,7 @@
  *
  * 这个文件由 `build-new.mjs` 打成 IIFE（全局 `HPGolden`），产物不入库。
  */
-import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type LegacyTemplate } from '@hp/core';
+import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
 import { renderTemplate } from '@hp/render-html';
 import '@hp/elements';
 
@@ -38,12 +38,12 @@ export interface GoldenRender {
 /**
  * 同一次运行里现算一次本工程结果。
  *
- * 量测器与 playground / 设计器完全一致（`CanvasMeasurer` + `DomHtmlMeasurer`），
+ * 量测器与设计器完全一致（`CanvasMeasurer` + `DomHtmlMeasurer`），
  * 这样「golden 跑出来的结果」就是「用户实际看到的结果」，不会出现
  * 「测试环境算一套、真实渲染算另一套」的双标。
  */
 export async function render(fixture: {
-  json: LegacyTemplate;
+  json: Template;
   printData: Record<string, unknown>;
 }): Promise<GoldenRender | { ok: false; error: string }> {
   try {

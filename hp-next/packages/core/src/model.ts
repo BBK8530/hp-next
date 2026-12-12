@@ -9,7 +9,7 @@ import type { WatermarkOptions } from './decorations.js';
 
 export type ElementType = string;
 
-export interface LegacyElementOptions {
+export interface ElementOptions {
   left?: number;
   top?: number;
   width?: number;
@@ -25,12 +25,12 @@ export interface LegacyElementOptions {
   [key: string]: unknown;
 }
 
-export interface LegacyPrintElement {
-  options: LegacyElementOptions;
+export interface PrintElement {
+  options: ElementOptions;
   printElementType: { type: ElementType; title?: string; [key: string]: unknown };
 }
 
-export interface LegacyPanel {
+export interface Panel {
   index?: number;
   /** mm */
   width: number;
@@ -51,11 +51,11 @@ export interface LegacyPanel {
   paperNumberContinue?: boolean;
   paperNumberFormat?: string;
   watermarkOptions?: WatermarkOptions;
-  printElements?: LegacyPrintElement[];
+  printElements?: PrintElement[];
 }
 
-export interface LegacyTemplate {
-  panels: LegacyPanel[];
+export interface Template {
+  panels: Panel[];
 }
 
 export type PrintData = Record<string, unknown>;

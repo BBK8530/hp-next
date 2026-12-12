@@ -9,7 +9,7 @@
  * 元素只知道「本页可用高度」，不知道总页数；页码由引擎回填。
  */
 import { mmToPt, pt, type Pt } from './units.js';
-import { getField, type LegacyPanel, type LegacyTemplate, type PrintData } from './model.js';
+import { getField, type Panel, type Template, type PrintData } from './model.js';
 import {
   defaultRegistry,
   type ElementRegistry,
@@ -93,7 +93,7 @@ interface CallSite {
 }
 
 export async function layoutTemplate(
-  template: LegacyTemplate,
+  template: Template,
   data: PrintData = {},
   opts: LayoutOptions = {},
 ): Promise<LayoutResult> {

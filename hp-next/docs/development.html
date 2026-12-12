@@ -15,7 +15,6 @@
       <a href="usage.html">使用指南</a>
       <a href="replacement-checklist.html">能力差距清单</a>
       <a href="property-compare.html">属性对照清单</a>
-      <a href="/playground.html">Playground</a>
       <a href="/designer.html">设计器</a>
     </nav>
     <div class="spacer"></div>
@@ -59,14 +58,14 @@
           <tr><td><code>packages/elements/</code></td><td>具体元素插件：text / longText / table / image / line / rect / oval / barcode / qrcode / pageNumber / html / seal 等</td></tr>
           <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 核心</td></tr>
           <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
-          <tr><td><code>packages/playground/</code></td><td>playground 与设计器宿主页的启动脚本（<code>main.ts</code> / <code>designer-main.ts</code>）</td></tr>
+          <tr><td><code>packages/playground/</code></td><td>设计器宿主页的启动脚本（<code>designer-main.ts</code>）</td></tr>
           <tr><td><code>fixtures/templates/</code></td><td>22 份输入模板（官方 demo + 模拟业务样本），每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
           <tr><td><code>fixtures/golden/</code></td><td>参照实现快照缓存，<strong>是缓存不是判据</strong></td></tr>
           <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层同机双跑比对</td></tr>
           <tr><td><code>tools/props/</code></td><td>逐属性扰动 + 计算样式 / 截图比对（属性矩阵）</td></tr>
           <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值 + 视觉回归</td></tr>
           <tr><td><code>compare/</code></td><td>两套设计器对比工作台及参照实现离线资源</td></tr>
-          <tr><td><code>index.html</code></td><td>根路径导航页；<code>playground.html</code> / <code>designer.html</code> 为各入口</td></tr>
+          <tr><td><code>index.html</code></td><td>根路径导航页；<code>designer.html</code> 为设计器入口</td></tr>
         </tbody>
       </table>
 
@@ -123,7 +122,7 @@ defineElement({
       <p><code>RenderContext</code> 提供 <code>value</code>（已按 field 解析并格式化）、<code>data</code>（整份打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的唯一入口）等。需要测量高度的用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，不要让元素直接碰 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
 
       <h3 id="dataflow">渲染数据流</h3>
-      <pre><code>模板 JSON (LegacyTemplate)
+      <pre><code>模板 JSON (Template)
   → layoutTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss })   <span class="cm">// 分页 + 测量</span>
   → LayoutResult { pages, warnings, codeErrors, css }
   → renderHTML(pages) → HTML 字符串
@@ -190,7 +189,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       </ul>
 
       <h2 id="deploy"><span class="num">8</span>部署</h2>
-      <p>部署到 Vercel：Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，输出 <code>dist/</code>。<code>vite.config.ts</code> 用多页入口把 <code>index / playground / designer / compare/index / compare/legacy-designer</code> 以及 <code>docs/development / docs/usage</code> 都打进 dist；构建插件 <code>closeBundle</code> 把 <code>fixtures/templates/</code> 与 <code>compare/legacy/{vendor,css,fonts}</code> 原样拷入，保证线上路径和开发时一致。<code>npm run preview</code>（4173）可本地验证产物。</p>
+      <p>部署到 Vercel：Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，输出 <code>dist/</code>。<code>vite.config.ts</code> 用多页入口把 <code>index / designer / compare/index / compare/legacy-designer</code> 以及 <code>docs/development / docs/usage</code> 都打进 dist；构建插件 <code>closeBundle</code> 把 <code>fixtures/templates/</code> 与 <code>compare/legacy/{vendor,css,fonts}</code> 原样拷入，保证线上路径和开发时一致。<code>npm run preview</code>（4173）可本地验证产物。</p>
 
       <h2 id="conventions"><span class="num">9</span>约定与坑</h2>
       <div class="callout danger"><span class="t">请不要杀死 chrome 进程</span>回归脚本会自行管理它启动的无头浏览器；手动 kill chrome 会中断验证且影响他人会话。</div>
