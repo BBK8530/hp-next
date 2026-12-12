@@ -6,9 +6,10 @@
  *  - template.willOutOfBounds 默认 true → 允许越界；false → 越界更新整体拒绝
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html';
+const CHROME = findChrome();
+const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const results = [];
@@ -17,6 +18,49 @@ const report = (name, ok, extra = '') => {
   console.log(`${ok ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`);
 };
 const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 「允许拖动」在多数元素上位于「基础」Tab，文本元素把它放在「高级」Tab。
+ * 这里逐个 Tab 查找，找到即返回该 Tab 内的字段行。
+ */
+const findFieldRow = async (page, label) => {
+  const tabCount = await page.$$eval('.hp-designer-tabs .hp-designer-tab', (els) => els.length);
+  for (let i = 0; i < Math.max(tabCount, 1); i++) {
+    if (tabCount > 1) {
+      await page.evaluate((idx) => document.querySelectorAll('.hp-designer-tabs .hp-designer-tab')[idx]?.click(), i);
+      await wait(80);
+    }
+    const hit = await page.$$eval(
+      '.hp-designer-props .hp-designer-field',
+      (rows, want) => rows.some((row) => row.querySelector('label')?.textContent === want),
+      label,
+    );
+    if (hit) return true;
+  }
+  return false;
+};
+
+const clickFieldSwitch = async (page, label) => {
+  const tabCount = await page.$$eval('.hp-designer-tabs .hp-designer-tab', (els) => els.length);
+  for (let i = 0; i < Math.max(tabCount, 1); i++) {
+    if (tabCount > 1) {
+      await page.evaluate((idx) => document.querySelectorAll('.hp-designer-tabs .hp-designer-tab')[idx]?.click(), i);
+      await wait(80);
+    }
+    const done = await page.$$eval(
+      '.hp-designer-props .hp-designer-field',
+      (rows, want) => {
+        const row = rows.find((r) => r.querySelector('label')?.textContent === want);
+        if (!row) return false;
+        row.querySelector('input[type=checkbox]')?.click();
+        return true;
+      },
+      label,
+    );
+    if (done) return true;
+  }
+  return false;
+};
 
 try {
   const page = await browser.newPage();
@@ -51,8 +95,7 @@ try {
     return [r.left + r.width / 2, r.top + r.height / 2];
   }));
   await wait();
-  const switchRow = await page.$$eval('.hp-designer-props .hp-designer-field', (rows) =>
-    rows.some((row) => row.querySelector('label')?.textContent === '允许拖动'));
+  const switchRow = await findFieldRow(page, '允许拖动');
   report('属性面板有「允许拖动」开关', switchRow);
   const switchChecked = await page.$$eval('.hp-designer-props .hp-designer-field', (rows) => {
     const row = rows.find((r) => r.querySelector('label')?.textContent === '允许拖动');
@@ -82,10 +125,7 @@ try {
   report('draggable=false 方向键微调不移动', afterLockedNudge.left === locked.left, JSON.stringify(afterLockedNudge));
 
   // 解锁：切换属性面板开关为 true
-  await page.$$eval('.hp-designer-props .hp-designer-field', (rows) => {
-    const row = rows.find((r) => r.querySelector('label')?.textContent === '允许拖动');
-    row.querySelector('input[type=checkbox]').click();
-  });
+  await clickFieldSwitch(page, '允许拖动');
   await wait();
   const unlocked = await page.evaluate(() => window.__designerTemplate.panels[0].printElements[0].options.draggable);
   report('开关写回 options.draggable=true', unlocked === true, String(unlocked));

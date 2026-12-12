@@ -4,7 +4,7 @@
 import puppeteer from 'puppeteer-core';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html';
+const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
 const results = [];

@@ -11,9 +11,10 @@
  * 用法：先起 vite（5178），再 node tools/designer-elements.mjs
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html';
+const CHROME = findChrome();
+const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 // type -> 期望中文名。覆盖 elements/src 注册表全部导出。
 const TYPES = [
@@ -88,15 +89,16 @@ try {
       issues.push('出现渲染兜底: ' + inner.replace(/<[^>]*>/g, '').slice(0, 60));
     }
 
-    // 属性面板：除公共「位置与尺寸」组（固定 5 字段）外，应有元素自己的 schema 字段。
-    // 注意 schema 顶层既可能是 group 也可能是平铺 field，所以按总字段数减布局字段数来算。
+    // 属性面板：除通用几何控件（位置坐标/宽高大小）外，应有元素自己的 schema 字段。
+    // 几何按复合控件呈现（一行一个），旋转/允许拖动在「高级」Tab，故按标签排除。
     const customFields = await page.$$eval('.hp-designer-props', (roots) => {
       const root = roots[0];
-      const all = root.querySelectorAll('.hp-designer-field').length;
-      // 布局字段（X/Y/宽/高/旋转）固定 5 个；有 tabs 时它们在 Tab 内、无 tabs 时在首组
-      const layout = root.querySelector('.hp-designer-field-group');
-      const layoutFields = layout ? layout.querySelectorAll('.hp-designer-field').length : 5;
-      return all - layoutFields;
+      const GEOM = ['位置坐标', '宽高大小', '旋转', '允许拖动', 'X', 'Y', '宽', '高'];
+      const rows = [...root.querySelectorAll('.hp-designer-field')];
+      const group = root.querySelector('.hp-designer-field-group');
+      const inGroup = group ? [...group.querySelectorAll('.hp-designer-field')] : [];
+      const isGeom = (row) => GEOM.includes(row.querySelector('label')?.textContent ?? '');
+      return rows.filter((row) => !isGeom(row) && !inGroup.includes(row)).length;
     });
     if (customFields === 0) issues.push('无自定义 schema 字段');
 

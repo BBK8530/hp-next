@@ -11,7 +11,7 @@
  */
 import puppeteer from 'puppeteer-core';
 
-const URL = 'http://127.0.0.1:5178/designer.html';
+const URL = 'http://localhost:5178/designer.html';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 let pass = 0;
