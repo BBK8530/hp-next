@@ -23,6 +23,7 @@
     "props:catalog": "vite-node tools/props/catalog.mts",
     "props:matrix": "vite-node tools/props/matrix.mts",
     "props:check": "vite-node tools/props/matrix.mts --strict",
+    "props:panel": "node tools/props/panel-matrix.mjs",
     "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check",
     "font:subset": "node tools/font-subset.mjs",
     "pdf:visual": "node tools/pdf-visual-check.mjs"
