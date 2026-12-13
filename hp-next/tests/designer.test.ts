@@ -57,6 +57,7 @@ import {
   DEFAULT_MAX_EDGE,
   handlesForType,
   normalizeFields,
+  matchPaperPreset,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -755,6 +756,35 @@ describe('O2 纸张命令', () => {
     stack.execute(new RotatePaperCommand(doc, panel));
     expect([panel.width, panel.height]).toEqual([210, 297]);
     expect(panel.rotate).toBe(false);
+  });
+});
+
+// 工具栏纸张下拉只能按尺寸回显（模板不存 paperType）：
+// 正向 / 横向 / 自定义 / 浮点误差 / 脏值 五种情况都要能给出确定结果。
+describe('matchPaperPreset 尺寸反查预设', () => {
+  it('正向尺寸命中对应预设', () => {
+    expect(matchPaperPreset(210, 297)).toEqual({ name: 'A4', landscape: false });
+    expect(matchPaperPreset(297, 420)).toEqual({ name: 'A3', landscape: false });
+    expect(matchPaperPreset(176, 250)).toEqual({ name: 'B5', landscape: false });
+  });
+
+  it('宽高互换识别为横向，不误判成其他预设', () => {
+    expect(matchPaperPreset(297, 210)).toEqual({ name: 'A4', landscape: true });
+    // 210×148 是 A5 横向，宽度与 A4 相同，不能被 A4 抢走
+    expect(matchPaperPreset(210, 148)).toEqual({ name: 'A5', landscape: true });
+    expect(matchPaperPreset(250, 176)).toEqual({ name: 'B5', landscape: true });
+  });
+
+  it('0.5mm 容差内视为预设，超出则判自定义', () => {
+    expect(matchPaperPreset(210.4, 296.6)).toEqual({ name: 'A4', landscape: false });
+    expect(matchPaperPreset(210.6, 297)).toBeNull();
+    expect(matchPaperPreset(210, 280)).toBeNull();
+    expect(matchPaperPreset(100, 150)).toBeNull();
+  });
+
+  it('非法尺寸返回 null，不抛错', () => {
+    expect(matchPaperPreset(Number.NaN, 297)).toBeNull();
+    expect(matchPaperPreset(210, Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 

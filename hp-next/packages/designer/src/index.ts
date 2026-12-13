@@ -53,6 +53,28 @@ export const PAPER_PRESETS: Record<string, { width: number; height: number }> = 
   B5: { width: 176, height: 250 },
 };
 
+/**
+ * 按面板实际尺寸（mm）反查纸张预设。
+ *
+ * 本工程模板只存 width/height，不带参考实现的 `paperType`，所以工具栏下拉
+ * 只能由尺寸反推。宽高互换视为同一预设的横向（landscape）。
+ * 容差 0.5mm：模板可能来自 mm↔pt 往返，存在 1e-13 级误差，但 0.5mm 也挡得住
+ * 手改的「209.9」这类近似值。各预设的正向/横向互不重合（无正方形预设），无歧义。
+ */
+export function matchPaperPreset(
+  widthMm: number,
+  heightMm: number,
+): { name: string; landscape: boolean } | null {
+  if (!Number.isFinite(widthMm) || !Number.isFinite(heightMm)) return null;
+  const TOL = 0.5;
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= TOL;
+  for (const [name, size] of Object.entries(PAPER_PRESETS)) {
+    if (near(widthMm, size.width) && near(heightMm, size.height)) return { name, landscape: false };
+    if (near(widthMm, size.height) && near(heightMm, size.width)) return { name, landscape: true };
+  }
+  return null;
+}
+
 export { DesignerDocument } from './document.js';
 export {
   CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
@@ -250,11 +272,49 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   options.container.appendChild(root);
 
   let currentZoom = zoom;
+
+  /**
+   * 工具栏纸张下拉回显当前面板的实际尺寸。
+   *
+   * 下拉只有 6 个固定预设，而模板尺寸可能不落在预设上（自定义、横向、旧模板）。
+   * 正向命中时选中该预设；其余情况用末尾的隐藏项 `option[data-current]` 显示
+   * 「A4（横向）」或「自定义 210×280mm」，避免下拉显示的纸张与实际不符。
+   */
+  function syncPaperSelect(): void {
+    const sel = root.querySelector<HTMLSelectElement>('[data-act="paper"]');
+    if (!sel) return;
+    let cur = sel.querySelector<HTMLOptionElement>('option[data-current]');
+    if (!cur) {
+      cur = document.createElement('option');
+      cur.dataset.current = '';
+      cur.hidden = true;
+      sel.appendChild(cur);
+    }
+    const panel = doc.panelAt(canvas.currentPanelIndex);
+    const m = panel ? matchPaperPreset(panel.width, panel.height) : null;
+    if (m && !m.landscape) {
+      cur.hidden = true;
+      cur.textContent = '';
+      sel.value = m.name;
+      return;
+    }
+    const num = (n: number): string => String(Number(n.toFixed(2)));
+    cur.hidden = false;
+    cur.value = '__current__';
+    cur.textContent = m
+      ? `${m.name}（横向）`
+      : panel
+        ? `自定义 ${num(panel.width)}×${num(panel.height)}mm`
+        : '无面板';
+    sel.value = '__current__';
+  }
+
   function refreshButtons(): void {
     root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.disabled = !stack.canUndo;
     root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.disabled = !stack.canRedo;
     const oob = root.querySelector<HTMLInputElement>('[data-act="will-out-of-bounds"]');
     if (oob) oob.checked = doc.willOutOfBounds;
+    syncPaperSelect();
   }
 
   // 属性面板跟随：元素多选/单选走元素面板；未选中走页面设置
@@ -286,6 +346,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
+  // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸
+  canvas.onPanelChange = () => syncPaperSelect();
 
   // 表格单元格右键菜单：向左/向右插入列、删除列。
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
@@ -506,7 +568,14 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   // O2 纸张
   root.querySelector<HTMLSelectElement>('[data-act="paper"]')!.addEventListener('change', (e) => {
-    designer.applyPaperPreset((e.target as HTMLSelectElement).value);
+    const sel = e.target as HTMLSelectElement;
+    // 末尾的「当前尺寸」项只是回显位，选中它不代表要改纸张
+    if (sel.value === '__current__') {
+      syncPaperSelect();
+      return;
+    }
+    designer.applyPaperPreset(sel.value);
+    syncPaperSelect();
   });
   root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper());
   root.querySelector<HTMLInputElement>('[data-act="grid"]')!.addEventListener('change', (e) => {

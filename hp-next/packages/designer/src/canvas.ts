@@ -191,6 +191,7 @@ export class DesignerCanvas {
     this.selection = [];
     this.onSelectionChange?.(null);
     this.render();
+    this.onPanelChange?.(index);
   }
 
   /** 当前编辑的面板序号（多页缩略条 / 公共 API 用） */
@@ -353,6 +354,12 @@ export class DesignerCanvas {
 
   /** 单击自动页码：打开面板级设置 */
   onPageNumberClick?: () => void;
+
+  /**
+   * 切换编辑面板（含新增/删除页导致的自动切换）。
+   * 切页不改文档、不触发 doc.onChange，工具栏的纸张尺寸回显必须靠它。
+   */
+  onPanelChange?: (index: number) => void;
 
   /**
    * 实时几何预览：拖动/resize/旋转过程中把当前值推给属性面板。

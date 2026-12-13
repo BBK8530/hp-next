@@ -1,0 +1,160 @@
+/**
+ * 工具栏「纸张预设」下拉与模板实际尺寸的一致性验收。
+ *
+ * 背景：下拉只有 6 个固定预设，且此前只有「用户改 → 写文档」单向，
+ * 加载设计器 / 加载模板 / 旋转 / 切页后都不回读，显示值与纸张实际不符。
+ *
+ * 覆盖：
+ *  1. 初始加载（fixture 自带尺寸）
+ *  2. 导入自定义尺寸模板
+ *  3. 导入横向模板
+ *  4. 旋转纸张
+ *  5. 多面板切页
+ *  6. 手动选预设（下拉 → 文档）
+ *  7. 选中「当前尺寸」回显项不改文档
+ *
+ * 运行：node tools/designer-paper-select.mjs  （需先 npm run dev）
+ */
+import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
+
+const BASE = process.env.HP_BASE ?? 'http://localhost:5178';
+const results = [];
+const check = (name, ok, detail = '') => results.push({ name, ok, detail });
+
+const tpl = (panels) => ({ panels });
+
+const browser = await puppeteer.launch({
+  executablePath: findChrome(),
+  headless: 'new',
+  args: ['--no-sandbox'],
+});
+
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1600, height: 950 });
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(String(e.message)));
+
+  await page.goto(`${BASE}/designer.html`, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => !!window.__designer && !!window.__designerTemplate, { timeout: 15000 });
+
+  /** 当前面板尺寸 + 下拉状态；panelIndex 由调用方显式给（designer 未暴露当前页） */
+  const state = (panelIndex = 0) =>
+    page.evaluate((i) => {
+      const panel = window.__designerTemplate.panels[i];
+      const sel = document.querySelector('[data-act="paper"]');
+      const cur = sel?.querySelector('option[data-current]');
+      return {
+        panelIndex: i,
+        w: panel?.width,
+        h: panel?.height,
+        value: sel?.value,
+        text: sel?.selectedOptions?.[0]?.textContent ?? '',
+        curHidden: cur ? cur.hidden : null,
+        curText: cur?.textContent ?? '',
+        options: sel ? [...sel.options].map((o) => o.value) : [],
+      };
+    }, panelIndex);
+
+  const load = async (panels) => {
+    await page.evaluate((t) => window.__designer.importTemplate(t), tpl(panels));
+    await new Promise((r) => setTimeout(r, 150));
+    return state();
+  };
+
+  // ---- 1. 初始加载：下拉必须等于 fixture 自带尺寸 ----
+  const init = await state();
+  const initOk = init.value !== undefined && (
+    (init.value === 'A4' && Math.abs(init.w - 210) < 0.5 && Math.abs(init.h - 297) < 0.5) ||
+    (init.value === '__current__' && /自定义/.test(init.curText))
+  );
+  check('初始加载：下拉与面板尺寸一致', initOk, `${init.w}×${init.h} -> value=${init.value} text=${init.text}`);
+
+  // 旧实现固定选第一项 A3：fixture 不是 A3 时必须暴露出来
+  check('初始加载：不再固定显示第一项 A3', !(init.value === 'A3' && Math.abs(init.h - 297) < 0.5),
+    `value=${init.value} panel=${init.w}×${init.h}`);
+
+  // ---- 2. 自定义尺寸 ----
+  const custom = await load([{ width: 100, height: 150, printElements: [] }]);
+  check('导入自定义 100×150：显示自定义项', custom.value === '__current__' && custom.curHidden === false
+    && /100×150/.test(custom.curText), `value=${custom.value} cur=${custom.curText}`);
+  check('导入自定义：不强行改成某个预设', custom.w === 100 && custom.h === 150, `${custom.w}×${custom.h}`);
+
+  // ---- 3. 横向 ----
+  const land = await load([{ width: 297, height: 210, printElements: [] }]);
+  check('导入 A4 横向 297×210：显示「A4（横向）」', land.value === '__current__' && /A4（横向）/.test(land.curText),
+    `value=${land.value} cur=${land.curText}`);
+
+  // ---- 4. 正向 + 旋转 → 横向 ----
+  await load([{ width: 210, height: 297, printElements: [] }]);
+  const upright = await state();
+  check('导入 A4 正向：选中 A4', upright.value === 'A4' && upright.curHidden === true,
+    `value=${upright.value} curHidden=${upright.curHidden}`);
+
+  await page.click('[data-act="rotate-paper"]');
+  await new Promise((r) => setTimeout(r, 150));
+  const rotated = await state();
+  check('旋转后尺寸变 297×210', Math.abs(rotated.w - 297) < 0.5 && Math.abs(rotated.h - 210) < 0.5,
+    `${rotated.w}×${rotated.h}`);
+  check('旋转后下拉显示「A4（横向）」', rotated.value === '__current__' && /A4（横向）/.test(rotated.curText),
+    `value=${rotated.value} cur=${rotated.curText}`);
+
+  // 撤销旋转后应回到 A4
+  await page.evaluate(() => window.__designer.undo?.());
+  await new Promise((r) => setTimeout(r, 120));
+  const unrot = await state();
+  check('撤销旋转后回到 A4', unrot.value === 'A4', `value=${unrot.value} w=${unrot.w}`);
+
+  // ---- 5. 多面板切页 ----
+  const multi = await load([
+    { width: 210, height: 297, printElements: [] },
+    { width: 148, height: 210, printElements: [] },
+  ]);
+  const idx0 = multi.panelIndex;
+  check('多面板第 1 页（A4）', multi.value === 'A4', `page=${idx0} value=${multi.value}`);
+
+  await page.evaluate(() => window.__designer.setPanel(1));
+  await new Promise((r) => setTimeout(r, 150));
+  const p2 = await state(1);
+  check('切到第 2 页（A5）', p2.value === 'A5' && Math.abs(p2.w - 148) < 0.5,
+    `page=${p2.panelIndex} value=${p2.value} ${p2.w}×${p2.h}`);
+
+  await page.evaluate(() => window.__designer.setPanel(0));
+  await new Promise((r) => setTimeout(r, 150));
+  const back = await state();
+  check('切回第 1 页恢复 A4', back.value === 'A4', `value=${back.value}`);
+
+  // ---- 6. 手动选预设：下拉 → 文档 ----
+  await page.select('[data-act="paper"]', 'A3');
+  await new Promise((r) => setTimeout(r, 180));
+  const a3 = await state();
+  check('选 A3 后面板变 297×420', Math.abs(a3.w - 297) < 0.5 && Math.abs(a3.h - 420) < 0.5, `${a3.w}×${a3.h}`);
+  check('选 A3 后下拉仍为 A3', a3.value === 'A3', `value=${a3.value}`);
+
+  // ---- 7. 当前尺寸回显项不可反向改文档 ----
+  await load([{ width: 100, height: 150, printElements: [] }]);
+  const beforeFake = await state();
+  await page.evaluate(() => {
+    const sel = document.querySelector('[data-act="paper"]');
+    sel.value = '__current__';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const afterFake = await state();
+  check('选中回显项不改纸张尺寸', afterFake.w === beforeFake.w && afterFake.h === beforeFake.h,
+    `${beforeFake.w}×${beforeFake.h} -> ${afterFake.w}×${afterFake.h}`);
+  check('选中回显项后仍显示自定义', afterFake.value === '__current__' && /自定义/.test(afterFake.curText),
+    `value=${afterFake.value} cur=${afterFake.curText}`);
+
+  check('无页面异常', errs.length === 0, errs.join(' | '));
+
+  await page.screenshot({ path: '.tmp/paper-select.png' });
+} finally {
+  await browser.close();
+}
+
+for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}  — ${r.detail}`);
+const bad = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - bad}/${results.length} 通过`);
+process.exit(bad ? 1 : 0);
