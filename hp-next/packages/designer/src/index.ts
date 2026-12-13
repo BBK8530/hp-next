@@ -30,6 +30,7 @@ import {
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
+import { isDraggable } from './constraints.js';
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns, normalizeFields, type FieldOption } from './property-panel.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
@@ -329,7 +330,26 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.disabled = !stack.canRedo;
     const oob = root.querySelector<HTMLInputElement>('[data-act="will-out-of-bounds"]');
     if (oob) oob.checked = doc.willOutOfBounds;
+    refreshActionButtons();
     syncPaperSelect();
+  }
+
+  /**
+   * 对齐 / 分散 / 等距按钮的禁用态：阈值与 canvas 里各方法开头的守卫一致
+   * （align 2 个、distribute 3 个、space 2 个，且只数可拖动元素）。
+   * 未选中 / 选中数不够时按钮置灰，避免「点了没反应」。
+   */
+  function refreshActionButtons(): void {
+    const movable = canvas.selectedAll.filter((h) => isDraggable(h.element.options)).length;
+    const set = (acts: string[], enabled: boolean): void => {
+      for (const a of acts) {
+        const btn = root.querySelector<HTMLButtonElement>(`[data-act="${a}"]`);
+        if (btn) btn.disabled = !enabled;
+      }
+    };
+    set(['al', 'ac', 'ar', 'at', 'av', 'ab'], movable >= 2);
+    set(['dh', 'dv'], movable >= 3);
+    set(['sh', 'sv'], movable >= 2);
   }
 
   // 属性面板跟随：元素多选/单选走元素面板；未选中走页面设置
@@ -350,8 +370,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     designer.onDataChanged?.('update', JSON.stringify(tpl));
   });
 
-  // 画布选中变化 -> 属性面板（多选时显示批量面板）
-  canvas.onSelectionChange = () => syncProps();
+  // 画布选中变化 -> 属性面板（多选时显示批量面板）+ 对齐/分散按钮禁用态
+  canvas.onSelectionChange = () => {
+    syncProps();
+    refreshActionButtons();
+  };
   // 双向轻量预览：画布拖动回写输入框，属性面板输入回写画布 DOM。
   // 两者都不写文档、不进撤销栈；落盘仍只走各自的 mouseup/change 命令。
   canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
@@ -687,6 +710,8 @@ export const TOOLBAR_CSS = `
 .hp-designer-toolbar button:disabled { opacity: .45; cursor: default; }
 .hp-designer-toolbar button.hp-designer-save { background: #1f6feb; border-color: #1f6feb; color: #fff; }
 .hp-designer-toolbar select, .hp-designer-toolbar .hp-designer-align button { font: inherit; padding: 3px 6px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; }
+/* 上面这条给对齐组改了 cursor，禁用态要单独盖回来 */
+.hp-designer-toolbar .hp-designer-align button:disabled { opacity: .45; cursor: default; }
 .hp-designer-sep { width: 1px; height: 20px; background: #e3e6ea; }
 .hp-designer-align { display: inline-flex; gap: 2px; }
 .hp-designer-check { display: inline-flex; align-items: center; gap: 3px; color: #4b5563; font-size: 12px; }
