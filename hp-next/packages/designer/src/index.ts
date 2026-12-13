@@ -75,6 +75,21 @@ export function matchPaperPreset(
   return null;
 }
 
+/**
+ * 按横放标志取预设的实际写入尺寸。
+ *
+ * `PAPER_PRESETS` 存的是纵向尺寸，横放时宽高互换 —— 与 `RotatePaperCommand`
+ * 「只交换宽高 + 置 rotate」保持同一套语义，所以横向模板里改选预设不会被打回纵向。
+ */
+export function orientedPaper(
+  size: { width: number; height: number },
+  landscape: boolean,
+): { width: number; height: number } {
+  return landscape
+    ? { width: size.height, height: size.width }
+    : { width: size.width, height: size.height };
+}
+
 export { DesignerDocument } from './document.js';
 export {
   CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
@@ -463,7 +478,9 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       const size = PAPER_PRESETS[name];
       const panel = doc.panelAt(panelIndex);
       if (!size || !panel) return;
-      stack.execute(new SetPaperCommand(doc, panel, size));
+      // 横向（panel.rotate=true）时保持横向：预设存的是纵向尺寸，互换后写入。
+      // 未设 rotate 一律按纵向。回纵向用「旋转纸张」，不靠选预设。
+      stack.execute(new SetPaperCommand(doc, panel, orientedPaper(size, panel.rotate === true)));
     },
     rotatePaper: (panelIndex = 0) => {
       const panel = doc.panelAt(panelIndex);

@@ -49,6 +49,7 @@ try {
         panelIndex: i,
         w: panel?.width,
         h: panel?.height,
+        rotate: panel?.rotate,
         value: sel?.value,
         text: sel?.selectedOptions?.[0]?.textContent ?? '',
         curHidden: cur ? cur.hidden : null,
@@ -105,6 +106,44 @@ try {
   await new Promise((r) => setTimeout(r, 120));
   const unrot = await state();
   check('撤销旋转后回到 A4', unrot.value === 'A4', `value=${unrot.value} w=${unrot.w}`);
+
+  // ---- 4b. 横向状态下改选预设：保留 rotate，保持横向 ----
+  await load([{ width: 210, height: 297, printElements: [] }]);
+  await page.click('[data-act="rotate-paper"]');
+  await new Promise((r) => setTimeout(r, 150));
+  const landBase = await state();
+  check('旋转后 panel.rotate=true', landBase.rotate === true, `rotate=${landBase.rotate}`);
+
+  await page.select('[data-act="paper"]', 'A5');
+  await new Promise((r) => setTimeout(r, 180));
+  const landA5 = await state();
+  check('横向选 A5：尺寸 210×148（不是 148×210）',
+    Math.abs(landA5.w - 210) < 0.5 && Math.abs(landA5.h - 148) < 0.5, `${landA5.w}×${landA5.h}`);
+  check('横向选 A5：rotate 仍为 true', landA5.rotate === true, `rotate=${landA5.rotate}`);
+  check('横向选 A5：下拉显示「A5（横向）」',
+    landA5.value === '__current__' && /A5（横向）/.test(landA5.curText), `value=${landA5.value} cur=${landA5.curText}`);
+
+  await page.select('[data-act="paper"]', 'A4');
+  await new Promise((r) => setTimeout(r, 180));
+  const landA4 = await state();
+  check('横向选 A4：尺寸 297×210（仍横向）',
+    Math.abs(landA4.w - 297) < 0.5 && Math.abs(landA4.h - 210) < 0.5, `${landA4.w}×${landA4.h}`);
+  check('横向选 A4：下拉显示「A4（横向）」', landA4.value === '__current__' && /A4（横向）/.test(landA4.curText),
+    `value=${landA4.value} cur=${landA4.curText}`);
+
+  // 再旋转回纵向，选预设应恢复纵向
+  await page.click('[data-act="rotate-paper"]');
+  await new Promise((r) => setTimeout(r, 180));
+  const portBack = await state();
+  check('再旋转回纵向：210×297 且选中 A4',
+    Math.abs(portBack.w - 210) < 0.5 && Math.abs(portBack.h - 297) < 0.5 && portBack.value === 'A4',
+    `${portBack.w}×${portBack.h} value=${portBack.value} rotate=${portBack.rotate}`);
+
+  await page.select('[data-act="paper"]', 'A5');
+  await new Promise((r) => setTimeout(r, 180));
+  const portA5 = await state();
+  check('纵向选 A5：尺寸 148×210', Math.abs(portA5.w - 148) < 0.5 && Math.abs(portA5.h - 210) < 0.5,
+    `${portA5.w}×${portA5.h} rotate=${portA5.rotate}`);
 
   // ---- 5. 多面板切页 ----
   const multi = await load([

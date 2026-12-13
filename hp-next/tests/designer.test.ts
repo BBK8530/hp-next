@@ -58,6 +58,7 @@ import {
   handlesForType,
   normalizeFields,
   matchPaperPreset,
+  orientedPaper,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -785,6 +786,29 @@ describe('matchPaperPreset 尺寸反查预设', () => {
   it('非法尺寸返回 null，不抛错', () => {
     expect(matchPaperPreset(Number.NaN, 297)).toBeNull();
     expect(matchPaperPreset(210, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+// 横向模板里改选预设必须保持横向：预设只存纵向尺寸，写入前按 rotate 互换。
+describe('orientedPaper 预设按横放取尺寸', () => {
+  const a4 = { width: 210, height: 297 };
+
+  it('纵向原样返回', () => {
+    expect(orientedPaper(a4, false)).toEqual({ width: 210, height: 297 });
+  });
+
+  it('横向宽高互换', () => {
+    expect(orientedPaper(a4, true)).toEqual({ width: 297, height: 210 });
+  });
+
+  it('不修改预设对象本身', () => {
+    orientedPaper(a4, true);
+    expect(a4).toEqual({ width: 210, height: 297 });
+  });
+
+  it('与 matchPaperPreset 互逆：横向写入后仍能识别出同一预设', () => {
+    const size = orientedPaper(a4, true);
+    expect(matchPaperPreset(size.width, size.height)).toEqual({ name: 'A4', landscape: true });
   });
 });
 
