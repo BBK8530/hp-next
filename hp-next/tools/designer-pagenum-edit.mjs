@@ -130,6 +130,34 @@ const clicked = await page.evaluate(() => {
 check('单击：仍进页面设置（页码字段可见）', clicked.pageTitle, JSON.stringify(clicked));
 check('单击：未误写坐标', (await info()).modelLeft === 0, `modelLeft=${(await info()).modelLeft}`);
 
+const fmtInput = await page.evaluate(() => {
+  const i = document.querySelector('.hp-designer-props [data-panel-key="paperNumberFormat"]');
+  return i ? { placeholder: i.placeholder, value: i.value, type: i.type } : null;
+});
+check('格式输入框：空值时显示默认格式 placeholder',
+  fmtInput?.type === 'text' && fmtInput.value === '' && fmtInput.placeholder === '${paperNo}-${paperCount}',
+  JSON.stringify(fmtInput));
+check('格式输入框：placeholder 不写回模板',
+  (await page.evaluate(() => window.__designer.template.panels[0].paperNumberFormat)) === '');
+
+await load('第 ${paperNo} 页');
+await page.evaluate(() => {
+  const n = document.querySelector('.hp-designer-pagenum');
+  const r = n.getBoundingClientRect();
+  const opt = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+  n.dispatchEvent(new MouseEvent('mousedown', opt));
+  window.dispatchEvent(new MouseEvent('mouseup', opt));
+  n.dispatchEvent(new MouseEvent('click', opt));
+});
+await new Promise((r) => setTimeout(r, 150));
+const fmtFilled = await page.evaluate(() => {
+  const i = document.querySelector('.hp-designer-props [data-panel-key="paperNumberFormat"]');
+  return i ? { placeholder: i.placeholder, value: i.value } : null;
+});
+check('格式输入框：已设格式时显示实际值（placeholder 仍为提示）',
+  fmtFilled?.value === '第 ${paperNo} 页' && fmtFilled.placeholder === '${paperNo}-${paperCount}',
+  JSON.stringify(fmtFilled));
+
 await load('');
 await page.evaluate(() => {
   const n = document.querySelector('.hp-designer-pagenum');

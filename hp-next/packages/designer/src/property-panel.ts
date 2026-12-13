@@ -6,6 +6,7 @@
  */
 import {
   compileSync,
+  DEFAULT_PAGE_NUMBER_FORMAT,
   type Control,
   type ElementRegistry,
   type SchemaNode,
@@ -396,8 +397,8 @@ export class PropertyPanel {
     };
     const numRow = (key: string, label: string, value: string, suffix: string, watermark = false) =>
       `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-num"><input type="number" step="0.5" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div></div>`;
-    const textRow = (key: string, label: string, value: string, watermark = false) =>
-      `<div class="hp-designer-field"><label>${label}</label><input type="text" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}></div>`;
+    const textRow = (key: string, label: string, value: string, watermark = false, placeholder = '') =>
+      `<div class="hp-designer-field"><label>${label}</label><input type="text" value="${escapeText(value)}" placeholder="${escapeText(placeholder)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}></div>`;
     const boolRow = (key: string, label: string, value: string, watermark = false) =>
       `<div class="hp-designer-field"><label>${label}</label><select ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}>
         <option value="0"${value === 'false' || value === '0' ? ' selected' : ''}>否</option>
@@ -415,7 +416,7 @@ export class PropertyPanel {
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 页码</div>
         ${boolRow('paperNumberDisabled', '隐藏页码', val('paperNumberDisabled', false))}
         ${boolRow('paperNumberContinue', '跨页连续', val('paperNumberContinue', true))}
-        ${textRow('paperNumberFormat', '格式', val('paperNumberFormat'))}
+        ${textRow('paperNumberFormat', '格式', val('paperNumberFormat'), false, DEFAULT_PAGE_NUMBER_FORMAT)}
         ${numRow('paperNumberLeft', 'X', val('paperNumberLeft'), 'pt')}
         ${numRow('paperNumberTop', 'Y', val('paperNumberTop'), 'pt')}
       </div>

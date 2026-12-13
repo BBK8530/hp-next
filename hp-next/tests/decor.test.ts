@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPageNumber, layoutTemplate, pageNumberBox, pageNumberTextWidth, timeFormat, watermarkHtml, type Template } from '@hp/core';
+import { DEFAULT_PAGE_NUMBER_FORMAT, formatPageNumber, layoutTemplate, pageNumberBox, pageNumberTextWidth, timeFormat, watermarkHtml, type Template } from '@hp/core';
 import '@hp/elements';
 
 /** 只解码 data URI 里的 SVG，别把样式里的 `100%` 一起解码（会 URI malformed） */
@@ -15,6 +15,7 @@ const onePanel = (els: Template['panels'][0]['printElements'], extra: Record<str
 
 describe('页码格式（旧引擎是 eval 模板字符串）', () => {
   it('默认是 ${paperNo}-${paperCount}', () => {
+    expect(DEFAULT_PAGE_NUMBER_FORMAT).toBe('${paperNo}-${paperCount}');
     expect(formatPageNumber(undefined, 2, 5)).toBe('2-5');
     expect(formatPageNumber('', 1, 1)).toBe('1-1');
   });

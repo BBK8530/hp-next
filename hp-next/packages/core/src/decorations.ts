@@ -29,6 +29,12 @@ export function timeFormat(date: Date, format = 'YYYY-MM-DD'): string {
 }
 
 /**
+ * 自动页码的默认格式。渲染侧空格式时按它兜底，属性面板用它作输入框 placeholder，
+ * 两处共用同一常量，避免默认值与提示文案漂移。
+ */
+export const DEFAULT_PAGE_NUMBER_FORMAT = '${paperNo}-${paperCount}';
+
+/**
  * 页码文本。用**纯字符串替换**解析模板：支持 `${paperNo}` / `${paperCount}` 占位符，
  * 不执行任何代码。
  */
@@ -37,7 +43,7 @@ export function formatPageNumber(
   pageNo: number,
   pageCount: number,
 ): string {
-  const tpl = format && format.trim() ? format : '${paperNo}-${paperCount}';
+  const tpl = format && format.trim() ? format : DEFAULT_PAGE_NUMBER_FORMAT;
   return tpl
     .replace(/\$\{paperNo\}/g, String(pageNo))
     .replace(/\$\{paperCount\}/g, String(pageCount))

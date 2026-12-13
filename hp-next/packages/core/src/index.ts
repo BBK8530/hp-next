@@ -8,6 +8,7 @@ export * from './paginate.js';
 export * from './layout.js';
 export {
   boxStyleOf,
+  DEFAULT_PAGE_NUMBER_FORMAT,
   formatPageNumber,
   pageNumberTextWidth,
   pageNumberBox,
