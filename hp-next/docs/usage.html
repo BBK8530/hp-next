@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="data:," />
-  <title>使用指南 · hp-next 文档</title>
+  <title>NPM 包使用指南 · hp-next 文档</title>
   <link rel="stylesheet" href="./docs.css" />
 </head>
 <body>
@@ -26,163 +26,383 @@
   <div class="layout">
     <aside class="toc">
       <div class="toc-title">目录</div>
-      <a href="#quick">1. 快速开始</a>
-      <a href="#entries" class="sub">三个入口</a>
-      <a href="#designer">2. 设计器</a>
-      <a href="#toolbar" class="sub">工具栏</a>
-      <a href="#canvas" class="sub">画布操作</a>
-      <a href="#props" class="sub">属性面板</a>
-      <a href="#table-col" class="sub">表格列操作</a>
-      <a href="#image" class="sub">图片属性</a>
-      <a href="#pages" class="sub">多页管理</a>
-      <a href="#shortcuts" class="sub">快捷键</a>
-      <a href="#export" class="sub">预览与导出</a>
-      <a href="#compare">3. 对比工作台</a>
-      <a href="#template">4. 模板 JSON 简介</a>
-      <a href="#faq">5. 常见问题</a>
+      <a href="#overview">1. 概述</a>
+      <a href="#install" class="sub">安装与环境</a>
+      <a href="#surface" class="sub">导出面总览</a>
+      <a href="#model">2. 模板 JSON 模型</a>
+      <a href="#units" class="sub">单位与坐标</a>
+      <a href="#render">3. 渲染：模板 → HTML</a>
+      <a href="#output" class="sub">打印与 PDF</a>
+      <a href="#designer">4. 集成设计器</a>
+      <a href="#dconfig" class="sub">配置项</a>
+      <a href="#dapi" class="sub">实例 API 与数据流</a>
+      <a href="#custom">5. 开发自定义元素</a>
+      <a href="#contract" class="sub">元素契约</a>
+      <a href="#schema" class="sub">schema 与控件类型</a>
+      <a href="#paginate" class="sub">跨页与测量</a>
+      <a href="#elements">6. 内置元素与特殊配置</a>
+      <a href="#common" class="sub">通用属性</a>
+      <a href="#el-text" class="sub">text / longText</a>
+      <a href="#el-table" class="sub">table 与列</a>
+      <a href="#el-code" class="sub">barcode / qrcode</a>
+      <a href="#el-other" class="sub">seal / image / 线 / 图形 / html</a>
+      <a href="#faq">7. 常见问题</a>
     </aside>
 
     <main>
       <header>
-        <h1><span class="kicker">GUIDE</span>使用指南</h1>
-        <p class="lead">面向使用者。这份文档假设你不想改代码，只想用页面渲染模板、设计打印模板、导出 PDF。跟着做即可上手。</p>
+        <h1><span class="kicker">NPM GUIDE</span>NPM 包使用指南</h1>
+        <p class="lead">本文档面向 <code>hp-next-print</code> 的首次使用者，说明安装方式、模板数据模型、渲染与打印接口、设计器集成方法，以及自定义元素的开发契约。各内置元素的专有配置参见第 6 节。</p>
       </header>
 
-      <h2 id="quick"><span class="num">1</span>快速开始</h2>
-      <p>如果是<strong>线上部署版</strong>，直接打开站点根路径的导航页即可；如果是<strong>本地</strong>，先在 <code>hp-next/</code> 下执行：</p>
-      <pre><code>npm install
-npm run dev
-<span class="cm"># 浏览器打开 http://localhost:5178/</span></code></pre>
-      <p>导航页汇总了全部入口，每个设计器类页面都支持 <code>?fixture=&lt;id&gt;</code> 参数来指定打开哪一份模板。</p>
-
-      <h3 id="entries">三个入口</h3>
-      <div class="cards">
-        <a class="card" href="/designer.html"><h4>✏️ 设计器</h4><p>可视化编辑模板：拖元素、改属性、绑字段、多页、渲染、打印与导出。</p></a>
-        <a class="card" href="/compare/index.html"><h4>🔍 对比工作台</h4><p>新旧设计器左右并排，同一模板同步切换，肉眼比对。</p></a>
-        <a class="card" href="/compare/legacy-designer.html"><h4>📜 参照设计器</h4><p>离线内置的行为基准实现，用于逐项对比。</p></a>
+      <h2 id="overview"><span class="num">1</span>概述</h2>
+      <p><code>hp-next-print</code> 是模板驱动的打印渲染内核与可视化设计器。以模板 JSON 和打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF（支持中文选取）。包内设计器用于在浏览器中可视化编辑同一份模板 JSON。</p>
+      <div class="callout tip">
+        <span class="t">两种使用方式</span>
+        <strong>方式 A · 仅渲染</strong>：已有模板 JSON 时，直接调用渲染函数输出 HTML 或 PDF，无需引入设计器。<br>
+        <strong>方式 B · 编辑并渲染</strong>：将设计器集成到管理后台，由用户编辑模板并保存 JSON，再交由方式 A 渲染。两种方式使用相同的模板格式与排版引擎，编辑结果与输出一致。
       </div>
 
-      <h2 id="designer"><span class="num">2</span>设计器</h2>
-      <p>打开 <code>/designer.html</code>，顶部可下拉切换模板；主体从左到右是<strong>组件库 → 画布 → 属性面板</strong>三栏。点右上角「预览/打印」会从右侧滑出预览面板。</p>
+      <h3 id="install">安装与环境</h3>
+      <pre><code>npm install hp-next-print
+<span class="cm"># 或 pnpm add / yarn add</span></code></pre>
+      <ul>
+        <li>包以 ESM 形式发布（<code>type: module</code>，仅支持 <code>import</code>），要求 Node.js <code>&gt;= 18</code>。</li>
+        <li>安装时自动引入四个依赖：<code>bwip-js</code>（条码 / 二维码）、<code>nzh</code>（中文大写金额）、<code>html2canvas</code>（光栅 PDF）、<code>jspdf</code>（PDF 封装）。</li>
+        <li>打印与 PDF 相关 API 依赖浏览器环境；仅生成 HTML 的渲染函数可在 Node.js 中运行。</li>
+      </ul>
 
-      <h3 id="toolbar">工具栏</h3>
+      <h3 id="surface">导出面总览</h3>
+      <p>包仅提供一个入口，调用方无需了解内部分包结构。顶层导出渲染与元素相关 API；设计器置于独立命名空间，以隔离同名导出。</p>
       <table>
-        <thead><tr><th>分组</th><th>按钮</th></tr></thead>
+        <thead><tr><th>来源</th><th>常用导出</th><th>用途</th></tr></thead>
         <tbody>
-          <tr><td>历史</td><td>撤销、重做</td></tr>
-          <tr><td>对齐</td><td>左 / 水平居中 / 右 / 上 / 垂直居中 / 下对齐（选中 2 个以上时可用）</td></tr>
-          <tr><td>分布</td><td>横分散、纵分散（3 个以上）、横等距、纵等距（默认 10pt）</td></tr>
-          <tr><td>纸张</td><td>纸张预设下拉（A3/A4/A5/B3/B4/B5）、旋转纸张；复选框：网格、标尺、允许越界。下拉按当前页实际尺寸回显：非预设尺寸显示「自定义 W×H mm」，横放显示「A4（横向）」；<strong>横向时改选预设仍保持横向</strong>，回纵向请点「旋转纸张」</td></tr>
-          <tr><td>文档</td><td>导入 JSON（粘贴模板）、清空本页 / 清空全部（均可撤销）、缩放 −/+</td></tr>
-          <tr><td>输出</td><td>预览/打印、保存 JSON（下载 <code>template.json</code>）</td></tr>
+          <tr><td>顶层</td><td><code>layoutTemplate</code>、<code>renderTemplate</code></td><td>模板 + 数据 → 分页结果 / HTML</td></tr>
+          <tr><td>顶层</td><td><code>renderHTML</code>、<code>renderPage</code>、<code>BASE_CSS</code></td><td>拼装 HTML 与基础样式</td></tr>
+          <tr><td>顶层</td><td><code>printViaBrowser</code>、<code>renderPdf</code>、<code>downloadPdf</code>、<code>renderVectorPdf</code>、<code>downloadVectorPdf</code></td><td>打印与两种 PDF</td></tr>
+          <tr><td>顶层</td><td><code>defineElement</code>、<code>ElementRegistry</code>、<code>defaultRegistry</code></td><td>注册自定义元素</td></tr>
+          <tr><td>顶层</td><td><code>textElement</code> 等 12 个内置元素、<code>codeSvg</code> 等工具</td><td>按需取用内置元素</td></tr>
+          <tr><td>顶层</td><td><code>mmToPt</code>、<code>ptToMm</code>、<code>pt</code>、<code>mm</code>、<code>PAPER_MM</code></td><td>单位换算</td></tr>
+          <tr><td>顶层</td><td><code>ApproxMeasurer</code>、<code>CanvasMeasurer</code>、<code>DomHtmlMeasurer</code>、<code>InlineRunner</code></td><td>测量器与代码执行器（进阶）</td></tr>
+          <tr><td><code>designer</code></td><td><code>createDesigner</code>、命令类、<code>PAPER_PRESETS</code>、<code>applySchemaOverride</code></td><td>嵌入设计器</td></tr>
         </tbody>
       </table>
-      <p>“允许越界”默认开启；关掉后拖动或缩放元素会被挡在纸边：元素停在边界上、可沿边滑动，不会弹回原位（缩放时只钳被拖动的边，对边不动）。切换模板请用页面<strong>顶部的下拉</strong>，它会整页重载，保证模板、打印数据与样式一起切换。</p>
+      <pre><code><span class="kw">import</span> { renderTemplate, defineElement, designer } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
 
-      <h3 id="canvas">画布操作</h3>
-      <ul>
-        <li><strong>添加元素</strong>：从左侧组件库<strong>拖到画布</strong>新增，落点是松手处。组件库项不支持双击 / 单击添加。</li>
-        <li><strong>选中 / 移动</strong>：单击选中，拖动移动；按住 Ctrl / ⌘ 单击追加多选（Shift 留给拖动方向约束：Shift 横拖、Shift+Alt 竖拖）。未选中或选中数不够时，工具栏对齐 / 分散 / 等距按钮置灰。</li>
-        <li><strong>缩放</strong>：拖动元素四周把手。普通元素有多个把手；<strong>横线</strong>只有左右两个（<code>e/r</code>），<strong>竖线</strong>只有下侧两个（<code>s/r</code>）。拖动缩放时只吸附被拖的那条边、对边位置固定，不会带着元素“漂移”。</li>
-        <li><strong>旋转</strong>：拖元素上方的圆形把手（<code>r</code>）。元素旋转后，<strong>选中框与把手一起跟着转</strong>，把手始终贴在旋转后的真实边角上；旋转预览时框同步跟随。<strong>表格不支持旋转</strong>（分页排版块旋转会让表头与续页错位），面板无旋转控件、选中框上也不显示圆形旋转把手（只保留 8 向缩放把手），旧模板残留的旋转字段也会被忽略。</li>
-        <li><strong>微调</strong>：方向键每次 1.5pt，Shift + 方向键 15pt。</li>
-        <li><strong>吸附</strong>：靠近其他元素边缘或参考线时自动对齐。</li>
-      </ul>
+<span class="kw">const</span> d = designer.createDesigner({ <span class="cm">/* ... */</span> });</code></pre>
+      <div class="callout warn">
+        <span class="t">统一从主入口导入</span>
+        发布产物的 <code>exports</code> 仅声明 <code>"."</code> 一个入口，源码中的 core / elements / render-html / designer 目录不构成子路径导出。<code>hp-next-print/designer</code> 等写法无效；设计器应通过主入口的 <code>designer</code> 命名空间获取，以避免同名导出冲突。
+      </div>
 
-      <h3 id="props">属性面板</h3>
-      <p>选中元素后，右侧显示该元素的属性，按旧设计器的习惯分成若干 <strong>Tab</strong>：基础 / 样式 / 列 / 高级（依元素类型而异）。常见控件：</p>
-      <ul>
-        <li>文本、数字（可带 pt / mm / % / deg 单位）、下拉、颜色、开关、字体。</li>
-        <li><strong>字段选择</strong>（field-picker）：从此模板的打印数据字段里挑一个绑定到元素。画布上绑定字段的元素显示的是 <code>testData</code>（没有就显示空），与旧设计器一致——不会把真实业务数据画到设计画布上。</li>
-        <li><strong>代码属性</strong>（code）：编辑 formatter 等 JS 片段。</li>
-      </ul>
-      <p>多选元素时面板显示“批量修改”，可在多个元素上一次改同一属性；修改可整体撤销。属性变更是实时双向预览的：面板改动即时反映到画布，画布拖动也会更新面板数值，但只有松开鼠标 / 失焦时才写入文档和撤销栈。</p>
-      <p><strong>面板排布</strong>：标签在控件上方、控件占满所在列。字段按两列栅格排列——简单控件（下拉、数字、颜色、开关）各占半列并排，多行文本、字段选择、代码编辑和复合输入独占整行。这与内置基准的面板一致。<strong>表格的列属性面板</strong>（点表头或列列表出现）用同一套排布：列名与四个函数项整行，其余两列并排；列名较长折行时同一行的两个控件仍对齐。</p>
-      <p><strong>每个元素的基础 Tab 都是同一套排布</strong>：先列数据字段（标题 / 字段名 / 测试数据 / 图片地址等，整行），接着是<strong>位置坐标</strong>与<strong>宽高大小</strong>，最后才是显示规则、位置固定这类开关（两列并排）。位置坐标（左/上）与宽高大小（宽/高）两组输入框各带一个<strong>同步锁</strong>：默认 🔓 各填各的，点一下变 🔗 后改其中一个会自动同步另一个，锁定状态写入模板的 <code>coordinateSync</code> / <code>widthHeightSync</code>。<strong>旋转</strong>放在「样式」Tab，<strong>允许拖动</strong>放在「高级」Tab 末尾；印章这类原本没有「高级」的元素也会自动补出该 Tab，保持与其它元素一致。页面页码不是元素：在页面设置里配 <code>paperNumberFormat</code>（<code>${paperNo}</code> / <code>${paperCount}</code>），组件库里没有独立页码元素。页码可在画布上<strong>直接拖动改位置</strong>（写回 X/Y，可撤销；单击进页面设置、双击切换隐藏），宽度随格式文字自适应、单行不折行，未设坐标时右边缘距纸右 30pt、长文字向左延伸不溢出纸张。</p>
-
-      <h3 id="table-col">表格：右键插入 / 删除列</h3>
-      <p>和参照实现一致，<strong>在表格单元格上点鼠标右键</strong>会弹出菜单：</p>
-      <ul>
-        <li>向左方插入列</li>
-        <li>向右方插入列</li>
-        <li>删除列（只剩一列时禁用）</li>
-      </ul>
-      <p>也可以点表头进入该列的“列属性”面板，编辑列级属性（如列宽、对齐、文本类型、条码设置等）。多级表头的列数按<strong>叶子列</strong>计算。</p>
-
-      <h3 id="image">图片属性</h3>
-      <p>图片元素的地址输入框旁边有「选择文件」按钮：默认流程是<strong>选本地文件 → 自动压缩成 base64 → 写回图片地址</strong>，压缩参数（最长边 / 质量 / 输出类型）可配置。如果你的图片要上传到对象存储或内网图床，设计器宿主可以提供一个 <code>onImageChoose</code> 回调接管：选中文件后由你的代码上传到服务器，再把返回的 URL 回填。演示开关：</p>
-      <ul>
-        <li><code>?imageDemo=return</code>：回调 <code>return</code> 一个地址回填。</li>
-        <li><code>?imageDemo=seturl</code>：回调调用 <code>ctx.setUrl(...)</code> 回填（适合异步 / 多次回填）。</li>
-      </ul>
-      <p>图片在生成 PDF（矢量与光栅）时都会遵循 <code>object-fit</code> / <code>object-position</code> 配置，不会被拉伸变形。</p>
-
-      <h3 id="pages">多页管理</h3>
-      <p>画布区有页面管理器（<strong>默认收起</strong>，点开后可展开），支持在当前页后新增一页、删除指定页（至少保留一页）、切换当前页。纸张预设与旋转作用于当前页。页面级设置（页眉页脚、页码格式、水印等）在未选中元素时显示在属性面板。</p>
-
-      <h3 id="shortcuts">快捷键</h3>
-      <table>
-        <thead><tr><th>按键</th><th>作用</th></tr></thead>
-        <tbody>
-          <tr><td><code>Ctrl/⌘ + Z</code></td><td>撤销</td></tr>
-          <tr><td><code>Ctrl/⌘ + Shift + Z</code> / <code>Ctrl + Y</code></td><td>重做</td></tr>
-          <tr><td><code>Ctrl/⌘ + A</code> / <code>C</code> / <code>V</code></td><td>全选 / 复制 / 粘贴</td></tr>
-          <tr><td><code>Delete</code></td><td>删除选中元素</td></tr>
-          <tr><td><code>方向键</code> / <code>Shift + 方向键</code></td><td>微调 1.5pt / 15pt</td></tr>
-          <tr><td><code>Esc</code></td><td>关闭右键菜单</td></tr>
-        </tbody>
-      </table>
-
-      <h3 id="export">预览与导出</h3>
-      <p>点「预览/打印」后右侧滑出面板，顶部有：关闭、打印、PDF（光栅）、PDF（矢量），状态栏显示页数。导出的 PDF 都是<strong>静默下载</strong>，不会弹预览窗。设计器右上角「保存 JSON」会把当前模板下载下来，格式与存量模板完全一致，可直接喂给后端或其他兼容引擎。</p>
-      <p>面板里的<strong>打印数据 JSON</strong> 文本框支持临时替换打印数据：留空时用当前模板自带的默认数据；填入一个 JSON 对象后点「应用数据并渲染」即刻按这份数据重绘。预览、打印和两种 PDF 都会按文本框里<strong>当下的数据</strong>出稿，不必先点应用。若 JSON 格式错误或不是对象，状态栏会标红提示，并保留上一次成功的预览画面。这里的数据只作用于本次输出，不会写回模板。</p>
-
-      <h2 id="compare"><span class="num">3</span>对比工作台</h2>
-      <p><code>compare/index.html</code> 把两套设计器左右并排放在两个同源 iframe 里。顶部提供：</p>
-      <ul>
-        <li><strong>模板下拉</strong>与上/下一个：切换时两个设计器同时重载到同一模板，肉眼比对属性与画布。</li>
-        <li><strong>布局切换</strong>：并排 / 仅本工程 / 仅参照实现。</li>
-        <li><strong>单独打开链接</strong>：在新标签页打开某一版。</li>
-      </ul>
-      <p>两个设计器互不污染：参照实现写入的全局变量与本工程隔离，样式也天然隔离。顶部状态灯显示各自加载状态。本地也可一条命令拉起：<code>npm run compare</code>（默认 <code>http://localhost:5188/</code>）。</p>
-
-      <h2 id="template"><span class="num">4</span>模板 JSON 简介</h2>
-      <p>想导入 / 微调模板时，了解三层结构就够了：</p>
+      <h2 id="model"><span class="num">2</span>模板 JSON 模型</h2>
+      <p>模板 JSON 即运行时模型，不存在中间转换层：设计器的修改直接写回模型，保存等价于 <code>JSON.stringify(template)</code>。结构分为三层。</p>
       <pre><code>{
-  "panels": [                         <span class="cm">// 一页 = 一个 panel</span>
+  <span class="st">"panels"</span>: [                       <span class="cm">// 一页 = 一个 panel（多页就是多个）</span>
     {
-      "width": 210, "height": 296.6,  <span class="cm">// 纸张尺寸，mm</span>
-      "paperHeader": 30, "paperFooter": 790,  <span class="cm">// 可打印区，pt</span>
-      "printElements": [
+      <span class="st">"width"</span>: 210, <span class="st">"height"</span>: 296.6,    <span class="cm">// 纸张尺寸，单位 mm</span>
+      <span class="st">"paperHeader"</span>: 30, <span class="st">"paperFooter"</span>: 790, <span class="cm">// 可打印区上下界，单位 pt</span>
+      <span class="st">"paperNumberFormat"</span>: <span class="st">"${paperNo}-${paperCount}"</span>,
+      <span class="st">"watermarkOptions"</span>: { <span class="st">"content"</span>: <span class="st">"内部资料"</span> },
+      <span class="st">"printElements"</span>: [
         {
-          "options": {
-            "left": 20, "top": 34, "width": 320, "height": 22,  <span class="cm">// 位置尺寸，pt</span>
-            "field": "company",        <span class="cm">// 绑定的数据字段</span>
-            "testData": "示例科技有限公司",  <span class="cm">// 设计态显示值</span>
-            "fontSize": 15, "fontWeight": "700"
+          <span class="st">"options"</span>: {
+            <span class="st">"left"</span>: 20, <span class="st">"top"</span>: 34, <span class="st">"width"</span>: 320, <span class="st">"height"</span>: 22,
+            <span class="st">"field"</span>: <span class="st">"company"</span>,          <span class="cm">// 绑定的数据字段（支持 a.b.c）</span>
+            <span class="st">"testData"</span>: <span class="st">"示例科技有限公司"</span>, <span class="cm">// 设计态占位值</span>
+            <span class="st">"fontSize"</span>: 15, <span class="st">"fontWeight"</span>: <span class="st">"700"</span>
           },
-          "printElementType": { "type": "text", "title": "文本" }
+          <span class="st">"printElementType"</span>: { <span class="st">"type"</span>: <span class="st">"text"</span>, <span class="st">"title"</span>: <span class="st">"文本"</span> }
         }
       ]
     }
   ]
 }</code></pre>
-      <p>设计画布上字段元素显示 <code>testData</code>，真实打印用的是渲染时传入的打印数据（printData）。这两者刻意分开。</p>
+      <div class="callout tip">
+        <span class="t">field 与 testData 的区别</span>
+        <code>field</code> 指定渲染时从打印数据取值的键；<code>testData</code> 仅用于设计画布的占位显示。打印时始终读取传入的数据，<code>testData</code> 不参与输出。字段键支持点号路径，例如 <code>getField(data, 'a.b.c')</code>。
+      </div>
 
-      <h2 id="faq"><span class="num">5</span>常见问题</h2>
+      <h3 id="units">单位与坐标</h3>
       <table>
-        <thead><tr><th>问题</th><th>说明</th></tr></thead>
+        <thead><tr><th>量</th><th>单位</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td>画布上绑定字段显示为空？</td><td>正常。设计态只读 <code>testData</code>，没填就显示空串；真实值只在渲染 / 打印时出现。</td></tr>
-          <tr><td>矢量 PDF 能选中文字吗？</td><td>能。它用内嵌中文字形子集渲染真实字形，因此可搜索、可选中，体积也小。</td></tr>
-          <tr><td>参照设计器连不上打印机服务？</td><td>线上页面已关闭自动连接本机 17521 服务，属预期行为。</td></tr>
-          <tr><td>表格怎么加列？</td><td>在单元格上点右键，选“向左 / 向右插入列”；点表头进入列属性。</td></tr>
-          <tr><td>横线 / 竖线把手太少？</td><td>这是刻意的：横线只需左右、竖线只需上下把手，避免误改位置。普通元素把手不变。</td></tr>
-          <tr><td>图片导出被拉伸？</td><td>检查图片元素的 <code>object-fit</code> 配置；两条 PDF 链路现在都会遵循它。</td></tr>
+          <tr><td><code>panel.width / height</code></td><td>mm</td><td>纸张物理尺寸，打印时换算成 pt</td></tr>
+          <tr><td><code>paperHeader / paperFooter</code></td><td>pt</td><td>可打印区上下界，分页基于此</td></tr>
+          <tr><td>元素 <code>left/top/width/height</code></td><td>pt</td><td>相对纸张左上角；1mm ≈ 2.8346pt</td></tr>
+          <tr><td><code>fontSize / lineHeight / letterSpacing / borderWidth</code></td><td>pt</td><td>不是倍数、不是 px</td></tr>
+          <tr><td>水印 <code>width / height</code></td><td>px</td><td>唯一用 px 的属性：SVG 平铺单元</td></tr>
+        </tbody>
+      </table>
+      <pre><code><span class="kw">import</span> { mmToPt, ptToMm } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+mmToPt(10);  <span class="cm">// 28.346…pt</span>
+ptToMm(72);  <span class="cm">// 25.4mm</span></code></pre>
+
+      <h2 id="render"><span class="num">3</span>渲染：模板 → HTML</h2>
+      <h3>3.1 完整渲染流程</h3>
+      <p><code>renderTemplate(template, data, options)</code> 返回分页结果与可打印 HTML。该方法为异步方法，内部需预编译代码型属性。</p>
+      <pre><code><span class="kw">import</span> { renderTemplate } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+
+<span class="kw">const</span> template = <span class="kw">await</span> (await <span class="kw">fetch</span>(<span class="st">'/api/template/1'</span>)).json();
+<span class="kw">const</span> data = { company: <span class="st">'示例科技有限公司'</span>, items: [ <span class="cm">/* ... */</span> ] };
+
+<span class="kw">const</span> result = <span class="kw">await</span> renderTemplate(template, data, { extendCss: template.extendCss });
+<span class="cm">// result.pages    分页后的页面几何与元素</span>
+<span class="cm">// result.html     &lt;div class="hp-root"&gt;…&lt;/div&gt;</span>
+<span class="cm">// result.css      基础样式 + 模板自带 CSS，放进 &lt;style&gt;</span>
+<span class="cm">// result.warnings / result.codeErrors  告警与代码执行错误</span>
+
+document.querySelector(<span class="st">'#stage'</span>).innerHTML =
+  <span class="st">`&lt;style&gt;${result.css}&lt;/style&gt;${result.html}`</span>;</code></pre>
+      <p>应传入 <code>extendCss</code>：模板中的自定义 CSS 既拼接到输出，也提供给测量器；缺失时依赖该样式的元素高度会被低估。仅需分页几何而不需要 HTML 时，使用更底层的 <code>layoutTemplate(template, data, options)</code>。</p>
+
+      <h3>3.2 底层接口</h3>
+      <ul>
+        <li><code>layoutTemplate</code>：仅执行分页，返回 <code>{ pages, warnings, codeErrors }</code>。</li>
+        <li><code>renderHTML(pages)</code> / <code>renderPage(page)</code>：把分页结果拼成 HTML 字符串。</li>
+        <li><code>BASE_CSS</code>：输出时必须一并包含的基础样式（页面盒、绝对定位、换行模式、打印分页）。</li>
+      </ul>
+      <p>默认测量器为 <code>ApproxMeasurer</code>，不依赖 DOM，可在 Node.js 中运行。浏览器中如需与打印结果一致的折行与行高，可传入 <code>new DomHtmlMeasurer(extendCss)</code>；Canvas 环境可使用 <code>CanvasMeasurer</code>。代码型属性（<code>formatter</code> / <code>styler</code>）默认由 <code>InlineRunner</code> 执行，可通过 <code>runner</code> 选项替换。</p>
+
+      <h3 id="output">3.3 打印与 PDF</h3>
+      <p>出稿以第 3.1 节得到的 <code>result</code> 为输入，调用对应的打印或 PDF 函数。同一模板换数据重复出稿时，重新执行 <code>renderTemplate(template, data)</code> 即可。</p>
+      <pre><code><span class="kw">import</span> { printViaBrowser, downloadPdf, downloadVectorPdf } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+
+<span class="kw">const</span> first = result.pages[0];
+<span class="kw">await</span> printViaBrowser({ html: result.html, css: result.css,
+  widthPt: first.width, heightPt: first.height, title: <span class="st">'发货单'</span> });
+<span class="kw">await</span> downloadPdf(result.html, { widthPt: first.width, heightPt: first.height },
+  { css: result.css, scale: 2, quality: .92, filename: <span class="st">'发货单.pdf'</span> });
+<span class="kw">await</span> downloadVectorPdf(result.html, { widthPt: first.width, heightPt: first.height },
+  { css: result.css, filename: <span class="st">'发货单-矢量.pdf'</span> });</code></pre>
+      <table>
+        <thead><tr><th>API</th><th>关键选项</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式</td></tr>
+          <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code></td><td>基于 html2canvas 逐页截图；页数达到 50 时自动将倍率降至 1.5，以避免画布尺寸超限</td></tr>
+          <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 true）、<code>css</code>、<code>filename</code></td><td>内嵌中文字形子集，文字可选中、可搜索；不应关闭 <code>embedGlyphs</code></td></tr>
+        </tbody>
+      </table>
+      <p>需自行处理 Blob 上传时，使用 <code>renderPdf</code> / <code>renderVectorPdf</code>。其签名与 <code>download*</code> 系列一致，返回 <code>{ blob, pages, … }</code>。</p>
+
+      <h2 id="designer"><span class="num">4</span>集成设计器</h2>
+      <p><code>designer.createDesigner(options)</code> 创建完整的 DOM 子树（工具栏、组件库、画布、属性面板），样式由设计器自行注入，调用方只需提供挂载容器。</p>
+      <pre><code><span class="kw">import</span> { designer } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+
+<span class="kw">const</span> container = document.querySelector(<span class="st">'#designer-root'</span>);
+<span class="kw">const</span> d = designer.createDesigner({
+  container,
+  template: <span class="kw">await</span> (await fetch(<span class="st">'/api/template/1'</span>)).json(),
+  data: { company: <span class="st">'示例科技有限公司'</span> },
+  fields: [                          <span class="cm">// 字段名下拉候选（可选）</span>
+    { field: <span class="st">'company'</span>, text: <span class="st">'公司名称'</span> },
+    { field: <span class="st">'items'</span>, text: <span class="st">'明细'</span> },
+  ],
+  onPreview: () =&gt; { <span class="cm">/* 打开自定义预览面板 */</span> },
+});
+
+d.onDataChanged = (type, json) =&gt; { <span class="cm">/* 自动保存草稿 */</span> };
+<span class="cm">// 保存：把 d.toJSON() 发回后端；渲染时用同一份 JSON 调 renderTemplate</span>
+<span class="kw">await</span> fetch(<span class="st">'/api/template/1'</span>, { method: <span class="st">'PUT'</span>, body: d.toJSON() });</code></pre>
+      <div class="callout danger">
+        <span class="t">template 按引用传入</span>
+        设计器直接持有并修改传入的 <code>template</code> 对象。如需保留原件，调用方应先执行 <code>structuredClone(template)</code> 或 <code>JSON.parse(JSON.stringify(template))</code>。<code>importTemplate()</code> 仅替换模板，不会同步替换打印数据与 <code>extendCss</code>；切换模板时需一并更新。
+      </div>
+
+      <h3 id="dconfig">配置项</h3>
+      <table>
+        <thead><tr><th>选项</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>container</code></td><td><strong>必填</strong>，挂载容器 <code>HTMLElement</code></td></tr>
+          <tr><td><code>template</code></td><td><strong>必填</strong>，模板对象（引用）</td></tr>
+          <tr><td><code>data</code></td><td>打印数据，用于字段字典兜底与预览</td></tr>
+          <tr><td><code>fields</code></td><td>字段字典 <code>{ field, text }[]</code>；提供后「字段名」为下拉选项并显示中文名，未提供时退化为输入框，候选取自数据顶层键</td></tr>
+          <tr><td><code>fontList</code></td><td>字体下拉候选；不传用宋体 / 微软雅黑</td></tr>
+          <tr><td><code>registry</code></td><td>元素注册表；隔离测试或只暴露部分元素时传自定义 <code>ElementRegistry</code></td></tr>
+          <tr><td><code>schemaOverrides</code></td><td>运行时改写属性面板 schema：隐藏 / 替换 / 追加字段</td></tr>
+          <tr><td><code>onImageChoose</code></td><td>接管图片选择：自行上传至对象存储后回填 URL（见 6.5）</td></tr>
+          <tr><td><code>imageCompressOptions</code></td><td>内置压缩参数 <code>maxEdge / quality / outputType</code></td></tr>
+          <tr><td><code>willOutOfBounds</code></td><td>是否允许元素越出纸张，默认 <code>true</code>；<code>false</code> 时拖动 / 缩放被钳到纸边</td></tr>
+          <tr><td><code>extendCss / fontFamily</code></td><td>模板自带 CSS 与面板字体，使设计画布与打印一致</td></tr>
+          <tr><td><code>onChange</code></td><td>文档变更回调（也可用实例的 <code>onDataChanged</code>）</td></tr>
+        </tbody>
+      </table>
+      <p>运行时可通过 <code>d.setConfig(type, override)</code> 改写属性面板，<code>override</code> 形如 <code>{ hide: ['rotate'], replace: {...}, add: [...] }</code>。字段字典与字体列表分别通过 <code>d.setFields()</code> / <code>d.setFontList()</code> 热替换。</p>
+
+      <h3 id="dapi">实例 API 与数据流</h3>
+      <p>常用方法：<code>toJSON()</code>（保存）、<code>importTemplate()</code>、<code>undo()/redo()</code>、<code>clear()</code>（清空全部）/<code>clearPanel()</code>（清空当前页）、<code>addPanel()/removePanel()/setPanel()</code>、<code>setPaper()/applyPaperPreset()/rotatePaper()</code>、<code>selectAll()/align()/distribute()/space()/nudge()</code>、<code>copy()/paste()</code>、<code>updateOption(key, value)</code>、<code>destroy()</code>。</p>
+      <p>数据流为单向：设计器仅产出模板 JSON，渲染统一由 <code>renderTemplate</code> 完成。预览回调需由调用方接入：<code>d.onPreview = () =&gt; renderTemplate(d.template, data).then(show)</code>，以保证画布与打印输出共用同一套排版逻辑。</p>
+
+      <h2 id="custom"><span class="num">5</span>开发自定义元素</h2>
+      <p>元素以普通对象定义，注册后自动出现在组件库中，支持拖入画布、属性编辑、撤销与打印，无需修改设计器源码。</p>
+
+      <h3 id="contract">元素契约</h3>
+      <pre><code><span class="kw">import</span> { defineElement, escapeHtml } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+
+defineElement({
+  type: <span class="st">'myBadge'</span>,          <span class="cm">// 模板里 printElementType.type</span>
+  name: <span class="st">'徽章'</span>,             <span class="cm">// 显示名</span>
+  group: <span class="st">'自定义'</span>,          <span class="cm">// 组件库分组（可选）</span>
+  defaultOptions: { text: <span class="st">'PASS'</span>, color: <span class="st">'#1f6feb'</span> },
+  defaultSize: { width: 120, height: 40 },  <span class="cm">// 拖入画布的初始尺寸，pt</span>
+  schema: [                                  <span class="cm">// 属性面板声明（见下）</span>
+    { kind: <span class="st">'field'</span>, key: <span class="st">'text'</span>, label: <span class="st">'文字'</span>, control: { type: <span class="st">'text'</span> } },
+    { kind: <span class="st">'field'</span>, key: <span class="st">'color'</span>, label: <span class="st">'颜色'</span>, control: { type: <span class="st">'color'</span> } },
+  ],
+  render(ctx) {
+    <span class="kw">const</span> text = <span class="kw">String</span>(ctx.value ?? ctx.options.text ?? <span class="st">''</span>);
+    <span class="kw">const</span> color = <span class="kw">String</span>(ctx.options.color ?? <span class="st">'#1f6feb'</span>);
+    <span class="kw">return</span> { html: <span class="st">`&lt;div style="width:100%;height:100%;display:flex;align-items:center;`</span>
+      + <span class="st">`justify-content:center;color:${color}"&gt;${escapeHtml(text)}&lt;/div&gt;`</span> };
+  },
+});</code></pre>
+      <table>
+        <thead><tr><th>字段</th><th>是否必填</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>type</code></td><td>是</td><td>元素类型标识，须唯一；重复注册将覆盖既有定义并给出告警</td></tr>
+          <tr><td><code>name</code></td><td>是</td><td>显示名</td></tr>
+          <tr><td><code>render(ctx)</code></td><td>是</td><td>返回 <code>{ html, height?, width?, breakable? }</code>，支持异步；仅返回 HTML 字符串，不操作活动 DOM</td></tr>
+          <tr><td><code>defaultOptions</code></td><td>否</td><td>拖入时的默认属性</td></tr>
+          <tr><td><code>defaultSize</code></td><td>否</td><td>拖入时的宽高（pt）；未提供时使用兜底尺寸，建议显式声明</td></tr>
+          <tr><td><code>schema</code></td><td>否</td><td>属性面板声明；不写则只有通用属性</td></tr>
+          <tr><td><code>paginate(ctx, opts)</code></td><td>否</td><td>实现该方法方可跨页分段；未实现时整块内容仅出现在第一页</td></tr>
+        </tbody>
+      </table>
+      <p><code>render</code> 的 <code>ctx</code> 常用字段包括：<code>ctx.value</code>（经 formatter 处理的字段值）、<code>ctx.options</code>（合并默认值后的属性）、<code>ctx.data</code>（完整打印数据）、<code>ctx.width/height</code>（外框尺寸，pt）、<code>ctx.measurer</code>（文本测量器）、<code>ctx.style</code>（已计算的内联样式）。<code>render</code> 返回纯 HTML 字符串，因而可在 Node.js 中运行、可用于结果比对，并可直接交由打印客户端处理。</p>
+      <div class="callout tip">
+        <span class="t">注册表的作用域</span>
+        <code>defineElement</code> 注册到全局默认注册表，导入后即可使用。如需避免修改全局状态，可创建独立注册表：调用 <code>new ElementRegistry()</code> 后执行 <code>registry.register(def)</code>，再将 <code>{ registry }</code> 传入 <code>renderTemplate</code> 或 <code>createDesigner</code>。
+      </div>
+
+      <h3 id="schema">schema 与控件类型</h3>
+      <p>schema 为节点树：<code>kind: 'tabs'</code> 表示分页，<code>'group'</code> 表示分组，<code>'field'</code> 表示普通字段，<code>'custom'</code> 表示复合控件（坐标、宽高、数据类型、边框小节）。字段节点可通过 <code>when</code> 依据当前属性控制显隐，通过 <code>row: true</code> 独占整行。</p>
+      <table>
+        <thead><tr><th>control.type</th><th>写回值</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td><code>text</code> / <code>textarea</code></td><td>字符串</td><td><code>placeholder</code> / <code>maxLength</code></td></tr>
+          <tr><td><code>number</code></td><td>数值</td><td><code>min / max / step / suffix</code>（pt / mm / % / deg）</td></tr>
+          <tr><td><code>select</code></td><td>档位值</td><td><code>options: [{label, value}]</code>；布尔档位需设置 <code>valueType: 'boolean'</code>，以写回布尔值</td></tr>
+          <tr><td><code>color</code></td><td>十六进制字符串</td><td>拾色器与「清空」按钮；清空写回 <code>undefined</code>，渲染时回落到默认色</td></tr>
+          <tr><td><code>switch</code></td><td>布尔</td><td><code>defaultOn</code> 定未设置时的显示态</td></tr>
+          <tr><td><code>font</code> / <code>field-picker</code></td><td>字符串</td><td>字体候选由 <code>fontList</code> 提供；字段候选由 <code>fields</code> 提供</td></tr>
+          <tr><td><code>code</code></td><td>字符串（源码）</td><td><code>signature</code> 为签名提示；引擎预编译后调用</td></tr>
+          <tr><td><code>columns-editor</code> / <code>column-props</code></td><td>列数组 / 列对象</td><td>表格专用</td></tr>
         </tbody>
       </table>
 
-      <p style="margin-top:28px">更多实现细节见 <a href="development.html">开发上手文档</a>，或仓库根目录的 <code>README.md</code>。</p>
+      <h3 id="paginate">跨页与测量</h3>
+      <p>需要跨页的元素（如长表格）应实现 <code>paginate</code>，为每页返回一个 <code>{ html, height, warnings? }</code> 片段。回调参数中，<code>usableHeight</code> 为首页可用高度，<code>continuationHeight</code> / <code>continuationHeightAt(i)</code> 为续页可用高度（页眉页脚可能逐页不同）。元素实现无需感知总页数。</p>
+      <p>元素通过 <code>ctx.measurer</code> 折行、通过 <code>ctx.measureHtml</code> 测量自定义 HTML 高度，可在浏览器与 Node.js 两端获得一致的分页结果。Node.js 环境下这些测量能力可能为 <code>undefined</code>，元素需自备降级逻辑（内置表格与长文本已实现）。</p>
+
+      <h2 id="elements"><span class="num">6</span>内置元素与特殊配置</h2>
+      <p>内置元素共 12 类：<code>text</code>、<code>longText</code>、<code>table</code>、<code>seal</code>、<code>barcode</code>、<code>qrcode</code>、<code>image</code>、<code>hline</code>、<code>vline</code>、<code>rect</code>、<code>oval</code>、<code>html</code>。下表仅列出各类元素的专有属性；字号、对齐、边框、旋转、显示规则等通用属性见 6.1。</p>
+
+      <h3 id="common">6.1 通用属性</h3>
+      <table>
+        <thead><tr><th>属性</th><th>取值与语义</th></tr></thead>
+        <tbody>
+          <tr><td><code>field</code> / <code>testData</code></td><td>绑定字段 / 设计态占位值；渲染始终使用 <code>field</code> 从打印数据取值</td></tr>
+          <tr><td><code>fixed</code></td><td><code>true</code>：固定在声明位置，每页重复渲染（适用于页眉、页脚、页码带）。真值判定宽松，字符串 <code>'true'</code> 亦视为真</td></tr>
+          <tr><td><code>pageBreak</code></td><td><code>true</code>：排版时在该元素之前强制插入一页；与自然换页叠加生效，与元素位置无关</td></tr>
+          <tr><td><code>showInPage</code> / <code>unShowInPage</code></td><td>显示规则：<code>first</code> 首页、<code>odd</code> 奇数页、<code>even</code> 偶数页、<code>last</code> 末页、<code>none</code> 始终隐藏；再排除 <code>unShowInPage</code> 指定的页</td></tr>
+          <tr><td><code>axis</code></td><td>拖动方向约束：<code>'h'</code> 仅允许横向、<code>'v'</code> 仅允许纵向；仅作用于拖动，不影响缩放与渲染</td></tr>
+          <tr><td><code>draggable</code></td><td><code>false</code>：禁止拖动该元素；默认 <code>true</code></td></tr>
+          <tr><td><code>rotate</code></td><td>旋转角度（度），仅影响绘制，不改变布局盒；表格不支持旋转</td></tr>
+          <tr><td><code>formatter</code> / <code>styler</code></td><td>代码型属性：<code>(value, options, data) =&gt; any</code> / <code>… =&gt; CSS</code>；源码字符串由引擎预编译</td></tr>
+        </tbody>
+      </table>
+      <p>页码不属于元素，而是面板级配置 <code>paperNumberFormat</code>（占位符 <code>${paperNo}</code> / <code>${paperCount}</code>，默认 <code>${paperNo}-${paperCount}</code>）。画布中可直接拖动调整其坐标，宽度随文字自适应。</p>
+
+      <h3 id="el-text">6.2 text / longText</h3>
+      <table>
+        <thead><tr><th>属性</th><th>取值与语义</th></tr></thead>
+        <tbody>
+          <tr><td><code>dataType</code></td><td>结构化对象 <code>{ dataType, format }</code>：<code>datetime</code>（配套日期格式表）、<code>boolean</code>（格式形如 <code>true:false</code>）</td></tr>
+          <tr><td><code>textType</code>（text）</td><td>打印类型：<code>''</code> / <code>text</code> 为文本、<code>barcode</code> 为条形码、<code>qrcode</code> 为二维码。通过该属性绘制码时，属性名与独立码元素不同，见下</td></tr>
+          <tr><td><code>upperCase</code>（text）</td><td>数字转中文大写 / 金额，档位 <code>'0'</code>–<code>'7'</code>（小写 / 大写 / 金额的不同精度）</td></tr>
+          <tr><td><code>textContentWrap</code></td><td><code>nowrap</code> 不换行 / <code>clip</code> 不换行且裁掉 / <code>ellipsis</code> 不换行且省略号</td></tr>
+          <tr><td><code>barcodeMode</code>（text 码型）</td><td>码制：<code>code128</code>/<code>code39</code>/<code>ean13</code>/<code>upc</code>/<code>itf</code>/<code>msi</code>/<code>pharmacode</code> 等；与独立 barcode 的 <code>barcodeType</code> 不同</td></tr>
+          <tr><td><code>barAutoWidth</code></td><td>码图自然宽度超过元素宽度时自动加宽，仅放大不缩小</td></tr>
+          <tr><td><code>hideTitle</code></td><td>绑定字段时隐藏「标题：」前缀；未绑定字段时标题即为正文，该开关无效</td></tr>
+          <tr><td><code>longTextIndent</code></td><td>（longText）每行缩进，档位 <code>'2'</code> = 缩进两字符</td></tr>
+          <tr><td><code>leftSpaceRemoved</code></td><td>（longText）移除段落左侧空白</td></tr>
+          <tr><td><code>lHeight</code></td><td>（longText / table）最低高度，pt</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <span class="t">文本元素的码型与独立码元素的区别</span>
+        两者属性名与行为均不同，不可混用：<br>
+        · text 通过 <code>textType</code> + <code>barcodeMode</code> 指定码型，码色取 <code>barColor ?? color</code>（未设置 <code>barColor</code> 时，修改字体色会同时改变码色），码型下不输出标题前缀；<br>
+        · 独立 barcode / qrcode 使用 <code>barcodeType</code> / <code>qrcodeType</code>，<code>barColor</code> 控制码图、<code>color</code> 控制明文行，二者互不回退，并输出「标题:码值」。
+      </div>
+
+      <h3 id="el-table">6.3 table 与列</h3>
+      <p>表格属性最为复杂。数据形态：<code>field</code> 指向打印数据中的<strong>数组</strong>，数组中每个对象对应一行；<code>columns</code> 定义列，支持嵌套表头（二维数组），列数以叶子列计数。</p>
+      <table>
+        <thead><tr><th>属性</th><th>取值与语义</th></tr></thead>
+        <tbody>
+          <tr><td><code>tableHeaderRepeat</code> / <code>tableFooterRepeat</code></td><td>表头：<code>page</code> 每页 / <code>first</code> 首页 / <code>none</code> 不显示；表尾：<code>page</code> / <code>last</code> 末页 / <code>no</code> 不显示</td></tr>
+          <tr><td><code>autoCompletion</code> / <code>maxRows</code></td><td>自动补全空行到指定行数 / 每页最大行数</td></tr>
+          <tr><td><code>rowOverflow</code></td><td>超高行：<code>split</code> 拆到多页不丢内容（默认）/ <code>warn</code> 整行保留并告警</td></tr>
+          <tr><td><code>gridColumns</code></td><td>一行多组：<code>2</code>/<code>3</code>/<code>4</code>；配合 <code>gridColumnsDirection</code>（<code>horizontal</code> 横排填充）与 <code>gridColumnsGutter</code>（间隔 pt）</td></tr>
+          <tr><td>边框类</td><td><code>tableBorder</code> / <code>tableHeaderBorder</code> / <code>tableBodyRowBorder</code> / <code>tableFooterBorder</code> 等：<code>border</code> / <code>noBorder</code> / <code>leftBorder</code> / <code>rightBorder</code> / <code>topBorder</code> / <code>bottomBorder</code> 及组合</td></tr>
+          <tr><td>表头样式</td><td><code>tableHeaderBackground</code>（颜色，可清空）、<code>tableHeaderFontSize</code>、<code>tableHeaderFontWeight</code>、<code>tableHeaderRowHeight</code>、<code>tableBodyRowHeight</code></td></tr>
+          <tr><td><code>rowsColumnsMerge</code></td><td><code>(row, col, colIndex, rowIndex, tableData, printData) =&gt; [rowSpan, colSpan]</code>；<code>rowsColumnsMergeClean</code> 控制跨页是否清除合并</td></tr>
+          <tr><td>分组函数</td><td><code>groupFieldsFormatter</code> → <code>string[]</code>（分组依据字段）；<code>groupFormatter</code> / <code>groupFooterFormatter</code> → 分组头 / 脚 HTML；<code>groupSequenceContinue</code> 分组序号续编</td></tr>
+          <tr><td>表格脚函数</td><td><code>footerFormatter</code>、<code>gridColumnsFooterFormatter</code>（一行多组时的表格脚）</td></tr>
+          <tr><td>样式函数</td><td><code>styler</code> 单元格样式、<code>rowStyler</code> 行样式</td></tr>
+        </tbody>
+      </table>
+      <p><strong>列级属性</strong>写在每个 column 对象上，共 23 项，常用项如下：</p>
+      <ul>
+        <li><code>title</code>（列名）、<code>align</code> / <code>halign</code> / <code>vAlign</code>（三种对齐）、<code>tableColumnHeight</code>、<code>paddingLeft/Right</code>。</li>
+        <li><code>tableTextType</code>：<code>''</code> 文本 / <code>text</code> / <code>sequence</code> 序号 / <code>barcode</code> / <code>qrcode</code> / <code>image</code>；配套 <code>tableBarcodeMode</code>、<code>tableQRCodeLevel</code>、<code>showCodeTitle</code>。</li>
+        <li>聚合：<code>tableSummary</code>（<code>count/sum/avg/min/max/text</code>）、<code>tableSummaryTitle</code> / <code>tableSummaryText</code> / <code>tableSummaryColspan</code> / <code>tableSummaryAlign</code> / <code>tableSummaryNumFormat</code> / <code>tableSummaryFormatter</code>。</li>
+        <li>代码：<code>renderFormatter</code>（单元格 HTML）、<code>formatter2</code>（格式化值）、<code>styler2</code>（单元格样式）、<code>stylerHeader</code>（表头样式），签名都带 <code>(value, row, index, options)</code>。</li>
+      </ul>
+      <p>设计器中，在单元格上右击可向左或向右插入列、删除列；单击表头可进入该列的列属性面板。</p>
+
+      <h3 id="el-code">6.4 barcode / qrcode</h3>
+      <table>
+        <thead><tr><th>属性</th><th>取值与语义</th></tr></thead>
+        <tbody>
+          <tr><td><code>barcodeType</code></td><td>码制：<code>code128</code>（含 a/b/c 子型）、<code>code39</code>、<code>code93</code>、<code>ean13/ean8/ean5/ean2</code>、<code>upc</code>、<code>itf/itf14</code>、<code>msi</code>、<code>pharmacode</code>、<code>datamatrix</code>、<code>pdf417</code></td></tr>
+          <tr><td><code>qrcodeType</code></td><td><code>qrcode</code>、<code>microqrcode</code>、<code>datamatrix</code>、<code>pdf417</code></td></tr>
+          <tr><td><code>qrCodeLevel</code></td><td>容错率：<code>1</code> L(7%) / <code>0</code> M(15%) / <code>3</code> Q(25%) / <code>2</code> H(30%) —— 取值为数字，而非字母</td></tr>
+          <tr><td><code>barWidth</code> / <code>barAutoWidth</code></td><td>条码线宽档位 1–4 / 是否按内容自动增宽</td></tr>
+          <tr><td><code>barTextMode</code></td><td><code>''</code> 默认 / <code>text</code> 单独明文行 / <code>svg</code> SVG 内文本</td></tr>
+          <tr><td><code>barColor</code> / <code>color</code></td><td>码图色 / 明文色，两个独立元素中互不回退</td></tr>
+        </tbody>
+      </table>
+
+      <h3 id="el-other">6.5 seal / image / 线 / 图形 / html</h3>
+      <table>
+        <thead><tr><th>元素</th><th>特殊配置</th></tr></thead>
+        <tbody>
+          <tr><td><code>seal</code> 印章</td><td><code>text</code> 环形文字、<code>bottomText</code> 横排文字、<code>star</code> 五角星开关、<code>color</code> 印泥色（可清空）、<code>opacity</code> 不透明度；弧形字号按字数自适应，避免与外圈重叠</td></tr>
+          <tr><td><code>image</code> 图片</td><td><code>src</code> 地址（设计器支持选择文件、压缩并写入 base64，也可通过 <code>onImageChoose</code> 自行上传并回填）；<code>fit</code>：<code>contain</code> 等比 / <code>cover</code> 剪裁 / <code>fill</code> 填充 / <code>none</code> 原始尺寸；<code>borderRadius</code> 圆角。两种 PDF 均遵循 <code>fit</code></td></tr>
+          <tr><td><code>hline</code> / <code>vline</code> 线</td><td><code>borderWidth</code> 线宽、<code>borderStyle</code>（<code>solid/dashed/dotted</code>）、<code>borderColor</code>（可清空）。仅显示必要的缩放把手：横线为左右两端，竖线为上下两端</td></tr>
+          <tr><td><code>rect</code> / <code>oval</code></td><td><code>borderWidth</code> / <code>borderStyle</code> / <code>borderColor</code> / <code>backgroundColor</code>（可清空）。这两个元素以边框属性作为描边</td></tr>
+          <tr><td><code>html</code></td><td>内容来自 <code>formatter</code> 返回的 HTML；除折行测量外不附加其他语义，适用于自定义小部件</td></tr>
+        </tbody>
+      </table>
+      <p><strong>图片上传回调</strong> <code>onImageChoose(ctx)</code>：<code>ctx.file</code> 为原始文件，<code>ctx.toDataUrl()</code> 使用内置压缩。回填提供两种方式：返回一个 URL（可为 Promise，适用于异步上传），或调用 <code>ctx.setUrl(url)</code>（适用于多次或回调式回填）。两者均未提供时视为取消。</p>
+
+      <h2 id="faq"><span class="num">7</span>常见问题</h2>
+      <table>
+        <thead><tr><th>问题</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>画布上绑定字段显示为空？</td><td>属正常现象。设计态仅读取 <code>testData</code>，未填写时显示为空；实际值仅在渲染或打印时写入</td></tr>
+          <tr><td>导出的 PDF 中文不显示 / 乱码？</td><td>矢量 PDF 须保持 <code>embedGlyphs: true</code>（默认值）。关闭后 Identity-H 下的 CID 无法映射系统字形，中文将无法显示</td></tr>
+          <tr><td>光栅 PDF 很慢？</td><td>通过 <code>scale</code> 降低倍率；页数达到 50 时已自动降至 1.5 倍。可通过 <code>onProgress</code> 反馈进度</td></tr>
+          <tr><td>模板里自定义 CSS 在 PDF 里丢了？</td><td>渲染时传 <code>extendCss</code>，出 PDF 时将 <code>result.css</code> 传给 <code>css</code> 选项</td></tr>
+          <tr><td>颜色需要恢复默认？</td><td>单击颜色控件旁的「清空」按钮，写回 <code>undefined</code>：画布回落到默认色，保存的 JSON 不包含该键</td></tr>
+          <tr><td>新增元素能否在其他项目中使用？</td><td>可以。将 <code>defineElement({...})</code> 置于两个项目共同引用的模块中，模板 JSON 使用相同的 <code>type</code> 即可</td></tr>
+          <tr><td>强制分页未生效？</td><td><code>pageBreak</code> 表示在该元素排版前插入一页，与元素自身溢出换页叠加生效；正文元素按画布中的视觉位置（top/left）依次处理，与数组添加顺序无关</td></tr>
+        </tbody>
+      </table>
+
+      <p style="margin-top:28px">内置元素的完整属性清单见 <a href="property-compare.html">属性对照清单</a>；属性间的影响关系见 <a href="property-deps.html">属性依赖清单</a>；设计器控件的手动测试步骤见 <a href="manual-test-cases.html">手动测试用例</a>；实现细节见 <a href="development.html">开发上手文档</a>。</p>
       <a class="back-top" href="#top">↑ 返回顶部</a>
     </main>
   </div>
