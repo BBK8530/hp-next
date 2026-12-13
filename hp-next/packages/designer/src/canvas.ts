@@ -8,6 +8,7 @@ import {
   elementBoxTag,
   formatPageNumber,
   mmToPt,
+  pageNumberBox,
   watermarkHtml,
   type ElementRegistry,
   type Panel,
@@ -126,6 +127,20 @@ interface LineDragState {
   pageRect: DOMRect;
 }
 
+/** 自动页码拖动状态（左上角坐标，单位 pt，走撤销栈） */
+interface PageNumDragState {
+  from: { left: number; top: number };
+  current: { left: number; top: number };
+  startPt: { x: number; y: number };
+  pageRect: DOMRect;
+  /** 盒宽/高，用于把页码限制在纸张内 */
+  width: number;
+  height: number;
+  pageW: number;
+  pageH: number;
+  moved: boolean;
+}
+
 export class DesignerCanvas {
   readonly el: HTMLDivElement;
   /** 多页缩略条：所有面板同屏可见，点缩略图切页 */
@@ -144,6 +159,9 @@ export class DesignerCanvas {
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
+  private pageNumDrag: PageNumDragState | null = null;
+  /** 拖动结束后浏览器仍会派发一次 click，用它吞掉以免误开页面设置 */
+  private pageNumClickSuppressed = false;
   /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认收起） */
   private pagesCollapsed = true;
   private panelIndex: number;
@@ -496,13 +514,14 @@ export class DesignerCanvas {
 
     const disabled = !!panel.paperNumberDisabled;
     this.pageNumberEl.classList.toggle('is-disabled', disabled);
-    // 与打印侧 layout.ts 对齐：0 等于「未设置」，走右下角默认值。
-    // 保存出来的模板常见 paperNumberLeft:0，若当作有效坐标页码会跑到左上角。
-    const left = panel.paperNumberLeft || w - 30;
-    const top = panel.paperNumberTop || h - 22;
-    this.pageNumberEl.style.left = `${left}pt`;
-    this.pageNumberEl.style.top = `${top}pt`;
-    this.pageNumberEl.textContent = formatPageNumber(panel.paperNumberFormat, 1, 1);
+    const text = formatPageNumber(panel.paperNumberFormat, 1, 1);
+    // 与打印侧 layout.ts 共用 pageNumberBox：0 等于「未设置」走右下角，
+    // 宽度贴合文本、单行不折行，长格式向左延伸不溢出纸张右边。
+    const box = pageNumberBox(panel, text, w as number, h as number);
+    this.pageNumberEl.style.left = `${box.left}pt`;
+    this.pageNumberEl.style.top = `${box.top}pt`;
+    this.pageNumberEl.style.width = `${box.width}pt`;
+    this.pageNumberEl.textContent = text;
   }
 
   /** 全量重绘（文档 emit 后由外层调用） */
@@ -661,9 +680,40 @@ export class DesignerCanvas {
       this.setPanel(index);
     });
 
-    // 自动页码：单击进页面设置，双击切换显示/隐藏
+    // 自动页码：拖动改位置；单击进页面设置，双击切换显示/隐藏。
+    // mousedown 必须 stopPropagation，否则会穿透到 pageEl 触发框选/取消选中。
+    this.pageNumberEl.addEventListener('mousedown', (e) => {
+      const panel = this.doc.panelAt(this.panelIndex);
+      if (!panel || e.button !== 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const w = mmToPt(panel.width ?? 210) as number;
+      const h = mmToPt(panel.height ?? 297) as number;
+      const text = formatPageNumber(panel.paperNumberFormat, 1, 1);
+      const box = pageNumberBox(panel, text, w, h);
+      const from = { left: box.left, top: box.top };
+      this.pageNumDrag = {
+        from,
+        current: { ...from },
+        startPt: this.clientToPt(e.clientX, e.clientY),
+        pageRect: this.pageEl.getBoundingClientRect(),
+        width: box.width,
+        height: box.height,
+        pageW: w,
+        pageH: h,
+        moved: false,
+      };
+      this.pageNumberEl.classList.add('is-dragging');
+      // 每次按下都重置，避免上一次拖动在纸外松开未派发 click 时标记残留
+      this.pageNumClickSuppressed = false;
+    });
     this.pageNumberEl.addEventListener('click', (e) => {
       e.stopPropagation();
+      // 刚拖完会派发 click，忽略它，避免误打开页面设置
+      if (this.pageNumClickSuppressed) {
+        this.pageNumClickSuppressed = false;
+        return;
+      }
       this.onPageNumberClick?.();
     });
     this.pageNumberEl.addEventListener('dblclick', (e) => {
@@ -840,6 +890,21 @@ export class DesignerCanvas {
       el.style.top = `${this.lineDrag.current}pt`;
       return;
     }
+    // 自动页码：左上角跟随鼠标，钳制在纸张内（不走元素吸附）
+    if (this.pageNumDrag) {
+      const d = this.pageNumDrag;
+      const cur = this.clientToPt(e.clientX, e.clientY, d.pageRect);
+      const left = snapHalf(d.from.left + (cur.x - d.startPt.x));
+      const top = snapHalf(d.from.top + (cur.y - d.startPt.y));
+      d.current = {
+        left: Math.max(0, Math.min(left, d.pageW - d.width)),
+        top: Math.max(0, Math.min(top, d.pageH - d.height)),
+      };
+      d.moved = d.moved || Math.abs(cur.x - d.startPt.x) > 2 || Math.abs(cur.y - d.startPt.y) > 2;
+      this.pageNumberEl.style.left = `${d.current.left}pt`;
+      this.pageNumberEl.style.top = `${d.current.top}pt`;
+      return;
+    }
     if (!this.drag) return;
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) return;
@@ -982,6 +1047,23 @@ export class DesignerCanvas {
         if (panel) {
           this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
             [which === 'header' ? 'paperHeader' : 'paperFooter']: current,
+          }));
+        }
+      }
+      return;
+    }
+    // 自动页码落定：位置变化才写命令（进撤销栈）；拖过则吞掉随后的 click
+    if (this.pageNumDrag) {
+      const { from, current, moved } = this.pageNumDrag;
+      this.pageNumDrag = null;
+      this.pageNumberEl.classList.remove('is-dragging');
+      if (moved && (current.left !== from.left || current.top !== from.top)) {
+        const panel = this.doc.panelAt(this.panelIndex);
+        if (panel) {
+          this.pageNumClickSuppressed = true;
+          this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
+            paperNumberLeft: current.left,
+            paperNumberTop: current.top,
           }));
         }
       }
@@ -1283,10 +1365,10 @@ export const DESIGNER_CSS = `
   background: rgba(208,75,75,.05); }
 .hp-designer-printline.is-dragging { z-index: 5; }
 .hp-designer-watermark { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.hp-designer-pagenum { position: absolute; z-index: 4; width: 80pt; height: 14pt; font-size: 9pt; color: #4b5563;
-  cursor: pointer; user-select: none; pointer-events: auto; }
+.hp-designer-pagenum { position: absolute; z-index: 4; font-size: 9pt; color: #4b5563;
+  white-space: nowrap; line-height: 14pt; cursor: move; user-select: none; pointer-events: auto; }
 .hp-designer-pagenum.is-disabled { opacity: .35; text-decoration: line-through; }
-.hp-designer-pagenum:hover { outline: 1px dotted #1f6feb; }
+.hp-designer-pagenum:hover, .hp-designer-pagenum.is-dragging { outline: 1px dotted #1f6feb; }
 .hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }

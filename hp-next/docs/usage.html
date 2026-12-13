@@ -98,7 +98,7 @@ npm run dev
       </ul>
       <p>多选元素时面板显示“批量修改”，可在多个元素上一次改同一属性；修改可整体撤销。属性变更是实时双向预览的：面板改动即时反映到画布，画布拖动也会更新面板数值，但只有松开鼠标 / 失焦时才写入文档和撤销栈。</p>
       <p><strong>面板排布</strong>：标签在控件上方、控件占满所在列。字段按两列栅格排列——简单控件（下拉、数字、颜色、开关）各占半列并排，多行文本、字段选择、代码编辑和复合输入独占整行。这与内置基准的面板一致。<strong>表格的列属性面板</strong>（点表头或列列表出现）用同一套排布：列名与四个函数项整行，其余两列并排；列名较长折行时同一行的两个控件仍对齐。</p>
-      <p><strong>每个元素的基础 Tab 都是同一套排布</strong>：先列数据字段（标题 / 字段名 / 测试数据 / 图片地址等，整行），接着是<strong>位置坐标</strong>与<strong>宽高大小</strong>，最后才是显示规则、位置固定这类开关（两列并排）。位置坐标（左/上）与宽高大小（宽/高）两组输入框各带一个<strong>同步锁</strong>：默认 🔓 各填各的，点一下变 🔗 后改其中一个会自动同步另一个，锁定状态写入模板的 <code>coordinateSync</code> / <code>widthHeightSync</code>。<strong>旋转</strong>与<strong>允许拖动</strong>统一放在「高级」Tab 末尾；印章这类原本没有「高级」的元素也会自动补出该 Tab，保持与其它元素一致。页面页码不是元素：在页面设置里配 <code>paperNumberFormat</code>（<code>${paperNo}</code> / <code>${paperCount}</code>），组件库里没有独立页码元素。</p>
+      <p><strong>每个元素的基础 Tab 都是同一套排布</strong>：先列数据字段（标题 / 字段名 / 测试数据 / 图片地址等，整行），接着是<strong>位置坐标</strong>与<strong>宽高大小</strong>，最后才是显示规则、位置固定这类开关（两列并排）。位置坐标（左/上）与宽高大小（宽/高）两组输入框各带一个<strong>同步锁</strong>：默认 🔓 各填各的，点一下变 🔗 后改其中一个会自动同步另一个，锁定状态写入模板的 <code>coordinateSync</code> / <code>widthHeightSync</code>。<strong>旋转</strong>与<strong>允许拖动</strong>统一放在「高级」Tab 末尾；印章这类原本没有「高级」的元素也会自动补出该 Tab，保持与其它元素一致。页面页码不是元素：在页面设置里配 <code>paperNumberFormat</code>（<code>${paperNo}</code> / <code>${paperCount}</code>），组件库里没有独立页码元素。页码可在画布上<strong>直接拖动改位置</strong>（写回 X/Y，可撤销；单击进页面设置、双击切换隐藏），宽度随格式文字自适应、单行不折行，未设坐标时右边缘距纸右 30pt、长文字向左延伸不溢出纸张。</p>
 
       <h3 id="table-col">表格：右键插入 / 删除列</h3>
       <p>和参照实现一致，<strong>在表格单元格上点鼠标右键</strong>会弹出菜单：</p>

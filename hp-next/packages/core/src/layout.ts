@@ -18,7 +18,7 @@ import {
 } from './element.js';
 import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
 import { ApproxMeasurer, TextHtmlMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
-import { boxStyleOf, formatPageNumber, watermarkHtml, type WatermarkOptions } from './decorations.js';
+import { boxStyleOf, formatPageNumber, pageNumberBox, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
 export interface PlacedElement {
   key: string;
@@ -540,23 +540,17 @@ export async function layoutTemplate(
       paperNumberFormat?: string;
     };
     if (panel.paperNumberDisabled) continue;
-    /**
-     * 0 等于「未设置」，不是「放在左上角」。
-     *
-     * 缺省时对应用 `parseInt(this.width - 30)`，
-     * `a` 为 0 时走默认值（右下角）；保存出来的模板里常见 `paperNumberLeft: 0`。
-     * 这里必须按同样的真值判断，否则页码会跑到页面左上角（渲染层比对就是这么发现的）。
-     */
-    const left = panel.paperNumberLeft || (pg.width as number) - 30;
-    const top = panel.paperNumberTop || (pg.height as number) - 22;
     const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
+    // 设计器与打印共用同一套定位/宽度计算，所见即所得。
+    // 0 等于「未设置」：右下角、宽度贴合文本、右边缘距右 30pt，长格式向左延伸不溢出纸张。
+    const box = pageNumberBox(panel, text, pg.width as number, pg.height as number);
     pg.elements.push({
       key: `paperNumber:${pg.index}`,
       type: 'pageNumber',
-      x: pt(left),
-      y: pt(top),
-      w: pt(80),
-      h: pt(12),
+      x: pt(box.left),
+      y: pt(box.top),
+      w: pt(box.width),
+      h: pt(box.height),
       html: `<span style="font-size:9pt;white-space:nowrap">${escapeHtml(text)}</span>`,
     });
   }

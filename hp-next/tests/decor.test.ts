@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPageNumber, layoutTemplate, timeFormat, watermarkHtml, type Template } from '@hp/core';
+import { formatPageNumber, layoutTemplate, pageNumberBox, pageNumberTextWidth, timeFormat, watermarkHtml, type Template } from '@hp/core';
 import '@hp/elements';
 
 /** 只解码 data URI 里的 SVG，别把样式里的 `100%` 一起解码（会 URI malformed） */
@@ -74,9 +74,34 @@ describe('面板级自动页码', () => {
       {},
     );
     const pn = res.pages[0]!.elements.find((e) => e.key.startsWith('paperNumber'))!;
-    expect(pn.x).toBeCloseTo(595.28 - 30, 1);
+    // 右边缘锚定：右边缘距纸右 30pt，宽度贴合文本，长格式向左延伸不溢出
+    expect((pn.x as number) + (pn.w as number)).toBeCloseTo(595.28 - 30, 0);
     expect(pn.y).toBeCloseTo(841.89 - 22, 1);
     expect(pn.html).toContain('第 1 页 / 共 1 页');
+  });
+
+  it('自动页码宽度随格式文本变长，右边缘始终距右 30pt', async () => {
+    const shortFmt = '1-1';
+    const longFmt = '合同编号第 ${paperNo} 页，共 ${paperCount} 页（归档专用）';
+    const get = async (fmt: string) => {
+      const res = await layoutTemplate(onePanel(els, { paperNumberFormat: fmt }), {});
+      return res.pages[0]!.elements.find((e) => e.key.startsWith('paperNumber'))!;
+    };
+    const a = await get(shortFmt);
+    const b = await get(longFmt);
+    expect(b.w).toBeGreaterThan(a.w as number);
+    expect((a.x as number) + (a.w as number)).toBeCloseTo(595.28 - 30, 0);
+    expect((b.x as number) + (b.w as number)).toBeCloseTo(595.28 - 30, 0);
+    expect(b.x).toBeLessThan(a.x as number);
+  });
+
+  it('pageNumberBox：显式坐标仍作左上角，0 视为未设置', () => {
+    const box0 = pageNumberBox({ paperNumberLeft: 0, paperNumberTop: 0 }, '1-1', 595, 842);
+    expect(box0.left).toBeCloseTo(595 - 30 - pageNumberTextWidth('1-1'), 1);
+    expect(box0.top).toBeCloseTo(842 - 22, 1);
+    const explicit = pageNumberBox({ paperNumberLeft: 100, paperNumberTop: 700 }, '1-1', 595, 842);
+    expect(explicit.left).toBe(100);
+    expect(explicit.top).toBe(700);
   });
 
   it('paperNumberDisabled 时不输出', async () => {

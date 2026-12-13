@@ -46,6 +46,56 @@ export function formatPageNumber(
     .replace(/paperCount/g, String(pageCount));
 }
 
+/**
+ * 页码文本宽度估算（pt），纯字符串、Node 与浏览器同算，保证打印/设计一致。
+ * 字号按自动页码固定的 9pt：全角（中日韩/全角标点）按 1em，空格约 0.3em，
+ * 其余半角字符约 0.56em。仅用于定位与盒子宽度，不追求字形级精确。
+ */
+export function pageNumberTextWidth(text: string, fontSize = 9): number {
+  let w = 0;
+  for (const ch of Array.from(text)) {
+    const c = ch.codePointAt(0) ?? 0;
+    const fullWidth = c >= 0x1100 && (
+      c <= 0x115f || c === 0x2329 || c === 0x232a ||
+      (c >= 0x2e80 && c <= 0xa4cf && c !== 0x303f) ||
+      (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+      (c >= 0xfe10 && c <= 0xfe19) || (c >= 0xfe30 && c <= 0xfe6f) ||
+      (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6)
+    );
+    if (fullWidth) w += fontSize;
+    else if (ch === ' ') w += fontSize * 0.3;
+    else w += fontSize * 0.56;
+  }
+  return Math.round(w * 10) / 10;
+}
+
+/** 自动页码的布局盒（pt）。设计器辅助层与打印侧共用，保证所见即所得。 */
+export interface PageNumberBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * 计算自动页码位置：
+ * - 显式 paperNumberLeft/Top 是文本**左上角**坐标（保留既有模板语义）。
+ * - 未设置（含保存模板里常见的 0）时走右下角：宽度贴合文本，右边缘距右 30pt、
+ *   顶距底 22pt。长格式向左延伸，不会溢出纸张右边。
+ */
+export function pageNumberBox(
+  panel: { paperNumberLeft?: number; paperNumberTop?: number },
+  text: string,
+  pageW: number,
+  pageH: number,
+): PageNumberBox {
+  const width = Math.max(10, pageNumberTextWidth(text));
+  const height = 12;
+  const left = panel.paperNumberLeft || pageW - 30 - width;
+  const top = panel.paperNumberTop || pageH - 22;
+  return { left, top, width, height };
+}
+
 export interface WatermarkOptions {
   content?: string;
   /** 例如 'rgba(184, 184, 184, 0.3)' */

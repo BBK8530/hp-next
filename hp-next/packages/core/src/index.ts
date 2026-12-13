@@ -9,7 +9,10 @@ export * from './layout.js';
 export {
   boxStyleOf,
   formatPageNumber,
+  pageNumberTextWidth,
+  pageNumberBox,
   watermarkHtml,
   timeFormat,
   type WatermarkOptions,
+  type PageNumberBox,
 } from './decorations.js';
