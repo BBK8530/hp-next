@@ -43,8 +43,19 @@ try {
   report('新增后自动切到第 2 页', await active() === 1);
 
   await page.evaluate(() => {
+    // 拖入新增（组件库只支持拖入，没有双击入口）
     const item = document.querySelector('.hp-designer-palette-item[data-type="text"]');
-    item.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const pageEl = document.querySelector('.hp-designer-page');
+    const r = pageEl.getBoundingClientRect();
+    const dt = new DataTransfer();
+    item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const x = r.left + 100;
+    const y = r.top + 100;
+    for (const type of ['dragover', 'drop']) {
+      pageEl.dispatchEvent(new DragEvent(type, {
+        bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y,
+      }));
+    }
   });
   await wait();
   const counts = await panels();

@@ -3,8 +3,9 @@
  * 验证垂直切片：拖入新增 / 选中 / 属性面板 / 删除 / 撤销 / 重做 / 缩放 / 保存。
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
@@ -20,6 +21,24 @@ try {
   await page.goto(URL, { waitUntil: 'networkidle0' });
 
   const count = () => page.$$eval('.hp-designer-layer .hp-el', (els) => els.length);
+  // 组件库只支持拖入新增：合成 DragEvent + DataTransfer 走真实 dragstart -> drop
+  const dropPalette = async (type) => {
+    await page.evaluate((t) => {
+      const item = document.querySelector(`.hp-designer-palette-item[data-type="${t}"]`);
+      const pageEl = document.querySelector('.hp-designer-page');
+      const r = pageEl.getBoundingClientRect();
+      const dt = new DataTransfer();
+      item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const clientX = r.left + r.width / 2;
+      const clientY = r.top + 100;
+      for (const ev of ['dragover', 'drop']) {
+        pageEl.dispatchEvent(new DragEvent(ev, {
+          bubbles: true, cancelable: true, dataTransfer: dt, clientX, clientY,
+        }));
+      }
+    }, type);
+    await new Promise((r) => setTimeout(r, 120));
+  };
   const undoDisabled = () => page.$eval('[data-act="undo"]', (b) => b.disabled);
   const report = (name, ok, extra = '') =>
     console.log(`${ok ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`);
@@ -27,12 +46,18 @@ try {
   const before = await count();
   report('画布渲染出元素', before > 0, `${before} 个`);
 
-  // 双击组件库「电子印章」新增（拖入的 DnD 在自动化里不可靠，双击是等价入口）
-  const seal = await page.$('.hp-designer-palette-item[data-type="seal"]');
-  await seal.click({ clickCount: 2, delay: 60 });
-  await new Promise((r) => setTimeout(r, 100));
+  // 组件库项只支持拖入：双击 / 单击都不应该新增
+  const sealItem = await page.$('.hp-designer-palette-item[data-type="seal"]');
+  await sealItem.click({ clickCount: 2, delay: 60 });
+  await new Promise((r) => setTimeout(r, 120));
+  report('双击组件项不新增', (await count()) === before, `${before} -> ${await count()}`);
+  const sealTip = await page.$eval('.hp-designer-palette-item[data-type="seal"]', (e) => e.title);
+  report('组件项提示只写拖入，不再提双击', sealTip.includes('拖入') && !sealTip.includes('双击'), sealTip);
+
+  // 拖入组件库「电子印章」新增
+  await dropPalette('seal');
   const afterAdd = await count();
-  report('双击组件库新增元素', afterAdd === before + 1, `${before} -> ${afterAdd}`);
+  report('拖入组件库新增元素', afterAdd === before + 1, `${before} -> ${afterAdd}`);
   report('新增后选中态更新（属性面板显示电子印章）',
     (await page.$eval('.hp-designer-props-type', (e) => e.textContent)).includes('电子印章'));
   report('新增后撤销按钮可用', (await undoDisabled()) === false);
@@ -60,9 +85,8 @@ try {
     report('属性面板删除按钮存在', false, '未找到');
   }
 
-  // 属性编辑：重新双击新增印章，改颜色 -> 模板 JSON 里的 color 变化 -> 撤销恢复
-  await seal.click({ clickCount: 2, delay: 60 });
-  await new Promise((r) => setTimeout(r, 80));
+  // 属性编辑：重新拖入印章，改颜色 -> 模板 JSON 里的 color 变化 -> 撤销恢复
+  await dropPalette('seal');
   const colorInput = await page.$('.hp-designer-props input[type="color"]');
   if (colorInput) {
     const oldColor = await page.$eval('.hp-designer-props input[type="color"]', (e) => e.value);

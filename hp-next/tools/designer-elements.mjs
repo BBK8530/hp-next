@@ -2,7 +2,7 @@
  * 设计器「全元素类型」端到端验收。
  * 遍历注册表里每一种元素，逐一验证设计器的通用性：
  *   1. 组件库出现该类型
- *   2. 双击新增成功、自动选中
+ *   2. 拖入新增成功、自动选中
  *   3. 设计态渲染不报错、不出现「渲染失败/未支持/异步元素」兜底
  *   4. 属性面板正确显示类型名，且除公共布局组外有该元素自己的 schema 字段
  *   5. 改一个属性 -> 写回模板 JSON -> 撤销恢复
@@ -53,6 +53,24 @@ try {
   await page.goto(URL, { waitUntil: 'networkidle0' });
 
   const count = () => page.$$eval('.hp-designer-layer .hp-el', (els) => els.length);
+  // 组件库只支持拖入新增：用合成 DragEvent + DataTransfer 走真实的 dragstart -> drop 链路
+  const dropPalette = async (type) => {
+    await page.evaluate((t) => {
+      const item = document.querySelector(`.hp-designer-palette-item[data-type="${t}"]`);
+      const pageEl = document.querySelector('.hp-designer-page');
+      const r = pageEl.getBoundingClientRect();
+      const dt = new DataTransfer();
+      item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const clientX = r.left + r.width / 2;
+      const clientY = r.top + 80;
+      for (const ev of ['dragover', 'drop']) {
+        pageEl.dispatchEvent(new DragEvent(ev, {
+          bubbles: true, cancelable: true, dataTransfer: dt, clientX, clientY,
+        }));
+      }
+    }, type);
+    await sleep(90);
+  };
   const beforeAll = await count();
 
   // 组件库是否列出全部类型
@@ -70,8 +88,7 @@ try {
       failures.push({ type, name, issues: ['组件库无此项'] });
       continue;
     }
-    await item.click({ clickCount: 2, delay: 40 });
-    await sleep(90);
+    await dropPalette(type);
 
     const after = await count();
     if (after !== before + 1) issues.push(`新增失败 ${before}->${after}`);

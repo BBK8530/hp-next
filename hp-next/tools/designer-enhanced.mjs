@@ -4,8 +4,9 @@
  * 纸张预设/旋转、网格/标尺、导入/清空、setConfig、图片回调。
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 const URL = process.env.DESIGNER_URL ?? 'http://localhost:5178/designer.html';
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
@@ -35,16 +36,26 @@ try {
   const before = await elCount();
   report('初始画布有元素', before > 0, `${before} 个`);
 
-  // 用公共 API 精确新增 3 个文本元素用于对齐测试
+  // 拖入 3 个文本元素用于对齐测试（组件库只支持拖入，没有双击入口）
   await page.evaluate(() => {
-    const d = window.__designer;
-    // 通过双击组件库触发 3 次
+    const pageEl = document.querySelector('.hp-designer-page');
+    const r = pageEl.getBoundingClientRect();
     const item = document.querySelector('.hp-designer-palette-item[data-type="text"]');
-    for (let i = 0; i < 3; i++) item.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    for (let i = 0; i < 3; i++) {
+      const dt = new DataTransfer();
+      item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const x = r.left + 60 + i * 40;
+      const y = r.top + 80 + i * 60;
+      for (const type of ['dragover', 'drop']) {
+        pageEl.dispatchEvent(new DragEvent(type, {
+          bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y,
+        }));
+      }
+    }
   });
   await new Promise((r) => setTimeout(r, 150));
   const afterAdd = await elCount();
-  report('双击新增 3 个文本', afterAdd === before + 3, `${before} -> ${afterAdd}`);
+  report('拖入新增 3 个文本', afterAdd === before + 3, `${before} -> ${afterAdd}`);
 
   // 全选 + 左对齐：所有选中元素 left 应相同
   await page.evaluate(() => window.__designer.selectAll());

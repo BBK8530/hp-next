@@ -8,16 +8,12 @@ import type { ElementRegistry } from '@hp/core';
 
 export interface PaletteOptions {
   registry: ElementRegistry;
-  /** 双击组件项：添加到画布中心（拖入之外的便利入口） */
-  onAdd?: (type: string) => void;
 }
 
 export class Palette {
   readonly el: HTMLDivElement;
-  onAdd?: (type: string) => void;
 
   constructor(opts: PaletteOptions) {
-    this.onAdd = opts.onAdd;
     this.el = document.createElement('div');
     this.el.className = 'hp-designer-palette';
 
@@ -53,12 +49,11 @@ export class Palette {
         item.draggable = true;
         item.dataset.type = type;
         item.textContent = def.name;
-        item.title = `拖入或双击新增：${def.name}`;
+        item.title = `拖入画布新增：${def.name}`;
         item.addEventListener('dragstart', (e) => {
           e.dataTransfer?.setData('application/x-hp-type', type);
           if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
         });
-        item.addEventListener('dblclick', () => this.onAdd?.(type));
         wrap.appendChild(item);
       }
       this.el.appendChild(wrap);

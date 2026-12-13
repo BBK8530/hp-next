@@ -10,9 +10,10 @@
  *   5. 选中 A 表删一列 → B 表列数不变，撤销恢复
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
 const URL = 'http://localhost:5178/designer.html';
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 
 let pass = 0;
 let fail = 0;
@@ -46,16 +47,24 @@ await sleep(100);
 const cleared = await page.evaluate(() => window.__designerTemplate.panels[0].printElements.length);
 report('清空画布', cleared === 0, `剩 ${cleared} 个`);
 
-// 双击新增两张表格
-const addTable = async () => {
-  await page.evaluate(() => {
-    document.querySelector('.hp-designer-palette-item[data-type="table"]')
-      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  });
+// 拖入新增两张表格（组件库只支持拖入，没有双击入口）
+const addTable = async (x, y) => {
+  await page.evaluate((x, y) => {
+    const item = document.querySelector('.hp-designer-palette-item[data-type="table"]');
+    const dt = new DataTransfer();
+    item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const pageEl = document.querySelector('.hp-designer-page');
+    for (const type of ['dragover', 'drop']) {
+      pageEl.dispatchEvent(new DragEvent(type, {
+        bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y,
+      }));
+    }
+  }, x, y);
   await sleep(120);
 };
-await addTable();
-await addTable();
+const box = await page.$eval('.hp-designer-page', (el) => el.getBoundingClientRect().toJSON());
+await addTable(box.x + 120, box.y + 160);
+await addTable(box.x + 120, box.y + 460);
 
 // 改两张表的列名/绑定字段，并**用 importTemplate 强制重绘**
 // （直接改 __designerTemplate 只是改 JSON 引用，画布不会重绘）
@@ -117,11 +126,12 @@ head = await colHead();
 report('点 B 表头切到 B 的列属性', head.includes('B列2'), `head=${head}`);
 
 // 在 B 的列属性里改列名 → A 的同位置列必须不变
+// 列名控件是 textarea（字段 data-key="title"），不是 input
 await page.evaluate(() => {
-  const input = document.querySelector('.hp-designer-col-props input');
-  if (input) {
-    input.value = 'B列2改';
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+  const ta = document.querySelector('.hp-designer-col-props [data-key="title"] textarea');
+  if (ta) {
+    ta.value = 'B列2改';
+    ta.dispatchEvent(new Event('change', { bubbles: true }));
   }
 });
 await sleep(150);

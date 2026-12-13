@@ -250,8 +250,6 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   const body = root.querySelector<HTMLDivElement>('.hp-designer-body')!;
   const palette = new Palette({ registry });
-  // 双击组件项 -> 画布中心新增（Palette 构造时 canvas 还没创建，用闭包延迟取）
-  palette.onAdd = (type) => canvas.addElementAtCenter(type);
   // 可变的 override 对象：setConfig 原地改写后重绘面板
   const overrides: SchemaOverrides = { ...(options.schemaOverrides ?? {}) };
   const props = new PropertyPanel(doc, {

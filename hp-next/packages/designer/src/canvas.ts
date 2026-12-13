@@ -306,36 +306,6 @@ export class DesignerCanvas {
     return def?.defaultSize ?? FALLBACK_SIZE[type] ?? { width: 120, height: 40 };
   }
 
-  /**
-   * 双击组件库项：添加到**当前可视区域中心**（拖入之外的便利入口）。
-   *
-   * 用视口中心而不是页面几何中心：A4 纸高 1122px 通常超过窗口可视高度，
-   * 页面中心经常落在视口外/边缘，双击后元素只露出一角，像是「掉到下面去了」。
-   * 视口中心落在纸外、或离纸边不足半个元素时，按元素尺寸夹回纸内。
-   */
-  addElementAtCenter(type: string): void {
-    const panel = this.doc.panelAt(this.panelIndex);
-    if (!panel) return;
-    const pw = mmToPt(panel.width ?? 210) as number;
-    const ph = mmToPt(panel.height ?? 297) as number;
-    const size = this.defaultSizeOf(type);
-    const view = this.el.getBoundingClientRect();
-    const at = this.clientToPt(
-      view.left + this.el.clientWidth / 2,
-      view.top + this.el.clientHeight / 2,
-      this.pageEl.getBoundingClientRect(),
-    );
-    // 夹取范围按「元素中心能待的位置」算：左边界是半宽，右边界是纸宽减半宽
-    const minCx = Math.min(size.width / 2, pw / 2);
-    const minCy = Math.min(size.height / 2, ph / 2);
-    const cx = Math.min(Math.max(at.x, minCx), Math.max(minCx, pw - size.width / 2));
-    const cy = Math.min(Math.max(at.y, minCy), Math.max(minCy, ph - size.height / 2));
-    // 轻微错开已有元素，避免叠在一起看不出新增；第一个严格居中，之后上下左右交替
-    const count = (panel.printElements ?? []).length;
-    const step = [0, 1, -1, 2, -2][count % 5]!;
-    this.addElement(type, cx + step * 12, cy + step * 12);
-  }
-
   /** 主选中（返回最后一个选中元素） */
   get selected(): ElementHandle | null {
     return this.selection.length ? this.selection[this.selection.length - 1]! : null;
