@@ -108,7 +108,7 @@ const DIFF_CLASS = {
   rotate: { label: '旋转换 key', desc: '参照键 transform；本工程渲染用 rotate（box.ts 已生效），仅面板未暴露控件。' },
   wrapper: { label: '通用外壳已读', desc: '边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。' },
   group: { label: '分组容器', desc: 'optionsGroup 是参照的属性分组容器，不是实际渲染属性。' },
-  design: { label: '设计态属性', desc: 'axis 控制拖动方向，仅影响设计器；本工程多数元素已有，个别元素未暴露。' },
+  design: { label: '设计态属性', desc: 'axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。' },
   real: { label: '真实缺口', desc: '本工程渲染层与面板均未实现，需评估是否补齐。' },
 };
 function classifyDiff(key, type) {

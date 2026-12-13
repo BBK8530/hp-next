@@ -33,6 +33,8 @@ import {
   withinPaper,
   settleRect,
   clampLineTop,
+  dragAxisOf,
+  constrainDelta,
   SetColumnOptionCommand,
   SetColumnsCommand,
   insertTableColumn,
@@ -1226,6 +1228,36 @@ describe('多页面板命令', () => {
     stack.execute(new RemovePanelCommand(doc, doc.panels[1]!));
     stack.execute(new RemovePanelCommand(doc, doc.panels[0]!));
     expect(doc.panels).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 拖动方向 element.options.axis：'h' 只能横拖、'v' 只能竖拖
+// ---------------------------------------------------------------------------
+describe('拖动方向（axis）', () => {
+  it('只认 h / v 两个精确值，其余一律不约束', () => {
+    expect(dragAxisOf({ axis: 'h' })).toBe('h');
+    expect(dragAxisOf({ axis: 'v' })).toBe('v');
+    expect(dragAxisOf({ axis: '' })).toBeUndefined();
+    expect(dragAxisOf({ axis: undefined })).toBeUndefined();
+    expect(dragAxisOf({ axis: 'H' })).toBeUndefined();
+    expect(dragAxisOf({ axis: 'horizontal' })).toBeUndefined();
+    expect(dragAxisOf({ axis: 'x' })).toBeUndefined();
+    expect(dragAxisOf({})).toBeUndefined();
+  });
+
+  it('按轴抹掉另一方向的位移，未设 axis 时两轴都保留', () => {
+    expect(constrainDelta('h', 12, -7)).toEqual({ dx: 12, dy: 0 });
+    expect(constrainDelta('v', 12, -7)).toEqual({ dx: 0, dy: -7 });
+    expect(constrainDelta(undefined, 12, -7)).toEqual({ dx: 12, dy: -7 });
+  });
+
+  it('抹零为真正的 0，不会把 -0 或 NaN 带进坐标', () => {
+    const h = constrainDelta('h', 0, 5);
+    expect(Object.is(h.dy, 0)).toBe(true);
+    expect(h.dx).toBe(0);
+    const v = constrainDelta('v', 5, 0);
+    expect(Object.is(v.dx, 0)).toBe(true);
   });
 });
 

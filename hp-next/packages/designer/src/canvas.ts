@@ -32,7 +32,7 @@ import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
-import { clampLineTop, isDraggable, settleRect } from './constraints.js';
+import { clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
 
 export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
@@ -771,11 +771,19 @@ export class DesignerCanvas {
     // =false：越界则整次更新被拒绝（回到 from）。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
+    // 拖动方向限制只作用于 move：'h' 抹掉纵向位移、'v' 抹掉横向位移。
+    // 面板设了 axis 就按面板；没设时按修饰键临时约束（Shift 横拖、Shift+Alt 竖拖）。
+    // resize 不受影响 —— 面板语义是「拖动时限制方向」，参照的 hidraggable 同样只管 drag。
+    const axis = mode === 'move'
+      ? (dragAxisOf(this.drag.handle.element.options)
+        ?? (e.shiftKey ? (e.altKey ? 'v' : 'h') : undefined))
+      : undefined;
+    const d = constrainDelta(axis, dx, dy);
     let rect: Rect;
     if (mode === 'move') {
       rect = settleRect({
-        left: snapHalf(f.left + dx),
-        top: snapHalf(f.top + dy),
+        left: snapHalf(f.left + d.dx),
+        top: snapHalf(f.top + d.dy),
         width: f.width,
         height: f.height,
       }, f, allowOutOfBounds, panel);
@@ -796,7 +804,15 @@ export class DesignerCanvas {
     if (mode === 'move') {
       const snapped = snapRect(rect, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
       rect = { ...rect, left: snapHalf(snapped.left), top: snapHalf(snapped.top) };
-      guides = snapped.guides;
+      // 吸附是两轴独立的，会把受限轴也拉走；这里用起点精确还原。
+      // 用 f 而不是 snapHalf 后的值：否则 0.25 会被抬到 0.5，表现为「不动也漂」。
+      if (axis === 'h') rect = { ...rect, top: f.top };
+      else if (axis === 'v') rect = { ...rect, left: f.left };
+      guides = snapped.guides.filter((g) => {
+        if (axis === 'h') return g.axis !== 'y';
+        if (axis === 'v') return g.axis !== 'x';
+        return true;
+      });
     } else {
       // 旋转(mode='r')已在上方提前 return；这里只剩 resize 方向
       const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);

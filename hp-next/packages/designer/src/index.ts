@@ -64,7 +64,10 @@ export {
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
-export { isDraggable, withinPaper, settleRect, clampLineTop } from './constraints.js';
+export {
+  isDraggable, withinPaper, settleRect, clampLineTop,
+  dragAxisOf, constrainDelta, type DragAxis,
+} from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement } from './render.js';

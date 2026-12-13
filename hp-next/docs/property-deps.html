@@ -56,7 +56,7 @@
       <a href="#shape">8. 线条与形状</a>
       <a href="#seal">9. 印章 / 页码</a>
       <a href="#when">10. 面板可见性</a>
-      <a href="#findings">11. 三条例外结论</a>
+      <a href="#findings">11. 两条例外结论</a>
     </aside>
 
     <main>
@@ -73,7 +73,7 @@
         <div><b>72</b>条依赖关系</div>
         <div><b>10</b>个分组</div>
         <div><b>5</b>类影响方式</div>
-        <div><b>3</b>条代码层结论</div>
+        <div><b>2</b>条代码层结论</div>
       </div>
 
       <h2 id="howto"><span class="num">0</span>怎么用这份清单</h2>
@@ -172,8 +172,8 @@
           </tr>
           <tr>
             <td><code>axis</code><span class="cn">拖动方向</span></td>
-            <td>—</td>
-            <td><span class="kind val">取值</span><strong>当前没有任何消费点</strong>：渲染与设计器都不读它，改档位无任何效果（详见第 11 节）。</td>
+            <td>修饰键（未设时）</td>
+            <td><span class="kind path">分支</span>只作用于设计器拖动：<code>h</code> 抹掉纵向位移、<code>v</code> 抹掉横向位移，吸附后不动轴按起点还原。未设时按 Shift 横拖、Shift+Alt 竖拖。缩放、方向键微调与渲染都不读。</td>
           </tr>
           <tr>
             <td><code>title</code><span class="cn">标题</span></td>
@@ -533,24 +533,18 @@
         </tbody>
       </table>
 
-      <h2 id="findings"><span class="num">11</span>三条例外结论</h2>
-      <p>这三条在面板上看不出来，是读代码确认的结果，单独记在这里。</p>
-
-      <div class="callout warn">
-        <span class="t">1. axis（拖动方向）没有任何消费点</span>
-        渲染与设计器都不读 <code>options.axis</code>。矩阵里该类 11 项全部跳过不是验证方法不够，
-        而是该属性当前不影响任何输出。要么补上「拖动时限制方向」的实现，要么把它从面板撤掉。
-      </div>
+      <h2 id="findings"><span class="num">11</span>两条例外结论</h2>
+      <p>这两条在面板上看不出来，是读代码确认的结果，单独记在这里。</p>
 
       <div class="callout tip">
-        <span class="t">2. testData 只影响设计态预览</span>
+        <span class="t">1. testData 只影响设计态预览</span>
         设计器画布只取 <code>options.testData</code>（<code>designer/src/render.ts</code>），
         打印链路用的是 <code>printData</code>。所以设计态看着有值、导出却是空，通常是这里的问题；
         唯一例外是 <code>text</code> 的码型路径，它会把 <code>testData</code> 当码值来源。
       </div>
 
       <div class="callout danger">
-        <span class="t">3. 同一个空值，两种穿透规则</span>
+        <span class="t">2. 同一个空值，两种穿透规则</span>
         <code>text</code> 码型取 <code>raw ?? testData ?? title</code>：字段值是空串时<strong>不会</strong>退回 testData。
         独立 <code>barcode</code>/<code>qrcode</code> 元素取 <code>ctx.value || testData || title</code>：空串<strong>会</strong>继续往前找。
         同一份模板换个元素类型，码值可能不同。

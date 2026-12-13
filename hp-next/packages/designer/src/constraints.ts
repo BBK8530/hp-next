@@ -11,12 +11,41 @@
  */
 import { mmToPt } from '@hp/core';
 import type { ElementOptions, Panel } from '@hp/core';
+import type { Axis } from './align.js';
 import type { Rect } from './commands.js';
 
 /** 元素是否允许拖动；undefined / true / 'true' 都视为允许（默认 true） */
 export function isDraggable(options: ElementOptions | Record<string, unknown>): boolean {
   const v = (options as Record<string, unknown>).draggable;
   return v !== false && v !== 'false';
+}
+
+/** 拖动方向：'h' 仅横向、'v' 仅竖向，其余（空/未设/非法值）不限 */
+export type DragAxis = Axis | undefined;
+
+/**
+ * 读取 element.options.axis。
+ * 只认 'h' / 'v' 两个精确值：'H'、'horizontal'、空串都不约束，
+ * 避免面板下拉外的脏数据把元素锁死。
+ */
+export function dragAxisOf(options: ElementOptions | Record<string, unknown>): DragAxis {
+  const v = (options as Record<string, unknown>).axis;
+  return v === 'h' || v === 'v' ? v : undefined;
+}
+
+/**
+ * 按拖动方向抹掉不应发生的位移。
+ * 'h' 只保留 dx、'v' 只保留 dy；调用方仍需把不动轴的位置还原为起点，
+ * 否则吸附可能把该轴拉走。
+ */
+export function constrainDelta(
+  axis: DragAxis,
+  dx: number,
+  dy: number,
+): { dx: number; dy: number } {
+  if (axis === 'h') return { dx, dy: 0 };
+  if (axis === 'v') return { dx: 0, dy };
+  return { dx, dy };
 }
 
 /**
