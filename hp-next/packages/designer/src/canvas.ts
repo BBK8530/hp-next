@@ -529,7 +529,6 @@ export class DesignerCanvas {
     });
     const o = el.options;
     const rot = o.rotate ? Number(o.rotate) : 0;
-    const selected = this.selection.some((h) => h.element === el);
     const box = {
       type: r.type,
       x: num(o.left, 0),
@@ -541,14 +540,29 @@ export class DesignerCanvas {
       rotate: rot,
     };
     return `${elementBoxTag(box, {
-      cls: `hp-designer-el${selected ? ' is-selected' : ''}`,
+      cls: 'hp-designer-el',
       attrs: ` data-key="${key}"`,
       style: 'cursor:move',
     })}${r.html}</div>`;
   }
 
+  /**
+   * 选中态类（is-selected）与当前 selection 对齐。
+   *
+   * 只在 drawOverlay 里统一写：元素 DOM 会因属性变更（如设置边框）整体重建，
+   * 若重建时顺手把当时的选中态写进 class，之后取消选中 / 换选只重画 overlay 不重建 DOM，
+   * class 就留在旧元素上，表现为蓝色描边不消失（直到再拖动触发重建）。
+   */
+  private paintSelectionClass(): void {
+    const keys = new Set(this.selection.map((h) => this.doc.keyOf(h.element)));
+    this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el').forEach((node) => {
+      node.classList.toggle('is-selected', keys.has(node.dataset.key ?? ''));
+    });
+  }
+
   /** overlay：多选细框 + 主选中 8+1 手柄（放独立层，不进元素 DOM） */
   private drawOverlay(guides: GuideLine[] = []): void {
+    this.paintSelectionClass();
     if (!this.selection.length) {
       this.overlayEl.innerHTML = guides.map((g) => this.guideHtml(g)).join('');
       return;

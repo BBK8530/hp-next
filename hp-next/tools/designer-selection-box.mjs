@@ -1,0 +1,185 @@
+/**
+ * 选中框回归：元素 DOM 因属性变更整体重建后，is-selected 类与 overlay 框必须同步。
+ *
+ * 回归的 bug：给文本/长文本设边框会重建元素 DOM，重建时把当时的选中态写进 class；
+ * 之后取消选中 / 换选只重画 overlay、不重建 DOM，蓝框就留在旧元素上，直到拖动才消失。
+ */
+import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
+
+const BASE = process.env.BASE || 'http://localhost:5178';
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`);
+};
+
+const browser = await puppeteer.launch({ executablePath: findChrome(), headless: 'new', args: ['--no-sandbox'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 1500, height: 1100 });
+await page.goto(`${BASE}/designer.html`, { waitUntil: 'networkidle0' });
+await page.waitForFunction(() => !!window.__designer, { timeout: 15000 });
+
+await page.evaluate(() => {
+  window.__designer.importTemplate({
+    panels: [{
+      width: 210, height: 297, printElements: [
+        { options: { left: 60, top: 60, width: 200, height: 30, title: '文本甲', text: '文本甲' }, printElementType: { type: 'text' } },
+        { options: { left: 60, top: 140, width: 240, height: 60, title: '长文本乙', text: '长文本乙', borderWidth: 0 }, printElementType: { type: 'longText' } },
+        { options: { left: 60, top: 250, width: 160, height: 40, title: '丙', text: '丙' }, printElementType: { type: 'text' } },
+        { options: { left: 60, top: 330, width: 160, height: 40, title: '丁', text: '丁' }, printElementType: { type: 'text' } },
+      ],
+    }],
+  });
+});
+await new Promise((r) => setTimeout(r, 400));
+
+const centerOf = (label) => page.evaluate((label) => {
+  const el = [...document.querySelectorAll('.hp-designer-el')].find((n) => (n.textContent || '').trim() === label);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, label);
+
+const clickEl = async (label) => {
+  const c = await centerOf(label);
+  if (!c) throw new Error(`找不到元素 ${label}`);
+  await page.mouse.click(c.x, c.y);
+  await new Promise((r) => setTimeout(r, 220));
+};
+
+/** 读选中态：overlay 框、带 is-selected 的键、元素描边 */
+const read = () => page.evaluate(() => {
+  const frames = [...document.querySelectorAll('.hp-designer-sel')].map((n) => ({
+    primary: n.classList.contains('is-primary'),
+    left: parseFloat(n.style.left), top: parseFloat(n.style.top),
+    width: parseFloat(n.style.width), height: parseFloat(n.style.height),
+  }));
+  const marked = [...document.querySelectorAll('.hp-designer-el.is-selected')].map((n) => n.dataset.key);
+  const outlines = [...document.querySelectorAll('.hp-designer-el')].map((n) => {
+    const cs = getComputedStyle(n);
+    return { key: n.dataset.key, outline: `${cs.outlineStyle}/${cs.outlineWidth}/${cs.outlineColor}` };
+  });
+  return {
+    selected: window.__designer.getSelected().length,
+    frames, marked, outlines,
+    keys: [...document.querySelectorAll('.hp-designer-el')].map((n) => n.dataset.key),
+    texts: [...document.querySelectorAll('.hp-designer-el')].map((n) => (n.textContent || '').trim()),
+  };
+});
+
+const clickBlank = async () => {
+  const pt = await page.evaluate(() => {
+    const r = document.querySelector('.hp-designer-page').getBoundingClientRect();
+    return { x: r.left + 14, y: r.top + 14 };
+  });
+  await page.mouse.click(pt.x, pt.y);
+  await new Promise((r) => setTimeout(r, 220));
+};
+
+const keyOfText = async (label) => {
+  const s = await read();
+  const i = s.texts.indexOf(label);
+  return s.keys[i];
+};
+
+// ============ 1) 文本：设边框 -> 取消选中 ============
+const kA = await keyOfText('文本甲');
+await clickEl('文本甲');
+let s = await read();
+check('选中文本：overlay 1 框 + 元素带 is-selected', s.frames.length === 1 && s.marked.includes(kA),
+  `frames=${s.frames.length} marked=${s.marked.join(',')}`);
+check('选中文本：元素描边为 1px 蓝线',
+  s.outlines.find((o) => o.key === kA).outline === 'solid/1px/rgb(31, 111, 235)',
+  s.outlines.find((o) => o.key === kA).outline);
+
+await page.evaluate(() => window.__designer.updateOption('borderWidth', 1));
+await new Promise((r) => setTimeout(r, 300));
+s = await read();
+check('设边框后仍选中：overlay 1 框且 class 未被清',
+  s.frames.length === 1 && s.marked.includes(kA), `frames=${s.frames.length} marked=${s.marked.join(',')}`);
+
+await clickBlank();
+s = await read();
+check('设边框后取消选中：overlay 框清空', s.frames.length === 0, `frames=${s.frames.length}`);
+check('设边框后取消选中：is-selected 全部移除', s.marked.length === 0, `marked=${s.marked.join(',') || '(空)'}`);
+check('设边框后取消选中：元素描边回到 none',
+  s.outlines.find((o) => o.key === kA).outline.startsWith('none'),
+  s.outlines.find((o) => o.key === kA).outline);
+
+// ============ 2) 长文本：同样路径 ============
+const kB = await keyOfText('长文本乙');
+await clickEl('长文本乙');
+await page.evaluate(() => window.__designer.updateOption('borderWidth', 1));
+await new Promise((r) => setTimeout(r, 300));
+await clickBlank();
+s = await read();
+check('长文本设边框后取消选中：无残留描边', s.marked.length === 0 && s.frames.length === 0,
+  `marked=${s.marked.join(',') || '(空)'} frames=${s.frames.length}`);
+
+// ============ 3) 设边框后改选别的元素：框要跟着换 ============
+const kC = await keyOfText('丙');
+await clickEl('文本甲');
+await page.evaluate(() => window.__designer.updateOption('borderColor', '#ff0000'));
+await new Promise((r) => setTimeout(r, 300));
+await clickEl('丙');
+s = await read();
+const frameC = s.frames[0];
+check('设边框后换选：只剩新元素的 is-selected', s.marked.length === 1 && s.marked[0] === kC,
+  `marked=${s.marked.join(',')}`);
+check('设边框后换选：overlay 框落在新元素上（left 60 / top 250）',
+  !!frameC && Math.abs(frameC.left - 60) < 0.6 && Math.abs(frameC.top - 250) < 0.6,
+  frameC ? `left=${frameC.left} top=${frameC.top}` : 'no frame');
+
+// ============ 4) 拖动别的元素：旧元素描边不应复活 ============
+const dCenter = await centerOf('丁');
+await page.mouse.move(dCenter.x, dCenter.y);
+await page.mouse.down();
+await page.mouse.move(dCenter.x + 40, dCenter.y + 30, { steps: 10 });
+await page.mouse.up();
+await new Promise((r) => setTimeout(r, 250));
+s = await read();
+check('拖动后：只有被拖元素带 is-selected', s.marked.length === 1 && s.marked[0] === (await keyOfText('丁')),
+  `marked=${s.marked.join(',')}`);
+
+// ============ 5) 多选与 Ctrl 取消 ============
+await clickEl('文本甲');
+const pC = await centerOf('丙');
+await page.keyboard.down('Control');
+await page.mouse.click(pC.x, pC.y);
+await page.keyboard.up('Control');
+await new Promise((r) => setTimeout(r, 250));
+s = await read();
+check('多选 2 个：2 个框（1 主 + 1 副）且两元素都带 class',
+  s.frames.length === 2 && s.frames.filter((f) => f.primary).length === 1 && s.marked.length === 2,
+  `frames=${s.frames.length} marked=${s.marked.length}`);
+
+await page.keyboard.down('Control');
+await page.mouse.click(pC.x, pC.y);
+await page.keyboard.up('Control');
+await new Promise((r) => setTimeout(r, 250));
+s = await read();
+check('Ctrl 点掉一个：剩 1 框 1 个 class', s.frames.length === 1 && s.marked.length === 1,
+  `frames=${s.frames.length} marked=${s.marked.length}`);
+
+await clickBlank();
+s = await read();
+check('多选后点空白：全部清空', s.frames.length === 0 && s.marked.length === 0,
+  `frames=${s.frames.length} marked=${s.marked.length}`);
+
+// ============ 6) 换页 / 重绘后不残留 ============
+await clickEl('丙');
+await page.evaluate(() => window.__designer.addPanel());
+await new Promise((r) => setTimeout(r, 400));
+s = await read();
+check('新增页切走后：旧页元素类随 selection 清空', s.marked.length === 0 && s.frames.length === 0,
+  `marked=${s.marked.join(',') || '(空)'} frames=${s.frames.length}`);
+
+await browser.close();
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} 通过`);
+if (failed.length) {
+  for (const f of failed) console.log(`  FAIL ${f.name} ${f.detail}`);
+  process.exit(1);
+}
