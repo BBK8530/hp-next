@@ -21,6 +21,7 @@ import {
   SetPaperCommand,
   RotatePaperCommand,
   ReplaceDocumentCommand,
+  ClearPanelCommand,
   MultiSetOptionCommand,
   AddPanelCommand,
   RemovePanelCommand,
@@ -180,7 +181,10 @@ export interface Designer {
 
   // —— O3 导入 / 清空 ——
   importTemplate(json: string | Template): void;
+  /** 清空整份模板（所有页），可用撤销恢复 */
   clear(): void;
+  /** 只清空指定页的元素（默认当前页），其它页不变，可用撤销恢复 */
+  clearPanel(index?: number): void;
 
   // —— O6 复制粘贴 ——
   copy(): void;
@@ -236,7 +240,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <label class="hp-designer-check" title="关闭后拖动/缩放被挡在纸边：元素停在边界上，可沿边滑动"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
       <span class="hp-designer-sep"></span>
       <button data-act="import">导入 JSON</button>
-      <button data-act="clear">清空</button>
+      <button data-act="clear-panel" title="只清空当前页的元素，其它页保留；可撤销">清空本页</button>
+      <button data-act="clear" title="清空所有页的元素；可撤销">清空全部</button>
       <span class="hp-designer-zoom">
         <button data-act="zoom-out" title="缩小">−</button>
         <span class="hp-designer-zoom-val">${Math.round(zoom * 100)}%</span>
@@ -528,12 +533,21 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     },
     clear: () => {
       const panel = doc.panelAt(0);
-      stack.execute(new ReplaceDocumentCommand(doc, [{
+      const cmd = new ReplaceDocumentCommand(doc, [{
         width: panel?.width ?? 210,
         height: panel?.height ?? 297,
         printElements: [],
-      }]));
+      }]);
+      // 多页清空会跳到第 0 页，撤销时回到用户原来编辑的页
+      cmd.rememberPanel(canvas.currentPanelIndex, (i) => canvas.setPanel(i));
+      stack.execute(cmd);
       canvas.setPanel(0);
+    },
+    clearPanel: (index) => {
+      const at = index ?? canvas.currentPanelIndex;
+      const panel = doc.panelAt(at);
+      if (!panel) return;
+      stack.execute(new ClearPanelCommand(panel));
     },
     // O6 复制粘贴
     copy: () => canvas.copy(),
@@ -633,8 +647,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     const raw = window.prompt('粘贴模板 JSON：');
     if (raw) designer.importTemplate(raw);
   });
+  root.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
+    if (window.confirm('清空当前页的全部元素？其它页保留，可用撤销恢复。')) designer.clearPanel();
+  });
   root.querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener('click', () => {
-    if (window.confirm('清空画布？可用撤销恢复。')) designer.clear();
+    if (window.confirm('清空所有页的元素？可用撤销恢复。')) designer.clear();
   });
 
   // 键盘：Delete/Ctrl+Z/Y、方向键微调、Ctrl+A/C/V

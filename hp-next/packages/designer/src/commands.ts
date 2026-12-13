@@ -438,15 +438,48 @@ export class CopyElementsCommand implements Command {
   }
 }
 
+/**
+ * 清空指定页的全部元素，撤销恢复。元素对象引用原样保存，撤销后 key 不变。
+ * 与「清空整份模板」不同，本命令只动一页的 printElements，其它页与纸张设置不变。
+ */
+export class ClearPanelCommand implements Command {
+  readonly label = '清空本页';
+  private from: PrintElement[];
+  constructor(private panel: Panel) {
+    this.from = (panel.printElements ?? []).slice();
+  }
+
+  do(): void {
+    this.panel.printElements = [];
+  }
+
+  undo(): void {
+    this.panel.printElements = this.from.slice();
+  }
+}
+
 /** 整份模板替换：导入 JSON / 清空画布。保存元素对象引用，撤销后 key 不变 */
 export class ReplaceDocumentCommand implements Command {
   readonly label = '替换模板';
   private fromPanels: Panel[];
   private toPanels: Panel[];
+  /**
+   * 撤销后要恢复的页码。只有「清空整份模板」会设置：多页清空成 1 页后原编辑页索引
+   * 会越界，撤销后要回到原来那页，否则停在第 0 页像是画布没恢复。导入模板不设置
+   * （固定跳第 0 页）。
+   */
+  private fromPanelIndex?: number;
+  private restorePanel?: (index: number) => void;
   constructor(private doc: DesignerDocument, toPanels: Panel[]) {
     // 保存引用数组（不是深拷贝），撤销后元素对象与 key 都保持稳定
     this.fromPanels = doc.template.panels.slice();
     this.toPanels = toPanels;
+  }
+
+  /** 记录替换前的编辑页，并给出撤销时恢复页码的回调 */
+  rememberPanel(index: number, restore: (index: number) => void): void {
+    this.fromPanelIndex = index;
+    this.restorePanel = restore;
   }
 
   do(): void {
@@ -457,6 +490,9 @@ export class ReplaceDocumentCommand implements Command {
   undo(): void {
     const arr = this.doc.template.panels;
     arr.splice(0, arr.length, ...this.fromPanels);
+    if (this.restorePanel && this.fromPanelIndex !== undefined) {
+      this.restorePanel(Math.min(this.fromPanelIndex, this.fromPanels.length - 1));
+    }
   }
 }
 

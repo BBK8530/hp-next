@@ -491,6 +491,14 @@ export class DesignerCanvas {
 
   /** 全量重绘（文档 emit 后由外层调用） */
   render(): void {
+    // 文档面板数变化时当前索引可能越界：清空整份模板（多页 -> 1 页）、删除页、
+    // 导入更少页的模板都会触发。此时绝不能走下面的 pageEl.innerHTML='' ——
+    // 它会把 layerEl / overlayEl 这两个长期持有的引用从 DOM 树里摘掉，
+    // 之后哪怕撤销恢复了数据，往 layerEl 写的内容也回不到页面上（画布空白）。
+    // 正确做法是把索引钳到有效页，保证任何时刻都渲染一个真实存在的面板。
+    if (this.doc.panels.length > 0 && this.panelIndex >= this.doc.panels.length) {
+      this.panelIndex = this.doc.panels.length - 1;
+    }
     this.renderPages();
     // 先剔除已不在文档里的选中项：撤销新增 / 删除元素后 handle 会变成悬空引用
     this.pruneSelection();
@@ -498,7 +506,11 @@ export class DesignerCanvas {
     // 刻度按当前纸张尺寸生成：换模板 / 旋转 / 切页后必须重建，否则刻度停在旧纸尺寸上
     this.renderRulers();
     if (!panel) {
-      this.pageEl.innerHTML = '';
+      // 面板数组为空（合规模板至少一页，这里是防御）：只清图层内容，不动 DOM 骨架，
+      // 避免把 layerEl/overlayEl 从树上摘掉后无法恢复。
+      this.layerEl.innerHTML = '';
+      this.overlayEl.innerHTML = '';
+      this.onSelectionChange?.(null);
       return;
     }
     const w = mmToPt(panel.width ?? 210);
