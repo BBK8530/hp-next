@@ -93,11 +93,29 @@ check('选中文本：元素描边为 1px 蓝线',
   s.outlines.find((o) => o.key === kA).outline === 'solid/1px/rgb(31, 111, 235)',
   s.outlines.find((o) => o.key === kA).outline);
 
+// 标一个探针属性：DOM 被重建后探针会丢，用来证明「设边框确实重建了元素节点」
+await page.evaluate((k) => {
+  document.querySelector(`.hp-designer-el[data-key="${k}"]`)?.setAttribute('data-probe', '1');
+}, kA);
+await page.evaluate(() => window.__designer.updateOption('borderLeft', 'solid'));
 await page.evaluate(() => window.__designer.updateOption('borderWidth', 1));
 await new Promise((r) => setTimeout(r, 300));
+const rebuilt = await page.evaluate((k) =>
+  !document.querySelector(`.hp-designer-el[data-key="${k}"]`)?.hasAttribute('data-probe'), kA);
+check('设边框确实重建了元素 DOM（探针丢失）', rebuilt === true, `rebuilt=${rebuilt}`);
 s = await read();
 check('设边框后仍选中：overlay 1 框且 class 未被清',
   s.frames.length === 1 && s.marked.includes(kA), `frames=${s.frames.length} marked=${s.marked.join(',')}`);
+const borderLeft = await page.evaluate((k) => {
+  // 边框写在外壳元素上（core 的 boxStyleOf 拼进 .hp-designer-el 的 inline style）
+  const el = document.querySelector(`.hp-designer-el[data-key="${k}"]`);
+  const cs = getComputedStyle(el);
+  return { w: parseFloat(cs.borderLeftWidth), style: cs.borderLeftStyle };
+}, kA);
+// 1pt 计算值 1.33px，但 Chrome 对 border 宽度按像素取整，通常是 1px；只要求非 0
+check('边框真的画出来了（左边框 solid 且宽度非 0）',
+  borderLeft.style === 'solid' && borderLeft.w > 0.9 && borderLeft.w < 1.6,
+  `${borderLeft.w}px ${borderLeft.style}`);
 
 await clickBlank();
 s = await read();
