@@ -463,8 +463,7 @@ describe('内置元素的设计器元数据契约', () => {
       for (const key of ['coordinate', 'widthHeight']) {
         expect(keys.filter((k) => k === key).length, `${type}.${key} 重复声明`).toBe(1);
       }
-      // 旋转在参照里是样式 Tab 的 transform（「旋转角度」），text 按此只保留 transform；
-      // 这里约束的是同一个属性不要声明两次。
+      // 旋转现在统一为样式 Tab 的 rotate；这里约束的是同一个属性不要声明两次。
       for (const key of ['rotate', 'draggable']) {
         expect(keys.filter((k) => k === key).length, `${type}.${key} 重复声明`).toBeLessThanOrEqual(1);
       }
@@ -528,7 +527,7 @@ describe('内置元素的设计器元数据契约', () => {
     expect(labelOf('seal', 'color'), '印章印泥颜色文案').toEqual(['印泥颜色']);
   });
 
-  it('高级 Tab 里若有旋转/允许拖动，必须排在末尾', () => {
+  it('高级 Tab 里若有允许拖动，必须排在末尾', () => {
     for (const type of TYPES) {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
         children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
@@ -538,8 +537,8 @@ describe('内置元素的设计器元数据契约', () => {
       if (!titles.includes('高级')) continue;
       const advanced = tabs.children.find((t) => t.title === '高级')!.children;
       const keys = advanced.map((n) => n.key);
-      // text 的旋转是样式 Tab 的 transform，高级 Tab 没有这两项，故只在存在时校验位置
-      for (const key of ['rotate', 'draggable']) {
+      // 旋转已移到样式 Tab，高级 Tab 只剩允许拖动等项。
+      for (const key of ['draggable']) {
         const at = keys.indexOf(key);
         if (at === -1) continue;
         expect(at, `${type} 高级 Tab 的 ${key} 应排在末尾`).toBeGreaterThanOrEqual(keys.length - 2);

@@ -54,7 +54,6 @@ export const sealElement = defineElement({
           children: [
             { kind: 'field', key: 'color', label: '印泥颜色', control: { type: 'color' } },
             { kind: 'field', key: 'opacity', label: '不透明度', control: { type: 'number', min: 0, max: 1, step: 0.01 } },
-            { kind: 'field', key: 'rotation', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
       ],

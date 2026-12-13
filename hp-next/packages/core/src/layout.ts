@@ -713,20 +713,21 @@ function numOr(v: unknown, fallback: number): number {
 }
 
 /**
- * 旋转角度：rotate 是画布与面板写入的字段，transform 是参照模板里的旧字段。
+ * 旋转角度：rotate 是画布与面板写入的唯一字段，transform 是参照模板里的旧字段。
  *
- * 线元素（hline / vline）只认 rotate：这两个元素的画布外壳与打印框都按 rotate 画，
- * 面板也不再提供 transform 控件，旧模板里残留的 transform 若仍参与绘制，
- * 会出现「画布看是平的、打印出来是斜的」。
+ * 面板只暴露一个旋转入口（样式 Tab 的 rotate），渲染侧统一以 rotate 为准；
+ * transform 仅作旧模板兜底 —— 没有 rotate 时才用它，避免旧数据丢失旋转。
  *
  * 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
  * 旧模板残留的 rotate / transform 一律忽略，画布侧同样忽略，保证两端一致（都不转）。
  */
 function rotateOf(o: Record<string, unknown>, type = ''): number {
   if (type === 'table') return 0;
+  // 线元素只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
+  // 会出现「画布是平的、打印是斜的」。其余元素 rotate 优先、transform 兜底。
   if (type === 'hline' || type === 'vline') return numOr(o.rotate, 0);
-  const t = numOr(o.transform, 0);
-  return t !== 0 ? t : numOr(o.rotate, 0);
+  const r = numOr(o.rotate, 0);
+  return r !== 0 ? r : numOr(o.transform, 0);
 }
 
 const UNITLESS = new Set([

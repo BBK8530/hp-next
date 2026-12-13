@@ -576,7 +576,7 @@ export class PropertyPanel {
   private customNodeOf(node: Extract<SchemaNode, { kind: 'custom' }>, handle: ElementHandle): HTMLElement {
     const kind = (node.component as { kind?: string } | undefined)?.kind ?? '';
     if (kind === 'coordinate') return this.xyControl(node, handle, ['left', 'top'], ['X位置(左)', 'Y位置(上)'], 'coordinateSync');
-    if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高'], 'widthHeightSync');
+    if (kind === 'widthHeight') return this.xyControl(node, handle, ['width', 'height'], ['宽', '高'], 'widthHeightSync', 0);
     if (kind === 'transform') return this.transformControl(node, handle);
     if (kind === 'dataType') return this.dataTypeControl(node, handle);
     if (kind === 'optionsGroup') {
@@ -610,6 +610,7 @@ export class PropertyPanel {
     keys: [string, string],
     labels: [string, string],
     syncKey: string,
+    min?: number,
   ): HTMLElement {
     const row = document.createElement('div');
     this.decorateRow(row, node);
@@ -647,8 +648,11 @@ export class PropertyPanel {
       input.dataset.propKey = key;
       // 画布拖动/resize 时两个输入框都要跟着更新（updateLiveValues 按 data-prop-key 命中）
       input.addEventListener('change', () => {
-        const n = Number(input.value);
-        if (input.value === '' || !Number.isFinite(n)) return;
+        const raw = Number(input.value);
+        if (input.value === '' || !Number.isFinite(raw)) return;
+        // 宽/高不允许负值（min=0）；位置坐标不设 min，仍可为负。
+        const n = min === undefined ? raw : Math.max(min, raw);
+        if (String(n) !== input.value) input.value = String(n);
         this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, key, bag[key], n, 'options'));
         bag[key] = n;
         if (synced) {

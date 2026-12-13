@@ -20,9 +20,6 @@ const coordinate: SchemaNode = {
 const widthHeight: SchemaNode = {
   kind: 'custom', key: 'widthHeight', label: '宽高大小', component: { kind: 'widthHeight' },
 };
-const transform: SchemaNode = {
-  kind: 'custom', key: 'transform', label: '旋转角度', component: { kind: 'transform' },
-};
 const optionsGroup: SchemaNode = {
   kind: 'custom', key: 'optionsGroup', label: '边框设置', component: { kind: 'optionsGroup' },
 };
@@ -32,7 +29,10 @@ const dataType: SchemaNode = {
   kind: 'custom', key: 'dataType', label: '数据类型', component: { kind: 'dataType' },
 };
 
-/** 旋转 / 允许拖动：所有元素都放在「高级」Tab 末尾（元素自己已声明时不重复注入） */
+/**
+ * 旋转放「样式」Tab；允许拖动放「高级」Tab 末尾（元素自己已声明时不重复注入）。
+ * 旧模板里的 transform / rotation 只由渲染侧兜底读取，不再进入面板。
+ */
 const rotate: SchemaNode = {
   kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 },
 };
@@ -90,43 +90,42 @@ interface Compat {
 
 const COMMON: Compat = {
   basic: [coordinate, widthHeight],
-  style: [transform],
-  advanced: [rotate, draggable],
+  // 旋转入口只在「样式」Tab 出现一次（rotate）；旧模板里的 transform 仍由
+  // 渲染侧兜底读取，但不再给面板重复一个「旋转角度」控件。
+  style: [rotate],
+  advanced: [draggable],
 };
 
 /**
- * 横线/竖线：样式 Tab 不再注入 transform（「旋转角度」）。
- *
- * 画布画元素的外壳 transform 只读 options.rotate，读不到 transform；而打印侧
- * rotateOf 又优先 transform。两个字段同时存在时，面板改「旋转角度」画布没反应、
- * 打印却真的转了，两处结果对不上。这对元素旋转统一走高级 Tab 的 rotate。
+ * 横线/竖线与其它元素一样：旋转走「样式」Tab 的 rotate。
+ * 旧 transform 不再进面板，避免画布只读 rotate、打印读 transform 造成两处不一致。
  */
-const LINE_COMPAT: Compat = { ...COMMON, style: [] };
+const LINE_COMPAT: Compat = COMMON;
 
 /**
  * 表格：不提供旋转。
  *
  * 表格是分页排版的内容块，外壳旋转后会让表头/续页/分页位置与打印框错位，
- * 参照实现也没有这个能力。样式页的 transform 与高级页的 rotate 都不注入；
+ * 参照实现也没有这个能力。样式页与高级页的旋转控件都不注入；
  * 画布与打印侧还会主动忽略旧模板里残留的这两个字段（见 canvas/rotateOf）。
  */
 const TABLE_COMPAT: Compat = { ...COMMON, style: [], advanced: [axis, draggable] };
 
 const BY_TYPE: Record<string, Compat> = {
-  // text 的四个 Tab 已在 text.ts 里逐项声明（含旋转角度、边框分组），这里不再补
-  text: { basic: [coordinate, widthHeight], style: [transform, dataType], advanced: [], border: [optionsGroup] },
-  longText: { ...COMMON, advanced: [axis, rotate, draggable], border: [optionsGroup, ...wrapperFields] },
+  // text 的四个 Tab 已在 text.ts 里逐项声明（含边框分组）；旋转入口放到样式 Tab。
+  text: { basic: [coordinate, widthHeight], style: [dataType, rotate], border: [optionsGroup] },
+  longText: { ...COMMON, advanced: [axis, draggable], border: [optionsGroup, ...wrapperFields] },
   table: TABLE_COMPAT,
   image: COMMON,
-  barcode: { ...COMMON, style: [transform, textVerticalAlign] },
-  qrcode: { ...COMMON, style: [transform, textVerticalAlign] },
+  barcode: { ...COMMON, style: [rotate, textVerticalAlign] },
+  qrcode: { ...COMMON, style: [rotate, textVerticalAlign] },
   hline: LINE_COMPAT,
   vline: LINE_COMPAT,
   rect: COMMON,
   oval: COMMON,
   html: COMMON,
   // seal 没有「高级」Tab，由下面按需新建，保证面板结构与其它元素一致
-  seal: { basic: [coordinate, widthHeight], advanced: [rotate, draggable] },
+  seal: { basic: [coordinate, widthHeight], style: [rotate], advanced: [draggable] },
 };
 
 const keyOf = (n: SchemaNode): string => (n.kind === 'field' || n.kind === 'custom' ? n.key : '');

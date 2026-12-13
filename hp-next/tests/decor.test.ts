@@ -204,6 +204,20 @@ describe('元素旋转', () => {
     expect(vline.rotate).toBeUndefined();
   });
 
+  it('普通元素 rotate 优先、transform 兜底（面板唯一入口 rotate）', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 40, top: 100, width: 120, height: 40, rotate: 30, transform: 15 }, printElementType: { type: 'rect' } },
+        { options: { left: 200, top: 100, width: 120, height: 40, transform: 25 }, printElementType: { type: 'rect' } },
+      ]),
+      {},
+    );
+    const rects = res.pages[0]!.elements.filter((e) => e.type === 'rect');
+    // 同时存在时面板写入的 rotate 胜出；只有旧 transform 时仍兜底，旧数据不丢旋转。
+    expect(rects[0]!.rotate).toBe(30);
+    expect(rects[1]!.rotate).toBe(25);
+  });
+
   it('表格不旋转：残留的 transform / rotate 都不参与绘制', async () => {
     const tableOpts = {
       left: 40, top: 100, width: 240, height: 60,

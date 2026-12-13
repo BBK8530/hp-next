@@ -170,7 +170,6 @@ export const textElement = defineElement({
               kind: 'field', key: 'lineHeight', label: '字体行高',
               control: { type: 'select', options: lineHeightOptions },
             },
-            { kind: 'custom', key: 'transform', label: '旋转角度', component: { kind: 'transform' } },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
         },

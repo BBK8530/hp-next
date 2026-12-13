@@ -106,7 +106,7 @@ try {
     }
 
     // 属性面板：除通用几何控件（位置坐标/宽高大小）外，应有元素自己的 schema 字段。
-    // 几何按复合控件呈现（一行一个），旋转/允许拖动在「高级」Tab，故按标签排除。
+    // 几何按复合控件呈现（一行一个），旋转在「样式」Tab、允许拖动在「高级」Tab，故按标签排除。
     const customFields = await page.$$eval('.hp-designer-props', (roots) => {
       const root = roots[0];
       const GEOM = ['位置坐标', '宽高大小', '旋转', '允许拖动', 'X', 'Y', '宽', '高'];

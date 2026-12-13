@@ -109,7 +109,7 @@ export const longTextElement = defineElement({
           children: [
             { kind: 'field', key: 'title', label: '标题', control: { type: 'textarea', placeholder: '未绑定字段时，这里就是显示的文字；绑定字段后作为前缀' } },
             { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
-            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {

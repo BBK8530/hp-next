@@ -3,8 +3,8 @@
  *
  * 背景：这对元素的「样式」Tab 曾同时有「旋转角度」(transform) 与「高级」Tab 的
  * 「旋转」(rotate)。画布外壳只读 rotate，transform 改了画布没反应，两处入口打架。
- * 现在只留 rotate，本脚本守三件事：
- *   1) 面板里只剩一个旋转控件，且落在高级 Tab、绑 rotate；
+ * 现在只留样式 Tab 的 rotate，本脚本守三件事：
+ *   1) 面板里只剩一个旋转控件，且落在样式 Tab、绑 rotate；
  *   2) 改它（面板输入 / API）画布真的转；
  *   3) 程序化写入 transform 也不会让画布转（旧模板残留不制造假象）。
  *
@@ -76,12 +76,19 @@ for (const type of ['hline', 'vline']) {
   const ctrls = await rotateControls();
   check(`${type}：面板只剩一个旋转控件`,
     ctrls.length === 1, JSON.stringify(ctrls));
-  check(`${type}：这个控件在高级 Tab、绑 rotate`,
-    ctrls.length === 1 && ctrls[0].tab === '高级' && ctrls[0].key === 'rotate',
+  check(`${type}：这个控件在样式 Tab、绑 rotate`,
+    ctrls.length === 1 && ctrls[0].tab === '样式' && ctrls[0].key === 'rotate',
     JSON.stringify(ctrls[0] ?? null));
   check(`${type}：样式 Tab 不再有「旋转角度」(transform)`,
     !ctrls.some((c) => c.key === 'transform' || c.label.includes('旋转角度')),
     JSON.stringify(ctrls.map((c) => c.label)));
+
+  // rotateControls() 会依次点完所有 Tab，最后停在「高级」；先切回「样式」再输入
+  await page.evaluate(() => {
+    const tab = [...document.querySelectorAll('.hp-designer-tab')].find((n) => n.textContent.trim() === '样式');
+    tab?.click();
+  });
+  await new Promise((r) => setTimeout(r, 120));
 
   // 面板里输入 30 度
   await page.evaluate(() => {

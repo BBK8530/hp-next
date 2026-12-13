@@ -15,13 +15,14 @@ const htmlOf = async (element: ReturnType<typeof el>, data: Record<string, unkno
 
 describe('参照侧属性在本工程的落点', () => {
   it('每个内置元素的 schema 都声明了参照侧属性 key', () => {
+    // 旋转入口统一为样式 Tab 的 rotate；旧的 transform / rotation 不再进面板 schema（见下方反向断言）。
     const expected: Record<string, string[]> = {
-      text: ['coordinate', 'widthHeight', 'dataType', 'transform', 'textContentVerticalAlign', 'borderLeft', 'optionsGroup'],
-      longText: ['coordinate', 'widthHeight', 'axis', 'transform', 'contentPaddingLeft', 'backgroundColor', 'optionsGroup'],
+      text: ['coordinate', 'widthHeight', 'dataType', 'rotate', 'textContentVerticalAlign', 'borderLeft', 'optionsGroup'],
+      longText: ['coordinate', 'widthHeight', 'axis', 'rotate', 'contentPaddingLeft', 'backgroundColor', 'optionsGroup'],
       table: ['coordinate', 'widthHeight', 'axis'],
-      barcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'transform'],
-      qrcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'transform'],
-      image: ['coordinate', 'widthHeight', 'transform'],
+      barcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'rotate'],
+      qrcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'rotate'],
+      image: ['coordinate', 'widthHeight', 'rotate'],
     };
     for (const [type, keys] of Object.entries(expected)) {
       const def = defaultRegistry.get(type);
@@ -52,18 +53,50 @@ describe('参照侧属性在本工程的落点', () => {
     return keys;
   };
 
-  it('横线/竖线不注入 transform，旋转只留高级 Tab 的 rotate', () => {
+  const keysInTabOf = (type: string, title: string): string[] => {
+    const keys: string[] = [];
+    const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as
+      | { children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }> }
+      | undefined;
+    const tab = tabs?.children.find((t) => t.title === title);
+    if (!tab) return keys;
+    const walk = (nodes: import('@hp/core').SchemaNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === 'field' || n.kind === 'custom') keys.push(n.key);
+        else if (n.kind === 'group') walk(n.children);
+        else for (const t of n.children) walk(t.children);
+      }
+    };
+    walk(tab.children);
+    return keys;
+  };
+
+  it('横线/竖线不注入 transform，旋转只留样式 Tab 的 rotate', () => {
     for (const type of ['hline', 'vline']) {
       const keys = schemaKeysOf(type);
-      expect(keys, `${type} 不应再有 transform（样式 Tab 的旋转角度）`).not.toContain('transform');
+      expect(keys, `${type} 不应再有 transform（旧的旋转角度）`).not.toContain('transform');
       expect(keys.filter((k) => k === 'rotate').length, `${type}.rotate 应恰好声明一次`).toBe(1);
+      expect(keysInTabOf(type, '样式'), `${type}.rotate 应位于样式 Tab`).toContain('rotate');
+      expect(keysInTabOf(type, '高级'), `${type} 高级 Tab 不应再有 rotate`).not.toContain('rotate');
+    }
+  });
+
+  it('旋转入口唯一：所有可旋转元素只在样式 Tab 声明 rotate，不再有 transform / rotation', () => {
+    // seal 早前在样式 Tab 用 rotation，其余多数元素用 transform；现统一为样式 Tab 的 rotate。
+    for (const type of ['text', 'longText', 'barcode', 'qrcode', 'image', 'rect', 'oval', 'html', 'seal', 'hline', 'vline']) {
+      const keys = schemaKeysOf(type);
+      expect(keys, `${type} 不应再有 transform（旧的旋转角度）`).not.toContain('transform');
+      expect(keys, `${type} 不应再有 rotation（印章旧的旋转）`).not.toContain('rotation');
+      expect(keys.filter((k) => k === 'rotate').length, `${type}.rotate 应恰好声明一次`).toBe(1);
+      expect(keysInTabOf(type, '样式'), `${type}.rotate 应位于样式 Tab`).toContain('rotate');
+      expect(keysInTabOf(type, '高级'), `${type} 高级 Tab 不应再有 rotate`).not.toContain('rotate');
     }
   });
 
   it('表格不提供旋转：面板没有 transform / rotate 控件', () => {
     const keys = schemaKeysOf('table');
-    expect(keys, '表格不应再注入 transform（样式 Tab 的旋转角度）').not.toContain('transform');
-    expect(keys, '表格不应再注入 rotate（高级 Tab 的旋转）').not.toContain('rotate');
+    expect(keys, '表格不应再注入 transform（旧的旋转角度）').not.toContain('transform');
+    expect(keys, '表格不应再注入 rotate（样式/高级 Tab 的旋转）').not.toContain('rotate');
   });
 
   it('dataType=datetime 按 format 输出日期', async () => {

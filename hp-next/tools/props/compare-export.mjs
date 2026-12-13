@@ -105,7 +105,7 @@ function labelAligned(ours, key) {
  */
 const DIFF_CLASS = {
   geometry: { label: '几何字段换 key', desc: '参照用 coordinate / widthHeight 面板控件；本工程用基础字段 left / top / width / height，非 schema 属性。' },
-  rotate: { label: '旋转换 key', desc: '参照键 transform；本工程渲染用 rotate。横线/竖线只保留高级 Tab 的 rotate，不再提供 transform 控件。' },
+  rotate: { label: '旋转换 key', desc: '参照键 transform；本工程渲染用 rotate。旋转统一放在样式 Tab 的 rotate，不再提供 transform 控件。' },
   wrapper: { label: '通用外壳已读', desc: '边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。' },
   group: { label: '分组容器', desc: 'optionsGroup 是参照的属性分组容器，不是实际渲染属性。' },
   design: { label: '设计态属性', desc: 'axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。' },

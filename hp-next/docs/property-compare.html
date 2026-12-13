@@ -71,19 +71,19 @@
     <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。参照列后的「一致 / 不一致」表示本工程面板标签是否与参照面板文案相同（参照用动态标签时，命中任一候选即算一致）。勾选状态自动保存在本机浏览器。</p>
   </header>
   <div class="meta">
-    <div>对照属性<b>304</b></div>
-    <div>两边都有<b>266</b></div>
-    <div>仅本工程<b>36</b></div>
-    <div>仅参照<b>2</b></div>
+    <div>对照属性<b>303</b></div>
+    <div>两边都有<b>259</b></div>
+    <div>仅本工程<b>35</b></div>
+    <div>仅参照<b>9</b></div>
     <div>中文名不一致<b>0</b></div>
     <div>本工程元素<b>13</b></div>
   </div>
-  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 36 项」是本工程扩展属性。</div>
+  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 35 项」是本工程扩展属性。</div>
   <section class="legend">
-    <h3>参照属性落点说明（仅参照 2 项）</h3>
+    <h3>参照属性落点说明（仅参照 9 项）</h3>
     <table>
       <thead><tr><th class="cnt">数量</th><th class="kind">分类</th><th>说明</th></tr></thead>
-      <tbody><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-geometry">几何字段换 key</span></td><td>参照用 coordinate / widthHeight 面板控件；本工程用基础字段 left / top / width / height，非 schema 属性。</td></tr><tr><td class="cnt">2</td><td class="kind"><span class="diff-cls d-rotate">旋转换 key</span></td><td>参照键 transform；本工程渲染用 rotate。横线/竖线只保留高级 Tab 的 rotate，不再提供 transform 控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-wrapper">通用外壳已读</span></td><td>边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-group">分组容器</span></td><td>optionsGroup 是参照的属性分组容器，不是实际渲染属性。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-design">设计态属性</span></td><td>axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-real">真实缺口</span></td><td>本工程渲染层与面板均未实现，需评估是否补齐。</td></tr>
+      <tbody><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-geometry">几何字段换 key</span></td><td>参照用 coordinate / widthHeight 面板控件；本工程用基础字段 left / top / width / height，非 schema 属性。</td></tr><tr><td class="cnt">9</td><td class="kind"><span class="diff-cls d-rotate">旋转换 key</span></td><td>参照键 transform；本工程渲染用 rotate。旋转统一放在样式 Tab 的 rotate，不再提供 transform 控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-wrapper">通用外壳已读</span></td><td>边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-group">分组容器</span></td><td>optionsGroup 是参照的属性分组容器，不是实际渲染属性。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-design">设计态属性</span></td><td>axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-real">真实缺口</span></td><td>本工程渲染层与面板均未实现，需评估是否补齐。</td></tr>
       </tbody>
     </table>
   </section>
@@ -100,7 +100,7 @@
   <main id="main"><section class="grp" id="g-text">
     <div class="grp-head">
       <h2>文本 <code>text</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 44</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 43</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -219,18 +219,18 @@
     <td class="c-ref">字体行高 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::lineHeight::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::transform::both"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="zindex 元素层级 元素层级 ">
     <td class="c-key"><code>zIndex</code></td>
     <td class="c-ours">元素层级</td>
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::zIndex::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="optionsgroup 边框设置 边框设置 ">
     <td class="c-key"><code>optionsGroup</code></td>
     <td class="c-ours">边框设置</td>
@@ -381,12 +381,18 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::barColor::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="text::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-longText">
     <div class="grp-head">
       <h2>长文本 <code>longText</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 37</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 36</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -499,12 +505,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="optionsgroup 边框设置 边框设置 ">
     <td class="c-key"><code>optionsGroup</code></td>
     <td class="c-ours">边框设置</td>
@@ -613,18 +619,18 @@
     <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="longText::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-table">
@@ -1046,7 +1052,7 @@
   </section><section class="grp" id="g-image">
     <div class="grp-head">
       <h2>图片 <code>image</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 15</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 14</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1111,12 +1117,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1141,24 +1147,24 @@
     <td class="c-ref">样式函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::styler::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="image::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-barcode">
     <div class="grp-head">
       <h2>条形码 <code>barcode</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 28</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 27</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1289,12 +1295,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
     <td class="c-key"><code>textContentVerticalAlign</code></td>
     <td class="c-ours">上下对齐</td>
@@ -1337,24 +1343,24 @@
     <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="barcode::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-qrcode">
     <div class="grp-head">
       <h2>二维码 <code>qrcode</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 27</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 26</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1473,12 +1479,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="textcontentverticalalign 上下对齐 上下对齐 ">
     <td class="c-key"><code>textContentVerticalAlign</code></td>
     <td class="c-ours">上下对齐</td>
@@ -1521,18 +1527,18 @@
     <td class="c-ref">隐藏规则 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::unShowInPage::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="qrcode::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-hline">
@@ -1591,6 +1597,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::zIndex::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1603,12 +1615,6 @@
     <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
@@ -1679,6 +1685,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::zIndex::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1691,12 +1703,6 @@
     <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
@@ -1714,7 +1720,7 @@
   </section><section class="grp" id="g-rect">
     <div class="grp-head">
       <h2>矩形 <code>rect</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1773,12 +1779,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1791,24 +1797,24 @@
     <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="rect::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-oval">
     <div class="grp-head">
       <h2>椭圆 <code>oval</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 12</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1867,12 +1873,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::transform::both"><span>已核对</span></label></td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
+    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1885,24 +1891,24 @@
     <td class="c-ref">拖动方向 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::axis::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="oval::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-html">
     <div class="grp-head">
       <h2>HTML <code>html</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 9</span> <span class="pill ours-only">仅本工程 3</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 9</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     
     <table>
@@ -1943,12 +1949,12 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="transform 旋转角度  ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
+  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
+    <td class="c-key"><code>rotate</code></td>
+    <td class="c-ours">旋转</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::transform::ours-only"><span>已核对</span></label></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1967,12 +1973,6 @@
     <td class="c-ref">格式化函数 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::formatter::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="html::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>
     <td class="c-ours">允许拖动</td>
@@ -1984,7 +1984,7 @@
   </section><section class="grp" id="g-seal">
     <div class="grp-head">
       <h2>电子印章 <code>seal</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 10</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 9</span> <span class="pill ref-only">仅参照 0</span></div>
     </div>
     <p class="note">本工程扩展元素，参照实现无独立类型</p>
     <table>
@@ -2031,17 +2031,11 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::opacity::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotation 旋转  ">
-    <td class="c-key"><code>rotation</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::rotation::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
     <td class="c-key"><code>rotate</code></td>
     <td class="c-ours">旋转</td>
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
+    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::rotate::ours-only"><span>已核对</span></label></td>
   </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
     <td class="c-key"><code>draggable</code></td>

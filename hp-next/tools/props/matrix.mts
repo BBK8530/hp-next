@@ -911,7 +911,7 @@ async function main() {
         geomSkipped++;
         rows.push({
           type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'skip',
-          why: '线元素旋转统一走 rotate（高级 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
+          why: '线元素旋转统一走 rotate（样式 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
         });
         continue;
       }
