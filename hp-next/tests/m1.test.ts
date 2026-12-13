@@ -157,6 +157,89 @@ describe('长文本跨页', () => {
   });
 });
 
+describe('正文元素按视觉位置排序处理', () => {
+  it('数组末尾后加、视觉位置在中间的文本：按 top 排序后再参与分页', async () => {
+    const col = (title: string, field: string, width: number) => ({ title, field, width, checked: true });
+    // 数组顺序：0 入库标题 1 入库表 2 出库标题 3 出库表 4 文本(top197,pageBreak)
+    // 文本后加排末尾，但视觉上在入库表(top56)与出库标题(top300)之间。
+    const t = panel([
+      { options: { left: 20, top: 24, width: 555, height: 24, title: '入库明细' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 56, width: 555, height: 97, field: 'inbound',
+        columns: [[col('序号', 'seq', 45), col('名称', 'name', 160)]] }, printElementType: { type: 'table' } },
+      { options: { left: 20, top: 300, width: 555, height: 24, title: '出库明细' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 332, width: 555, height: 93, field: 'outbound',
+        columns: [[col('序号', 'seq', 45), col('名称', 'name', 160)]] }, printElementType: { type: 'table' } },
+      { options: { left: 183.5, top: 197, width: 160, height: 20, title: '文本', pageBreak: true }, printElementType: { type: 'text' } },
+    ]);
+    const res = await layoutTemplate(t, { inbound: [], outbound: [] } as any);
+    // 文本应在第 2 页正文顶部，出库标题/表格被它带到同一后续页；
+    // 而不是文本甩到末页、出库内容留在第 1 页（按数组顺序排版的错误）。
+    const pageOf = (key: string) => res.pages.findIndex((p) => p.elements.some((e) => e.key === key));
+    expect(pageOf('0:4')).toBe(1); // 文本在第 2 页
+    expect(pageOf('0:2')).toBe(1); // 出库标题也在第 2 页（跟在分页之后）
+    expect(pageOf('0:3')).toBe(1); // 出库表同样在第 2 页
+    expect(pageOf('0:1')).toBe(0); // 入库表留在第 1 页
+    const text = res.pages[1]!.elements.find((e) => e.key === '0:4')!;
+    expect(text.y).toBeCloseTo(0, 0);
+  });
+});
+
+describe('强制分页', () => {
+  it('前序元素实际高度小于声明高度、当前元素被推到正文区上方时仍要分页', async () => {
+    const t = panel([
+      {
+        options: {
+          left: 30, top: 80, width: 500, height: 700,
+          columns: [[{ title: '列', field: 'v', width: 100 }]],
+        },
+        printElementType: { type: 'table' },
+      },
+      {
+        options: { left: 30, top: 300, width: 200, height: 24, title: 'B', pageBreak: true },
+        printElementType: { type: 'text' },
+      },
+    ]);
+    const res = await layoutTemplate(t, {});
+    expect(res.pages.length).toBe(2);
+    expect(res.pages[1]!.elements.some((e) => e.key === '0:1')).toBe(true);
+    const b = res.pages[1]!.elements.find((e) => e.key === '0:1')!;
+    expect(b.y).toBeCloseTo(0, 0);
+  });
+
+  it('两个表格之间的文本设强制分页：空页与自然换页叠加，文本独占新页', async () => {
+    const col = (title: string, field: string, width: number) => ({ title, field, width, checked: true });
+    const table = (top: number, field: string) => ({
+      options: { left: 20, top, width: 555, height: 200, field,
+        columns: [[col('序号', 'seq', 60), col('名称', 'name', 200), col('数量', 'qty', 80)]] },
+      printElementType: { type: 'table' },
+    });
+    const midText = (pageBreak?: boolean) => ({
+      options: { left: 20, top: 300, width: 400, height: 24, title: '中间', pageBreak },
+      printElementType: { type: 'text' },
+    });
+    const data = {
+      t1: Array.from({ length: 40 }, (_, i) => ({ seq: String(i + 1), name: `物料${i + 1}`, qty: String(i) })),
+      t2: Array.from({ length: 10 }, (_, i) => ({ seq: String(i + 1), name: `物料${i + 1}`, qty: String(i) })),
+    };
+    const build = (pageBreak?: boolean) => panel([
+      table(24, 't1'), midText(pageBreak), table(340, 't2'),
+    ]);
+
+    const without = await layoutTemplate(build(), data as any);
+    const withBreak = await layoutTemplate(build(true), data as any);
+    // 不设时文本因前序表格溢出已被自然推到下一页；设了之后必须再多出一个空页
+    expect(without.pages.length).toBe(2);
+    expect(withBreak.pages.length).toBe(without.pages.length + 1);
+    // 文本独占新的一页，且落在正文顶部，后续表格整体后移到再下一页
+    const midPage = withBreak.pages.findIndex((p) => p.elements.some((e) => e.key === '0:1'));
+    expect(midPage).toBe(2);
+    const midEl = withBreak.pages[midPage]!.elements.find((e) => e.key === '0:1')!;
+    expect(midEl.y).toBeCloseTo(0, 0);
+    const t2 = withBreak.pages[midPage]!.elements.find((e) => e.key === '0:2');
+    expect(t2).toBeDefined();
+  });
+});
+
 describe('表格两阶段分页', () => {
   const rows = Array.from({ length: 60 }, (_, i) => ({ id: String(i), name: `姓名${i}`, count: String(i * 10) }));
   const tableTemplate = panel([

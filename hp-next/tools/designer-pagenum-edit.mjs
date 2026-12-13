@@ -64,6 +64,16 @@ check('长格式：宽度随文本变长', long.boxW > short.boxW + 20,
 check('长格式：右边缘不超出纸张（留 15pt 余量）', long.rightGap >= 15 * 1.333 - 1,
   `rightGap=${long.rightGap.toFixed(1)}px`);
 
+// 显式 X（例如拖动后）再换成长格式：整块仍要留在纸张内
+await page.evaluate((f) => window.__designer.importTemplate({
+  panels: [{ width: 210, height: 297, paperNumberFormat: f, paperNumberLeft: 500,
+    paperNumberTop: 100, printElements: [] }],
+}), '合同编号第 ${paperNo} 页 / 共 ${paperCount} 页（归档专用）');
+await new Promise((r) => setTimeout(r, 200));
+const longAtRight = await info();
+check('显式 X + 长格式：不越出纸张', longAtRight.rightGap >= -1 && longAtRight.left >= -0.6,
+  `left=${longAtRight.left} rightGap=${longAtRight.rightGap.toFixed(1)}px`);
+
 // ——— 拖动 ———
 await load('');
 const before = await info();

@@ -260,6 +260,27 @@ export async function layoutTemplate(
     });
 
     const bodyOrder = zones.map((z, idx) => (z === 'body' ? idx : -1)).filter((idx) => idx >= 0);
+    /**
+     * 正文流按**视觉位置**而非数组添加顺序处理 —— 与参照实现 hiprint 的
+     * `orderPrintElements()`（先 left、再 top 稳定排序）一致。
+     *
+     * 设计器里元素是「后加的排在数组末尾」，但作者可能把它拖到中间位置。
+     * 若按数组顺序排版，这个后加元素会在所有元素之后才处理：
+     *  - 它的 pageBreak 会甩到最后一页，而不是它视觉位置对应的那一页；
+     *  - 它参与 delta 的高度差也会算错位置。
+     * 典型：入库表(top56)、出库表(top332)、后加的「文本」(top197, pageBreak)，
+     * 期望文本在第一个表格后触发分页，按数组顺序却跑到两个表格之后。
+     *
+     * 这里只排序「处理顺序」，元素本身仍用原始索引 ei 作 key，不影响引用与回显。
+     */
+    bodyOrder.sort((a, b) => {
+      const ea = els[a]!, eb = els[b]!;
+      const ta = numOr(ea.options.top, 0), tb = numOr(eb.options.top, 0);
+      if (Math.abs(ta - tb) > 0.01) return ta - tb;
+      const la = numOr(ea.options.left, 0), lb = numOr(eb.options.left, 0);
+      if (Math.abs(la - lb) > 0.01) return la - lb;
+      return a - b; // 稳定：top/left 相同保持添加顺序
+    });
 
     const bodyTop = header as number;
     const bodyBottom = footer as number;
@@ -313,14 +334,22 @@ export async function layoutTemplate(
       /**
        * 强制分页（面板「强制分页」，模板键 `pageBreak`）。
        *
-       * 把该元素直接顶到 `paperHeader`，并把后续元素
-       * 的参考高度归零 —— 效果就是「这个元素和它后面的所有东西，从新的一页开始」。
-       * 已经贴在正文区顶部时不做处理（否则会凭空多出一张空白页）。
+       * 参照实现（hiprint legacy）的顺序是：先让元素按正常流落位（可能已经因溢出
+       * 自己换过页），再在它前面 unshift 一个空页、把元素顶到 paperHeader。
+       * 也就是说 pageBreak 的空页和自然换页是**叠加**的。
+       *
+       * 因此这里不能在循环开头就 breakPage() —— 那会先把 delta 重置使 y=bodyTop，
+       * 后面的自然换页判据（y>bodyTop）就不再成立，两次换页被合并成一次，
+       * 于是「两个跨页表格中间的文本设了强制分页」看起来毫无变化。
+       * 正确做法是在各分支算出自然落位 y 之后，再叠加 pageBreak 的空页。
        */
       const wantBreak = el.options.pageBreak === true || String(el.options.pageBreak) === 'true';
-      if (wantBreak && declaredTop + delta > bodyTop + 0.5) {
-        breakPage();
-      }
+      /** 在元素自然落位之后叠加强制分页的空页：额外换一页并把元素锚到正文顶部 */
+      const applyPageBreak = () => {
+        if (!wantBreak) return;
+        cursorPage += 1;
+        delta = bodyTop - declaredTop;
+      };
 
       if (!def) {
         const h = Math.max(declaredH, 1);
@@ -329,6 +358,8 @@ export async function layoutTemplate(
           breakPage();
           y = declaredTop + delta;
         }
+        applyPageBreak();
+        y = declaredTop + delta;
         segments.set(key, [{ html: placeholderHtml(type), height: pt(h) }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, y);
@@ -348,6 +379,8 @@ export async function layoutTemplate(
             breakPage();
             y = declaredTop + delta;
           }
+          applyPageBreak();
+          y = declaredTop + delta;
 
           const pageBase = globalStart + cursorPage;
           const segs = await def.paginate(ctx, {
@@ -389,6 +422,8 @@ export async function layoutTemplate(
             breakPage();
             y = declaredTop + delta;
           }
+          applyPageBreak();
+          y = declaredTop + delta;
           if (y + h > bodyBottom + 0.5) {
             warnings.push(
               `panel[${pi}] 元素 "${type}"（${key}）高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,

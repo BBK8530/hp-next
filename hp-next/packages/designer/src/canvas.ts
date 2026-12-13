@@ -107,6 +107,8 @@ interface DragState {
   /** 多选拖动时，所有选中元素的起始几何 */
   multiFrom?: Rect[];
   multiCurrent?: Rect[];
+  /** 在已多选的元素上按下但没拖动：松开时落回单选 */
+  collapseOnNoMove?: boolean;
   /** 旋转手柄起始角度 */
   rotateFrom?: number;
 }
@@ -788,7 +790,19 @@ export class DesignerCanvas {
       if (!target) return;
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
-      this.select(handle, additive);
+      // 在已多选的元素上按下：保持整组，供整组拖动；被按下的升为主选中。
+      // 没拖动就松开时再落回单选（保持「纯点击=单选」的既有语义）。
+      const keepMulti = !additive && this.selection.length > 1
+        && this.selection.some((h) => h.element === handle.element);
+      if (additive) {
+        this.select(handle, true);
+      } else if (keepMulti) {
+        this.selection = [...this.selection.filter((h) => h.element !== handle.element), handle];
+        this.drawOverlay();
+        this.onSelectionChange?.(this.selected);
+      } else {
+        this.select(handle);
+      }
       // 点表头单元格 → 选中该列（联动列属性面板）
       const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
       if (th && target.contains(th)) {
@@ -798,6 +812,7 @@ export class DesignerCanvas {
       const o = handle.element.options;
       // false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
       if (!isDraggable(o)) {
+        if (keepMulti) this.select(handle); // 锁定元素不产生拖动，纯点击落回单选
         this.statusHint = '该元素已锁定位置（允许拖动=否）';
         e.preventDefault();
         return;
@@ -823,6 +838,7 @@ export class DesignerCanvas {
         pageRect: this.pageEl.getBoundingClientRect(),
         multiFrom,
         multiCurrent: multiFrom?.map((r) => ({ ...r })),
+        collapseOnNoMove: keepMulti,
       };
       e.preventDefault();
     });
@@ -1070,7 +1086,7 @@ export class DesignerCanvas {
       return;
     }
     if (!this.drag) return;
-    const { handle, from, mode, current, multiFrom, multiCurrent } = this.drag;
+    const { handle, from, mode, current, multiFrom, multiCurrent, collapseOnNoMove } = this.drag;
     this.drag = null;
     this.overlayEl.innerHTML = '';
 
@@ -1091,7 +1107,8 @@ export class DesignerCanvas {
     const changed = current.left !== from.left || current.top !== from.top
       || current.width !== from.width || current.height !== from.height;
     if (!changed) {
-      this.drawOverlay();
+      if (collapseOnNoMove) this.select(handle);
+      else this.drawOverlay();
       return;
     }
     if (mode === 'move' && multiFrom && multiCurrent && multiFrom.length > 1) {
@@ -1123,9 +1140,13 @@ export class DesignerCanvas {
 
   /** 多选拖动预览 */
   private previewMulti(rects: Rect[], guides: GuideLine[]): void {
+    // rects 只含可移动元素（锁定的留在原位），按 handle 映射，不能用 selection 下标直接取
+    const byHandle = new Map(this.selection
+      .filter((h) => isDraggable(h.element.options))
+      .map((h, i) => [h, rects[i]] as const));
     this.selection.forEach((h, i) => {
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${h.key}"]`);
-      const r = rects[i];
+      const r = byHandle.get(h);
       if (node && r) {
         node.style.left = `${r.left}pt`;
         node.style.top = `${r.top}pt`;

@@ -88,6 +88,8 @@ export interface PageNumberBox {
  * - 显式 paperNumberLeft/Top 是文本**左上角**坐标（保留既有模板语义）。
  * - 未设置（含保存模板里常见的 0）时走右下角：宽度贴合文本，右边缘距右 30pt、
  *   顶距底 22pt。长格式向左延伸，不会溢出纸张右边。
+ * - 任何来源的 X 都被钳在纸内：显式坐标（如拖过之后）再换成长格式时，
+ *   右缘不能越出纸张；极端超长格式则从纸左缘起排。
  */
 export function pageNumberBox(
   panel: { paperNumberLeft?: number; paperNumberTop?: number },
@@ -97,7 +99,9 @@ export function pageNumberBox(
 ): PageNumberBox {
   const width = Math.max(10, pageNumberTextWidth(text));
   const height = 12;
-  const left = panel.paperNumberLeft || pageW - 30 - width;
+  const wanted = panel.paperNumberLeft || pageW - 30 - width;
+  // 文本宽度会随格式变化；显式 X 不能让右缘跑出纸张，默认锚点也不能从左缘溢出
+  const left = Math.max(0, Math.min(wanted, pageW - width));
   const top = panel.paperNumberTop || pageH - 22;
   return { left, top, width, height };
 }

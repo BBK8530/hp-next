@@ -96,6 +96,16 @@ describe('面板级自动页码', () => {
     expect(b.x).toBeLessThan(a.x as number);
   });
 
+  it('长格式 + 显式 X：打印输出也不越出纸张', async () => {
+    const res = await layoutTemplate(onePanel(els, {
+      paperNumberFormat: '合同编号第 ${paperNo} 页 / 共 ${paperCount} 页（归档专用）',
+      paperNumberLeft: 500,
+    }), {});
+    const pn = res.pages[0]!.elements.find((e) => e.key.startsWith('paperNumber'))!;
+    expect((pn.x as number)).toBeGreaterThanOrEqual(-0.1);
+    expect((pn.x as number) + (pn.w as number)).toBeLessThanOrEqual(595.28 + 0.1);
+  });
+
   it('pageNumberBox：显式坐标仍作左上角，0 视为未设置', () => {
     const box0 = pageNumberBox({ paperNumberLeft: 0, paperNumberTop: 0 }, '1-1', 595, 842);
     expect(box0.left).toBeCloseTo(595 - 30 - pageNumberTextWidth('1-1'), 1);
@@ -103,6 +113,16 @@ describe('面板级自动页码', () => {
     const explicit = pageNumberBox({ paperNumberLeft: 100, paperNumberTop: 700 }, '1-1', 595, 842);
     expect(explicit.left).toBe(100);
     expect(explicit.top).toBe(700);
+  });
+
+  it('pageNumberBox：长格式不越出纸张左右边界', () => {
+    const long = '合同编号第 1 页，共 1 页（归档专用）';
+    const right = pageNumberBox({ paperNumberLeft: 500, paperNumberTop: 100 }, long, 595, 842);
+    expect(right.left + right.width).toBeLessThanOrEqual(595.1);
+
+    const huge = '超长前缀ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-后置说明文字很长很长';
+    const left = pageNumberBox({}, huge, 200, 842);
+    expect(left.left).toBeGreaterThanOrEqual(-0.1);
   });
 
   it('paperNumberDisabled 时不输出', async () => {
