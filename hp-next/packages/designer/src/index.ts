@@ -660,12 +660,20 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
       || (e.target as HTMLElement)?.isContentEditable;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z') {
+    // 撤销/重做用 e.code（物理键位 KeyZ/KeyY）判断，而不是 e.key：
+    // 输入法激活或特殊键盘布局下，带 Shift 的字母 e.key 会被改写成 'Process'/'Unidentified'，
+    // 于是 Ctrl+Shift+Z 匹配不到 'z' 而失效、Ctrl+Y（不带 Shift）却仍生效 —— 两键不等价。
+    // e.code 恒为 KeyZ/KeyY，不受输入法/布局/大小写影响；e.key 仅作老旧环境兜底。
+    const code = e.code;
+    const lower = e.key?.toLowerCase();
+    const isZ = code === 'KeyZ' || lower === 'z';
+    const isY = code === 'KeyY' || lower === 'y';
+    if (mod && isZ) {
       e.preventDefault();
       if (e.shiftKey) stack.redo(); else stack.undo();
       return;
     }
-    if (mod && e.key.toLowerCase() === 'y') {
+    if (mod && isY) {
       e.preventDefault();
       stack.redo();
       return;
