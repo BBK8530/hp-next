@@ -738,8 +738,12 @@ function numOr(v: unknown, fallback: number): number {
  * 线元素（hline / vline）只认 rotate：这两个元素的画布外壳与打印框都按 rotate 画，
  * 面板也不再提供 transform 控件，旧模板里残留的 transform 若仍参与绘制，
  * 会出现「画布看是平的、打印出来是斜的」。
+ *
+ * 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
+ * 旧模板残留的 rotate / transform 一律忽略，画布侧同样忽略，保证两端一致（都不转）。
  */
 function rotateOf(o: Record<string, unknown>, type = ''): number {
+  if (type === 'table') return 0;
   if (type === 'hline' || type === 'vline') return numOr(o.rotate, 0);
   const t = numOr(o.transform, 0);
   return t !== 0 ? t : numOr(o.rotate, 0);

@@ -39,20 +39,31 @@ describe('参照侧属性在本工程的落点', () => {
     }
   });
 
+  const schemaKeysOf = (type: string): string[] => {
+    const keys: string[] = [];
+    const walk = (nodes: NonNullable<ReturnType<typeof defaultRegistry.get>>['schema']) => {
+      for (const n of (nodes ?? [])) {
+        if (n.kind === 'field' || n.kind === 'custom') keys.push(n.key);
+        else if (n.kind === 'group') walk(n.children);
+        else for (const t of n.children) walk(t.children);
+      }
+    };
+    walk(defaultRegistry.get(type)!.schema);
+    return keys;
+  };
+
   it('横线/竖线不注入 transform，旋转只留高级 Tab 的 rotate', () => {
     for (const type of ['hline', 'vline']) {
-      const keys: string[] = [];
-      const walk = (nodes: NonNullable<ReturnType<typeof defaultRegistry.get>>['schema']) => {
-        for (const n of (nodes ?? [])) {
-          if (n.kind === 'field' || n.kind === 'custom') keys.push(n.key);
-          else if (n.kind === 'group') walk(n.children);
-          else for (const t of n.children) walk(t.children);
-        }
-      };
-      walk(defaultRegistry.get(type)!.schema);
+      const keys = schemaKeysOf(type);
       expect(keys, `${type} 不应再有 transform（样式 Tab 的旋转角度）`).not.toContain('transform');
       expect(keys.filter((k) => k === 'rotate').length, `${type}.rotate 应恰好声明一次`).toBe(1);
     }
+  });
+
+  it('表格不提供旋转：面板没有 transform / rotate 控件', () => {
+    const keys = schemaKeysOf('table');
+    expect(keys, '表格不应再注入 transform（样式 Tab 的旋转角度）').not.toContain('transform');
+    expect(keys, '表格不应再注入 rotate（高级 Tab 的旋转）').not.toContain('rotate');
   });
 
   it('dataType=datetime 按 format 输出日期', async () => {

@@ -103,11 +103,20 @@ const COMMON: Compat = {
  */
 const LINE_COMPAT: Compat = { ...COMMON, style: [] };
 
+/**
+ * 表格：不提供旋转。
+ *
+ * 表格是分页排版的内容块，外壳旋转后会让表头/续页/分页位置与打印框错位，
+ * 参照实现也没有这个能力。样式页的 transform 与高级页的 rotate 都不注入；
+ * 画布与打印侧还会主动忽略旧模板里残留的这两个字段（见 canvas/rotateOf）。
+ */
+const TABLE_COMPAT: Compat = { ...COMMON, style: [], advanced: [axis, draggable] };
+
 const BY_TYPE: Record<string, Compat> = {
   // text 的四个 Tab 已在 text.ts 里逐项声明（含旋转角度、边框分组），这里不再补
   text: { basic: [coordinate, widthHeight], style: [transform, dataType], advanced: [], border: [optionsGroup] },
   longText: { ...COMMON, advanced: [axis, rotate, draggable], border: [optionsGroup, ...wrapperFields] },
-  table: { ...COMMON, advanced: [axis, rotate, draggable] },
+  table: TABLE_COMPAT,
   image: COMMON,
   barcode: { ...COMMON, style: [transform, textVerticalAlign] },
   qrcode: { ...COMMON, style: [transform, textVerticalAlign] },

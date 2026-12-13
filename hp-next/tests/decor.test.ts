@@ -157,6 +157,22 @@ describe('元素旋转', () => {
     // 竖线：只有 transform 45、没有 rotate → 视为不旋转，而不是按 transform 转
     expect(vline.rotate).toBeUndefined();
   });
+
+  it('表格不旋转：残留的 transform / rotate 都不参与绘制', async () => {
+    const tableOpts = {
+      left: 40, top: 100, width: 240, height: 60,
+      columns: [{ title: '列1', field: 'c1', width: 120 }],
+      transform: 30,
+      rotate: 15,
+    };
+    const res = await layoutTemplate(
+      onePanel([{ options: tableOpts, printElementType: { type: 'table' } }]),
+      {},
+    );
+    const table = res.pages[0]!.elements.find((e) => e.type === 'table')!;
+    // 两个字段都被忽略：表格按正立绘制，画布与打印一致
+    expect(table.rotate).toBeUndefined();
+  });
 });
 
 describe('文本标题的两种角色（旧引擎实测）', () => {

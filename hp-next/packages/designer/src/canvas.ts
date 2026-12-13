@@ -536,7 +536,10 @@ export class DesignerCanvas {
       measureHtml: this.opts.measureHtml,
     });
     const o = el.options;
-    const rot = o.rotate ? Number(o.rotate) : 0;
+    const type = String(el.printElementType?.type ?? '');
+    // 表格不支持旋转：分页排版块旋转会与表头/续页/分页框错位，参照实现也无此能力。
+    // 旧模板残留的 rotate 一律忽略，与打印侧 rotateOf 的 table 分支保持一致。
+    const rot = type === 'table' ? 0 : (o.rotate ? Number(o.rotate) : 0);
     const box = {
       type: r.type,
       x: num(o.left, 0),
