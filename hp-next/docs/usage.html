@@ -84,6 +84,7 @@ npm run dev
         <li><strong>添加元素</strong>：从左侧组件库<strong>拖到画布</strong>新增，落点是松手处。组件库项不支持双击 / 单击添加。</li>
         <li><strong>选中 / 移动</strong>：单击选中，拖动移动；按住 Ctrl / ⌘ 单击追加多选（Shift 留给拖动方向约束：Shift 横拖、Shift+Alt 竖拖）。未选中或选中数不够时，工具栏对齐 / 分散 / 等距按钮置灰。</li>
         <li><strong>缩放</strong>：拖动元素四周把手。普通元素有多个把手；<strong>横线</strong>只有左右两个（<code>e/r</code>），<strong>竖线</strong>只有下侧两个（<code>s/r</code>）。拖动缩放时只吸附被拖的那条边、对边位置固定，不会带着元素“漂移”。</li>
+        <li><strong>旋转</strong>：拖元素上方的圆形把手（<code>r</code>）。元素旋转后，<strong>选中框与把手一起跟着转</strong>，把手始终贴在旋转后的真实边角上；旋转预览时框同步跟随。<strong>表格不支持旋转</strong>（分页排版块旋转会让表头与续页错位），面板无旋转控件、旧模板残留的旋转字段也会被忽略。</li>
         <li><strong>微调</strong>：方向键每次 1.5pt，Shift + 方向键 15pt。</li>
         <li><strong>吸附</strong>：靠近其他元素边缘或参考线时自动对齐。</li>
       </ul>

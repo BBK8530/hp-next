@@ -54,6 +54,16 @@ export function handlesForType(type: string | undefined): HandleDir[] {
   return (type && TYPE_HANDLES[type]) || HANDLES;
 }
 
+/**
+ * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一口径：
+ * 表格不旋转（分页排版块），其它元素取 options.rotate。
+ * 选中框和手柄必须跟元素用同一个角度，否则手柄会停在未旋转的矩形角上。
+ */
+function elementRotate(el: PrintElement): number {
+  const type = String(el.printElementType?.type ?? '');
+  return type === 'table' ? 0 : num(el.options.rotate, 0);
+}
+
 /** 元素缺省尺寸（pt），仅当自定义组件没声明 defaultSize 时用 */
 const FALLBACK_SIZE: Record<string, { width: number; height: number }> = {
   text: { width: 160, height: 20 },
@@ -536,10 +546,8 @@ export class DesignerCanvas {
       measureHtml: this.opts.measureHtml,
     });
     const o = el.options;
-    const type = String(el.printElementType?.type ?? '');
-    // 表格不支持旋转：分页排版块旋转会与表头/续页/分页框错位，参照实现也无此能力。
-    // 旧模板残留的 rotate 一律忽略，与打印侧 rotateOf 的 table 分支保持一致。
-    const rot = type === 'table' ? 0 : (o.rotate ? Number(o.rotate) : 0);
+    // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 口径
+    const rot = elementRotate(el);
     const box = {
       type: r.type,
       x: num(o.left, 0),
@@ -607,7 +615,12 @@ export class DesignerCanvas {
       const handles = isPrimary
         ? dirs.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
         : '';
-      return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt">${handles}</div>`;
+      // 选中框与手柄必须跟元素一起旋转：元素外壳绕自身中心 transform:rotate，
+      // overlay 框用同样的角度与中心，手柄（框的子节点）就落到旋转后的真实边角上。
+      // 旋转角为 0 时不写 transform，保持未旋转元素的既有 DOM 与断言不变。
+      const rot = elementRotate(h.element);
+      const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
+      return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${handles}</div>`;
     });
     this.overlayEl.innerHTML = frames.join('') + guides.map((g) => this.guideHtml(g)).join('');
   }
