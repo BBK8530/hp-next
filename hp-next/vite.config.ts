@@ -21,6 +21,8 @@ export default defineConfig({
         docsDevelopment: fromRoot('docs/development.html'),
         docsChecklist: fromRoot('docs/replacement-checklist.html'),
         docsPropertyCompare: fromRoot('docs/property-compare.html'),
+        docsPropertyDeps: fromRoot('docs/property-deps.html'),
+        docsManualCases: fromRoot('docs/manual-test-cases.html'),
       },
     },
   },
