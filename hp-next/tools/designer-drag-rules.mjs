@@ -3,7 +3,9 @@
  *
  * 对齐原始版 bundle 语义：
  *  - element.options.draggable === false → 元素禁止拖动（仍可选中/改属性）
- *  - template.willOutOfBounds 默认 true → 允许越界；false → 越界更新整体拒绝
+ *  - template.willOutOfBounds 默认 true → 允许越界；false → 拖动结果钳到纸边
+ *
+ * 用 rect 验证：它的「高级」Tab 带「允许拖动」开关，能覆盖开关写回路径。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';
@@ -82,6 +84,7 @@ try {
     el.options.left = 100;
     el.options.top = 100;
     el.options.draggable = false;
+    el.printElementType.type = 'rect';
     window.__designer.importTemplate(JSON.parse(JSON.stringify(tpl)));
   });
   await wait();
@@ -149,7 +152,7 @@ try {
   report('默认允许越界：拖出纸张后 left/top 为负',
     outside.left < 0 || outside.top < 0, JSON.stringify(outside));
 
-  // 关闭 willOutOfBounds：再尝试越界拖动应被整体拒绝（保持原位）
+  // 关闭 willOutOfBounds：再尝试越界拖动应钳到纸边（当前已越界，保持原位）
   await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
   await wait();
   const beforeReject = await pos(0);
@@ -167,7 +170,7 @@ try {
   await page.mouse.up();
   await wait();
   const afterReject = await pos(0);
-  report('禁止越界：越界拖动被整体拒绝',
+  report('禁止越界：越界拖动停在纸边不越界',
     afterReject.left === beforeReject.left && afterReject.top === beforeReject.top,
     `${JSON.stringify(beforeReject)} -> ${JSON.stringify(afterReject)}`);
 

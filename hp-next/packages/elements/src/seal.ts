@@ -69,9 +69,12 @@ export const sealElement = defineElement({
     const rotation = n(o.rotation, 0);
     const arcId = `hp-seal-arc-${++seq}`;
 
-    // 环形文字：沿上半圆弧排布，字数越多字号越小
+    // 环形文字：沿上半圆弧排布，落在内外圈之间。
+    // 弧线是文字基线，中文的字身会向外伸出约 0.86 个字号；按外圈内沿
+    // (r=45.7) 留 1pt 余量反推字号上限，再按弧长平分字数，长名称自动缩小。
     const arcRadius = 37;
-    const fontSize = text.length > 14 ? 9 : text.length > 9 ? 11 : 13;
+    const arcLength = Math.PI * arcRadius;
+    const fontSize = Math.max(4, Math.min(9, Math.floor((arcLength * 0.9) / Math.max(1, text.length + 1))));
     const arcPath = `M ${50 - arcRadius} 50 A ${arcRadius} ${arcRadius} 0 0 1 ${50 + arcRadius} 50`;
 
     const star = o.star === false ? '' : `<path d="${starPath(50, 52, 13, 5.2)}" fill="${color}"/>`;
@@ -83,7 +86,7 @@ export const sealElement = defineElement({
       html: `<div style="width:100%;height:100%;opacity:${opacity};transform:rotate(${rotation}deg);${ctx.style}">
   <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
     <circle cx="50" cy="50" r="47" fill="none" stroke="${color}" stroke-width="2.6"/>
-    <circle cx="50" cy="50" r="43.5" fill="none" stroke="${color}" stroke-width="0.8"/>
+    <circle cx="50" cy="50" r="33" fill="none" stroke="${color}" stroke-width="0.8"/>
     <defs><path id="${arcId}" d="${arcPath}" fill="none"/></defs>
     <text font-size="${fontSize}" font-weight="700" fill="${color}" font-family="SimSun, serif" letter-spacing="1">
       <textPath href="#${arcId}" startOffset="50%" text-anchor="middle">${escapeHtml(text)}</textPath>
