@@ -185,7 +185,70 @@ s = await read();
 check('多选后点空白：全部清空', s.frames.length === 0 && s.marked.length === 0,
   `frames=${s.frames.length} marked=${s.marked.length}`);
 
-// ============ 6) 换页 / 重绘后不残留 ============
+// ============ 6) 拖入新增 -> 撤销：悬空 handle 不能留框 ============
+const dropPalette = async (type) => {
+  await page.evaluate((t) => {
+    const item = document.querySelector(`.hp-designer-palette-item[data-type="${t}"]`);
+    const pageEl = document.querySelector('.hp-designer-page');
+    const r = pageEl.getBoundingClientRect();
+    const dt = new DataTransfer();
+    item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    for (const ev of ['dragover', 'drop']) {
+      pageEl.dispatchEvent(new DragEvent(ev, {
+        bubbles: true, cancelable: true, dataTransfer: dt,
+        clientX: r.left + 120, clientY: r.top + 500,
+      }));
+    }
+  }, type);
+  await new Promise((r) => setTimeout(r, 300));
+};
+const elCount = () => page.evaluate(() => document.querySelectorAll('.hp-designer-el').length);
+
+await clickBlank();
+const nBeforeAdd = await elCount();
+await dropPalette('seal');
+s = await read();
+check('拖入新增后：新元素被选中（1 框 1 class）', s.frames.length === 1 && s.marked.length === 1,
+  `frames=${s.frames.length} marked=${s.marked.length} count=${await elCount()}`);
+
+await page.click('[data-act="undo"]');
+await new Promise((r) => setTimeout(r, 300));
+s = await read();
+check('撤销新增后：元素回到原数量', (await elCount()) === nBeforeAdd, `${nBeforeAdd} -> ${await elCount()}`);
+check('撤销新增后：overlay 框清空（不留在空白处）', s.frames.length === 0, `frames=${s.frames.length}`);
+check('撤销新增后：getSelected() 为空', s.selected === 0, `selected=${s.selected}`);
+check('撤销新增后：属性面板回到页面级，不再显示被删元素的类型',
+  await page.evaluate(() => !document.querySelector('.hp-designer-props-type')), '');
+
+await page.click('[data-act="redo"]');
+await new Promise((r) => setTimeout(r, 300));
+s = await read();
+check('重做后：元素回来但不再自动选中（0 框 0 class）',
+  (await elCount()) === nBeforeAdd + 1 && s.frames.length === 0 && s.marked.length === 0,
+  `count=${await elCount()} frames=${s.frames.length} marked=${s.marked.length}`);
+
+// 选中刚重做出来的元素，用属性面板的删除按钮删掉 -> 撤销恢复
+// 印章本身没有文字，按拖入点坐标点选（元素左上角在松手点减去半宽高，点落点附近即命中）
+const dropPoint = await page.evaluate(() => {
+  const r = document.querySelector('.hp-designer-page').getBoundingClientRect();
+  return { x: r.left + 120, y: r.top + 500 };
+});
+await page.mouse.click(dropPoint.x - 20, dropPoint.y - 10);
+await new Promise((r) => setTimeout(r, 250));
+s = await read();
+check('点选重做出来的印章：1 框', s.frames.length === 1, `frames=${s.frames.length}`);
+await page.evaluate(() => document.querySelector('.hp-designer-props-delete')?.click());
+await new Promise((r) => setTimeout(r, 300));
+s = await read();
+check('删除选中元素后：框与 class 一起消失', s.frames.length === 0 && s.marked.length === 0,
+  `frames=${s.frames.length} marked=${s.marked.length}`);
+await page.click('[data-act="undo"]');
+await new Promise((r) => setTimeout(r, 300));
+s = await read();
+check('撤销删除后：元素恢复且没有残留框', (await elCount()) === nBeforeAdd + 1 && s.frames.length === 0,
+  `count=${await elCount()} frames=${s.frames.length}`);
+
+// ============ 7) 换页 / 重绘后不残留 ============
 await clickEl('丙');
 await page.evaluate(() => window.__designer.addPanel());
 await new Promise((r) => setTimeout(r, 400));

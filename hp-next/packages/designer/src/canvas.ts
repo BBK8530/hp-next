@@ -492,6 +492,8 @@ export class DesignerCanvas {
   /** 全量重绘（文档 emit 后由外层调用） */
   render(): void {
     this.renderPages();
+    // 先剔除已不在文档里的选中项：撤销新增 / 删除元素后 handle 会变成悬空引用
+    this.pruneSelection();
     const panel = this.doc.panelAt(this.panelIndex);
     // 刻度按当前纸张尺寸生成：换模板 / 旋转 / 切页后必须重建，否则刻度停在旧纸尺寸上
     this.renderRulers();
@@ -538,6 +540,21 @@ export class DesignerCanvas {
       attrs: ` data-key="${key}"`,
       style: 'cursor:move',
     })}${r.html}</div>`;
+  }
+
+  /**
+   * 剔除悬空的选中项：元素已不在任何页的 printElements 里。
+   *
+   * overlay 的框是照 handle 里的 options 坐标画的，不依赖元素 DOM 是否存在，
+   * 所以撤销「新增元素」后 selection 仍指着被删掉的那个对象，蓝框就停在空白处
+   * （属性面板也还显示它的属性）。render() 是唯一的重绘入口，在这里对齐一次。
+   */
+  private pruneSelection(): void {
+    if (!this.selection.length) return;
+    const alive = this.selection.filter((h) => this.doc.handleOf(h.element) !== undefined);
+    if (alive.length === this.selection.length) return;
+    this.selection = alive;
+    this.onSelectionChange?.(this.selected);
   }
 
   /**
