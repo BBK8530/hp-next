@@ -705,6 +705,19 @@ describe('O1 批量命令', () => {
     expect(els[0]!.options.fontSize).toBeUndefined();
   });
 
+  it('清空颜色：SetOption 写 undefined，撤销恢复、保存不写该键', () => {
+    const { doc, stack } = makeDoc();
+    const el = { options: { left: 0, color: '#e5484d' }, printElementType: { type: 'text' } };
+    doc.panelAt(0)!.printElements!.push(el);
+    stack.execute(new SetOptionCommand(doc, el, 'color', '#e5484d', undefined));
+    expect(el.options.color).toBeUndefined();
+    expect(JSON.parse(doc.toJSON()).panels[0].printElements[0].options).not.toHaveProperty('color');
+    stack.undo();
+    expect(el.options.color).toBe('#e5484d');
+    stack.redo();
+    expect(el.options.color).toBeUndefined();
+  });
+
   it('RotateCommand 连续旋转合并，撤销回到初始角度', () => {
     const { doc, stack } = makeDoc();
     const el = mkEls()[0]!;

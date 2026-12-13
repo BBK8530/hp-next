@@ -932,11 +932,28 @@ export class PropertyPanel {
         return sel;
       }
       case 'color': {
+        // 原生 input[type=color] 永远有值，没法表达「未设置」：用户点开拾色器只能换色、
+        // 不能清空，删了值也会被浏览器回填成黑色。补一个「清空」按钮把 undefined 写回。
+        // 渲染侧对颜色一律 `?? 默认色`，保存时 JSON.stringify 会丢掉 undefined 键，
+        // 于是清空 = 回落到默认色（而不是硬塞一个黑色，也不是透明）。
+        const wrap = document.createElement('div');
+        wrap.className = 'hp-designer-color';
         const input = document.createElement('input');
         input.type = 'color';
-        input.value = typeof value === 'string' && /^#/.test(value) ? value : '#000000';
+        const hasColor = typeof value === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
+        input.value = hasColor ? value : '#000000';
+        if (!hasColor) input.classList.add('is-empty');
+        input.title = hasColor ? String(value) : '默认（未设置颜色）';
         input.addEventListener('change', () => commit(input.value));
-        return input;
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'hp-designer-color-clear';
+        clear.textContent = '清空';
+        clear.title = '清空颜色，回落到默认色';
+        clear.disabled = !hasColor;
+        clear.addEventListener('click', () => commit(undefined));
+        wrap.append(input, clear);
+        return wrap;
       }
       case 'switch': {
         const wrap = document.createElement('label');
@@ -1470,6 +1487,15 @@ export const PROPS_CSS = `
 .hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body { display: flex; flex-wrap: wrap; align-items: flex-start; margin: 0 -4px; }
 .hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
 .hp-designer-grid > .hp-designer-field-group > .hp-designer-field-group-body > .hp-designer-field.is-row { width: 100%; }
+/* 颜色控件：原生拾色器 + 清空按钮（原生 color 无法表达空值，靠按钮写回 undefined） */
+.hp-designer-color { display: flex; align-items: center; gap: 4px; width: 100%; }
+.hp-designer-color input[type=color] { flex: 1; min-width: 0; height: 27px; box-sizing: border-box;
+  padding: 1px 2px; border: 1px solid #d7dce3; border-radius: 3px; background: #fff; cursor: pointer; }
+.hp-designer-color input[type=color].is-empty { opacity: .55; }
+.hp-designer-color-clear { flex: 0 0 auto; padding: 4px 6px; font: inherit; font-size: 12px;
+  border: 1px solid #d7dce3; border-radius: 3px; background: #fafbfc; color: #6b7280; cursor: pointer; white-space: nowrap; }
+.hp-designer-color-clear:hover:not(:disabled) { border-color: #1f6feb; color: #1f6feb; }
+.hp-designer-color-clear:disabled { opacity: .45; cursor: default; }
 .hp-designer-field input.is-error, .hp-designer-field textarea.is-error { border-color: #e5484d; }
 /* 一个属性拆成多个单元格时用：外层只做分组，不参与栅格布局 */
 .hp-designer-split { display: contents; }
