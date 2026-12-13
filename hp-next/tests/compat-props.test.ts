@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRegistry, layoutTemplate, type PrintTemplate } from '@hp/core';
+import { defaultRegistry, layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const el = (options: Record<string, unknown>) => ({
@@ -8,7 +8,7 @@ const el = (options: Record<string, unknown>) => ({
 });
 
 const htmlOf = async (element: ReturnType<typeof el>, data: Record<string, unknown> = {}) => {
-  const template: PrintTemplate = { panels: [{ index: 0, width: 210, height: 297, printElements: [element] }] };
+  const template: Template = { panels: [{ index: 0, width: 210, height: 297, printElements: [element] }] };
   const res = await layoutTemplate(template, data);
   return res.pages[0]!.elements[0]!.html;
 };

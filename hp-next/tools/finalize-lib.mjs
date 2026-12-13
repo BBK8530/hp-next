@@ -39,7 +39,6 @@ const publishPkg = {
     'elements',
     'render-html',
     'designer',
-    'compat',
   ],
   sideEffects: false,
   // 渲染实际依赖的外部库：库产物不内联它们，由使用者安装时一并带入。

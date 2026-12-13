@@ -16,4 +16,3 @@ export * from './render-html/src/index.js';
 // 设计器入口与 core/render-html 存在同名导出（如类型 CSS 常量），
 // 用命名空间收敛，避免顶层冲突；同时保持按需引入的路径稳定。
 export * as designer from './designer/src/index.js';
-export * as compat from './compat/src/index.js';

@@ -70,7 +70,7 @@ const imageDemoOptions = imageDemo
 /**
  * 字段字典演示：`?fieldsDemo=1` 时给当前模板的数据 key 配中文名。
  *
- * 真实业务里这份字典来自后端字段定义（参照的 PrintTemplate.fields），
+ * 真实业务里这份字典来自后端字段定义，
  * 这里只是让「字段名」下拉能看到中文名、写回仍是 key。
  */
 const DEMO_FIELD_TEXT: Record<string, string> = {

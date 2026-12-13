@@ -25,7 +25,6 @@ export default defineConfig({
       '@hp/elements': fromRoot('packages/elements/src/index.ts'),
       '@hp/render-html': fromRoot('packages/render-html/src/index.ts'),
       '@hp/designer': fromRoot('packages/designer/src/index.ts'),
-      '@hp/compat': fromRoot('packages/compat/src/index.ts'),
     },
   },
   build: {
@@ -45,7 +44,7 @@ export default defineConfig({
   },
   plugins: [
     dts({
-      include: ['packages/core/src/**/*.ts', 'packages/elements/src/**/*.ts', 'packages/render-html/src/**/*.ts', 'packages/designer/src/**/*.ts', 'packages/compat/src/**/*.ts', 'packages/lib-entry.ts'],
+      include: ['packages/core/src/**/*.ts', 'packages/elements/src/**/*.ts', 'packages/render-html/src/**/*.ts', 'packages/designer/src/**/*.ts', 'packages/lib-entry.ts'],
       rollupTypes: false,
       insertTypesEntry: true,
       outDir: 'dist-lib',
