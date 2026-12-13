@@ -224,7 +224,13 @@ export class DesignerCanvas {
     this.renderRulers();
   }
 
-  /** 标尺刻度：放在页面外部（上方横标尺 / 左侧竖标尺），mm 单位，不遮挡画布内容 */
+  /**
+   * 标尺刻度：放在页面外部（上方横标尺 / 左侧竖标尺），mm 单位，不遮挡画布内容。
+   *
+   * 刻度分三档：1mm 短线（浅）、5mm 中线、10mm 长线 + 数字（深）。
+   * 刻度线与数字是同级绝对定位元素，线只按自身档位定长，不会被文字撑开，
+   * 数字也就不会因线长变化而偏移；两者都落同一个 pt 坐标（mmToPt），仍与页面边缘对齐。
+   */
   private renderRulers(): void {
     this.rulerBox.querySelectorAll('.hp-designer-corner,.hp-designer-ruler-x,.hp-designer-ruler-y').forEach((n) => n.remove());
     if (!this.showRuler) return;
@@ -233,14 +239,35 @@ export class DesignerCanvas {
     corner.className = 'hp-designer-corner';
     this.rulerBox.insertBefore(corner, this.pageEl);
 
+    const wMm = Math.round(panel?.width ?? 210);
+    const hMm = Math.round(panel?.height ?? 297);
+    const wPt = mmToPt(wMm);
+    const hPt = mmToPt(hMm);
+    /** 档位：10mm 主刻度带数字，5mm 中刻度，其余 1mm 短刻度 */
+    const tierOf = (mm: number) => (mm % 10 === 0 ? 'mm10' : mm % 5 === 0 ? 'mm5' : 'mm1');
+
     let x = '<div class="hp-designer-ruler-x">';
-    for (let mm = 0; mm <= (panel?.width ?? 210); mm += 10) {
-      x += `<i style="left:${mmToPt(mm)}pt">${mm}</i>`;
+    for (let mm = 0; mm <= wMm; mm += 1) {
+      const at = mmToPt(mm);
+      x += `<i class="${tierOf(mm)}" style="left:${at}pt"></i>`;
+      if (mm % 10 === 0) {
+        // 末尾刻度贴着右边缘，数字改右对齐，否则被 overflow 裁掉一半
+        const pos = at + 12 > wPt ? 'right:1pt' : `left:${at + 1}pt`;
+        x += `<span style="${pos}">${mm}</span>`;
+      }
     }
     x += '</div>';
     let y = '<div class="hp-designer-ruler-y">';
-    for (let mm = 0; mm <= (panel?.height ?? 297); mm += 10) {
-      y += `<i style="top:${mmToPt(mm)}pt">${mm}</i>`;
+    for (let mm = 0; mm <= hMm; mm += 1) {
+      const at = mmToPt(mm);
+      y += `<i class="${tierOf(mm)}" style="top:${at}pt"></i>`;
+      if (mm % 10 === 0) {
+        // 首尾数字取消居中：0 会被上边缘裁掉上半、末尾会被下边缘裁掉下半
+        const pos = mm === 0 ? 'top:0;transform:none'
+          : at + 8 > hPt ? 'bottom:0;transform:none'
+            : `top:${at}pt`;
+        y += `<span style="left:1pt;${pos}">${mm}</span>`;
+      }
     }
     y += '</div>';
     // 横标尺插到页面之前（grid 会自动放到页面上方一行），竖标尺随后
@@ -472,6 +499,8 @@ export class DesignerCanvas {
   render(): void {
     this.renderPages();
     const panel = this.doc.panelAt(this.panelIndex);
+    // 刻度按当前纸张尺寸生成：换模板 / 旋转 / 切页后必须重建，否则刻度停在旧纸尺寸上
+    this.renderRulers();
     if (!panel) {
       this.pageEl.innerHTML = '';
       return;
@@ -1179,8 +1208,9 @@ export const DESIGNER_CSS = `
 .hp-designer-page-del:hover { color: #d04b4b; border-color: #d04b4b; }
 .hp-designer-page-add { flex: 0 0 auto; margin-bottom: 18px; }
 .hp-designer-canvas-scale { width: max-content; }
-/* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面 */
-.hp-designer-ruler-box { display: grid; grid-template-columns: 16pt auto; grid-template-rows: 16pt auto; }
+/* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面。
+   竖标尺留 20pt：左列放三位数字，右侧三档刻度线最长 7pt，两者不重叠。 */
+.hp-designer-ruler-box { display: grid; grid-template-columns: 20pt auto; grid-template-rows: 16pt auto; }
 .hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
 .hp-designer-printline { position: absolute; left: 0; right: 0; height: 7pt; box-sizing: border-box; z-index: 1;
@@ -1217,9 +1247,20 @@ export const DESIGNER_CSS = `
 .hp-designer-page.hp-designer-grid { background-image: linear-gradient(rgba(31,111,235,.12) 1px, transparent 1px),
   linear-gradient(90deg, rgba(31,111,235,.12) 1px, transparent 1px); background-size: 10pt 10pt; }
 /* 标尺：独立的 grid 单元格，位于页面外部，不遮挡画布内容 */
-.hp-designer-ruler-x, .hp-designer-ruler-y { position: relative; background: #fafbfc; color: #9aa4b2; font-size: 7pt; overflow: hidden; pointer-events: none; }
+.hp-designer-ruler-x, .hp-designer-ruler-y { position: relative; background: #fafbfc; overflow: hidden; pointer-events: none; }
 .hp-designer-ruler-x { grid-column: 2; grid-row: 1; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-ruler-y { grid-column: 1; grid-row: 2; border-right: 1px solid #e3e6ea; }
-.hp-designer-ruler-x i { position: absolute; top: 0; font-style: normal; border-left: 1px solid #cbd2da; height: 6pt; padding-left: 1pt; }
-.hp-designer-ruler-y i { position: absolute; left: 0; font-style: normal; border-top: 1px solid #cbd2da; width: 6pt; padding-top: 1pt; }
+/* 刻度线：贴页面一侧画（横尺靠底、竖尺靠右），三档长度与颜色逐级递减 */
+.hp-designer-ruler-x i, .hp-designer-ruler-y i { position: absolute; display: block; }
+.hp-designer-ruler-x i { bottom: 0; height: 3pt; border-left: 1px solid #d9e0e8; }
+.hp-designer-ruler-x i.mm5 { height: 4.5pt; border-left-color: #bcc6d2; }
+.hp-designer-ruler-x i.mm10 { height: 7pt; border-left-color: #9fabb9; }
+.hp-designer-ruler-y i { right: 0; width: 3pt; border-top: 1px solid #d9e0e8; }
+.hp-designer-ruler-y i.mm5 { width: 4.5pt; border-top-color: #bcc6d2; }
+.hp-designer-ruler-y i.mm10 { width: 7pt; border-top-color: #9fabb9; }
+/* 数字：与刻度线同级，位置只由 left/top 决定，不受线长影响 */
+.hp-designer-ruler-x span, .hp-designer-ruler-y span { position: absolute; font-size: 6.5pt; line-height: 1;
+  color: #8a95a3; white-space: nowrap; }
+.hp-designer-ruler-x span { bottom: 8pt; }
+.hp-designer-ruler-y span { transform: translateY(-50%); }
 `;
