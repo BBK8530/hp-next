@@ -5,8 +5,8 @@
  *    拖动入口与多选平移都做 `false === options.draggable` 判断。
  *
  * 2) template.willOutOfBounds（默认 true）→ 允许元素超出纸张。
- *    updateSizeAndPositionOptions 在 `!willOutOfBounds` 时检查四个边界，
- *    任一越界就 `return`，即**整次更新被拒绝**（保持原位），不是钳制到边界。
+ *    =false 时由 settleRect 把落点**钳到纸边**：元素停在边界上、可沿边滑动，
+ *    不再整次拒绝（旧实现越界即 return 回原位，手感是「弹回去」）。
  *    判定用的是「(a) 元素左上角、(b) 纸张宽高」和元素当前 width/height。
  */
 import { mmToPt } from '@hp/core';
@@ -61,17 +61,52 @@ export function withinPaper(rect: Rect, panel: Panel): boolean {
 }
 
 /**
- * 越界策略：willOutOfBounds=true 时不处理边界（允许越界），
- * =false 时越界更新被整体拒绝，返回原矩形 from。
+ * 越界策略：willOutOfBounds=true 时不处理边界（允许越界）；
+ * =false 时把落点**钳到纸边**，元素停在边界上、可沿边滑动。
+ *
+ * - 移动 / 对齐（不传 dir）：位置夹在 [0, 纸宽 - 宽] × [0, 纸高 - 高]；
+ *   元素本身比纸还大时只保证左上角不外露（left/top 取 0）。
+ * - 缩放（传手把方向 dir）：只钳**被拖动的那条边**，对边固定不动 ——
+ *   否则拖右下角时元素会被整体推回去，表现为「缩到边界跳一下」。
+ *   宽高随被钳的边一起收，不会为负。
+ *
+ * 第 2 个参数 from 保留在签名里只为既有调用兼容：钳制只依赖候选矩形自身，
+ * 不再需要「越界就回到原矩形」。
  */
 export function settleRect(
   rect: Rect,
-  from: Rect,
+  _from: Rect,
   allowOutOfBounds: boolean,
   panel: Panel,
+  dir?: string,
 ): Rect {
   if (allowOutOfBounds) return rect;
-  return withinPaper(rect, panel) ? rect : { ...from };
+  const pw = mmToPt(panel.width ?? 210);
+  const ph = mmToPt(panel.height ?? 297);
+
+  if (!dir) {
+    const maxLeft = Math.max(0, pw - rect.width);
+    const maxTop = Math.max(0, ph - rect.height);
+    const left = Math.min(Math.max(rect.left, 0), maxLeft);
+    const top = Math.min(Math.max(rect.top, 0), maxTop);
+    return left === rect.left && top === rect.top ? rect : { ...rect, left, top };
+  }
+
+  let { left, top, width, height } = rect;
+  const right = left + width;
+  const bottom = top + height;
+  if (dir.includes('w')) {
+    if (left < 0) { left = 0; width = Math.max(0, right); }
+  } else if (dir.includes('e') && right > pw) {
+    width = Math.max(0, pw - left);
+  }
+  if (dir.includes('n')) {
+    if (top < 0) { top = 0; height = Math.max(0, bottom); }
+  } else if (dir.includes('s') && bottom > ph) {
+    height = Math.max(0, ph - top);
+  }
+  if (left === rect.left && top === rect.top && width === rect.width && height === rect.height) return rect;
+  return { ...rect, left, top, width, height };
 }
 
 /**

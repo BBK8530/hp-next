@@ -804,7 +804,7 @@ export class DesignerCanvas {
     }
 
     // willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
-    // =false：越界则整次更新被拒绝（回到 from）。
+    // =false：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
     // 拖动方向限制只作用于 move：'h' 抹掉纵向位移、'v' 抹掉横向位移。
@@ -824,7 +824,8 @@ export class DesignerCanvas {
         height: f.height,
       }, f, allowOutOfBounds, panel);
     } else {
-      rect = settleRect(resizeRect(f, mode, dx, dy), f, allowOutOfBounds, panel);
+      // 缩放传手把方向：只钳被拖动的边，对边保持不动
+      rect = settleRect(resizeRect(f, mode, dx, dy), f, allowOutOfBounds, panel, mode);
     }
 
     // 吸附：与其它元素 + 画布边界对齐（多选时以主选中为吸附对象）。
@@ -844,6 +845,9 @@ export class DesignerCanvas {
       // 用 f 而不是 snapHalf 后的值：否则 0.25 会被抬到 0.5，表现为「不动也漂」。
       if (axis === 'h') rect = { ...rect, top: f.top };
       else if (axis === 'v') rect = { ...rect, left: f.left };
+      // 吸附可能把元素拉出纸外（吸附阈值范围内），半 pt 取整也会让右缘超出 0~0.5pt；
+      // 越界关闭时再钳一次，保证「停在纸边」是精确的，而不是差一点点。
+      if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
       guides = snapped.guides.filter((g) => {
         if (axis === 'h') return g.axis !== 'y';
         if (axis === 'v') return g.axis !== 'x';
@@ -856,6 +860,7 @@ export class DesignerCanvas {
         left: snapHalf(snapped.left), top: snapHalf(snapped.top),
         width: snapHalf(snapped.width), height: snapHalf(snapped.height),
       };
+      if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel, mode);
       guides = snapped.guides;
     }
 
@@ -1063,7 +1068,7 @@ export class DesignerCanvas {
   }
 
   /**
-   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时越界则拒绝该元素更新。
+   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时钳到纸边。
    * 同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
    */
   private settlePoints(

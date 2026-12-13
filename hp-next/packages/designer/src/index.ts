@@ -173,7 +173,7 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
-  /** 模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 越界更新被拒绝 */
+  /** 模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 拖动/缩放落点被钳到纸边 */
   setWillOutOfBounds(value: boolean): void;
   readonly willOutOfBounds: boolean;
 
@@ -232,7 +232,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <button data-act="rotate-paper" title="旋转纸张">旋转纸张</button>
       <label class="hp-designer-check"><input type="checkbox" data-act="grid">网格</label>
       <label class="hp-designer-check"><input type="checkbox" data-act="ruler">标尺</label>
-      <label class="hp-designer-check" title="关闭后拖动/缩放越界会被拒绝，元素保持在纸内"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
+      <label class="hp-designer-check" title="关闭后拖动/缩放被挡在纸边：元素停在边界上，可沿边滑动"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
       <span class="hp-designer-sep"></span>
       <button data-act="import">导入 JSON</button>
       <button data-act="clear">清空</button>

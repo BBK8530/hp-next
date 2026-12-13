@@ -1342,13 +1342,50 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(withinPaper({ ...r, top: ptH - 49 }, panel)).toBe(false);
   });
 
-  it('settleRect：允许越界时原样返回；禁止越界时越界更新整体拒绝（回到 from）', () => {
+  it('settleRect：允许越界时原样返回；禁止越界时钳到纸边（不弹回）', () => {
     const from = { left: 10, top: 10, width: 100, height: 50 };
     const outside = { left: -20, top: 10, width: 100, height: 50 };
     expect(settleRect(outside, from, true, panel)).toBe(outside);
-    expect(settleRect(outside, from, false, panel)).toEqual(from);
+    // 左侧越界：停在 left=0，尺寸不变（旧行为是整体退回 from）
+    expect(settleRect(outside, from, false, panel)).toEqual({ ...outside, left: 0 });
+    // 上侧越界
+    expect(settleRect({ left: 10, top: -3, width: 100, height: 50 }, from, false, panel))
+      .toEqual({ left: 10, top: 0, width: 100, height: 50 });
+    // 右下越界：贴在右下角，左上 = 纸宽/纸高 - 元素宽高
+    const br = { left: ptW - 40, top: ptH - 20, width: 100, height: 50 };
+    const brSettled = settleRect(br, from, false, panel);
+    expect(brSettled.left).toBeCloseTo(ptW - 100, 5);
+    expect(brSettled.top).toBeCloseTo(ptH - 50, 5);
+    expect(brSettled.width).toBe(100);
+    expect(brSettled.height).toBe(50);
+    // 纸内不动，且不产生新对象（拖动中每条 mousemove 都跑，避免无谓重建）
     const inside = { left: 20, top: 10, width: 100, height: 50 };
     expect(settleRect(inside, from, false, panel)).toBe(inside);
+  });
+
+  it('settleRect 缩放：只钳被拖的边，对边不动', () => {
+    // 拖右边超出纸宽：宽度收到纸边，left 不变
+    const e = settleRect({ left: ptW - 60, top: 10, width: 100, height: 50 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 'e');
+    expect(e.left).toBe(ptW - 60);
+    expect(e.left + e.width).toBeCloseTo(ptW, 5);
+    // 拖左边超出 0：left 归 0，右边界保持原位
+    const w = settleRect({ left: -30, top: 10, width: 130, height: 50 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 'w');
+    expect(w.left).toBe(0);
+    expect(w.width).toBe(100);
+    // 拖下边超出纸高：高度收到纸边，top 不变
+    const s = settleRect({ left: 10, top: ptH - 30, width: 100, height: 90 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 's');
+    expect(s.top).toBe(ptH - 30);
+    expect(s.height).toBeCloseTo(30, 5);
+    // 拖上边超出 0：top 归 0，下边界保持原位
+    const n = settleRect({ left: 10, top: -20, width: 100, height: 70 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 'n');
+    expect(n.top).toBe(0);
+    expect(n.height).toBe(50);
+    // 右下角同时越界
+    const se = settleRect({ left: ptW - 50, top: ptH - 40, width: 100, height: 80 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 'se');
+    expect(se.left).toBe(ptW - 50);
+    expect(se.left + se.width).toBeCloseTo(ptW, 5);
+    expect(se.top).toBe(ptH - 40);
+    expect(se.top + se.height).toBeCloseTo(ptH, 5);
   });
 
   it('willOutOfBounds 默认 true 且通过命令可切换、可撤销', () => {
