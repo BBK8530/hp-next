@@ -54,7 +54,7 @@
       <a href="#code">6. 条码 / 二维码</a>
       <a href="#image">7. 图片 image</a>
       <a href="#shape">8. 线条与形状</a>
-      <a href="#seal">9. 印章 / 页码</a>
+      <a href="#seal">9. 印章 seal</a>
       <a href="#when">10. 面板可见性</a>
       <a href="#findings">11. 两条例外结论</a>
     </aside>
@@ -473,7 +473,7 @@
         </tbody>
       </table>
 
-      <h2 id="seal"><span class="num">9</span>印章 seal / 页码 pageNumber</h2>
+      <h2 id="seal"><span class="num">9</span>印章 seal</h2>
       <table class="deps">
         <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
         <tbody>
@@ -492,13 +492,9 @@
             <td>—</td>
             <td><span class="kind path">分支</span>有值才画落款一行，空串不占位。</td>
           </tr>
-          <tr>
-            <td><code>format</code><span class="cn">页码格式</span></td>
-            <td>分页结果</td>
-            <td><span class="kind val">取值</span><code>{{pageNumber}}</code> 与 <code>{{totalPages}}</code> 由引擎回填；元素 <code>repeat='each'</code>，逐页渲染，总页数变化会改变后一个占位符。</td>
-          </tr>
         </tbody>
       </table>
+      <p class="note">页码元素已移除，页面页码统一用面板自动页码（<code>paperNumberFormat</code> 的 <code>${paperNo}/${paperCount}</code>），见「面板」相关章节；旧模板残留的 pageNumber 元素渲染时被忽略。</p>
 
       <h2 id="when"><span class="num">10</span>面板可见性（schema <code>when</code>）</h2>
       <p>这一层的依赖只影响面板上显不显示，值仍会写进模板、渲染仍可能读它。</p>

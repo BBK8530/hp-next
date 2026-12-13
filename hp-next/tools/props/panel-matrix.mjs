@@ -86,7 +86,6 @@ const SCENES = {
   oval: { left: 20, top: 20, width: 120, height: 80 },
   html: { left: 20, top: 20, width: 160, height: 60, html: '<b>HTML 探针</b>' },
   seal: { left: 20, top: 20, width: 100, height: 100, text: '测试公司' },
-  pageNumber: { left: 20, top: 20, width: 100, height: 20 },
 };
 
 /**

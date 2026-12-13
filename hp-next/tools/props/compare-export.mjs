@@ -133,11 +133,10 @@ const refTypeName = {
 // 本工程的扩展元素（参照类型里没有对应项）
 const extraNote = {
   seal: '本工程扩展元素，参照实现无独立类型',
-  pageNumber: '本工程扩展元素，参照实现用页码控件实现',
   tableColumn: '表格列属性面板（点画布表头后出现），不属于独立元素',
 };
 // 元素展示顺序：先共有元素（参照顺序），再本工程扩展元素
-const order = ['text', 'longText', 'table', 'tableColumn', 'image', 'barcode', 'qrcode', 'hline', 'vline', 'rect', 'oval', 'html', 'seal', 'pageNumber'];
+const order = ['text', 'longText', 'table', 'tableColumn', 'image', 'barcode', 'qrcode', 'hline', 'vline', 'rect', 'oval', 'html', 'seal'];
 
 const groups = [];
 for (const type of order) {

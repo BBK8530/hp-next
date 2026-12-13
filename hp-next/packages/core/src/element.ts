@@ -63,9 +63,6 @@ export interface RenderContext {
   fontFamily?: string;
   /** 文本测量器：需要折行的元素（长文本/表格）用它，而不是直接碰 DOM */
   measurer: TextMeasurer;
-  /** 当前页页码，从 1 开始；仅在 repeat='each' 的元素上保证有值 */
-  pageNumber?: number;
-  totalPages?: number;
   /**
    * 取用「预取阶段已批量编译好」的函数（同步）。
    *
@@ -177,8 +174,6 @@ export interface ElementDefinition {
       continuationHeightAt?: (continuationIndex: number) => Pt;
     },
   ) => ElementSegment[] | Promise<ElementSegment[]>;
-  /** 'each' = 每页都出现（页码、水印）；默认 'first' */
-  repeat?: 'first' | 'each';
 }
 
 export class ElementRegistry {

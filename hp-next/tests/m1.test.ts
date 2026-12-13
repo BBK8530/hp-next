@@ -207,25 +207,34 @@ describe('表格两阶段分页', () => {
   });
 });
 
-describe('页码续排', () => {
-  it('每页都出页码，且数字连续到总页数', async () => {
+describe('自动页码续排', () => {
+  it('每页都出自动页码，且数字连续到总页数', async () => {
     const text = Array.from({ length: 300 }, (_, i) => `第${i}行`).join('\n');
     const t = panel([
       {
         options: { left: 30, top: 50, width: 500, field: 'txt', fontSize: 9, lineHeight: 13 },
         printElementType: { type: 'longText' },
       },
-      {
-        options: { left: 400, top: 790, width: 150, height: 18, format: '{{pageNumber}}/{{totalPages}}' },
-        printElementType: { type: 'pageNumber' },
-      },
     ]);
+    // 页码元素已移除，统一用面板自动页码；默认格式是 ${paperNo}-${paperCount}
+    t.panels[0]!.paperNumberFormat = '${paperNo}/${paperCount}';
     const res = await layoutTemplate(t, { txt: text });
     expect(res.pages.length).toBeGreaterThan(1);
-    const nums = res.pages.map((p) => p.elements.find((e) => e.type === 'pageNumber')!.html);
+    const nums = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber:'))!.html);
     nums.forEach((html, i) => {
       expect(html).toContain(`${i + 1}/${res.pages.length}`);
     });
+  });
+
+  it('旧模板残留的 pageNumber 元素被忽略，不会渲染或占位', async () => {
+    const t = panel([
+      { options: { left: 30, top: 50, width: 200, height: 20, text: '正常元素' }, printElementType: { type: 'text' } },
+      { options: { left: 400, top: 790, width: 150, height: 18 }, printElementType: { type: 'pageNumber' } },
+    ]);
+    const res = await layoutTemplate(t, {});
+    expect(res.pages[0]!.elements.some((e) => e.key === '0:1')).toBe(false);
+    expect(res.warnings.some((w) => w.includes('未注册的元素类型 "pageNumber"'))).toBe(false);
+    expect(res.pages[0]!.elements.some((e) => e.key.startsWith('paperNumber:'))).toBe(true);
   });
 });
 

@@ -4,9 +4,9 @@
  * 两阶段（沿用 M0 的设计，扩展到分页）：
  *   pass 0  遍历一次模板收集全部代码型属性调用点 -> 一次性批量求值 -> 查表
  *   pass 1  元素按需分段（不可分页的只出一段，可分页的返回 N 段）
- *   pass 2  算出总页数后，再渲染 repeat='each' 的元素（页码），此时页码已知
+ *   pass 2  算出总页数后，生成面板级自动页码（paperNumber*）
  *
- * 元素只知道「本页可用高度」，不知道总页数；页码由引擎回填。
+ * 页面页码统一由面板自动页码承担，模板里不再有独立的页码元素。
  */
 import { mmToPt, pt, type Pt } from './units.js';
 import { getField, type Panel, type Template, type PrintData } from './model.js';
@@ -173,17 +173,6 @@ export async function layoutTemplate(
 
   // ---------- pass 1 / 2：分段 -> 拼页 ----------
   const pages: LayoutPage[] = [];
-  /** repeat='each'（页码）延后渲染：需要全局总页数 */
-  const deferredEach: Array<{
-    page: LayoutPage;
-    el: { options: Record<string, unknown>; printElementType?: Record<string, unknown> };
-    def: NonNullable<ReturnType<ElementRegistry['get']>>;
-    key: string;
-    /** 元素在面板里的下标，渲染成 data-hp-i（与正文流元素保持一致） */
-    idx: number;
-    offsetX: number;
-    offsetY: number;
-  }> = [];
 
   for (let pi = 0; pi < panels.length; pi++) {
     const panel = panels[pi]!;
@@ -226,7 +215,11 @@ export async function layoutTemplate(
         : undefined;
     env.panelFontFamily = panelFontFamily;
 
-    const els = panel.printElements ?? [];
+    // 页码元素已移除，统一用面板自动页码（paperNumber*）。旧模板里残留的
+    // pageNumber 元素直接忽略：既不渲染成占位块，也不参与分页占位。
+    const els = (panel.printElements ?? []).filter(
+      (el) => el.printElementType?.type !== 'pageNumber',
+    );
     const segments = new Map<string, ElementSegment[]>();
     /** 首段所在页（0-based），只有正文流元素才有 */
     const startPageOf = new Map<string, number>();
@@ -246,17 +239,14 @@ export async function layoutTemplate(
      *   header  页眉带（top + height ≤ paperHeader）→ 每页在声明位置重复
      *   footer  页脚带（top ≥ paperFooter）        → 每页在声明位置重复
      *   fixed   显式 fixed                        → 每页在声明位置重复
-     *   each    repeat='each'（页码）              → 每页单独渲染，页码由引擎回填
      *   body    其余                              → 串成一条纵向流
      *
      * 例：续页只重复了 top=10.5/27（10.5+27、27+13 都 ≤ paperHeader 49.5）、
      * fixed 的 vline(57) 与 text(346.5)、以及 784.5/786/790.5/810 这几个 ≥ paperFooter(780) 的页脚带；
      * 而从 61.5 起的图片、标题、表格都只在正文流里出现一次。
      */
-    type Zone = 'header' | 'footer' | 'fixed' | 'each' | 'body';
+    type Zone = 'header' | 'footer' | 'fixed' | 'body';
     const zones: Zone[] = els.map((el) => {
-      const def = registry.get(el.printElementType?.type ?? 'unknown');
-      if (def?.repeat === 'each') return 'each';
       /**
        * `fixed` 的真值判断要宽松：设计器是下拉框，存下来的是字符串 `'true'`；
        * 存量模板里也大量是字符串。只认布尔 `true` 时，面板选了「是」也照样不生效。
@@ -425,7 +415,7 @@ export async function layoutTemplate(
      */
     for (let ei = 0; ei < els.length; ei++) {
       const zone = zones[ei]!;
-      if (zone === 'body' || zone === 'each') continue;
+      if (zone === 'body') continue;
       const el = els[ei]!;
       const key = `${pi}:${ei}`;
       const type = el.printElementType?.type ?? 'unknown';
@@ -468,7 +458,6 @@ export async function layoutTemplate(
         const el = els[ei]!;
         const key = `${pi}:${ei}`;
         const zone = zones[ei]!;
-        if (zone === 'each') continue;
         const segs = segments.get(key);
         if (!segs?.length) continue;
 
@@ -507,14 +496,6 @@ export async function layoutTemplate(
         });
       }
 
-      // repeat='each'（页码）只登记，等所有面板排完、总页数确定后再渲染
-      for (let ei = 0; ei < els.length; ei++) {
-        if (zones[ei] !== 'each') continue;
-        const def = registry.get(els[ei]!.printElementType?.type ?? 'unknown');
-        if (!def) continue;
-        deferredEach.push({ page, el: els[ei]!, def, key: `${pi}:${ei}`, idx: ei, offsetX, offsetY });
-      }
-
       if (page.warnings.length) warnings.push(...page.warnings.map((w) => `panel[${pi}] ${w}`));
       pages.push(page);
     }
@@ -522,10 +503,8 @@ export async function layoutTemplate(
 
   // ---------- pass 3：页码 ----------
   /**
-   * 页码必须等所有面板排完再算，两件事都依赖「全局页数」：
-   *   1) repeat='each' 的元素（模板里显式放的页码）要拿到全局总页数
-   *   2) 面板级自动页码（每页右下角一个 span）要按 paperNumberContinue
-   *      决定是跨面板续编还是每个面板重新从 1 开始
+   * 页码必须等所有面板排完再算：每页的自动页码要按 paperNumberContinue
+   * 决定是跨面板续编还是每个面板重新从 1 开始，都要依赖全局页数。
    */
   const totalPages = pages.length;
   const panelFirstPage = new Map<number, number>();
@@ -547,39 +526,11 @@ export async function layoutTemplate(
     const cont = panel.paperNumberContinue !== false;
     pg.pageNumber = cont ? pg.index + 1 : pg.index - (panelFirstPage.get(pg.panelIndex) ?? 0) + 1;
     pg.totalPages = cont ? totalPages : (panelPages.get(pg.panelIndex) ?? 1);
-
-  }
-
-  // 页码元素在面板循环外渲染，宽度撑开只能就地记
-  const eachWidth = new Map<string, number>();
-  for (const d of deferredEach) {
-    const el = d.el;
-    const ctx = buildCtx(el, d.key, d.def, env);
-    ctx.pageNumber = d.page.pageNumber;
-    ctx.totalPages = d.page.totalPages;
-    try {
-      const res = await d.def.render(ctx);
-      if (res.width && res.width > ctx.width + 0.01) eachWidth.set(d.key, res.width);
-      d.page.elements.push({
-        key: d.key,
-        idx: d.idx,
-        type: d.def.type,
-        x: pt(numOr(el.options.left, 0) + d.offsetX),
-        y: pt(numOr(el.options.top, 0) + d.offsetY),
-        w: pt(eachWidth.get(d.key) ?? numOr(el.options.width, 100)),
-        h: res.height ?? ctx.height,
-        html: res.html,
-        ...(rotateOf(el.options, d.def.type) ? { rotate: rotateOf(el.options, d.def.type) } : {}),
-        ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
-      });
-    } catch (e) {
-      warnings.push(`元素 "${d.def.type}"（${d.key}）渲染失败：${(e as Error).message}`);
-    }
   }
 
   /**
    * 面板级自动页码：每页右下角输出一个 `<span class="hiprint-paperNumber">`，
-   * 不是模板元素。放在最后追加，这样模板里显式放的页码元素仍排在前面。
+   * 不是模板元素。
    */
   for (const pg of pages) {
     const panel = (panels[pg.panelIndex] ?? {}) as {

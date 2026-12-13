@@ -27,7 +27,7 @@ const withDefault = (values: Array<string | number>, fmt: (v: string | number) =
 ];
 const pt = (v: string | number) => `${v}pt`;
 
-/** 字号：6pt ~ 21.75pt，步长 0.75（text / longText / barcode / qrcode / pageNumber / table 表体） */
+/** 字号：6pt ~ 21.75pt，步长 0.75（text / longText / barcode / qrcode / table 表体） */
 export const fontSizeOptions: Opt[] = withDefault(steps(6, 21.75), pt);
 
 /** 表头字号：与 fontSize 同档位 */

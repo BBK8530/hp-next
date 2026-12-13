@@ -168,22 +168,6 @@
               "type": "table",
               "title": "出库明细表"
             }
-          },
-          {
-            "options": {
-              "left": 20,
-              "top": 760,
-              "width": 555,
-              "height": 18,
-              "format": "第 {{pageNumber}} 页 / 共 {{totalPages}} 页",
-              "fontSize": 8,
-              "textAlign": "right",
-              "color": "#666666"
-            },
-            "printElementType": {
-              "type": "pageNumber",
-              "title": "页码"
-            }
           }
         ]
       }

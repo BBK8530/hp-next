@@ -88,11 +88,11 @@ const BLOCKING_KEYS = ['renderFormatter'];
 /**
  * 参照实现无输出的模板：本工程支持、参照实现的类型派发里没有该类型。
  * 必须在这里显式声明（带原因），否则 --strict 直接失败。
+ *
+ * 曾经的 two-tables 条目因 pageNumber 元素（参照实现用纸张属性做页码）而声明；
+ * 页码元素已移除，two-tables fixture 改用面板自动页码，不再需要此声明。
  */
-const LEGACY_UNSUPPORTED: Record<string, string> = {
-  'two-tables':
-    'pageNumber 元素：参照实现 W.createPrintElement 的类型分支没有 pageNumber（页码在参照实现里是纸张属性 paperNumberFormat），返回 undefined 后 setTemplateId 崩溃',
-};
+const LEGACY_UNSUPPORTED: Record<string, string> = {};
 
 interface Box {
   type: string;

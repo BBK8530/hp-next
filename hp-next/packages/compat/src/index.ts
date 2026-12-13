@@ -28,7 +28,6 @@ import {
   longTextElement,
   tableElement,
   sealElement,
-  pageNumberElement,
   barcodeElement,
   qrcodeElement,
   lineElement,
@@ -40,7 +39,7 @@ import {
 
 const BUILTIN_ELEMENTS = [
   textElement, imageElement, longTextElement, tableElement, sealElement,
-  pageNumberElement, barcodeElement, qrcodeElement, lineElement, vlineElement,
+  barcodeElement, qrcodeElement, lineElement, vlineElement,
   rectElement, ovalElement, htmlElement,
 ];
 void BUILTIN_ELEMENTS;

@@ -71,14 +71,14 @@
     <p>本工程每个元素的属性与参照实现逐项对应，列出属性 key 与两侧中文名，供逐属性排查。参照列后的「一致 / 不一致」表示本工程面板标签是否与参照面板文案相同（参照用动态标签时，命中任一候选即算一致）。勾选状态自动保存在本机浏览器。</p>
   </header>
   <div class="meta">
-    <div>对照属性<b>312</b></div>
+    <div>对照属性<b>304</b></div>
     <div>两边都有<b>266</b></div>
-    <div>仅本工程<b>44</b></div>
+    <div>仅本工程<b>36</b></div>
     <div>仅参照<b>2</b></div>
     <div>中文名不一致<b>0</b></div>
-    <div>本工程元素<b>14</b></div>
+    <div>本工程元素<b>13</b></div>
   </div>
-  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 44 项」是本工程扩展属性。</div>
+  <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 36 项」是本工程扩展属性。</div>
   <section class="legend">
     <h3>参照属性落点说明（仅参照 2 项）</h3>
     <table>
@@ -96,7 +96,7 @@
     <button id="reset">清除勾选</button>
     <span class="progress" id="progress"></span>
   </div>
-  <nav class="toc"><a href="#g-text">文本</a><a href="#g-longText">长文本</a><a href="#g-table">表格</a><a href="#g-tableColumn">表格列</a><a href="#g-image">图片</a><a href="#g-barcode">条形码</a><a href="#g-qrcode">二维码</a><a href="#g-hline">横线</a><a href="#g-vline">竖线</a><a href="#g-rect">矩形</a><a href="#g-oval">椭圆</a><a href="#g-html">HTML</a><a href="#g-seal">电子印章</a><a href="#g-pageNumber">页码</a><a href="#aux">参照侧配置</a></nav>
+  <nav class="toc"><a href="#g-text">文本</a><a href="#g-longText">长文本</a><a href="#g-table">表格</a><a href="#g-tableColumn">表格列</a><a href="#g-image">图片</a><a href="#g-barcode">条形码</a><a href="#g-qrcode">二维码</a><a href="#g-hline">横线</a><a href="#g-vline">竖线</a><a href="#g-rect">矩形</a><a href="#g-oval">椭圆</a><a href="#g-html">HTML</a><a href="#g-seal">电子印章</a><a href="#aux">参照侧配置</a></nav>
   <main id="main"><section class="grp" id="g-text">
     <div class="grp-head">
       <h2>文本 <code>text</code></h2>
@@ -2049,64 +2049,6 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="seal::draggable::ours-only"><span>已核对</span></label></td>
-  </tr></tbody>
-    </table>
-  </section><section class="grp" id="g-pageNumber">
-    <div class="grp-head">
-      <h2>页码 <code>pageNumber</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 0</span> <span class="pill ours-only">仅本工程 8</span> <span class="pill ref-only">仅参照 0</span></div>
-    </div>
-    <p class="note">本工程扩展元素，参照实现用页码控件实现</p>
-    <table>
-      <thead><tr><th>属性 key</th><th>本工程中文名</th><th>参照库中文名</th><th>对应关系 / 分组</th><th>排查</th></tr></thead>
-      <tbody><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="format 格式  ">
-    <td class="c-key"><code>format</code></td>
-    <td class="c-ours">格式</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::format::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="coordinate 位置坐标  ">
-    <td class="c-key"><code>coordinate</code></td>
-    <td class="c-ours">位置坐标</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::coordinate::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="widthheight 宽高大小  ">
-    <td class="c-key"><code>widthHeight</code></td>
-    <td class="c-ours">宽高大小</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">基础</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::widthHeight::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="fontsize 字体大小  ">
-    <td class="c-key"><code>fontSize</code></td>
-    <td class="c-ours">字体大小</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::fontSize::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="color 字体颜色  ">
-    <td class="c-key"><code>color</code></td>
-    <td class="c-ours">字体颜色</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::color::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="textalign 左右对齐  ">
-    <td class="c-key"><code>textAlign</code></td>
-    <td class="c-ours">左右对齐</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::textAlign::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="rotate 旋转  ">
-    <td class="c-key"><code>rotate</code></td>
-    <td class="c-ours">旋转</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::rotate::ours-only"><span>已核对</span></label></td>
-  </tr><tr data-rel="ours-only" data-diff="" data-mis="0" data-search="draggable 允许拖动  ">
-    <td class="c-key"><code>draggable</code></td>
-    <td class="c-ours">允许拖动</td>
-    <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
-    <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="pageNumber::draggable::ours-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section></main>

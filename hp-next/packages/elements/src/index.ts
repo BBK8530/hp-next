@@ -11,7 +11,6 @@ import { textElement } from './text.js';
 import { sealElement } from './seal.js';
 import { longTextElement } from './longtext.js';
 import { tableElement } from './table.js';
-import { pageNumberElement } from './page-number.js';
 import { barcodeElement, qrcodeElement } from './code-elements.js';
 import {
   imageElement,
@@ -23,7 +22,7 @@ import {
 } from './basics.js';
 
 const BUILTINS: ElementDefinition[] = [
-  textElement, sealElement, longTextElement, tableElement, pageNumberElement,
+  textElement, sealElement, longTextElement, tableElement,
   barcodeElement, qrcodeElement, imageElement, lineElement, vlineElement,
   rectElement, ovalElement, htmlElement,
 ];
@@ -36,7 +35,6 @@ export {
   sealElement,
   longTextElement,
   tableElement,
-  pageNumberElement,
   barcodeElement,
   qrcodeElement,
   imageElement,

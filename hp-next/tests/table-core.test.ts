@@ -1004,7 +1004,7 @@ describe('多表格场景', () => {
       rowsB: [{ a: 'B1', b: 'B2' }],
     };
     const res = await layoutTemplate(tpl, data);
-    // 布局会自动附加 pageNumber 元素，这里只看表格
+    // 布局会自动附加自动页码（paperNumber:*），这里只看表格
     const htmls = res.pages[0]!.elements.filter((e) => e.type === 'table').map((e) => e.html);
     expect(htmls).toHaveLength(2);
     expect(htmls[0]).toContain('A1');

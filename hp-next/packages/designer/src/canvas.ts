@@ -82,7 +82,6 @@ const FALLBACK_SIZE: Record<string, { width: number; height: number }> = {
   html: { width: 160, height: 20 },
   barcode: { width: 160, height: 50 },
   qrcode: { width: 80, height: 80 },
-  pageNumber: { width: 80, height: 14 },
   seal: { width: 120, height: 120 },
 };
 
@@ -497,8 +496,10 @@ export class DesignerCanvas {
 
     const disabled = !!panel.paperNumberDisabled;
     this.pageNumberEl.classList.toggle('is-disabled', disabled);
-    const left = typeof panel.paperNumberLeft === 'number' ? panel.paperNumberLeft : w - 30;
-    const top = typeof panel.paperNumberTop === 'number' ? panel.paperNumberTop : h - 22;
+    // 与打印侧 layout.ts 对齐：0 等于「未设置」，走右下角默认值。
+    // 保存出来的模板常见 paperNumberLeft:0，若当作有效坐标页码会跑到左上角。
+    const left = panel.paperNumberLeft || w - 30;
+    const top = panel.paperNumberTop || h - 22;
     this.pageNumberEl.style.left = `${left}pt`;
     this.pageNumberEl.style.top = `${top}pt`;
     this.pageNumberEl.textContent = formatPageNumber(panel.paperNumberFormat, 1, 1);

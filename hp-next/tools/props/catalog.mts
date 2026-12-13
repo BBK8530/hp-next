@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  textElement, sealElement, longTextElement, tableElement, pageNumberElement,
+  textElement, sealElement, longTextElement, tableElement,
   barcodeElement, qrcodeElement, imageElement, lineElement, vlineElement,
   rectElement, ovalElement, htmlElement,
 } from '@hp/elements';
@@ -18,7 +18,7 @@ import { COLUMN_PROPS_SCHEMA } from '@hp/designer';
 import type { Control, ElementDefinition, SchemaNode } from '@hp/core';
 
 const DEFS: ElementDefinition[] = [
-  textElement, sealElement, longTextElement, tableElement, pageNumberElement,
+  textElement, sealElement, longTextElement, tableElement,
   barcodeElement, qrcodeElement, imageElement, lineElement, vlineElement,
   rectElement, ovalElement, htmlElement,
 ];

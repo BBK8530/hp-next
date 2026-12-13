@@ -22,7 +22,6 @@ const TYPES = [
   ['seal', '电子印章'],
   ['longText', '长文本'],
   ['table', '表格'],
-  ['pageNumber', '页码'],
   ['barcode', '条形码'],
   ['qrcode', '二维码'],
   ['image', '图片'],

@@ -333,7 +333,7 @@ describe('内置元素的设计器元数据契约', () => {
   // 否则属性面板只剩公共布局组，用户无法编辑该元素特有属性。
   // 曾漏掉 vline/rect/oval 的 schema，这里钉死防回归。
   const TYPES = [
-    'text', 'seal', 'longText', 'table', 'pageNumber',
+    'text', 'seal', 'longText', 'table',
     'barcode', 'qrcode', 'image', 'hline', 'vline', 'rect', 'oval', 'html',
   ];
 
@@ -440,7 +440,6 @@ describe('内置元素的设计器元数据契约', () => {
       ['qrcode', ['title', 'field', 'testData', 'coordinate', 'widthHeight']],
       ['longText', ['title', 'field', 'testData', 'coordinate', 'widthHeight', 'hideTitle', 'fixed']],
       ['table', ['field', 'testData', 'coordinate', 'widthHeight']],
-      ['pageNumber', ['format', 'coordinate', 'widthHeight']],
       ['seal', ['text', 'bottomText', 'coordinate', 'widthHeight', 'star']],
       ['hline', ['coordinate', 'widthHeight']],
     ];
@@ -571,7 +570,7 @@ describe('布尔下拉写回真布尔（避免 "false" 被当成真值）', () =
   }
 
   const TYPES = [
-    'text', 'seal', 'longText', 'table', 'pageNumber',
+    'text', 'seal', 'longText', 'table',
     'barcode', 'qrcode', 'image', 'hline', 'vline', 'rect', 'oval', 'html',
   ];
 

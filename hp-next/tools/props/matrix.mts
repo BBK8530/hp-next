@@ -233,7 +233,6 @@ const SCENES: Record<string, Scene> = {
   oval: { options: { left: 20, top: 20, width: 120, height: 80 }, printData: DATA },
   html: { options: { left: 20, top: 20, width: 140, height: 60, html: DATA.html }, printData: DATA },
   seal: { options: { left: 20, top: 20, width: 100, height: 100, text: '测试公司' }, printData: DATA },
-  pageNumber: { options: { left: 20, top: 20, width: 100, height: 20 }, printData: DATA },
 };
 
 /**

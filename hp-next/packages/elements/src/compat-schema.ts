@@ -125,8 +125,7 @@ const BY_TYPE: Record<string, Compat> = {
   rect: COMMON,
   oval: COMMON,
   html: COMMON,
-  // 这两个元素没有「高级」Tab，由下面按需新建，保证面板结构与其它元素一致
-  pageNumber: { basic: [coordinate, widthHeight], advanced: [rotate, draggable] },
+  // seal 没有「高级」Tab，由下面按需新建，保证面板结构与其它元素一致
   seal: { basic: [coordinate, widthHeight], advanced: [rotate, draggable] },
 };
 
