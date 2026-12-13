@@ -104,10 +104,13 @@ const rotatedCorner = await page.evaluate(() => {
 });
 check('旋转 30°：se 手柄仍在选中框右下角', rotatedCorner?.k === 'br', JSON.stringify(rotatedCorner));
 
-// 表格不旋转：即使带 rotate 残留，框也无 transform
+// 表格不旋转：即使带 rotate 残留，框也无 transform、且没有旋转手柄
 await select('table', { rotate: 30, columns: [{ title: '列1', field: 'c1', width: 120 }] });
 s = await frameInfo();
 check('表格残留 rotate：选中框无 rotate transform', angleOf(s.selTransform) === 0, `sel=${s.selTransform}`);
+const tableHandles = await page.evaluate(() =>
+  [...document.querySelectorAll('.hp-designer-sel.is-primary [data-h]')].map((h) => h.dataset.h));
+check('表格选中框没有旋转手柄 r', !tableHandles.includes('r'), JSON.stringify(tableHandles));
 
 // 拖动旋转手柄：框跟随旋转角变化
 await select('rect', { rotate: 0 });

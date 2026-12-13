@@ -44,11 +44,16 @@ const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
  * 给满 8 向把手既挤在一起又容易误拖改出斜线，因此线元素只保留必要把手：
  *   横线 hline → ['e', 'r']（右把手 + 旋转）
  *   竖线 vline → ['s', 'r']（下把手 + 旋转）
+ * 表格是分页排版块，不支持旋转（旋转会与表头/续页错位），故保留 8 向
+ * 缩放把手但不给旋转把手 r：
+ *   table → ['nw','n','ne','e','se','s','sw','w']
  * 其它元素保持全部把手，不改变既有行为。
  */
+const NO_ROTATE: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const TYPE_HANDLES: Record<string, HandleDir[]> = {
   hline: ['e', 'r'],
   vline: ['s', 'r'],
+  table: NO_ROTATE,
 };
 export function handlesForType(type: string | undefined): HandleDir[] {
   return (type && TYPE_HANDLES[type]) || HANDLES;

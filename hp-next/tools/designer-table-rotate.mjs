@@ -55,12 +55,19 @@ const rotateControls = () => page.evaluate(() => {
 });
 
 const transformOf = () => page.evaluate(() => getComputedStyle(document.querySelector('.hp-designer-el')).transform);
+const handlesOf = () => page.evaluate(() => {
+  const sel = document.querySelector('.hp-designer-sel.is-primary');
+  return sel ? [...sel.querySelectorAll('[data-h]')].map((h) => h.dataset.h) : [];
+});
 
 // 干净表格：面板无旋转控件
 await loadTable({});
 let ctrls = await rotateControls();
 check('表格面板没有任何旋转控件（transform/rotate）', ctrls.length === 0, JSON.stringify(ctrls));
 check('干净表格画布未旋转', (await transformOf()) === 'none', await transformOf());
+const hs = await handlesOf();
+check('表格选中框没有旋转手柄 r', !hs.includes('r'), JSON.stringify(hs));
+check('表格选中框保留 8 向缩放手柄', ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].every((d) => hs.includes(d)), JSON.stringify(hs));
 
 // 旧模板残留 rotate：画布仍不倾斜
 await loadTable({ rotate: 30 });

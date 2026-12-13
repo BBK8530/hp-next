@@ -1601,8 +1601,14 @@ describe('设计器：线元素缩放把手对齐旧引擎', () => {
     }
   });
 
+  it('表格保留 8 向缩放把手但没有旋转把手（表格不支持旋转）', () => {
+    const dirs = handlesForType('table');
+    expect(dirs).not.toContain('r');
+    expect(dirs).toEqual(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']);
+  });
+
   it('其它元素保持全部 9 个把手，不回退', () => {
-    for (const type of ['text', 'longText', 'table', 'image', 'rect', 'oval', 'qrcode', 'barcode', undefined]) {
+    for (const type of ['text', 'longText', 'image', 'rect', 'oval', 'qrcode', 'barcode', undefined]) {
       expect(handlesForType(type)).toEqual(ALL);
     }
   });
