@@ -141,6 +141,22 @@ describe('元素旋转', () => {
     expect(el.x).toBeCloseTo(40, 3);
     expect(el.y).toBeCloseTo(100, 3);
   });
+
+  it('横线/竖线只认 rotate：残留的 transform 不参与绘制', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 40, top: 100, width: 120, height: 4, transform: 45, rotate: 10 }, printElementType: { type: 'hline' } },
+        { options: { left: 200, top: 100, width: 4, height: 120, transform: 45 }, printElementType: { type: 'vline' } },
+      ]),
+      {},
+    );
+    const line = res.pages[0]!.elements.find((e) => e.type === 'hline')!;
+    const vline = res.pages[0]!.elements.find((e) => e.type === 'vline')!;
+    // 横线：transform 45 被忽略，取 rotate 10
+    expect(line.rotate).toBe(10);
+    // 竖线：只有 transform 45、没有 rotate → 视为不旋转，而不是按 transform 转
+    expect(vline.rotate).toBeUndefined();
+  });
 });
 
 describe('文本标题的两种角色（旧引擎实测）', () => {

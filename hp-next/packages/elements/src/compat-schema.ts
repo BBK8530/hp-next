@@ -94,6 +94,15 @@ const COMMON: Compat = {
   advanced: [rotate, draggable],
 };
 
+/**
+ * 横线/竖线：样式 Tab 不再注入 transform（「旋转角度」）。
+ *
+ * 画布画元素的外壳 transform 只读 options.rotate，读不到 transform；而打印侧
+ * rotateOf 又优先 transform。两个字段同时存在时，面板改「旋转角度」画布没反应、
+ * 打印却真的转了，两处结果对不上。这对元素旋转统一走高级 Tab 的 rotate。
+ */
+const LINE_COMPAT: Compat = { ...COMMON, style: [] };
+
 const BY_TYPE: Record<string, Compat> = {
   // text 的四个 Tab 已在 text.ts 里逐项声明（含旋转角度、边框分组），这里不再补
   text: { basic: [coordinate, widthHeight], style: [transform, dataType], advanced: [], border: [optionsGroup] },
@@ -102,8 +111,8 @@ const BY_TYPE: Record<string, Compat> = {
   image: COMMON,
   barcode: { ...COMMON, style: [transform, textVerticalAlign] },
   qrcode: { ...COMMON, style: [transform, textVerticalAlign] },
-  hline: COMMON,
-  vline: COMMON,
+  hline: LINE_COMPAT,
+  vline: LINE_COMPAT,
   rect: COMMON,
   oval: COMMON,
   html: COMMON,

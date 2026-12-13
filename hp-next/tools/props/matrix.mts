@@ -903,6 +903,19 @@ async function main() {
         });
         continue;
       }
+      /**
+       * 横线/竖线只认 rotate：面板已不提供「旋转角度」(transform)，渲染层也不再读它。
+       * 这里若照常扰动 transform，量到的必然是「无效」，那是设计结果而不是缺口；
+       * 旋转能力由 schema 循环里的 rotate 覆盖。
+       */
+      if ((type === 'hline' || type === 'vline') && gp.key === 'transform') {
+        geomSkipped++;
+        rows.push({
+          type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'skip',
+          why: '线元素旋转统一走 rotate（高级 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
+        });
+        continue;
+      }
       const baseOpts = { ...scene.options };
       const baseVal = Number(baseOpts[gp.key] ?? 0);
       const base = await shot(type, scene, baseOpts, undefined, 840, 0);

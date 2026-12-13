@@ -72,18 +72,18 @@
   </header>
   <div class="meta">
     <div>对照属性<b>314</b></div>
-    <div>两边都有<b>268</b></div>
+    <div>两边都有<b>266</b></div>
     <div>仅本工程<b>46</b></div>
-    <div>仅参照<b>0</b></div>
+    <div>仅参照<b>2</b></div>
     <div>中文名不一致<b>0</b></div>
     <div>本工程元素<b>14</b></div>
   </div>
   <div class="callout">参照侧属性已全部在本工程声明：复合控件由基础布局字段承载，通用外壳由 boxStyleOf 统一渲染，数据类型与上下对齐由渲染层读取。「仅本工程 46 项」是本工程扩展属性。</div>
   <section class="legend">
-    <h3>参照属性落点说明（无未覆盖项）</h3>
+    <h3>参照属性落点说明（仅参照 2 项）</h3>
     <table>
       <thead><tr><th class="cnt">数量</th><th class="kind">分类</th><th>说明</th></tr></thead>
-      <tbody><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-geometry">几何字段换 key</span></td><td>参照用 coordinate / widthHeight 面板控件；本工程用基础字段 left / top / width / height，非 schema 属性。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-rotate">旋转换 key</span></td><td>参照键 transform；本工程渲染用 rotate（box.ts 已生效），仅面板未暴露控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-wrapper">通用外壳已读</span></td><td>边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-group">分组容器</span></td><td>optionsGroup 是参照的属性分组容器，不是实际渲染属性。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-design">设计态属性</span></td><td>axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-real">真实缺口</span></td><td>本工程渲染层与面板均未实现，需评估是否补齐。</td></tr>
+      <tbody><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-geometry">几何字段换 key</span></td><td>参照用 coordinate / widthHeight 面板控件；本工程用基础字段 left / top / width / height，非 schema 属性。</td></tr><tr><td class="cnt">2</td><td class="kind"><span class="diff-cls d-rotate">旋转换 key</span></td><td>参照键 transform；本工程渲染用 rotate。横线/竖线只保留高级 Tab 的 rotate，不再提供 transform 控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-wrapper">通用外壳已读</span></td><td>边框/内边距/背景色由 core 的 boxStyleOf 对所有元素统一渲染，本工程渲染层读取，仅该元素面板未暴露控件。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-group">分组容器</span></td><td>optionsGroup 是参照的属性分组容器，不是实际渲染属性。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-design">设计态属性</span></td><td>axis 控制拖动方向（h 仅横向 / v 仅竖向），仅影响设计器拖拽；本工程已接线，未设时按 Shift / Shift+Alt 临时约束。</td></tr><tr><td class="cnt">0</td><td class="kind"><span class="diff-cls d-real">真实缺口</span></td><td>本工程渲染层与面板均未实现，需评估是否补齐。</td></tr>
       </tbody>
     </table>
   </section>
@@ -1550,7 +1550,7 @@
   </section><section class="grp" id="g-hline">
     <div class="grp-head">
       <h2>横线 <code>hline</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 10</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1603,12 +1603,6 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::transform::both"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1633,12 +1627,18 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="hline::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-vline">
     <div class="grp-head">
       <h2>竖线 <code>vline</code></h2>
-      <div class="grp-stat"><span class="pill both">两边都有 11</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 0</span></div>
+      <div class="grp-stat"><span class="pill both">两边都有 10</span> <span class="pill ours-only">仅本工程 2</span> <span class="pill ref-only">仅参照 1</span></div>
     </div>
     
     <table>
@@ -1691,12 +1691,6 @@
     <td class="c-ref">元素层级 <span class="label-ok ok">一致</span></td>
     <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::zIndex::both"><span>已核对</span></label></td>
-  </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="transform 旋转角度 旋转角度 ">
-    <td class="c-key"><code>transform</code></td>
-    <td class="c-ours">旋转角度</td>
-    <td class="c-ref">旋转角度 <span class="label-ok ok">一致</span></td>
-    <td class="c-rel"><span class="pill both">两边都有</span><span class="tab">样式</span></td>
-    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::transform::both"><span>已核对</span></label></td>
   </tr><tr data-rel="both" data-diff="" data-mis="0" data-search="pagebreak 强制分页 强制分页 ">
     <td class="c-key"><code>pageBreak</code></td>
     <td class="c-ours">强制分页</td>
@@ -1721,6 +1715,12 @@
     <td class="c-ref"><span class="dash">—</span> <span class="label-ok none">—</span></td>
     <td class="c-rel"><span class="pill ours-only">仅本工程</span><span class="tab">高级</span></td>
     <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::draggable::ours-only"><span>已核对</span></label></td>
+  </tr><tr data-rel="ref-only" data-diff="rotate" data-mis="0" data-search="transform  旋转角度 &lt;span class=&quot;diff-cls d-rotate&quot;&gt;旋转换 key&lt;/span&gt;">
+    <td class="c-key"><code>transform</code></td>
+    <td class="c-ours"><span class="dash">—</span></td>
+    <td class="c-ref">旋转角度 <span class="label-ok none">—</span></td>
+    <td class="c-rel"><span class="pill ref-only">仅参照</span><span class="diff-cls d-rotate">旋转换 key</span></td>
+    <td class="c-check"><label class="chk"><input type="checkbox" data-id="vline::transform::ref-only"><span>已核对</span></label></td>
   </tr></tbody>
     </table>
   </section><section class="grp" id="g-rect">

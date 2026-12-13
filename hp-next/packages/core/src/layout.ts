@@ -502,7 +502,7 @@ export async function layoutTemplate(
           w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
-          ...(rotateOf(el.options) ? { rotate: rotateOf(el.options) } : {}),
+          ...(rotateOf(el.options, String(el.printElementType?.type ?? '')) ? { rotate: rotateOf(el.options, String(el.printElementType?.type ?? '')) } : {}),
           ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
         });
       }
@@ -569,7 +569,7 @@ export async function layoutTemplate(
         w: pt(eachWidth.get(d.key) ?? numOr(el.options.width, 100)),
         h: res.height ?? ctx.height,
         html: res.html,
-        ...(rotateOf(el.options) ? { rotate: rotateOf(el.options) } : {}),
+        ...(rotateOf(el.options, d.def.type) ? { rotate: rotateOf(el.options, d.def.type) } : {}),
         ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
       });
     } catch (e) {
@@ -733,10 +733,14 @@ function numOr(v: unknown, fallback: number): number {
 }
 
 /**
- * 旋转角度：transform 是模板字段，rotate 是设计器画布写入字段。
- * transform 优先，未设置时回落 rotate，两个入口都能驱动同一处绘制。
+ * 旋转角度：rotate 是画布与面板写入的字段，transform 是参照模板里的旧字段。
+ *
+ * 线元素（hline / vline）只认 rotate：这两个元素的画布外壳与打印框都按 rotate 画，
+ * 面板也不再提供 transform 控件，旧模板里残留的 transform 若仍参与绘制，
+ * 会出现「画布看是平的、打印出来是斜的」。
  */
-function rotateOf(o: Record<string, unknown>): number {
+function rotateOf(o: Record<string, unknown>, type = ''): number {
+  if (type === 'hline' || type === 'vline') return numOr(o.rotate, 0);
   const t = numOr(o.transform, 0);
   return t !== 0 ? t : numOr(o.rotate, 0);
 }
