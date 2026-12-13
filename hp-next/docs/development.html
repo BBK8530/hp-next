@@ -26,88 +26,83 @@
   <div class="layout">
     <aside class="toc">
       <div class="toc-title">目录</div>
-      <a href="#overview">1. 这是什么</a>
+      <a href="#overview">1. 工程概述</a>
       <a href="#structure" class="sub">目录结构</a>
       <a href="#setup">2. 环境准备</a>
       <a href="#commands" class="sub">命令速查</a>
       <a href="#architecture">3. 核心架构</a>
-      <a href="#define-element" class="sub">defineElement 契约</a>
+      <a href="#define-element" class="sub">元素契约</a>
       <a href="#dataflow" class="sub">渲染数据流</a>
-      <a href="#design-data" class="sub">设计态 vs 打印态</a>
-      <a href="#new-element">4. 新增一个元素</a>
+      <a href="#design-data" class="sub">设计态与打印态</a>
+      <a href="#new-element">4. 新增元素</a>
       <a href="#designer-dev">5. 设计器扩展</a>
-      <a href="#pdf">6. PDF 两条链路</a>
+      <a href="#pdf">6. PDF 输出</a>
       <a href="#verification">7. 验证体系</a>
-      <a href="#deploy">8. 部署</a>
-      <a href="#conventions">9. 约定与坑</a>
+      <a href="#deploy">8. 构建与部署</a>
+      <a href="#conventions">9. 工程约定</a>
     </aside>
 
     <main>
       <header>
         <h1><span class="kicker">DEV</span>开发上手</h1>
-        <p class="lead">面向第一次接触本仓库的开发者。读完你应该能跑起来、改一处代码、并用回归命令证明改动没破坏兼容性。</p>
+        <p class="lead">面向基于本仓库源码进行改进或扩展的开发者。文档说明工程结构、元素与排版契约、扩展方式，以及验证与发布流程。</p>
       </header>
 
-      <h2 id="overview"><span class="num">1</span>这是什么</h2>
-      <p><strong>hp-next 是一套全新开发的打印模板设计器工程</strong>，不是任何开源库的改造或二次开发；采用现代化的 ESM 内核，并兼容存量模板 JSON 格式。当前进度：<strong>S（黄金样本库）+ M0（契约）+ M1（布局分页）+ M2（元素与设计器）已完成，M4 矢量 PDF 已完成</strong>（静默下载、默认内嵌中文字形子集）。</p>
-      <p>它是 <strong>npm workspaces 单仓多包</strong>结构，根在 <code>hp-next/</code>；仓库顶层还有两份只读参考：<code>hiprint-src/</code>（自行 clone 的参照实现源码，仅用于生成回归基线，不入库）与 <code>hiprint-rewrite/</code>（早期分析文档）。</p>
+      <h2 id="overview"><span class="num">1</span>工程概述</h2>
+      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，默认内嵌中文字形子集、静默下载）。</p>
+      <p>仓库采用 npm workspaces 单仓多包结构，根目录为 <code>hp-next/</code>。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
 
       <h3 id="structure">目录结构</h3>
       <table>
         <thead><tr><th>路径</th><th>职责</th></tr></thead>
         <tbody>
           <tr><td><code>packages/core/</code></td><td>单位换算、模板模型、<code>defineElement</code>、CodeRunner、测量器、分页与布局内核</td></tr>
-          <tr><td><code>packages/elements/</code></td><td>具体元素插件：text / longText / table / image / line / rect / oval / barcode / qrcode / html / seal 等（页码用面板自动页码，无独立元素）</td></tr>
-          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 核心</td></tr>
+          <tr><td><code>packages/elements/</code></td><td>内置元素插件：text / longText / table / seal / barcode / qrcode / image / hline / vline / rect / oval / html（页码为面板级配置，无独立元素）</td></tr>
+          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 处理</td></tr>
           <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
-          <tr><td><code>packages/playground/</code></td><td>设计器宿主页的启动脚本（<code>designer-main.ts</code>）</td></tr>
-          <tr><td><code>fixtures/templates/</code></td><td>22 份输入模板（官方 demo + 模拟业务样本），每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
-          <tr><td><code>fixtures/golden/</code></td><td>参照实现快照缓存，<strong>是缓存不是判据</strong></td></tr>
-          <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层同机双跑比对</td></tr>
-          <tr><td><code>tools/props/</code></td><td>逐属性扰动 + 计算样式 / 截图比对（属性矩阵）</td></tr>
-          <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值 + 视觉回归</td></tr>
-          <tr><td><code>compare/</code></td><td>两套设计器对比工作台及参照实现离线资源</td></tr>
-          <tr><td><code>index.html</code></td><td>根路径导航页；<code>designer.html</code> 为设计器入口</td></tr>
+          <tr><td><code>packages/playground/</code></td><td>设计器宿主页启动脚本 <code>designer-main.ts</code></td></tr>
+          <tr><td><code>fixtures/templates/</code></td><td>模板样本，每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
+          <tr><td><code>fixtures/golden/</code></td><td>回归基线数据（缓存，不作为判据）</td></tr>
+          <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层回归工具</td></tr>
+          <tr><td><code>tools/props/</code></td><td>逐属性扰动与计算样式 / 截图校验</td></tr>
+          <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值与视觉回归</td></tr>
+          <tr><td><code>index.html</code> / <code>designer.html</code></td><td>根路径导航页与设计器入口</td></tr>
         </tbody>
       </table>
 
       <h2 id="setup"><span class="num">2</span>环境准备</h2>
       <ol class="steps">
-        <li>安装 Node（仓库用 Node 22 验证过，Node 18+ 应可用）与 npm。</li>
-        <li><code>cd hp-next &amp;&amp; npm install</code>（workspaces 会一次装齐所有包）。</li>
-        <li><code>npm run dev</code> 打开 <code>http://localhost:5178/</code> 导航页。</li>
-        <li>需要跑黄金样本 / 视觉回归 / 设计器 e2e 时，本机要有 Chrome：设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时工具（含 <code>tools/chrome-path.mjs</code>）按平台猜测常见安装路径，Windows / macOS / Linux 均可自动探测。</li>
+        <li>安装 Node（仓库使用 Node 22 验证，Node 18+ 可用）与 npm。</li>
+        <li>在仓库根目录执行 <code>npm install</code>，workspaces 会一次装齐所有包。</li>
+        <li>执行 <code>npm run dev</code>，打开 <code>http://localhost:5178/</code> 导航页。</li>
+        <li>回归脚本依赖 Chrome。设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时 <code>tools/chrome-path.mjs</code> 会按平台探测常见安装路径，Windows / macOS / Linux 均可自动识别。</li>
       </ol>
-      <p>参照实现源码用于生成回归基线，<strong>不入库</strong>。首次需要时：</p>
-      <pre><code>git clone https://github.com/CcSimple/vue-plugin-hiprint.git ../hiprint-src
-cd ../hiprint-src &amp;&amp; npm install --omit=dev
-cd - &amp;&amp; npm run golden:bundle   # 产物缺失时也可能自动触发</code></pre>
 
       <h3 id="commands">命令速查</h3>
       <table>
         <thead><tr><th>命令</th><th>作用</th></tr></thead>
         <tbody>
-          <tr><td><code>npm run dev</code></td><td>启动 Vite（5178），导航页与各入口</td></tr>
-          <tr><td><code>npm run compare</code></td><td>一键起新旧设计器对比工作台（5188），<code>PORT</code>/<code>NO_OPEN</code> 可配</td></tr>
-          <tr><td><code>npm run fixtures</code></td><td>从官方 demo 重新抽取模板到 <code>fixtures/templates/</code></td></tr>
+          <tr><td><code>npm run dev</code></td><td>启动 Vite（5178），提供导航页与各入口</td></tr>
+          <tr><td><code>npm run fixtures</code></td><td>重新抽取模板样本到 <code>fixtures/templates/</code></td></tr>
           <tr><td><code>npm run typecheck</code></td><td>全量 TypeScript 构建检查</td></tr>
           <tr><td><code>npm test</code></td><td>单测（固定串行，避免并行写缓存失败导致静默漏跑）</td></tr>
-          <tr><td><code>npm run golden:diff</code></td><td>同机双跑：几何 + 分页 + 渲染层比对</td></tr>
-          <tr><td><code>npm run golden:check</code></td><td>硬闸门：坐标误差必须为 0、页数必须相同</td></tr>
-          <tr><td><code>npm run props:check</code></td><td>逐属性 DOM / 计算样式 / 截图比对（严格模式）</td></tr>
-          <tr><td><code>npm run pdf:visual</code></td><td>矢量 PDF 数值 + 渲染回归</td></tr>
-          <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + golden + props，提交前必跑</td></tr>
+          <tr><td><code>npm run golden:bundle</code></td><td>准备几何回归所需的基线资源，产物缺失时按需执行</td></tr>
+          <tr><td><code>npm run golden:diff</code></td><td>几何 + 分页 + 渲染层回归比对</td></tr>
+          <tr><td><code>npm run golden:check</code></td><td>硬闸门：坐标误差为 0、页数一致，否则退出码 1</td></tr>
+          <tr><td><code>npm run props:check</code></td><td>逐属性 DOM / 计算样式 / 截图校验（严格模式）</td></tr>
+          <tr><td><code>npm run pdf:visual</code></td><td>矢量 PDF 数值与渲染回归</td></tr>
+          <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + 几何回归 + 属性校验，提交前执行</td></tr>
           <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
+          <tr><td><code>npm run build:lib</code></td><td>构建发布用 ESM 包（dist-lib）</td></tr>
           <tr><td><code>npm run font:subset</code></td><td>生成矢量 PDF 可选中的中文字体子集</td></tr>
-          <tr><td><code>node tools/designer-layout.mjs</code></td><td>设计器布局 e2e：页面管理器收起/展开、工具栏窄屏换行（先起 dev）</td></tr>
-          <tr><td><code>node tools/designer-multipage.mjs</code></td><td>设计器多页 e2e：增页/切页/页面隔离/删页/撤销（先起 dev）</td></tr>
+          <tr><td><code>node tools/designer-*.mjs</code></td><td>设计器交互 e2e（布局、多页、属性等），需先启动 dev</td></tr>
         </tbody>
       </table>
 
       <h2 id="architecture"><span class="num">3</span>核心架构</h2>
 
-      <h3 id="define-element">defineElement 契约</h3>
-      <p>这是整套设计的核心价值。传统引擎加一个自定义元素要继承内部类 + 手写面板控件 + 改全局配置；这里的契约只要四样东西：一个对象、一个 <code>render</code> 纯函数、一个 <code>schema</code>、以及需要跨页时才给的 <code>paginate</code>。</p>
+      <h3 id="define-element">元素契约</h3>
+      <p>元素由普通对象定义，核心是一个纯渲染函数。注册后自动接入组件库、画布、属性面板、命令栈与打印链路；扩展元素无需修改设计器代码。定义包含四部分：类型与名称、默认属性与尺寸、属性面板 schema、渲染函数。需要跨页的元素另实现 <code>paginate</code>。</p>
       <pre><code><span class="kw">import</span> { defineElement } <span class="kw">from</span> <span class="st">'@hp/core'</span>;
 
 defineElement({
@@ -116,99 +111,99 @@ defineElement({
   defaultOptions: { fontSize: 12 },
   defaultSize: { width: 100, height: 20 },
   schema: [{ kind: <span class="st">'field'</span>, key: <span class="st">'field'</span>, label: <span class="st">'字段名'</span>, control: { type: <span class="st">'field-picker'</span> } }],
-  <span class="cm">// render 返回 HTML 字符串，不碰全局、不返回活 DOM —— 因此能在 Node 里跑、能 diff、能塞给打印端</span>
+  <span class="cm">// render 返回 HTML 字符串，不操作 DOM，可在 Node 中运行、可比对、可直接交给打印端</span>
   render(ctx) {
     <span class="kw">return</span> { html: <span class="st">`&lt;div&gt;${ctx.value ?? ''}&lt;/div&gt;`</span>, height: 20 };
   },
 });</code></pre>
-      <p><code>RenderContext</code> 提供 <code>value</code>（已按 field 解析并格式化）、<code>data</code>（整份打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的唯一入口）等。需要测量高度的用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，不要让元素直接碰 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
+      <p><code>RenderContext</code> 提供 <code>value</code>（按 field 解析并格式化后的值）、<code>data</code>（完整打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的统一入口）。需要测量高度时使用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，元素不直接访问 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
 
       <h3 id="dataflow">渲染数据流</h3>
       <pre><code>模板 JSON (Template)
   → layoutTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss })   <span class="cm">// 分页 + 测量</span>
   → LayoutResult { pages, warnings, codeErrors, css }
   → renderHTML(pages) → HTML 字符串
-  → renderTemplate(...) 一站式返回上面全部
+  → renderTemplate(...) 一站式返回上述结果
 
 打印：printViaBrowser({ html, css, widthPt, heightPt, title })
 PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
-      downloadVectorPdf(...)     <span class="cm">// 矢量·可选中·静默下载</span></code></pre>
-      <p>单位约定：模板里 <code>panel.width/height</code> 是 <strong>mm</strong>，元素坐标 / 尺寸与 <code>paperHeader/Footer</code> 是 <strong>pt</strong>。测量必须在浏览器里进行（参照实现的表格行高是真实 DOM 量出来的），所以 golden 判据把两套代码放进同一块无头 Chrome，字体、px→pt、排版引擎都一致，比出的才是代码差异。</p>
+      downloadVectorPdf(...)     <span class="cm">// 矢量 · 文字可选中 · 静默下载</span></code></pre>
+      <p>单位约定：模板中 <code>panel.width/height</code> 为 <strong>mm</strong>，元素坐标与尺寸、<code>paperHeader/Footer</code> 为 <strong>pt</strong>。表格等元素的行高由 DOM 实测获得，因此测量环节在浏览器环境执行；几何回归也把内核置于同一无头浏览器中运行，使字体、px→pt 换算与排版引擎一致，比对结果只反映代码差异。</p>
 
-      <h3 id="design-data">设计态 vs 打印态数据（重要）</h3>
-      <div class="callout warn"><span class="t">与参照实现一致的关键约定</span>参照实现的设计器画布在“无参”渲染分支里读的是 <code>options.testData || printElementType.getData()</code>，<strong>从不读真实 printData</strong>；表格走 <code>TablePrintElement.getData()</code>。设计器必须照做，否则画布会显示真实值，与参照实现不一致。</div>
-      <p>实现位于 <code>packages/designer/src/render.ts</code> 的 <code>designDataOf()</code>：有 <code>testData</code> 用 <code>testData</code>，没有就写空串（表格是 <code>[{}]</code>），同样不读真实数据。打印链路仍然使用 <code>printData</code>。改这块前先想清楚你改的是设计态还是打印态。</p>
+      <h3 id="design-data">设计态与打印态</h3>
+      <div class="callout warn"><span class="t">两类数据严格分离</span>设计画布使用设计态数据：元素有 <code>testData</code> 时取该值，没有则为空串（表格为 <code>[{}]</code>），不读取真实打印数据。打印链路始终使用 <code>printData</code>。修改数据相关逻辑时，须明确改动作用于设计态还是打印态。</div>
+      <p>设计态取值实现位于 <code>packages/designer/src/render.ts</code> 的 <code>designDataOf()</code>；表格另有独立的数据来源分支。两条链路共用同一套 <code>render</code> 函数，仅输入数据不同。</p>
 
-      <h2 id="new-element"><span class="num">4</span>新增一个元素</h2>
+      <h2 id="new-element"><span class="num">4</span>新增元素</h2>
       <ol class="steps">
-        <li>在 <code>packages/elements/src/</code> 新建文件，<code>defineElement({...})</code> 注册 type / name / defaultSize / schema / render。</li>
-        <li>在 <code>packages/elements/src/index.ts</code> 里 import 它，保证被打包时执行一次注册。</li>
+        <li>在 <code>packages/elements/src/</code> 新建文件，通过 <code>defineElement({...})</code> 注册 type / name / defaultSize / schema / render。</li>
+        <li>在 <code>packages/elements/src/index.ts</code> 中导入该文件，保证打包时执行一次注册。</li>
         <li>需要跨页分页时实现 <code>paginate(ctx, { usableHeight, continuationHeight, continuationHeightAt })</code>，返回每页一个 <code>ElementSegment</code>。</li>
-        <li>属性面板控件用 <code>schema</code> 描述；可用控件类型见 <code>Control</code>（text / number / select / color / switch / font / field-picker / code / columns-editor / column-props 等）。</li>
-        <li>补单测（<code>tests/*.test.ts</code>），再跑 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
-        <li>若要证明与参照实现一致，把该元素加入 fixture 并跑 <code>npm run golden:check</code> 与 <code>npm run props:check</code>。</li>
+        <li>属性面板由 schema 描述；可用控件见 <code>Control</code>（text / number / select / color / switch / font / field-picker / code / columns-editor / column-props 等）。</li>
+        <li>补充单测（<code>tests/*.test.ts</code>），执行 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
+        <li>将元素加入模板样本后，按需执行 <code>npm run golden:check</code> 与 <code>npm run props:check</code> 校验几何与属性。</li>
       </ol>
-      <p>验收锚点：加一个“电子印章”元素的全部成本，只是往注册表塞一个 <code>defineElement</code> 对象——它会自动出现在组件库、可拖入、改色、撤销、保存、打印，<code>designer-main.ts</code> 里没有任何印章专用代码。</p>
+      <p>注册一个新元素即可获得完整能力：出现在组件库、可拖入画布、可编辑属性、可撤销重做、可保存并打印。<code>designer-main.ts</code> 中不包含针对单个元素的专用代码。</p>
 
       <h2 id="designer-dev"><span class="num">5</span>设计器扩展</h2>
-      <p>设计器是渲染内核 + 元素注册表的一个消费者：画布复用 <code>def.render</code>，面板复用 <code>schema</code>，组件库复用 <code>registry.list()</code>。入口 <code>createDesigner(options)</code> 常用选项：</p>
+      <p>设计器是渲染内核与元素注册表的使用方：画布复用 <code>def.render</code>，面板复用 <code>schema</code>，组件库复用 <code>registry.list()</code>。入口 <code>createDesigner(options)</code> 常用选项：</p>
       <table>
         <thead><tr><th>选项</th><th>用途</th></tr></thead>
         <tbody>
-          <tr><td><code>registry</code></td><td>覆盖全局注册表（隔离测试 / 自定义元素集）</td></tr>
-          <tr><td><code>data</code></td><td>打印数据（预览 / 测试数据用），不参与字段名候选</td></tr>
-          <tr><td><code>fields</code></td><td>模板字段字典 <code>{ field, text }[]</code>：字段名下拉显示 <code>text</code>、写回 <code>field</code></td></tr>
-          <tr><td><code>schemaOverrides</code></td><td>运行时改写某类型的属性面板 schema（对齐参照实现的 setConfig）</td></tr>
+          <tr><td><code>registry</code></td><td>覆盖全局注册表，用于隔离测试或限定元素集合</td></tr>
+          <tr><td><code>data</code></td><td>打印数据，用于预览；不参与字段名候选</td></tr>
+          <tr><td><code>fields</code></td><td>字段字典 <code>{ field, text }[]</code>：下拉显示 <code>text</code>，写回 <code>field</code></td></tr>
+          <tr><td><code>schemaOverrides</code></td><td>运行时改写指定类型的属性面板 schema</td></tr>
           <tr><td><code>fontList</code></td><td>字体控件下拉候选</td></tr>
           <tr><td><code>onImageChoose</code></td><td>图片选择外部回填回调（见下）</td></tr>
         </tbody>
       </table>
-      <p><strong>字段名控件的两种形态</strong>：与参照一致，只有声明了字段字典才出现下拉，否则是带「请输入字段名」占位的输入框。字典结构是 <code>{ field, text }</code>（等价于参照的 <code>PrintTemplate</code> <code>fields</code> / 元素 <code>options.fields</code>）：下拉显示 <code>text</code>、写回 <code>field</code>。打印数据里的 key 不参与候选，所以只传 <code>data</code> 时字段名仍是输入框。运行中换了字典，用 <code>designer.setFields(fields)</code> 刷新候选。</p>
+      <p><strong>字段名控件的两种形态</strong>：声明字段字典时显示下拉，否则显示带「请输入字段名」占位的输入框。字典结构为 <code>{ field, text }</code>，下拉显示 <code>text</code>、写回 <code>field</code>。打印数据中的 key 不参与候选，仅传 <code>data</code> 时字段名仍为输入框。运行中替换字典时调用 <code>designer.setFields(fields)</code> 刷新候选。</p>
       <pre><code>createDesigner({
   container, template,
   data: { name: '张三', orderNo: 'SO-001' },
-  // 下拉里显示「姓名 / 订单号」，模板里存的是 name / orderNo
+  <span class="cm">// 下拉显示「姓名 / 订单号」，模板中存储 name / orderNo</span>
   fields: [{ field: 'name', text: '姓名' }, { field: 'orderNo', text: '订单号' }],
 });</code></pre>
-      <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，异步上传最常用）→ 用它；或调用 <code>ctx.setUrl(url)</code> → 用它（可在异步回调里多次调用）；两者都没给 → 视为取消、不改 src。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，外部可“先本地压缩预览、再异步上传”。不传回调时走默认“选文件 → 压缩 → base64 写回”。演示开关：<code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
+      <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，适用于异步上传）时使用返回值；调用 <code>ctx.setUrl(url)</code> 时使用该值（可在异步回调中多次调用）；两者均未提供则视为取消，不修改 <code>src</code>。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，可用于"先本地压缩预览、再异步上传"。未传回调时走默认流程：选择文件 → 压缩 → 写入 base64。演示开关为 <code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
 
-      <h2 id="pdf"><span class="num">6</span>PDF 两条链路</h2>
+      <h2 id="pdf"><span class="num">6</span>PDF 输出</h2>
       <table>
         <thead><tr><th></th><th>光栅 PDF</th><th>矢量 PDF</th></tr></thead>
         <tbody>
           <tr><th>入口</th><td><code>downloadPdf</code></td><td><code>downloadVectorPdf</code></td></tr>
-          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>手写 PDF writer，文字为真实字形</td></tr>
+          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>自研 PDF writer，文字为真实字形</td></tr>
           <tr><th>文字可选中</th><td>否</td><td>是（Type0/CIDFontType2 + ToUnicode）</td></tr>
           <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级）</td></tr>
         </tbody>
       </table>
       <ul>
-        <li>两条链路都是<strong>静默下载</strong>，不弹预览对话框。</li>
-        <li>中文字形子集由 <code>npm run font:subset</code> 生成并入库（矢量 PDF 默认内嵌，否则导出空白）；“默认不嵌字形”是可选轻量模式。</li>
-        <li><code>object-fit</code>：html2canvas 不支持，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载；矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
-        <li>矢量 writer 细节：字体 CID/GID 映射、字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码靠 <code>f*</code>，不能只读成描边）、rowspan 横线裁剪、SVG 变换。</li>
+        <li>两条链路均为静默下载，不弹出预览对话框。</li>
+        <li>中文字形子集由 <code>npm run font:subset</code> 生成并入库；矢量 PDF 默认内嵌，缺少字形时导出为空白。"不嵌入字形"为可选的轻量模式。</li>
+        <li><code>object-fit</code>：html2canvas 不支持该属性，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载完成。矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
+        <li>矢量 writer 实现要点：字体 CID/GID 映射、字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
       </ul>
 
       <h2 id="verification"><span class="num">7</span>验证体系</h2>
-      <p>四层验证，越往下越硬：<code>npm run verify</code> 串起前三层，PDF 另跑 <code>npm run pdf:visual</code>。</p>
+      <p>验证分为四层，约束强度依次提升。<code>npm run verify</code> 串起前三层，PDF 另执行 <code>npm run pdf:visual</code>。</p>
       <ul>
-        <li><strong>单测</strong>：纯 Node，覆盖元素渲染、分页、属性映射、把手收敛等。固定串行。</li>
-        <li><strong>黄金样本 golden</strong>：同机双跑两套引擎，坐标误差必须为 0、页数必须相同。<code>full.html</code> 是缓存不是判据，<code>--from-snapshot</code> 只是无 Chrome 时的兜底。</li>
-        <li><strong>属性矩阵 props</strong>：对每个元素 × 每个可改属性做扰动，比对真实 DOM / 计算样式 / 截图，抓“面板能改但渲染不读”的死属性。</li>
-        <li><strong>PDF 视觉</strong>：用 <code>pdfjs-dist</code> + <code>@napi-rs/canvas</code> 做数值与截图断言。<div class="callout danger"><span class="t">教训（真实踩过）</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 里 y=26 是“距底部 26pt”，不是顶部。用户指出视觉 bug 时先写数值断言（DOM 锚点 y vs PDF 锚点 y，误差 &gt;15pt 即失败）再下结论，不要用观感自我说服。画面正确性分四步断言：能提取文本 / 渲染非空 / 字形 GID 映射对 / 锚点位置对。</div></li>
+        <li><strong>单测</strong>：纯 Node 环境，覆盖元素渲染、分页、属性映射、把手收敛等。固定串行执行。</li>
+        <li><strong>几何回归 golden</strong>：对固定样本计算元素坐标与页数，与基线比对；坐标误差必须为 0、页数必须一致。基线资源缺失时先执行 <code>npm run golden:bundle</code>。<code>fixtures/golden/</code> 下的 <code>full.html</code> 为缓存，不是判据；<code>--from-snapshot</code> 仅在无 Chrome 环境下兜底。</li>
+        <li><strong>属性矩阵 props</strong>：对每个元素的每项可改属性做扰动，比对 DOM、计算样式与截图，用于发现"面板可改但渲染未读取"的失效属性。</li>
+        <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
       </ul>
+      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本可提取、渲染非空、字形 GID 映射正确、锚点位置正确。</div>
 
-      <h2 id="deploy"><span class="num">8</span>部署</h2>
-      <p>部署到 Vercel：Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，输出 <code>dist/</code>。<code>vite.config.ts</code> 用多页入口把 <code>index / designer / compare/index / compare/legacy-designer</code> 以及 <code>docs/development / docs/usage</code> 都打进 dist；构建插件 <code>closeBundle</code> 把 <code>fixtures/templates/</code> 与 <code>compare/legacy/{vendor,css,fonts}</code> 原样拷入，保证线上路径和开发时一致。<code>npm run preview</code>（4173）可本地验证产物。</p>
+      <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
+      <p>部署到 Vercel 时，Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与运行时静态资源原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>
 
-      <h2 id="conventions"><span class="num">9</span>约定与坑</h2>
-      <div class="callout danger"><span class="t">请不要杀死 chrome 进程</span>回归脚本会自行管理它启动的无头浏览器；手动 kill chrome 会中断验证且影响他人会话。</div>
+      <h2 id="conventions"><span class="num">9</span>工程约定</h2>
       <ul>
-        <li>参照设计器页设了 <code>autoConnect=false</code> 并 <code>disAutoConnect()</code>，避免线上尝试连接本机 17521 打印服务。</li>
-        <li>对比页必须用完整 UMD 构建（<code>compare/legacy/vendor/</code>），不能用 golden 的裁剪版 IIFE（拖拽插件没挂全局）；且必须配 jQuery 3.x（jQuery 4 移除了 <code>$.trim()</code>，参照实现会崩）。</li>
-        <li>线元素把手收敛：<code>hline</code> 只有 <code>e/r</code>，<code>vline</code> 只有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
+        <li>线元素把手收敛：<code>hline</code> 仅有 <code>e/r</code>，<code>vline</code> 仅有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
         <li>页面管理器默认收起（<code>pagesCollapsed = true</code>）。</li>
-        <li>异步图片回填注意序号判断，避免过期回调覆盖新结果。</li>
+        <li>异步图片回填需校验序号，避免过期回调覆盖新结果。</li>
+        <li>模板修改直接写回运行时模型，保存即 <code>JSON.stringify(template)</code>；不存在中间转换层。</li>
+        <li>颜色属性清空写回 <code>undefined</code>，渲染侧回落到默认色，保存的 JSON 不包含该键。</li>
       </ul>
 
       <a class="back-top" href="#top">↑ 返回顶部</a>
