@@ -230,7 +230,8 @@ d.onDataChanged = (type, json) =&gt; { <span class="cm">/* 自动保存草稿 */
       <p>运行时可通过 <code>d.setConfig(type, override)</code> 改写属性面板，<code>override</code> 形如 <code>{ hide: ['rotate'], replace: {...}, add: [...] }</code>。字段字典与字体列表分别通过 <code>d.setFields()</code> / <code>d.setFontList()</code> 热替换。</p>
 
       <h3 id="dapi">实例 API 与数据流</h3>
-      <p>常用方法：<code>toJSON()</code>（保存）、<code>importTemplate()</code>、<code>undo()/redo()</code>、<code>clear()</code>（清空全部）/<code>clearPanel()</code>（清空当前页）、<code>addPanel()/removePanel()/setPanel()</code>、<code>setPaper()/applyPaperPreset()/rotatePaper()</code>、<code>selectAll()/align()/distribute()/space()/nudge()</code>、<code>copy()/paste()</code>、<code>updateOption(key, value)</code>、<code>destroy()</code>。</p>
+      <p>常用方法：<code>toJSON()</code>（保存）、<code>importTemplate()</code>、<code>undo()/redo()</code>、<code>clear()</code>（清空全部页的元素）/<code>clearPanel()</code>（清空当前页的元素）、<code>addPanel()/removePanel()/setPanel()</code>、<code>setPaper()/applyPaperPreset()/rotatePaper()</code>、<code>selectAll()/align()/distribute()/space()/nudge()</code>、<code>copy()/paste()</code>、<code>updateOption(key, value)</code>、<code>destroy()</code>。</p>
+      <p>两个清空方法都<strong>只清元素</strong>：页数、纸张宽高与方向、页眉/页脚线、页码（位置、格式、隐藏、跨页连续）、水印一律保留，所以清空后每页仍是「配置好、只是还没放东西」的纸，切页即可继续排版；各自可一次撤销恢复。</p>
       <p>工具栏「查看 JSON」以只读弹窗展示当前模板 JSON：2 空格缩进、语法分色高亮，并标注页数、元素数与字符数，内容与 <code>toJSON()</code> 一致。可通过「复制」取回完整原文，点遮罩或按 Esc 关闭；弹窗打开时设计器快捷键不作用于画布。该弹窗仅用于查看，不改动模板。</p>
       <p>数据流为单向：设计器仅产出模板 JSON，渲染统一由 <code>renderTemplate</code> 完成。预览回调需由调用方接入：<code>d.onPreview = () =&gt; renderTemplate(d.template, data).then(show)</code>，以保证画布与打印输出共用同一套排版逻辑。</p>
 

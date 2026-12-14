@@ -21,7 +21,7 @@ import {
   SetPaperCommand,
   RotatePaperCommand,
   ReplaceDocumentCommand,
-  ClearPanelCommand,
+  ClearPanelsCommand,
   MultiSetOptionCommand,
   AddPanelCommand,
   RemovePanelCommand,
@@ -182,9 +182,9 @@ export interface Designer {
 
   // —— O3 导入 / 清空 ——
   importTemplate(json: string | Template): void;
-  /** 清空整份模板（所有页），可用撤销恢复 */
+  /** 清空所有页的元素；页数、纸张、页眉页脚线、页码、水印等配置全部保留，可用撤销恢复 */
   clear(): void;
-  /** 只清空指定页的元素（默认当前页），其它页不变，可用撤销恢复 */
+  /** 只清空指定页的元素（默认当前页），其它页不变，页面配置保留，可用撤销恢复 */
   clearPanel(index?: number): void;
 
   // —— O6 复制粘贴 ——
@@ -242,8 +242,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <span class="hp-designer-sep"></span>
       <button data-act="import">导入 JSON</button>
       <button data-act="view-json" title="查看当前模板 JSON（只读）">查看 JSON</button>
-      <button data-act="clear-panel" title="只清空当前页的元素，其它页保留；可撤销">清空本页</button>
-      <button data-act="clear" title="清空所有页的元素；可撤销">清空全部</button>
+      <button data-act="clear-panel" title="只清空当前页的元素（纸张、页眉页脚、页码、水印保留），其它页保留；可撤销">清空本页</button>
+      <button data-act="clear" title="清空所有页的元素（页数与各页配置保留）；可撤销">清空全部</button>
       <span class="hp-designer-zoom">
         <button data-act="zoom-out" title="缩小">−</button>
         <span class="hp-designer-zoom-val">${Math.round(zoom * 100)}%</span>
@@ -584,22 +584,16 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       }
     },
     clear: () => {
-      const panel = doc.panelAt(0);
-      const cmd = new ReplaceDocumentCommand(doc, [{
-        width: panel?.width ?? 210,
-        height: panel?.height ?? 297,
-        printElements: [],
-      }]);
-      // 多页清空会跳到第 0 页，撤销时回到用户原来编辑的页
-      cmd.rememberPanel(canvas.currentPanelIndex, (i) => canvas.setPanel(i));
-      stack.execute(cmd);
-      canvas.setPanel(0);
+      // 只清元素：每页的页眉/页脚线、页码、水印、纸张与页数都留着
+      const panels = doc.template.panels.slice();
+      if (!panels.length) return;
+      stack.execute(new ClearPanelsCommand(panels));
     },
     clearPanel: (index) => {
       const at = index ?? canvas.currentPanelIndex;
       const panel = doc.panelAt(at);
       if (!panel) return;
-      stack.execute(new ClearPanelCommand(panel));
+      stack.execute(new ClearPanelsCommand(panel));
     },
     // O6 复制粘贴
     copy: () => canvas.copy(),
@@ -744,10 +738,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     if (raw) designer.importTemplate(raw);
   });
   root.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
-    if (window.confirm('清空当前页的全部元素？其它页保留，可用撤销恢复。')) designer.clearPanel();
+    if (window.confirm('清空当前页的全部元素？纸张、页眉页脚、页码、水印保留，其它页保留，可用撤销恢复。')) designer.clearPanel();
   });
   root.querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener('click', () => {
-    if (window.confirm('清空所有页的元素？可用撤销恢复。')) designer.clear();
+    if (window.confirm('清空所有页的元素？页数与各页纸张、页眉页脚、页码、水印保留，可用撤销恢复。')) designer.clear();
   });
 
   // 键盘：Delete/Ctrl+Z/Y、方向键微调、Ctrl+A/C/V

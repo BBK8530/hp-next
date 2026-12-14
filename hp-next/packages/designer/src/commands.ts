@@ -452,47 +452,43 @@ export class CopyElementsCommand implements Command {
 }
 
 /**
- * 清空指定页的全部元素，撤销恢复。元素对象引用原样保存，撤销后 key 不变。
- * 与「清空整份模板」不同，本命令只动一页的 printElements，其它页与纸张设置不变。
+ * 清空一页或多页的元素，撤销恢复。元素对象引用原样保存，撤销后 key 不变。
+ *
+ * 只动 printElements：页眉线 / 页脚线 / 页码（位置、格式、隐藏、跨页连续）/ 水印 /
+ * 纸张宽高与 rotate 一律保留 —— 「清空本页」与「清空全部」在语义上都只是清元素，
+ * 清完仍然是一张「配置好、只是还没放东西」的纸。页数也不变（清空全部不会把多页
+ * 模板合成一页），所以各页自己的配置都还在，切页即可继续排版。
  */
-export class ClearPanelCommand implements Command {
-  readonly label = '清空本页';
-  private from: PrintElement[];
-  constructor(private panel: Panel) {
-    this.from = (panel.printElements ?? []).slice();
+export class ClearPanelsCommand implements Command {
+  readonly label: string;
+  private panels: Panel[];
+  private from: PrintElement[][];
+  constructor(panels: Panel | Panel[]) {
+    this.panels = Array.isArray(panels) ? panels.slice() : [panels];
+    this.from = this.panels.map((p) => (p.printElements ?? []).slice());
+    this.label = this.panels.length > 1 ? '清空全部' : '清空本页';
   }
 
   do(): void {
-    this.panel.printElements = [];
+    for (const p of this.panels) p.printElements = [];
   }
 
   undo(): void {
-    this.panel.printElements = this.from.slice();
+    this.panels.forEach((p, i) => {
+      p.printElements = this.from[i].slice();
+    });
   }
 }
 
-/** 整份模板替换：导入 JSON / 清空画布。保存元素对象引用，撤销后 key 不变 */
+/** 整份模板替换（导入 JSON）。保存元素对象引用，撤销后 key 不变 */
 export class ReplaceDocumentCommand implements Command {
   readonly label = '替换模板';
   private fromPanels: Panel[];
   private toPanels: Panel[];
-  /**
-   * 撤销后要恢复的页码。只有「清空整份模板」会设置：多页清空成 1 页后原编辑页索引
-   * 会越界，撤销后要回到原来那页，否则停在第 0 页像是画布没恢复。导入模板不设置
-   * （固定跳第 0 页）。
-   */
-  private fromPanelIndex?: number;
-  private restorePanel?: (index: number) => void;
   constructor(private doc: DesignerDocument, toPanels: Panel[]) {
     // 保存引用数组（不是深拷贝），撤销后元素对象与 key 都保持稳定
     this.fromPanels = doc.template.panels.slice();
     this.toPanels = toPanels;
-  }
-
-  /** 记录替换前的编辑页，并给出撤销时恢复页码的回调 */
-  rememberPanel(index: number, restore: (index: number) => void): void {
-    this.fromPanelIndex = index;
-    this.restorePanel = restore;
   }
 
   do(): void {
@@ -503,9 +499,6 @@ export class ReplaceDocumentCommand implements Command {
   undo(): void {
     const arr = this.doc.template.panels;
     arr.splice(0, arr.length, ...this.fromPanels);
-    if (this.restorePanel && this.fromPanelIndex !== undefined) {
-      this.restorePanel(Math.min(this.fromPanelIndex, this.fromPanels.length - 1));
-    }
   }
 }
 
