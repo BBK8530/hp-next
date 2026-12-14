@@ -105,6 +105,15 @@ const bTh = thInfo.filter((t) => t.title.startsWith('B'));
 report('两张表的表头各自渲染', aTh.length >= 2 && bTh.length >= 2,
   `A=${aTh.map((t) => t.title).join(',')} B=${bTh.map((t) => t.title).join(',')}`);
 
+// 点「列」Tab：点表头只记录列焦点、不抢 Tab（Tab 由用户自己点）
+const openColumnTab = async () => {
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.hp-designer-props .hp-designer-tab')]
+      .find((n) => n.textContent.trim() === '列')?.click();
+  });
+  await sleep(120);
+};
+
 // 点指定列名的表头
 const clickTh = async (titlePrefix, colIndex) => {
   await page.evaluate((prefix, idx) => {
@@ -118,10 +127,12 @@ const colHead = () =>
   page.$eval('.hp-designer-col-props-head', (e) => e.textContent).catch(() => '(none)');
 
 await clickTh('A', 0);
+await openColumnTab();
 let head = await colHead();
 report('点 A 表头显示 A 的列属性', head.includes('A列1'), `head=${head}`);
 
 await clickTh('B', 1);
+await openColumnTab();
 head = await colHead();
 report('点 B 表头切到 B 的列属性', head.includes('B列2'), `head=${head}`);
 

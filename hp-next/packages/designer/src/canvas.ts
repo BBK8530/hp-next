@@ -40,6 +40,18 @@ export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
 
 /**
+ * 表头单元格坐标：`columns[row][col]`。
+ *
+ * row 是表头行序号、col 是这一行内 TH 的序号（不是逻辑列号）——
+ * 本工程 columns 按表头行组织，带 rowspan 的单元格只属于它自己那一行，
+ * 所以这个坐标能精确定位到任意表头单元格，包括合并表头。
+ */
+export interface TableHeaderCell {
+  row: number;
+  col: number;
+}
+
+/**
  * 元素选中后显示哪些缩放把手。
  *
  * 线是一维元素：横线只有长度（宽）有意义、竖线只有长度（高）有意义，
@@ -159,9 +171,9 @@ export class DesignerCanvas {
   /** 标尺 + 页面的 grid 容器：标尺在页面外（上方/左侧），不遮挡画布内容 */
   private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
-  /** 当前正在编辑列属性的表格元素 key + 列下标；用于表头高亮，与属性面板 selectedCol 同源 */
+  /** 当前正在编辑列属性的表格元素 key + 表头单元格坐标；用于表头高亮，与属性面板 selectedCell 同源 */
   private selectedColumnKey: string | null = null;
-  private selectedColumnIndex = -1;
+  private selectedColumnCell: TableHeaderCell | null = null;
   /** 表头原地编辑中：阻止重复进入编辑；render 重建 DOM 时复位 */
   private headerEditing = false;
   /** 当前表头编辑的结束回调：点别的列/画布时主动收尾（mousedown 的 preventDefault 会吞掉 blur） */
@@ -401,31 +413,54 @@ export class DesignerCanvas {
   }
 
   /**
-   * 表头 th → 叶子列下标。普通表头直接取 data-col；
-   * 合并表头（colspan/rowspan）用自身左边界落在哪个叶子 th 的水平范围反推。
+   * 表头 th → 单元格坐标 `columns[row][col]`。
+   * row 取 th 所在 tr 在 thead 里的序号，col 取该单元格在 `columns[row]` 里的**原始下标**。
+   * 渲染时隐藏了 `checked === false` 的列，所以要把可见序号映射回原始下标。
+   * 合并表头（colspan/rowspan）的单元格在自己的行里就是一个独立对象，同样能精确命中。
    */
-  private headerColumnIndex(th: HTMLElement): number {
-    const direct = th.dataset.col;
-    if (direct !== undefined) {
-      const idx = Number(direct);
-      if (Number.isFinite(idx)) return idx;
-    }
-    const table = th.closest('table');
-    if (!table) return -1;
-    const rect = th.getBoundingClientRect();
-    const leafThs = Array.from(table.querySelectorAll<HTMLElement>('thead tr:last-child th[data-col]'));
-    for (const leaf of leafThs) {
-      const r = leaf.getBoundingClientRect();
-      if (rect.left >= r.left - 1 && rect.left < r.right) {
-        const idx = Number(leaf.dataset.col);
-        if (Number.isFinite(idx)) return idx;
-      }
-    }
-    return -1;
+  private headerCellOf(th: HTMLElement): TableHeaderCell | null {
+    const tr = th.closest('tr');
+    const thead = th.closest('thead');
+    if (!tr || !thead) return null;
+    const row = Array.from(thead.querySelectorAll<HTMLTableRowElement>('tr')).indexOf(tr as HTMLTableRowElement);
+    if (row < 0) return null;
+    const ths = Array.from(tr.children).filter((c) => c.tagName === 'TH');
+    const visIdx = ths.indexOf(th);
+    if (visIdx < 0) return null;
+    const keyEl = th.closest<HTMLElement>('[data-key]');
+    const cols = keyEl
+      ? (this.doc.findByKey(keyEl.dataset.key!)?.element.options as Record<string, unknown> | undefined)?.columns
+      : undefined;
+    const col = this.visibleHeaderCells(cols, row)[visIdx]?.idx;
+    return { row, col: col ?? visIdx };
   }
 
-  /** 点表格表头选中某列 */
-  onColumnSelect?: (colIndex: number) => void;
+  /** 取 columns 第 row 行的可见单元格及原始下标（单层 columns 只有第 0 行） */
+  private visibleHeaderCells(columns: unknown, row: number): Array<{ cell: Record<string, unknown>; idx: number }> {
+    if (!Array.isArray(columns) || !columns.length) return [];
+    const nested = Array.isArray(columns[0]);
+    const raw = nested ? columns[row] : (row === 0 ? columns : undefined);
+    if (!Array.isArray(raw)) return [];
+    return (raw as unknown[])
+      .map((cell, idx) => ({ cell: cell as Record<string, unknown>, idx }))
+      .filter(({ cell }) => !!cell && cell.checked !== false);
+  }
+
+  /** 由表格元素 key + 单元格坐标反查画布里的 th（DOM 会重建，不能缓存引用） */
+  private headerThOf(key: string, cell: TableHeaderCell): HTMLElement | null {
+    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${key}"]`);
+    if (!host) return null;
+    const tr = host.querySelectorAll<HTMLTableRowElement>('thead tr')[cell.row];
+    if (!tr) return null;
+    const cols = (this.doc.findByKey(key)?.element.options as Record<string, unknown> | undefined)?.columns;
+    const visIdx = this.visibleHeaderCells(cols, cell.row).findIndex((c) => c.idx === cell.col);
+    if (visIdx < 0) return null;
+    const ths = Array.from(tr.children).filter((c) => c.tagName === 'TH');
+    return (ths[visIdx] as HTMLElement | undefined) ?? null;
+  }
+
+  /** 点表格表头选中某一列：坐标指向该表头单元格自己（合并表头也是独立单元格） */
+  onColumnSelect?: (cell: TableHeaderCell) => void;
 
   /**
    * 在表格单元格上右键，弹出列操作菜单。
@@ -648,13 +683,13 @@ export class DesignerCanvas {
   }
 
   /**
-   * 属性面板切到某列时，由外层回调进来，在画布对应表格表头上高亮该列。
-   * key 为表格元素 key，index 为叶子列下标；index < 0 表示取消列选中。
+   * 属性面板切到某个表头单元格时，由外层回调进来，在画布对应 th 上高亮。
+   * key 为表格元素 key，cell 为 `columns[row][col]`；cell 为空表示取消列选中。
    * 只记状态 + 刷新 class，不重绘元素 DOM（列属性改动才由 doc.onChange 走完整 render）。
    */
-  setSelectedColumn(key: string | null, index: number): void {
-    this.selectedColumnKey = key && index >= 0 ? key : null;
-    this.selectedColumnIndex = index >= 0 ? index : -1;
+  setSelectedColumn(key: string | null, cell: TableHeaderCell | null): void {
+    this.selectedColumnKey = key && cell ? key : null;
+    this.selectedColumnCell = key && cell ? cell : null;
     this.paintColumnSelection();
   }
 
@@ -807,7 +842,7 @@ export class DesignerCanvas {
   }
 
   private paintColumnSelection(): void {
-    this.layerEl.querySelectorAll<HTMLElement>('th[data-col].is-column-active')
+    this.layerEl.querySelectorAll<HTMLElement>('th.is-column-active')
       .forEach((th) => th.classList.remove('is-column-active'));
     // 列高亮的表格必须仍是当前选中元素；换选/取消选中/切页后自动失效。
     // 放在这里（drawOverlay 每次选中变化都会走）比在各 select 分支清理更可靠，
@@ -815,13 +850,10 @@ export class DesignerCanvas {
     if (this.selectedColumnKey
       && !this.selection.some((h) => this.doc.keyOf(h.element) === this.selectedColumnKey)) {
       this.selectedColumnKey = null;
-      this.selectedColumnIndex = -1;
+      this.selectedColumnCell = null;
     }
-    if (!this.selectedColumnKey || this.selectedColumnIndex < 0) return;
-    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.selectedColumnKey}"]`);
-    if (!host) return;
-    const th = host.querySelector<HTMLElement>(`th[data-col="${this.selectedColumnIndex}"]`);
-    th?.classList.add('is-column-active');
+    if (!this.selectedColumnKey || !this.selectedColumnCell) return;
+    this.headerThOf(this.selectedColumnKey, this.selectedColumnCell)?.classList.add('is-column-active');
   }
 
   /**
@@ -1024,12 +1056,12 @@ export class DesignerCanvas {
       } else {
         this.select(handle);
       }
-      // 点表头单元格 → 选中该列（联动列属性面板）
-      // 合并表头（colspan/rowspan 上层）没有 data-col，按鼠标 X 反推叶子列。
+      // 点表头单元格 → 选中该表头单元格的列属性（联动属性面板）。
+      // 合并表头（colspan/rowspan）也是 columns 里的独立单元格，同样能选中。
       const th = (e.target as HTMLElement).closest<HTMLElement>('th');
       if (th && th.closest('thead') && target.contains(th)) {
-        const idx = this.headerColumnIndex(th);
-        if (idx >= 0) this.onColumnSelect?.(idx);
+        const cell = this.headerCellOf(th);
+        if (cell) this.onColumnSelect?.(cell);
       }
       const o = handle.element.options;
       // false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
@@ -1065,32 +1097,19 @@ export class DesignerCanvas {
       e.preventDefault();
     });
 
-    // 双击表头 → 原地编辑列标题（有字段字典时给下拉，选字段同时改标题）
-    // 叶子行有 data-col，合并表头（上层 colspan/rowspan）没有：
-    // 从 th 在 thead 里的位置反推 columns[row][col]，不改 table 渲染产物。
+    // 双击表头 → 原地编辑列标题（有字段字典时给下拉，选字段同时改标题）。
+    // 坐标与「点表头选列」同一套：columns[row][col]，合并表头也能编辑。
     this.layerEl.addEventListener('dblclick', (e) => {
       const th = (e.target as HTMLElement).closest<HTMLElement>('th');
       if (!th || !th.closest('thead')) return;
       const keyEl = th.closest<HTMLElement>('[data-key]');
       const handle = keyEl ? this.doc.findByKey(keyEl.dataset.key!) : null;
       if (!handle || handle.element.printElementType?.type !== 'table') return;
-      const colsRaw = (handle.element.options as Record<string, unknown>).columns;
-      const arr = Array.isArray(colsRaw) ? (colsRaw as unknown[]) : [];
-      if (!arr.length) return;
-      const tr = th.closest('tr')!;
-      const rowIdx = Array.from(tr.parentElement!.children).indexOf(tr);
-      const cellIdx = Array.from(tr.children).filter((c) => c.tagName === 'TH').indexOf(th);
-      const nested = Array.isArray(arr[0]);
-      const rowRaw = nested ? arr[rowIdx] : arr;
-      if (!Array.isArray(rowRaw)) return;
-      // 渲染时过滤了 checked === false，按可见单元格下标回推原始列下标
-      const visible = (rowRaw as unknown[]).map((c, rawIdx) => ({ c, rawIdx }))
-        .filter(({ c }) => !!c && (c as Record<string, unknown>).checked !== false);
-      const rawIdx = visible[cellIdx]?.rawIdx;
-      if (rawIdx === undefined) return;
+      const cell = this.headerCellOf(th);
+      if (!cell) return;
       e.preventDefault();
       e.stopPropagation();
-      this.beginHeaderEdit(handle, th, nested ? rowIdx : 0, rawIdx);
+      this.beginHeaderEdit(handle, th, cell.row, cell.col);
     });
 
     // 表格单元格右键 → 列菜单（向左/向右插入列、删除列）
@@ -1644,8 +1663,8 @@ export const DESIGNER_CSS = `
 .hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
-/* 列属性编辑中的表头列：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
-.hp-designer-layer th[data-col].is-column-active {
+/* 列属性编辑中的表头单元格：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
+.hp-designer-layer th.is-column-active {
   outline: 1.5pt solid #d97706; outline-offset: -1.5pt;
   background-image: linear-gradient(#f59e0b, #f59e0b) !important;
   background-size: 100% 3px !important; background-position: top !important; background-repeat: no-repeat !important;

@@ -13,7 +13,6 @@ import {
 } from '@hp/core';
 import {
   SetOptionCommand,
-  SetColumnOptionCommand,
   SetColumnsCommand,
   SetPanelOptionsCommand,
   type CommandStack,
@@ -24,6 +23,7 @@ import { COLUMN_PROPS_SCHEMA } from './column-props.js';
 import { compressImageFile, type ImageCompressOptions } from './image-compress.js';
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
+import type { TableHeaderCell } from './canvas.js';
 
 /** 少数属性（如分组函数）写在 printElementType 上，面板按 key 决定写入位置 */
 const TYPE_OPTION_KEYS = new Set([
@@ -198,8 +198,8 @@ export interface PropertyPanelOptions {
   onLivePreview?: (key: string, value: number) => void;
   /** 输入无效时撤销轻量预览，回到文档当前状态 */
   onCancelPreview?: () => void;
-  /** 列属性编辑目标变化 -> 通知画布高亮对应表头列（key 为表格元素 key，index<0 表示清除） */
-  onColumnFocus?: (key: string, index: number) => void;
+  /** 列属性编辑目标变化 -> 通知画布高亮对应表头单元格（key 为表格元素 key，cell 为空表示清除） */
+  onColumnFocus?: (key: string, cell: TableHeaderCell | null) => void;
 }
 
 export class PropertyPanel {
@@ -208,8 +208,8 @@ export class PropertyPanel {
   private currentAll: ElementHandle[] = [];
   /** 图片选择序号：异步回填时用于判定用户是否已切换选中元素 */
   private imagePickSeq = 0;
-  /** 当前选中的表格列下标（列属性面板编辑目标） */
-  private selectedCol = -1;
+  /** 当前选中的表头单元格坐标（`columns[row][col]`，列属性面板编辑目标） */
+  private selectedCell: TableHeaderCell | null = null;
   /** 当前激活的 Tab 序号（schema 里有 tabs 时用） */
   private activeTab = 0;
   /** 未选中元素时展示的面板序号（页码/水印/页眉页脚线等页面属性） */
@@ -239,7 +239,7 @@ export class PropertyPanel {
     this.currentAll = nextAll;
     this.current = next;
     if (!same) {
-      this.selectedCol = -1;
+      this.selectedCell = null;
       this.activeTab = 0;
     }
     this.notifyColumnFocus();
@@ -255,20 +255,37 @@ export class PropertyPanel {
     this.render();
   }
 
-  /** 选中表格某列（点画布表头 / 点列列表）时调用：只记录列焦点并高亮，不切换 Tab（列属性 Tab 由用户自己点） */
-  selectColumn(index: number): void {
-    this.selectedCol = index;
+  /**
+   * 选中画布上的某个表头单元格（点表头调用）：只记录列焦点并高亮，
+   * 不切换 Tab（列属性 Tab 由用户自己点）。坐标是 `columns[row][col]`，
+   * 合并表头（colspan/rowspan）也能作为独立单元格被选中和编辑。
+   */
+  selectColumnCell(cell: TableHeaderCell): void {
+    this.selectedCell = cell;
     this.notifyColumnFocus();
     this.render();
   }
 
-  /** 把当前列编辑目标同步给画布（画布据此高亮对应表头列） */
+  /** 选中叶子列（点列列表 / 右键插入删除后调用）：换算成最后一行的表头单元格 */
+  selectColumn(index: number): void {
+    if (index < 0) {
+      this.selectedCell = null;
+    } else {
+      const columns = (this.current?.element.options as Record<string, unknown> | undefined)?.columns;
+      const rows = columnsOfRows(columns);
+      this.selectedCell = { row: Math.max(0, rows.length - 1), col: index };
+    }
+    this.notifyColumnFocus();
+    this.render();
+  }
+
+  /** 把当前列编辑目标同步给画布（画布据此高亮对应表头单元格） */
   private notifyColumnFocus(): void {
     if (!this.opts.onColumnFocus) return;
-    if (this.selectedCol < 0 || !this.current) {
-      this.opts.onColumnFocus('', -1);
+    if (!this.selectedCell || !this.current) {
+      this.opts.onColumnFocus('', null);
     } else {
-      this.opts.onColumnFocus(this.current.key, this.selectedCol);
+      this.opts.onColumnFocus(this.current.key, this.selectedCell);
     }
   }
 
@@ -1167,7 +1184,9 @@ export class PropertyPanel {
 
     cols.forEach((col, i) => {
       const li = document.createElement('li');
-      li.className = 'hp-designer-col-item' + (i === this.selectedCol ? ' is-active' : '');
+      const leafRow = Math.max(0, columnsOfRows(value).length - 1);
+      const active = this.selectedCell?.row === leafRow && this.selectedCell?.col === i;
+      li.className = 'hp-designer-col-item' + (active ? ' is-active' : '');
       li.draggable = true;
       li.dataset.idx = String(i);
 
@@ -1195,7 +1214,7 @@ export class PropertyPanel {
         const next = cols.slice();
         next.splice(i, 1);
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
-        if (this.selectedCol === i) this.selectedCol = -1;
+        if (this.selectedCell?.row === leafRow && this.selectedCell?.col === i) this.selectedCell = null;
         this.notifyColumnFocus();
         this.render();
       });
@@ -1220,7 +1239,7 @@ export class PropertyPanel {
         next.splice(i, 0, moved!);
         dragFrom = -1;
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
-        if (this.selectedCol >= 0) this.selectedCol = i;
+        if (this.selectedCell?.row === leafRow && this.selectedCell.col >= 0) this.selectedCell = { row: leafRow, col: i };
         this.notifyColumnFocus();
         this.render();
       });
@@ -1246,9 +1265,11 @@ export class PropertyPanel {
     add.className = 'hp-designer-col-add';
     add.textContent = '+ 添加列';
     add.addEventListener('click', () => {
-      const { columns, index } = insertTableColumn(value, this.selectedCol);
+      const leafRow = Math.max(0, columnsOfRows(value).length - 1);
+      const at = this.selectedCell?.row === leafRow ? this.selectedCell.col : -1;
+      const { columns, index } = insertTableColumn(value, at);
       this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, columns));
-      this.selectedCol = index; // 自动选中新列，直接接着编辑它的列属性
+      this.selectedCell = { row: leafRow, col: index }; // 自动选中新列，直接接着编辑它的列属性
       this.notifyColumnFocus();
       this.render();
     });
@@ -1261,28 +1282,46 @@ export class PropertyPanel {
     return wrap;
   }
 
-  /** 列属性：把 COLUMN_PROPS_SCHEMA 渲染成表单，写回 options.columns[selectedCol] */
+  /**
+   * 列属性：把 COLUMN_PROPS_SCHEMA 渲染成表单，编辑 `options.columns[row][col]`。
+   * 选中目标是表头单元格而不是「叶子列下标」，所以合并表头（colspan/rowspan 的上层）
+   * 也能选中并编辑自己的属性。
+   */
   private columnPropsOf(handle: ElementHandle): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'hp-designer-col-props';
     const colsValue = (handle.element.options as Record<string, unknown>).columns;
-    const arr = leafColumnsOf(colsValue);
-    const idx = this.selectedCol;
+    const rows = columnsOfRows(colsValue);
+    const cell = this.selectedCell;
 
-    if (idx < 0 || idx >= arr.length) {
-      wrap.innerHTML = '<div class="hp-designer-code-tip">点击上方列表或画布表头选择一列，编辑该列的属性</div>';
+    if (!cell || !rows[cell.row]?.[cell.col]) {
+      wrap.innerHTML = '<div class="hp-designer-code-tip">点击上方列表或画布表头选择一个表头单元格，编辑它的属性</div>';
       return wrap;
     }
 
-    const col = arr[idx]!;
+    const col = rows[cell.row]![cell.col] as Record<string, unknown>;
     const head = document.createElement('div');
     head.className = 'hp-designer-col-props-head';
-    head.textContent = `${String(col.title ?? col.field ?? `列${idx + 1}`)} - 列属性`;
+    const name = String(col.title ?? col.field ?? `列${cell.col + 1}`);
+    const isLeaf = cell.row === rows.length - 1;
+    head.textContent = `${name} - 列属性${isLeaf ? '' : '（合并表头）'}`;
     wrap.appendChild(head);
 
     // 与元素面板同一套排布：标签在上、控件在下，两列栅格，多行/复合控件整行
     const grid = document.createElement('div');
     grid.className = 'hp-designer-grid';
+
+    // 写回该表头单元格：整份 columns 复制一份替换这一格，一次撤销可完整还原
+    const writeCell = (next: Record<string, unknown>) => {
+      const nextRow = (rows[cell.row] ?? []).slice();
+      nextRow[cell.col] = next;
+      const nested = Array.isArray(colsValue) && Array.isArray((colsValue as unknown[])[0]);
+      const nextColumns = nested
+        ? rows.map((r, i) => (i === cell.row ? nextRow : r))
+        : nextRow;
+      this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsValue, nextColumns));
+      this.render();
+    };
 
     for (const node of COLUMN_PROPS_SCHEMA) {
       if (node.kind !== 'field') continue;
@@ -1299,25 +1338,16 @@ export class PropertyPanel {
         // title 支持 列名#字段 语法：一次写回 title + field/columnId
         if (node.key === 'title' && typeof v === 'string' && v.includes('#') && !v.trim().startsWith('#') && !v.trim().endsWith('#')) {
           const [t, f] = v.split('#');
-          const nextCols = arr.map((c, i) =>
-            i === idx ? { ...c, title: t, field: f, columnId: f } : c,
-          );
-          this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsValue, withLeafColumns(colsValue, nextCols)));
-          this.render();
+          writeCell({ ...col, title: t, field: f, columnId: f });
           return;
         }
-        // 字段名与其他元素同源：写回 field 并同步 columnId，单条 SetColumnsCommand 可一次撤销
+        // 字段名与其他元素同源：写回 field 并同步 columnId，单条命令可一次撤销
         if (node.key === 'field') {
           const f = v === undefined || v === null ? '' : String(v);
-          const nextCols = arr.map((c, i) =>
-            i === idx ? { ...c, field: f, columnId: f } : c,
-          );
-          this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsValue, withLeafColumns(colsValue, nextCols)));
-          this.render();
+          writeCell({ ...col, field: f, columnId: f });
           return;
         }
-        this.opts.stack.execute(new SetColumnOptionCommand(this.doc, handle.element, col, node.key, col[node.key], v));
-        col[node.key] = v;
+        writeCell({ ...col, [node.key]: v });
       };
 
       row.appendChild(this.columnControlOf(node.control, col[node.key], commit));
@@ -1327,7 +1357,7 @@ export class PropertyPanel {
     return wrap;
   }
 
-  /** 列属性用的控件（复用 controlOf 的视觉，但 commit 走 SetColumnOptionCommand） */
+  /** 列属性用的控件（复用 controlOf 的视觉，但 commit 整体替换该表头单元格） */
   private columnControlOf(control: Control, value: unknown, commit: (v: unknown) => void): HTMLElement {
     switch (control.type) {
       case 'text': {
@@ -1431,6 +1461,20 @@ function leafColumnsOf(value: unknown): Record<string, unknown>[] {
   const arr = value as unknown[];
   if (!arr.length) return [];
   return Array.isArray(arr[0]) ? ((arr[arr.length - 1] as unknown[]) as Record<string, unknown>[]) : (arr as Record<string, unknown>[]);
+}
+
+/**
+ * 把 columns 统一成「表头行数组」：嵌套表头（ColDef[][]）每项是一行，
+ * 单层表头（ColDef[]）只有一行。表头单元格坐标 `columns[row][col]` 依赖这个形状。
+ */
+function columnsOfRows(value: unknown): Array<Array<Record<string, unknown>>> {
+  if (!Array.isArray(value)) return [];
+  const arr = value as unknown[];
+  if (!arr.length) return [];
+  if (Array.isArray(arr[0])) {
+    return (arr as unknown[][]).map((row) => (Array.isArray(row) ? (row as Record<string, unknown>[]) : []));
+  }
+  return [arr as Record<string, unknown>[]];
 }
 
 /** 叶子列数量（单层 columns 的长度，或嵌套表头最后一行的长度） */

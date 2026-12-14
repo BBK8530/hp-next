@@ -112,7 +112,7 @@ export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement, writeBackAutoWidth } from './render.js';
 export { handlesForType } from './canvas.js';
-export type { HandleDir } from './canvas.js';
+export type { HandleDir, TableHeaderCell } from './canvas.js';
 export type { Command, OptionTarget, Rect } from './commands.js';
 export type { AlignMode, Axis, Bounds } from './align.js';
 export type { ElementHandle } from './document.js';
@@ -402,10 +402,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
   props.onLivePreview = (key, value) => canvas.previewField(key, value);
   props.onCancelPreview = () => canvas.render();
-  // 点画布表头 → 属性面板切到该列的列属性
-  canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
-  // 属性面板列编辑目标变化 → 画布高亮对应表头列（双向联动，选中态以属性面板为源）
-  props.onColumnFocus = (key, index) => canvas.setSelectedColumn(key, index);
+  // 点画布任意表头单元格（含合并表头）→ 属性面板切到该单元格的列属性
+  canvas.onColumnSelect = (cell) => props.selectColumnCell(cell);
+  // 属性面板列编辑目标变化 → 画布高亮对应表头单元格（双向联动，选中态以属性面板为源）
+  props.onColumnFocus = (key, cell) => canvas.setSelectedColumn(key, cell);
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
   // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸

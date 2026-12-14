@@ -392,35 +392,89 @@ try {
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
-  // ---- 场景 6：合并表头点击能选中对应叶子列 ----
+  // ---- 场景 6：点合并表头选中「这个表头单元格」本身（参照语义：点哪个表头就是哪一列） ----
   await page.evaluate((t) => window.__designer.importTemplate(t), nestedTpl);
   await new Promise((r) => setTimeout(r, 150));
-  const mergedPoint = await page.evaluate((text) => {
-    const th = [...document.querySelectorAll('.hp-designer-layer th')].find((t) => t.textContent.trim() === text);
-    if (!th) return null;
-    const r = th.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }, '客户信息');
-  report('合并表头可定位', !!mergedPoint);
-  if (mergedPoint) {
-    await page.mouse.click(mergedPoint.x, mergedPoint.y);
-    await new Promise((r) => setTimeout(r, 120));
-  }
-  const activeAfterMerged = await page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.dataset.col));
-  report('点 colspan 合并表头选中列', activeAfterMerged.length === 1, JSON.stringify(activeAfterMerged));
 
-  const rowspanPoint = await page.evaluate((text) => {
-    const th = [...document.querySelectorAll('.hp-designer-layer th')].find((t) => t.textContent.trim() === text);
-    if (!th) return null;
-    const r = th.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }, '金额');
-  if (rowspanPoint) {
-    await page.mouse.click(rowspanPoint.x, rowspanPoint.y);
-    await new Promise((r) => setTimeout(r, 120));
-  }
-  const activeAfterRowspan = await page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.dataset.col));
-  report('点 rowspan 合并表头选中列', activeAfterRowspan.length === 1 && activeAfterRowspan[0] === '2', JSON.stringify(activeAfterRowspan));
+  const clickHeader = async (text) => {
+    const p = await page.evaluate((tx) => {
+      const th = [...document.querySelectorAll('.hp-designer-layer thead th')].find((t) => t.textContent.trim() === tx);
+      if (!th) return null;
+      const r = th.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: Math.round(r.width) };
+    }, text);
+    if (!p) return null;
+    await page.mouse.click(p.x, p.y);
+    await new Promise((r) => setTimeout(r, 140));
+    return p;
+  };
+  const activeHeader = () => page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.textContent.trim()));
+
+  const mergedClicked = await clickHeader('客户信息');
+  report('合并表头可定位', !!mergedClicked, JSON.stringify(mergedClicked));
+  const activeMerged = await activeHeader();
+  report('点 colspan 合并表头选中它自己', activeMerged.length === 1 && activeMerged[0] === '客户信息', JSON.stringify(activeMerged));
+
+  const rowspanClicked = await clickHeader('金额');
+  const activeRowspan = await activeHeader();
+  report('点 rowspan 合并表头选中它自己', !!rowspanClicked && activeRowspan.length === 1 && activeRowspan[0] === '金额', JSON.stringify({ w: rowspanClicked?.w, activeRowspan }));
+
+  // 列属性面板认这个合并单元格，改标题只写回 columns[0][1]
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.hp-designer-props .hp-designer-tab')].find((n) => n.textContent.trim() === '列')?.click();
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const mergedPropsHead = await page.evaluate(() => document.querySelector('.hp-designer-col-props-head')?.textContent ?? null);
+  report('合并表头显示自己的列属性', mergedPropsHead === '金额 - 列属性（合并表头）', String(mergedPropsHead));
+
+  await page.evaluate(() => {
+    const ta = document.querySelector('.hp-designer-col-props textarea');
+    if (!ta) return;
+    ta.value = '总金额';
+    ta.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await new Promise((r) => setTimeout(r, 180));
+  const mergedEdited = await page.evaluate(() => {
+    const e = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0];
+    return { upper: e.options.columns[0][1].title, leaf: e.options.columns[1].map((c) => c.title) };
+  });
+  report('改合并表头只动该单元格', mergedEdited.upper === '总金额' && mergedEdited.leaf.includes('姓名'), JSON.stringify(mergedEdited));
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+  await new Promise((r) => setTimeout(r, 180));
+  const mergedUndone = await page.evaluate(() => JSON.parse(window.__designer.toJSON()).panels[0].printElements[0].options.columns[0][1].title);
+  report('合并表头改标题可整体撤销', mergedUndone === '金额', String(mergedUndone));
+
+  // 合并表头里没写 width 的独立列（常见导入形态）：列宽必须兜底，否则宽 0 点不中
+  const zeroWidthTpl = {
+    panels: [{
+      index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 840,
+      printElements: [{
+        options: {
+          left: 10, top: 10, width: 190, height: 80,
+          testData: JSON.stringify([{ name: '张三', tel: '1' }]),
+          columns: [
+            [{ title: '基本信息', colspan: 2, checked: true }, { title: '合计', rowspan: 2, checked: true }],
+            [
+              { title: '姓名', field: 'name', width: 60, checked: true },
+              { title: '电话', field: 'tel', width: 60, checked: true },
+            ],
+          ],
+        },
+        printElementType: { type: 'table', title: '表格' },
+      }],
+    }],
+  };
+  await page.evaluate((t) => window.__designer.importTemplate(t), zeroWidthTpl);
+  await new Promise((r) => setTimeout(r, 180));
+  const zeroWidthClicked = await clickHeader('合计');
+  const activeZeroWidth = await activeHeader();
+  report(
+    '未设宽度的合并表头仍有宽度且可点中',
+    !!zeroWidthClicked && zeroWidthClicked.w > 0 && activeZeroWidth.includes('合计'),
+    JSON.stringify({ w: zeroWidthClicked?.w, activeZeroWidth }),
+  );
 
   const passed = results.filter(Boolean).length;
   console.log(`\n结果：${passed}/${results.length} 通过`);
