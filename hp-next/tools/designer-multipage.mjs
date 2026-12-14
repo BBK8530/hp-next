@@ -78,6 +78,52 @@ try {
   await wait();
   report('删页可撤销', await thumbs() === 2 && (await panels()).length === 2);
 
+  // ── 新增页的默认配置：整页沿用当前页，只有元素清空 ──
+  // 拿一份「每个页面级字段都不是默认值」的模板，逐字段比对，避免只比宽高就算过。
+  const RICH = {
+    panels: [{
+      index: 0, width: 297, height: 210, rotate: true,
+      paperHeader: 30, paperFooter: 190,
+      paperNumberLeft: 100, paperNumberTop: 180, paperNumberDisabled: false,
+      paperNumberContinue: false, paperNumberFormat: '第${paperNo}页/共${paperCount}页',
+      watermarkOptions: { content: '内部资料', rotate: 30, width: 220, height: 180, fillStyle: 'rgba(255,0,0,0.2)' },
+      printElements: [{ options: { left: 20, top: 40, width: 80, height: 20, text: '第一页', fontSize: 10 }, printElementType: { type: 'text', title: '文本' } }],
+    }],
+  };
+  await page.evaluate((t) => window.__designer.importTemplate(t), RICH);
+  await wait();
+  await page.click('.hp-designer-page-add');
+  await wait();
+  const rich = await page.evaluate(() => {
+    const ps = window.__designerTemplate.panels;
+    return {
+      p1: { ...ps[0], printElements: ps[0].printElements.length },
+      p2: { ...ps[1], printElements: ps[1].printElements.length },
+      sameWm: ps[0].watermarkOptions === ps[1].watermarkOptions,
+    };
+  });
+  const CFG = ['width', 'height', 'rotate', 'paperHeader', 'paperFooter', 'paperNumberLeft', 'paperNumberTop',
+    'paperNumberDisabled', 'paperNumberContinue', 'paperNumberFormat', 'watermarkOptions'];
+  const diff = CFG.filter((k) => JSON.stringify(rich.p1[k]) !== JSON.stringify(rich.p2[k]));
+  report('新增页复制当前页的整页配置', diff.length === 0, diff.length ? `差异：${diff.join(',')}` : CFG.join('/'));
+  report('新增页只清空元素', rich.p2.printElements === 0 && rich.p1.printElements === 1, `元素 ${rich.p1.printElements} → ${rich.p2.printElements}`);
+  report('新增页不带 index（由数组位置决定）', rich.p2.index === undefined, `index=${rich.p2.index}`);
+  report('水印是深拷贝（两页不共享对象）', rich.sameWm === false);
+  const decor = await page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    return {
+      header: q('.hp-designer-headerline')?.style.top,
+      footer: q('.hp-designer-footerline')?.style.top,
+      num: q('.hp-designer-pagenum')?.textContent?.trim(),
+      numPos: `${q('.hp-designer-pagenum')?.style.left},${q('.hp-designer-pagenum')?.style.top}`,
+      wm: !!q('.hp-designer-watermark')?.querySelector('.hp-watermark'),
+    };
+  });
+  report('新页画布装饰跟着复制（页眉/页脚线、页码、水印）',
+    decor.header === '30pt' && decor.footer === '190pt' && decor.num === '第1页/共1页'
+    && decor.numPos === '100pt,180pt' && decor.wm,
+    `${decor.header} / ${decor.footer} / ${decor.num}@${decor.numPos} / 水印=${decor.wm}`);
+
   report('无浏览器报错', errors.length === 0, errors.slice(0, 2).join(' | '));
 } catch (e) {
   console.error('✗ 脚本异常:', e);

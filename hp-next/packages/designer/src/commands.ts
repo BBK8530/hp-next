@@ -162,7 +162,14 @@ export class SetWillOutOfBoundsCommand implements Command {
   undo(): void { this.doc.willOutOfBounds = this.from; }
 }
 
-/** 新增面板：尺寸沿用当前页，撤销后对象引用不变 */
+/**
+ * 新增面板：整页配置沿用当前页，只把元素清空。
+ *
+ * 纸张宽高、页眉/页脚线、奇偶页脚、页码（位置/格式/隐藏/续号）、水印、rotate 全带过来——
+ * 新页是插在当前页后面接着排版，打印区一改就会出现「表头被裁」「页码跳到别处」这类怪事。
+ * 只清 `printElements`：元素是这一页的内容，不能跟着复制。
+ * 深拷贝用 JSON 往返（面板本来就是导出用的纯数据），避免两页共享同一个 watermarkOptions 对象。
+ */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';
   private panel: Panel;
@@ -175,11 +182,17 @@ export class AddPanelCommand implements Command {
   ) {
     const ref = doc.panelAt(afterIndex) ?? doc.panelAt(doc.panels.length - 1);
     this.index = doc.panels.length ? Math.max(0, Math.min(doc.panels.length, afterIndex + 1)) : 0;
+    // 整页配置复制（深拷贝），再覆盖掉必须变的三个字段
+    const copy = (ref ? JSON.parse(JSON.stringify(ref)) : {}) as Panel;
+    delete copy.index;
     this.panel = {
+      ...copy,
       width: size?.width ?? ref?.width ?? 210,
       height: size?.height ?? ref?.height ?? 297,
       printElements: [],
     };
+    // 指定了别的尺寸时，沿用的 rotate 标志会与宽高矛盾（横向标志 + 纵向尺寸）
+    if (size) delete this.panel.rotate;
   }
 
   /** 插入后的面板对象（切页用，命令执行前也可读） */
