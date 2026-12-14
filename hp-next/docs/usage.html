@@ -361,7 +361,7 @@ defineElement({
         <li>聚合：<code>tableSummary</code>（<code>count/sum/avg/min/max/text</code>）、<code>tableSummaryTitle</code> / <code>tableSummaryText</code> / <code>tableSummaryColspan</code> / <code>tableSummaryAlign</code> / <code>tableSummaryNumFormat</code> / <code>tableSummaryFormatter</code>。</li>
         <li>代码：<code>renderFormatter</code>（单元格 HTML）、<code>formatter2</code>（格式化值）、<code>styler2</code>（单元格样式）、<code>stylerHeader</code>（表头样式），签名都带 <code>(value, row, index, options)</code>。</li>
       </ul>
-      <p>设计器中，在单元格上右击可向左或向右插入列、删除列；单击表头可进入该列的列属性面板。</p>
+      <p>设计器中，在单元格上右击可向左或向右插入列、删除列；单击表头会选中该列并高亮，切到「列」Tab 即可编辑它的列属性（点列不会自动切 Tab）。双击表头可原地改列标题：未配字段字典时为文本框（只改标题），配了字段字典时为下拉（选字段同时改标题与字段名），回车或选择即提交、可撤销。</p>
 
       <h3 id="el-code">6.4 barcode / qrcode</h3>
       <table>

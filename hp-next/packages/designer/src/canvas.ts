@@ -26,6 +26,7 @@ import {
   AddPanelCommand,
   RemovePanelCommand,
   SetPanelOptionsCommand,
+  SetColumnsCommand,
   CommandStack,
   type Rect,
 } from './commands.js';
@@ -161,6 +162,8 @@ export class DesignerCanvas {
   /** 当前正在编辑列属性的表格元素 key + 列下标；用于表头高亮，与属性面板 selectedCol 同源 */
   private selectedColumnKey: string | null = null;
   private selectedColumnIndex = -1;
+  /** 表头原地编辑中：阻止重复进入编辑；render 重建 DOM 时复位 */
+  private headerEditing = false;
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
@@ -531,6 +534,8 @@ export class DesignerCanvas {
 
   /** 全量重绘（文档 emit 后由外层调用） */
   render(): void {
+    // 元素 DOM 即将重建，原地编辑框会随之销毁；复位编辑锁，避免卡在"编辑中"
+    this.headerEditing = false;
     // 文档面板数变化时当前索引可能越界：清空整份模板（多页 -> 1 页）、删除页、
     // 导入更少页的模板都会触发。此时绝不能走下面的 pageEl.innerHTML='' ——
     // 它会把 layerEl / overlayEl 这两个长期持有的引用从 DOM 树里摘掉，
@@ -624,6 +629,130 @@ export class DesignerCanvas {
     this.selectedColumnKey = key && index >= 0 ? key : null;
     this.selectedColumnIndex = index >= 0 ? index : -1;
     this.paintColumnSelection();
+  }
+
+  /**
+   * 双击表头原地编辑列标题（参照行为）：
+   * - 元素声明了 options.fields 字段字典 → 下拉，选字段同时改 title=text、field=field；
+   * - 没声明 → 文本框，只改 title。
+   * 写回一条 SetColumnsCommand（整体替换 columns，单层/嵌套表头都定位准确），
+   * 一次编辑合成一条可撤销历史；提交后 doc.emit() 触发画布与属性面板同步。
+   */
+  private beginHeaderEdit(handle: ElementHandle, th: HTMLElement, index: number): void {
+    if (this.headerEditing) return;
+    const colsRaw = (handle.element.options as Record<string, unknown>).columns;
+    const arr = Array.isArray(colsRaw)
+      ? (colsRaw as unknown[])
+      : [];
+    if (!arr.length) return;
+    // 嵌套表头：data-col 落在最后一行（叶子列）；单层表头就是 arr 本身。
+    const leaf = Array.isArray(arr[0]) ? (arr[arr.length - 1] as Record<string, unknown>[]) : (arr as Record<string, unknown>[]);
+    const col = leaf[index];
+    if (!col) return;
+
+    const fieldsRaw = (handle.element.options as Record<string, unknown>).fields;
+    const fields: Array<{ text: string; field: string }> = Array.isArray(fieldsRaw)
+      ? fieldsRaw.map((f) => {
+          const obj = f as Record<string, unknown>;
+          const field = typeof f === 'string' ? f : String(obj.field ?? '');
+          const text = typeof f === 'string' ? f : String(obj.text ?? obj.field ?? '');
+          return { field, text };
+        }).filter((f) => !!f.field)
+      : [];
+
+    const originalHtml = th.innerHTML;
+    this.headerEditing = true;
+    th.classList.add('is-header-editing');
+
+    let editor: HTMLInputElement | HTMLSelectElement;
+    let committed = false;
+
+    // 取消：还原表头原样并退出编辑。下拉“打开但没选就点别处”走这里，
+    // 不能因为当前值不是占位项就把编辑器留在 DOM 里。
+    const cancel = () => {
+      if (committed) return;
+      committed = true;
+      this.headerEditing = false;
+      th.innerHTML = originalHtml;
+      th.classList.remove('is-header-editing');
+      this.paintColumnSelection();
+    };
+
+    const commit = (title: string, field?: string) => {
+      if (committed) return;
+      committed = true;
+      this.headerEditing = false;
+      th.classList.remove('is-header-editing');
+      const nextField = field === undefined ? col.field : (field || undefined);
+      const changed = title !== col.title || nextField !== col.field;
+      if (changed) {
+        // 一条历史整体替换 columns：title/field 同改时一次撤销全部还原
+        const nextCol: Record<string, unknown> = { ...col, title };
+        if (nextField === undefined) delete nextCol.field;
+        else nextCol.field = nextField;
+        const nextLeaf = leaf.slice();
+        nextLeaf[index] = nextCol;
+        const nextColumns = Array.isArray(arr[0])
+          ? [...arr.slice(0, -1), nextLeaf]
+          : nextLeaf;
+        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsRaw, nextColumns));
+      } else {
+        // 无变化也要把 DOM 还原（execute 触发的重绘会在有变化时自然替换 th）
+        th.innerHTML = originalHtml;
+        this.paintColumnSelection();
+      }
+      // 有变化时 doc.emit 已让整张表重绘；保险起见补一次高亮重画
+      queueMicrotask(() => this.paintColumnSelection());
+    };
+
+    if (fields.length) {
+      const sel = document.createElement('select');
+      sel.className = 'hp-designer-header-editor';
+      const add = (text: string, value: string) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        sel.appendChild(o);
+      };
+      add('请选择字段', '');
+      for (const f of fields) add(f.text, f.field);
+      const curField = String(col.field ?? '');
+      // 模板字段不在字典里时补一项，避免被静默清空
+      if (curField && !fields.some((f) => f.field === curField)) add(curField, curField);
+      sel.value = curField;
+      sel.addEventListener('change', () => {
+        const chosen = fields.find((f) => f.field === sel.value);
+        if (!chosen) { cancel(); return; } // 「请选择字段」等同取消
+        commit(chosen.text, chosen.field);
+      });
+      sel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+        if (e.key === 'Enter') { e.preventDefault(); sel.value ? sel.dispatchEvent(new Event('change')) : cancel(); }
+      });
+      // 打开下拉但没选就点别处：blur 一律取消，避免编辑器残留、
+      // headerEditing 卡住以及 th 被下拉选项文本撑成多行。
+      sel.addEventListener('blur', () => cancel());
+      editor = sel;
+    } else {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'hp-designer-header-editor';
+      input.value = String(col.title ?? '');
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(input.value); }
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      });
+      input.addEventListener('blur', () => commit(input.value));
+      editor = input;
+    }
+
+    th.textContent = '';
+    th.appendChild(editor);
+    editor.focus();
+    if (editor instanceof HTMLInputElement) editor.select();
+    // 编辑期间吞掉表头上的 mousedown，避免触发拖动 / 再次选列
+    editor.addEventListener('mousedown', (e) => e.stopPropagation());
+    editor.addEventListener('dblclick', (e) => e.stopPropagation());
   }
 
   /**
@@ -884,6 +1013,20 @@ export class DesignerCanvas {
         collapseOnNoMove: keepMulti,
       };
       e.preventDefault();
+    });
+
+    // 双击表头 → 原地编辑列标题（有字段字典时给下拉，选字段同时改标题）
+    this.layerEl.addEventListener('dblclick', (e) => {
+      const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
+      if (!th) return;
+      const keyEl = th.closest<HTMLElement>('[data-key]');
+      const handle = keyEl ? this.doc.findByKey(keyEl.dataset.key!) : null;
+      if (!handle || handle.element.printElementType?.type !== 'table') return;
+      const idx = Number(th.dataset.col);
+      if (!Number.isFinite(idx)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.beginHeaderEdit(handle, th, idx);
     });
 
     // 表格单元格右键 → 列菜单（向左/向右插入列、删除列）
@@ -1442,6 +1585,14 @@ export const DESIGNER_CSS = `
   background-image: linear-gradient(#f59e0b, #f59e0b) !important;
   background-size: 100% 3px !important; background-position: top !important; background-repeat: no-repeat !important;
   cursor: pointer;
+}
+/* 双击表头原地编辑：编辑框继承单元格字体宽度，铺满单元格 */
+.hp-designer-layer th[data-col].is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
+.hp-designer-header-editor {
+  display: block; width: 100%; box-sizing: border-box;
+  font: inherit; color: inherit; text-align: inherit;
+  border: 0; outline: 0; padding: 0; margin: 0; background: #fffbeb;
+  pointer-events: auto;
 }
 .hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
