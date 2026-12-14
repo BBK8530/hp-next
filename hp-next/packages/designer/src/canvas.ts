@@ -164,6 +164,8 @@ export class DesignerCanvas {
   private selectedColumnIndex = -1;
   /** 表头原地编辑中：阻止重复进入编辑；render 重建 DOM 时复位 */
   private headerEditing = false;
+  /** 当前表头编辑的结束回调：点别的列/画布时主动收尾（mousedown 的 preventDefault 会吞掉 blur） */
+  private headerEditFinish: (() => void) | null = null;
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
@@ -536,6 +538,7 @@ export class DesignerCanvas {
   render(): void {
     // 元素 DOM 即将重建，原地编辑框会随之销毁；复位编辑锁，避免卡在"编辑中"
     this.headerEditing = false;
+    this.headerEditFinish = null;
     // 文档面板数变化时当前索引可能越界：清空整份模板（多页 -> 1 页）、删除页、
     // 导入更少页的模板都会触发。此时绝不能走下面的 pageEl.innerHTML='' ——
     // 它会把 layerEl / overlayEl 这两个长期持有的引用从 DOM 树里摘掉，
@@ -678,6 +681,7 @@ export class DesignerCanvas {
       if (committed) return;
       committed = true;
       this.headerEditing = false;
+      this.headerEditFinish = null;
       th.innerHTML = originalHtml;
       th.classList.remove('is-header-editing');
       this.paintColumnSelection();
@@ -687,6 +691,7 @@ export class DesignerCanvas {
       if (committed) return;
       committed = true;
       this.headerEditing = false;
+      this.headerEditFinish = null;
       th.classList.remove('is-header-editing');
       const nextField = field === undefined ? col.field : (field || undefined);
       const changed = title !== col.title || nextField !== col.field;
@@ -737,6 +742,7 @@ export class DesignerCanvas {
       // 打开下拉但没选就点别处：blur 一律取消，避免编辑器残留、
       // headerEditing 卡住以及 th 被下拉选项文本撑成多行。
       sel.addEventListener('blur', () => cancel());
+      this.headerEditFinish = cancel;
       editor = sel;
     } else {
       const input = document.createElement('input');
@@ -749,6 +755,7 @@ export class DesignerCanvas {
       });
       // 输入了值再点别处 = 提交保存；未改内容时 commit 内部按无变化还原
       input.addEventListener('blur', () => commit(input.value));
+      this.headerEditFinish = () => commit(input.value);
       editor = input;
     }
 
@@ -766,6 +773,15 @@ export class DesignerCanvas {
    * 高亮只画在选中表格元素的叶子表头 th[data-col] 上（多表格不串台），
    * 和 paintSelectionClass 同一时机重绘，保证元素 DOM 重建后不丢。
    */
+  /** 表头编辑中点画布别处时收尾（blur 被 mousedown 的 preventDefault 吞掉，不能指望它） */
+  private finishHeaderEdit(): void {
+    const finish = this.headerEditFinish;
+    if (!finish) return;
+    // 先清引用再执行：commit 可能触发 render 重绘，避免重入
+    this.headerEditFinish = null;
+    finish();
+  }
+
   private paintColumnSelection(): void {
     this.layerEl.querySelectorAll<HTMLElement>('th[data-col].is-column-active')
       .forEach((th) => th.classList.remove('is-column-active'));
@@ -949,6 +965,7 @@ export class DesignerCanvas {
     this.pageEl.addEventListener('mousedown', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-key]') || t.closest('[data-h]')) return; // 元素/手柄由各自逻辑处理
+      this.finishHeaderEdit();
       const additive = e.ctrlKey || e.metaKey;
       if (!additive) this.select(null); // 点空白：无修饰键取消选中
       this.marquee = {
@@ -963,6 +980,8 @@ export class DesignerCanvas {
     // 注意：layerEl 是 pointer-events:none，这里只会因点击 .hp-el（pointer-events:auto）
     // 而触发；空白点击/框选起点已在 pageEl 的 mousedown 里统一处理。
     this.layerEl.addEventListener('mousedown', (e) => {
+      // 编辑框自身的 mousedown 已 stopPropagation，不会到这里；其余点击先收尾旧编辑
+      this.finishHeaderEdit();
       const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
       const additive = e.ctrlKey || e.metaKey;
       if (!target) return;
@@ -1065,6 +1084,7 @@ export class DesignerCanvas {
 
     // 缩放 / 旋转手柄起点（overlay 层）
     this.overlayEl.addEventListener('mousedown', (e) => {
+      this.finishHeaderEdit();
       const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]');
       if (!h || !this.selection.length) return;
       const primary = this.selected!;

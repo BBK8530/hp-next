@@ -304,6 +304,90 @@ try {
   });
   report('改 rowspan 表头只动该列', afterRowspan.upper === '合计金额' && afterRowspan.leaf === '联系电话', JSON.stringify(afterRowspan));
 
+  // ---- 场景 5：编辑中点别的列 → 原列编辑态结束 ----
+  await page.evaluate((t) => window.__designer.importTemplate(t), noFieldsTpl);
+  await new Promise((r) => setTimeout(r, 150));
+  const startEditFirst = await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return false;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    const input = th.querySelector('.hp-designer-header-editor');
+    if (!input) return false;
+    input.value = '改名中';
+    return true;
+  });
+  report('第一列进入编辑', startEditFirst);
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="1"]');
+    th?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const afterOtherCol = await page.evaluate(() => ({
+    editors: document.querySelectorAll('.hp-designer-layer .hp-designer-header-editor').length,
+    title: document.querySelector('.hp-designer-layer th[data-col="0"]')?.textContent.trim(),
+  }));
+  report('点别的列结束原列编辑', afterOtherCol.editors === 0 && afterOtherCol.title === '改名中', JSON.stringify(afterOtherCol));
+
+  // 下拉：编辑中点别的列 → 取消还原
+  await page.evaluate(async () => {
+    const res = await fetch('/fixtures/templates/all-elements.json');
+    const f = await res.json();
+    window.__designer.importTemplate(JSON.stringify(f.json));
+  });
+  await new Promise((r) => setTimeout(r, 180));
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+  });
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="1"]');
+    th?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const afterOtherColSelect = await page.evaluate(() => ({
+    editors: document.querySelectorAll('.hp-designer-layer .hp-designer-header-editor').length,
+    title: document.querySelector('.hp-designer-layer th[data-col="0"]')?.textContent.trim(),
+  }));
+  report('下拉编辑中点别的列取消还原', afterOtherColSelect.editors === 0 && afterOtherColSelect.title === 'id', JSON.stringify(afterOtherColSelect));
+
+  // 从编辑态直接双击另一列 → 旧编辑收尾，新列进入编辑
+  await page.evaluate((t) => window.__designer.importTemplate(t), noFieldsTpl);
+  await new Promise((r) => setTimeout(r, 150));
+  const switchByDblclick = await page.evaluate(() => {
+    const first = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    const second = document.querySelector('.hp-designer-layer th[data-col="1"]');
+    if (!first || !second) return false;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      first.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    const input = first.querySelector('.hp-designer-header-editor');
+    if (!input) return false;
+    input.value = '旧标题';
+    // 第一次 mousedown 会提交旧编辑并触发重绘，之后要重新取节点（真实浏览器也是在新节点上继续派发）
+    second.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    const freshSecond = document.querySelector('.hp-designer-layer th[data-col="1"]');
+    if (!freshSecond) return false;
+    for (const type of ['mouseup', 'click', 'dblclick']) {
+      freshSecond.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    const editors = document.querySelectorAll('.hp-designer-layer .hp-designer-header-editor');
+    const currentSecond = document.querySelector('.hp-designer-layer th[data-col="1"]');
+    return editors.length === 1 && editors[0].closest('th') === currentSecond
+      && currentSecond?.querySelector('.hp-designer-header-editor')?.value === '数量';
+  });
+  report('编辑中双击别的列直接进入新编辑', switchByDblclick);
+  await page.evaluate(() => {
+    const input = document.querySelector('.hp-designer-layer .hp-designer-header-editor');
+    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
   const passed = results.filter(Boolean).length;
   console.log(`\n结果：${passed}/${results.length} 通过`);
   if (passed !== results.length) process.exitCode = 1;
