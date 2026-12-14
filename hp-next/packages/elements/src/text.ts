@@ -347,7 +347,12 @@ export const textElement = defineElement({
       const view = renderCodeView({
         text: value,
         kind: textType === 'qrcode' ? 'qrcode' : 'barcode',
-        symbology: String(o.barcodeType ?? o.barcodeMode ?? o.qrcodeType ?? (textType === 'qrcode' ? 'qrcode' : 'code128')),
+        // 按打印格式分流：条码设置不能漏进二维码，否则码型仍是 code128，
+        // 二维码分支会拿条码 bcid 去生成，输出扁长条码或直接失败。
+        symbology:
+          textType === 'qrcode'
+            ? String(o.qrcodeType ?? 'qrcode')
+            : String(o.barcodeType ?? o.barcodeMode ?? 'code128'),
         scale: n(o.barWidth, 1),
         barcolor: String(o.color ?? '#000000'),
         level: o.qrCodeLevel,

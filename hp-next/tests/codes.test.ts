@@ -40,6 +40,19 @@ describe('qrCodeLevel 映射（旧引擎的排列不是 L/M/Q/H）', () => {
   });
 });
 
+describe('打印格式切换', () => {
+  it('改为二维码后不再受残留 barcodeMode 影响', async () => {
+    const r = await htmlOf(
+      textEl({ textType: 'qrcode', title: 'https://example.com/a', barcodeMode: 'code128' }),
+    );
+    expect(r.html).not.toMatch(/码生成失败/);
+    const vb = r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
+    expect(vb).not.toBeNull();
+    // 二维码按正方形生成，条码是扁长的
+    expect(Number(vb![1]) / Number(vb![2])).toBeCloseTo(1, 0);
+  });
+});
+
 describe('barWidth / color', () => {
   it('barWidth 缩放条宽：2 的自然宽度是 1 的两倍', async () => {
     const a = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', barWidth: 1 }));
