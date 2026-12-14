@@ -40,6 +40,13 @@ export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
 
 /**
+ * 拖动阈值（屏幕像素）：按下后位移小于它一律按点击处理。
+ * 鼠标单击几乎总带 1~2px 抖动，若直接带入几何计算，经 0.5pt 取整后
+ * 会出现「点一下元素，位置就变了」的现象。
+ */
+const DRAG_THRESHOLD_PX = 3;
+
+/**
  * 表头单元格坐标：`columns[row][col]`。
  *
  * row 是表头行序号、col 是这一行内 TH 的序号（不是逻辑列号）——
@@ -116,6 +123,10 @@ interface DragState {
   /** 当前预览几何，只在 DOM 上呈现；mouseup 时经命令一次性写入文档 */
   current: Rect;
   startPt: { x: number; y: number };
+  /** 按下时的屏幕坐标：用于拖动阈值判定（点击时的 1~2px 抖动不算拖动） */
+  startClient: { x: number; y: number };
+  /** 已越过拖动阈值；未越过时移动事件一律忽略，几何保持原样 */
+  moved?: boolean;
   pageRect: DOMRect;
   /** 多选拖动时，所有选中元素的起始几何 */
   multiFrom?: Rect[];
@@ -1110,6 +1121,7 @@ export class DesignerCanvas {
         from,
         current: { ...from },
         startPt: this.clientToPt(e.clientX, e.clientY),
+        startClient: { x: e.clientX, y: e.clientY },
         pageRect: this.pageEl.getBoundingClientRect(),
         multiFrom,
         multiCurrent: multiFrom?.map((r) => ({ ...r })),
@@ -1164,6 +1176,7 @@ export class DesignerCanvas {
         from,
         current: { ...from },
         startPt: this.clientToPt(e.clientX, e.clientY),
+        startClient: { x: e.clientX, y: e.clientY },
         pageRect: this.pageEl.getBoundingClientRect(),
         rotateFrom: h.dataset.h === 'r' ? num(o.rotate, 0) : undefined,
       };
@@ -1213,6 +1226,16 @@ export class DesignerCanvas {
       return;
     }
     if (!this.drag) return;
+    // 拖动阈值：按住后鼠标在原位抖动 1~2px（单击、双击时几乎必然发生）不算拖动。
+    // 否则 dx/dy 经 snapHalf 取整会把 left=10.25 抬到 10.5/11，
+    // 表现成「只是选中元素，它自己就挪了一点」，双击时连点两下更明显。
+    // 旋转手柄靠角度判定、对抖动不敏感，不设阈值，避免小角度调不动。
+    if (this.drag.mode !== 'r' && !this.drag.moved) {
+      const jx = e.clientX - this.drag.startClient.x;
+      const jy = e.clientY - this.drag.startClient.y;
+      if (jx * jx + jy * jy < DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) return;
+      this.drag.moved = true;
+    }
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) return;
     const canvasW = mmToPt(panel.width ?? 210);
@@ -1276,6 +1299,10 @@ export class DesignerCanvas {
       // 用 f 而不是 snapHalf 后的值：否则 0.25 会被抬到 0.5，表现为「不动也漂」。
       if (axis === 'h') rect = { ...rect, top: f.top };
       else if (axis === 'v') rect = { ...rect, left: f.left };
+      // 该轴根本没有位移时严格保留原值：吸附与 0.5pt 取整都不该把元素
+      // 在没被拖的方向上推走（left=10.25 横拖时 top 不能变成 10.5）
+      if (d.dx === 0) rect = { ...rect, left: f.left };
+      if (d.dy === 0) rect = { ...rect, top: f.top };
       // 吸附可能把元素拉出纸外（吸附阈值范围内），半 pt 取整也会让右缘超出 0~0.5pt；
       // 越界关闭时再钳一次，保证「停在纸边」是精确的，而不是差一点点。
       if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
@@ -1292,6 +1319,7 @@ export class DesignerCanvas {
         width: snapHalf(snapped.width), height: snapHalf(snapped.height),
       };
       if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel, mode);
+      rect = pinResizeEdges(rect, f, mode);
       guides = snapped.guides;
     }
 
@@ -1611,6 +1639,21 @@ function rectOf(el: PrintElement): Rect {
     left: num(el.options.left, 0), top: num(el.options.top, 0),
     width: num(el.options.width, 100), height: num(el.options.height, 20),
   };
+}
+
+/**
+ * 缩放后把「没被拖的边」钉回起始值。
+ * 取整/吸附只作用于被拖的那条边，对边必须一动不动；
+ * 否则 left=10.25 的元素拖右下角时，左上角会被抬成 10.5，看起来像整体挪了一下。
+ */
+function pinResizeEdges(rect: Rect, f: Rect, dir: HandleDir): Rect {
+  const right = f.left + f.width;
+  const bottom = f.top + f.height;
+  const left = dir.includes('w') ? rect.left : f.left;
+  const top = dir.includes('n') ? rect.top : f.top;
+  const width = dir.includes('w') ? right - left : dir.includes('e') ? rect.width : f.width;
+  const height = dir.includes('n') ? bottom - top : dir.includes('s') ? rect.height : f.height;
+  return { left, top, width, height };
 }
 
 /** 8 向缩放几何：按手柄方向改边，最小 8pt */
