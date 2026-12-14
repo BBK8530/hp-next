@@ -183,27 +183,75 @@ function patchCell(rows: ColumnRows, row: number, col: number, patch: ColCell): 
   rows[row]![col] = { ...rows[row]![col]!, ...patch };
 }
 
-/** 在指定槽位前插入一列（各表头行同步），返回新的 rows */
+/** 宽度对齐到 0.5pt（设计器统一取整粒度），避免 161.875 这类小数越积越乱 */
+const snapHalf = (v: number): number => Math.round(v * 2) / 2;
+
+/**
+ * 清掉没有任何单元格的表头行（至少保留一行）。
+ *
+ * 删列/合并把某一行表头删空后如果不收拾，数据里会留一个空数组：
+ * 渲染时它是个空 `<tr>`，后续「插入行/列」又会把它当正常行补格，
+ * 于是列数彻底对不上。
+ */
+function pruneEmptyRows(rows: ColumnRows): ColumnRows {
+  const kept = rows.filter((row) => row.length > 0);
+  if (!kept.length) return rows.slice(0, 1);
+  // 行少了，跨行数要跟着收敛，否则数据里会出现「跨 3 行的单元格只剩 2 行」
+  return kept.map((row) => row.map((cell) => {
+    const rs = Math.max(1, Math.round(num(cell.rowspan, 1)));
+    return rs > kept.length ? { ...cell, rowspan: kept.length } : cell;
+  }));
+}
+
+/**
+ * 某槽位的「实际列宽」：取最下层（叶子行）里覆盖该槽位的单元格宽度。
+ *
+ * 上层跨列单元格上写的 width 经常是过期的（比如 `商品信息` 写着 240，
+ * 而它盖住的三个叶子列是 277.5/161.875/115.625）。新行/新列要跟真实列宽对齐，
+ * 所以宽度一律从叶子行取，取不到才退回 origin 自己的 width/colspan。
+ */
+function columnWidthAt(grid: HeaderGrid, rows: ColumnRows, slot: number): number {
+  for (let r = rows.length - 1; r >= 0; r -= 1) {
+    const info = grid.slots[r]?.[slot];
+    if (!info) continue;
+    const w = num(rows[info.row]?.[info.col]?.width, 0);
+    if (w > 0) return w / Math.max(1, info.colspan);
+  }
+  return 0;
+}
+
+/**
+ * 在指定槽位前插入一列（各表头行同步），返回新的 rows。
+ *
+ * **每一行都必须落一个单元格**（或者因为插入线落在该行的跨列单元格内部而扩它的
+ * colspan），否则各行的列数就不一样了：渲染时列组按叶子行生成，上层多出来的 td
+ * 会挤到最后一列，表现为「插入一列后最后一列宽度变 0、表头两行错位」。
+ *
+ * 之前的写法用 `slots[r][beforeSlot]` 拿单元格并按下标去 `splice`，遇到 rowspan
+ * 跨过来的单元格时拿到的是**上层行的对象**，只能整体跳过 —— 于是下层行没补格。
+ */
 export function insertColumn(rows: ColumnRows, beforeSlot: number, cell: ColCell = { title: '' }): ColumnRows {
   const grid = buildHeaderGrid(rows);
   const next = cloneRows(rows);
-  const handled = new Set<SlotInfo>();
+  const at = Math.max(0, Math.min(beforeSlot, grid.width));
+  const grown = new Set<SlotInfo>();
 
   for (let r = 0; r < next.length; r += 1) {
-    const info = grid.slots[r]?.[beforeSlot];
-    if (!info) {
-      // 该行没有覆盖到这个槽位：直接补在行尾
-      next[r]!.push({ ...cell });
+    if (!next[r]!.length) continue; // 空表头行没有列结构，补格只会让它更错
+    const covering = at < grid.width ? grid.slots[r]?.[at] : undefined;
+    if (covering && covering.slot < at) {
+      // 插入线落在这个跨列单元格内部：整块加宽一格（同一单元格只加一次）
+      if (!grown.has(covering)) {
+        grown.add(covering);
+        patchCell(next, covering.row, covering.col, {
+          colspan: Math.max(1, Math.round(num(next[covering.row]![covering.col]!.colspan, 1))) + 1,
+        });
+      }
       continue;
     }
-    if (handled.has(info)) continue;
-    handled.add(info);
-    if (info.slot < beforeSlot) {
-      // 槽位落在某个跨列单元格内部：扩展它的 colspan
-      patchCell(next, info.row, info.col, { colspan: Math.max(1, num(next[info.row]![info.col]!.colspan, 1)) + 1 });
-      continue;
-    }
-    next[r]!.splice(info.col, 0, { ...cell });
+    // 插在该行「第一个起始槽位 >= at」的单元格之前；没有就补到行尾
+    const idx = insertIndexAt(grid, r, at);
+    next[r]!.splice(idx ?? next[r]!.length, 0, { ...cell });
   }
   return next;
 }
@@ -225,7 +273,7 @@ export function deleteColumn(rows: ColumnRows, slot: number): ColumnRows | null 
       next[info.row]!.splice(info.col, 1);
     }
   }
-  return next;
+  return pruneEmptyRows(next);
 }
 
 /**
@@ -257,11 +305,11 @@ export function insertRow(
       patchCell(next, spanning.row, spanning.col, { rowspan: num(next[spanning.row]![spanning.col]!.rowspan, 1) + 1 });
       continue;
     }
-    const src = grid.slots[Math.min(at, rows.length - 1)]?.[slot];
-    const span = src ? Math.max(1, Math.round(num(next[src.row]![src.col]!.colspan, 1))) : 1;
-    const partWidth = src ? num(next[src.row]![src.col]!.width, 0) / span : 0;
+    // 宽度按**真实列宽**给：上层跨列单元格上的 width 常常是过期的，
+    // 直接 width/colspan 会让新行变成 80/80/80 这种跟下面列对不上的值。
+    const partWidth = columnWidthAt(grid, rows, slot);
     const fresh: ColCell = { ...cell };
-    if (partWidth > 0) fresh.width = Math.round(partWidth * 2) / 2;
+    if (partWidth > 0) fresh.width = snapHalf(partWidth);
     created.push(fresh);
   }
 
@@ -301,7 +349,7 @@ export function deleteRow(rows: ColumnRows, row: number): ColumnRows | null {
     next[targetRow]!.splice(at ?? next[targetRow]!.length, 0, item.cell);
   }
 
-  return next;
+  return pruneEmptyRows(next);
 }
 
 /** 合并矩形内的表头单元格，左上角单元格接管跨度；范围不合法时返回 null */
@@ -316,13 +364,9 @@ export function mergeCells(rows: ColumnRows, rect: CellRect): { rows: ColumnRows
   if (!victims.length) return null;
 
   const next = cloneRows(rows);
-  // 先算宽度：按首行各槽位对应的单元格宽度累加，合并后保持视觉宽度不变
+  // 先算宽度：按各槽位的**真实列宽**累加，合并后保持视觉宽度不变
   let mergedWidth = 0;
-  for (let s = area.slot0; s <= area.slot1; s += 1) {
-    const info = grid.slots[area.row0]?.[s];
-    if (!info) continue;
-    mergedWidth += num(next[info.row]![info.col]!.width, 0) / Math.max(1, Math.round(num(next[info.row]![info.col]!.colspan, 1)));
-  }
+  for (let s = area.slot0; s <= area.slot1; s += 1) mergedWidth += columnWidthAt(grid, rows, s);
 
   // 从后往前删，避免下标位移
   const byRow = new Map<number, SlotInfo[]>();
@@ -341,9 +385,9 @@ export function mergeCells(rows: ColumnRows, rect: CellRect): { rows: ColumnRows
     colspan: area.slot1 - area.slot0 + 1,
     rowspan: area.row1 - area.row0 + 1,
   };
-  if (mergedWidth > 0) patch.width = Math.round(mergedWidth * 2) / 2;
+  if (mergedWidth > 0) patch.width = snapHalf(mergedWidth);
   patchCell(next, top.row, top.col, patch);
-  return { rows: next, cell: { row: top.row, col: top.col } };
+  return { rows: pruneEmptyRows(next), cell: { row: top.row, col: top.col } };
 }
 
 /** 解开某个单元格的合并，空出来的槽位补空单元格；无需解开时返回 null */
@@ -353,21 +397,32 @@ export function splitCell(rows: ColumnRows, row: number, col: number): ColumnRow
   if (!info || (info.colspan === 1 && info.rowspan === 1)) return null;
 
   const next = cloneRows(rows);
-  const width = Math.round(num(next[info.row]![info.col]!.width, 0) / info.colspan);
+  const fallback = num(next[info.row]![info.col]!.width, 0) / info.colspan;
+  // 先把要拆出来的每一列的宽度量好（用拆之前的网格量，跨列单元格的 width 往往过期）
+  const widths: number[] = [];
+  for (let s = info.slot; s < info.slot + info.colspan; s += 1) {
+    widths.push(snapHalf(columnWidthAt(grid, rows, s) || fallback));
+  }
+
+  // ① 先把自己缩回 1×1。顺序很关键：如果先补空格子再缩，
+  //    网格里它仍然占着那几个槽位，补出来的格子会被挤到后面，列宽/顺序都会错。
+  const patch: ColCell = { colspan: 1, rowspan: 1 };
+  if (widths[0]! > 0) patch.width = widths[0]!;
+  patchCell(next, info.row, info.col, patch);
+
+  // ② 再逐槽位补空单元格（每补一个都重算网格，保证按槽位顺序落位）
+  //    rowspan 也要补：下层的空格子跟本行同列，宽度也取同一列。
   for (let r = info.row; r < info.row + info.rowspan; r += 1) {
-    for (let s = info.slot; s < info.slot + info.colspan; s += 1) {
-      if (r === info.row && s === info.slot) continue;
-      const freshness: ColCell = { rowspan: 1, colspan: 1 };
-      if (width > 0) freshness.width = Math.round(width * 2) / 2;
+    for (let i = 0; i < info.colspan; i += 1) {
+      if (r === info.row && i === 0) continue;
+      const fresh: ColCell = { rowspan: 1, colspan: 1 };
+      if (widths[i]! > 0) fresh.width = widths[i]!;
       const g = buildHeaderGrid(next);
-      const at = insertIndexAt(g, r, s);
-      next[r]!.splice(at ?? next[r]!.length, 0, freshness);
+      const at = insertIndexAt(g, r, info.slot + i);
+      next[r]!.splice(at ?? next[r]!.length, 0, fresh);
     }
   }
-  const patch: ColCell = { colspan: 1, rowspan: 1 };
-  if (width > 0) patch.width = Math.round(width * 2) / 2;
-  patchCell(next, info.row, info.col, patch);
-  return next;
+  return pruneEmptyRows(next);
 }
 
 /** 对矩形内所有单元格写对齐（水平 align / 表头水平 halign / 垂直 vAlign；空串表示清除） */

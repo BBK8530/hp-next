@@ -3,6 +3,7 @@ import {
   adjacentCells,
   applyAlign,
   buildHeaderGrid,
+  cellAt,
   deleteColumn,
   deleteRow,
   expandRect,
@@ -187,5 +188,140 @@ describe('表头网格模型', () => {
       [c('B'), c('D')],
     ];
     expect(adjacentCells(rowspanned, 0)).toBeNull();
+  });
+
+  // ── 回归：biz-delivery-note 这类「colspan 组 + rowspan 列」的表头 ──────────
+  // 这组用例对应真实模板：第一行 商品信息(colspan 3) + 数量/单价/备注(rowspan 2)，
+  // 第二行 商品名称/规格型号/单位。
+
+  /** 每一行覆盖的槽位数必须刚好等于总列数——多一格就挤掉最后一列，少一格就错位 */
+  const coverage = (rows: ColumnRows) => {
+    const g = buildHeaderGrid(rows);
+    return rows.map((_, r) => g.slots[r]!.slice(0, g.width).filter(Boolean).length);
+  };
+
+  const deliveryHeader = (): ColumnRows => [
+    [
+      c('商品信息', { colspan: 3, width: 240 }),
+      c('数量', { rowspan: 2, width: 70 }),
+      c('备注', { rowspan: 2, width: 70 }),
+    ],
+    [c('商品名称', { width: 277.5 }), c('规格型号', { width: 161.875 }), c('单位', { width: 115.625 })],
+  ];
+
+  it('向右插入列：跨列单元格下面那一行也必须补格', () => {
+    const rows = deliveryHeader();
+    const right = insertColumn(rows, 3); // 商品信息 覆盖 0..2
+    expect(titles(right)).toEqual([
+      ['商品信息^3', '', '数量v2', '备注v2'],
+      ['商品名称', '规格型号', '单位', ''],
+    ]);
+    expect(buildHeaderGrid(right).width).toBe(6);
+    expect(coverage(right)).toEqual([6, 6]);
+  });
+
+  it('向左插入列：插在 rowspan 列前，上下两行都要补格', () => {
+    const rows = deliveryHeader();
+    const left = insertColumn(rows, 3); // 数量 所在列
+    expect(titles(left)).toEqual([
+      ['商品信息^3', '', '数量v2', '备注v2'],
+      ['商品名称', '规格型号', '单位', ''],
+    ]);
+    expect(coverage(left)).toEqual([6, 6]);
+  });
+
+  it('插入列到最右侧：每一行都补在行尾', () => {
+    const rows = deliveryHeader();
+    const right = insertColumn(rows, 5);
+    expect(titles(right)).toEqual([
+      ['商品信息^3', '数量v2', '备注v2', ''],
+      ['商品名称', '规格型号', '单位', ''],
+    ]);
+    expect(coverage(right)).toEqual([6, 6]);
+  });
+
+  it('插入行：新行单元格宽度取真实列宽，不采信上层跨列单元格的旧 width', () => {
+    const rows = deliveryHeader();
+    const above = insertRow(rows, 0, 'above');
+    expect(above[0]!.map((x) => x.width)).toEqual([277.5, 162, 115.5, 70, 70]);
+    expect(coverage(above)).toEqual([5, 5, 5]);
+  });
+
+  it('删列把某行表头删空后，不留空行', () => {
+    const rows: ColumnRows = [
+      [c('组', { colspan: 2, width: 200 }), c('金额', { width: 70 })],
+      [c('A', { width: 100 }), c('B', { width: 100 })],
+    ];
+    const step1 = deleteColumn(rows, 1)!;
+    expect(titles(step1)).toEqual([['组', '金额'], ['A']]);
+    const step2 = deleteColumn(step1, 0)!;
+    expect(titles(step2)).toEqual([['金额']]);
+  });
+
+  it('合并/解开：宽度一律按真实列宽算', () => {
+    const rows: ColumnRows = [
+      [c('组', { colspan: 3, width: 240 })],
+      [c('A', { width: 277.5 }), c('B', { width: 161.875 }), c('C', { width: 115.625 })],
+    ];
+    const merged = mergeCells(rows, { row0: 1, row1: 1, slot0: 0, slot1: 1 })!;
+    expect(merged.rows[1]![0]!.width).toBe(439.5);
+
+    const split = splitCell(rows, 0, 0)!;
+    expect(split[0]!.map((x) => x.width)).toEqual([277.5, 162, 115.5]);
+  });
+
+  it('解开跨行单元格：空出来的格子落在同一列，不会被挤到行尾', () => {
+    const rows: ColumnRows = [
+      [c('组', { colspan: 2 }), c('金额', { rowspan: 2, width: 95 })],
+      [c('A'), c('B')],
+    ];
+    const split = splitCell(rows, 0, 1)!;
+    expect(titles(split)).toEqual([['组^2', '金额'], ['A', 'B', '']]);
+    const g = buildHeaderGrid(split);
+    expect(g.origins[1]!.find((o) => o.col === 2)!.slot).toBe(2);
+  });
+
+  it('biz-delivery-note：每个表头单元格的每种结构操作都保持「每行覆盖满宽」', () => {
+    const base = deliveryHeader();
+    const g0 = buildHeaderGrid(base);
+    const variants: ColumnRows[] = [];
+    for (let r = 0; r < base.length; r += 1) {
+      for (let col = 0; col < base[r]!.length; col += 1) {
+        const info = cellAt(g0, r, col)!;
+        variants.push(
+          insertRow(base, r, 'above'),
+          insertRow(base, r, 'below', {}, info.rowspan),
+          insertColumn(base, info.slot),
+          insertColumn(base, info.slot + info.colspan),
+          insertColumn(base, info.slot + info.colspan - 1),
+        );
+        const delRow = deleteRow(base, r);
+        if (delRow) variants.push(delRow);
+        const delCol = deleteColumn(base, info.slot);
+        if (delCol) variants.push(delCol);
+        const split = splitCell(base, r, col);
+        if (split) variants.push(split);
+      }
+    }
+    // 同行相邻两格合并
+    for (let r = 0; r < base.length; r += 1) {
+      for (let col = 0; col + 1 < base[r]!.length; col += 1) {
+        const a = cellAt(g0, r, col)!;
+        const b = cellAt(g0, r, col + 1)!;
+        const merged = mergeCells(base, { row0: a.row, row1: a.row, slot0: a.slot, slot1: b.slot });
+        if (merged) variants.push(merged.rows);
+      }
+    }
+    expect(variants.length).toBeGreaterThan(20);
+    for (const rows of variants) {
+      const g = buildHeaderGrid(rows);
+      expect(rows.length).toBeGreaterThan(0);
+      for (let r = 0; r < rows.length; r += 1) {
+        // 每行覆盖的槽位数必须正好等于总列数：少一格 = 错位，多一格 = 末列被挤成 0 宽
+        expect(g.slots[r]!.slice(0, g.width).filter(Boolean).length, `${titles(rows)}`).toBe(g.width);
+      }
+      // 每行至少有一个单元格（空行会在渲染时留一条空 <tr>）
+      expect(rows.every((row) => row.length > 0)).toBe(true);
+    }
   });
 });

@@ -860,6 +860,22 @@ export class DesignerCanvas {
     this.paintColumnSelection();
   }
 
+  /**
+   * 结构性操作（插/删行、插/删列、合并、解开）之后重置表头选择。
+   *
+   * 不能复用 `setSelectedColumn`：它为了不打断拖选，锚点相同时会保留旧矩形。
+   * 操作之后锚点往往没变（比如「解开」），但矩形已经变了；插列还会让锚点整体右移。
+   * 保留旧矩形会让下一次右键被当成「多选」——所有插入/删除项全灰。
+   */
+  private resetColumnSelection(key: string, cell: TableHeaderCell | null): void {
+    this.cellDrag = null;
+    if (!cell) { this.cellSel = null; return; }
+    const t = this.tableGridOf(key);
+    const info = t ? cellAt(t.grid, cell.row, cell.col) : null;
+    if (!t || !info) { this.cellSel = null; return; }
+    this.cellSel = { key, anchor: { row: info.row, col: info.col }, rect: cellRectOf(t.grid, info) };
+  }
+
   /** 当前表头选中能做什么（右键菜单按此禁用无关项） */
   private tableContextOf(handle: ElementHandle, clientX: number, clientY: number, colIndex: number, cell: TableHeaderCell | null): TableContextInfo {
     const key = this.doc.keyOf(handle.element);
@@ -913,7 +929,8 @@ export class DesignerCanvas {
       case 'insertColumn': {
         const before = op.side === 'left' ? anchor.slot : anchor.slot + anchor.colspan;
         rows = insertColumn(rows, before);
-        select = { row: anchor.row, col: anchor.col };
+        // 向左插：新单元格落在锚点前面，锚点整体右移一位；向右插锚点不动
+        select = { row: anchor.row, col: op.side === 'left' ? anchor.col + 1 : anchor.col };
         break;
       }
       case 'deleteRow': {
@@ -954,7 +971,7 @@ export class DesignerCanvas {
       fromColumnRows(rows, t.nested),
     ));
     if (select) {
-      this.setSelectedColumn(sel.key, select);
+      this.resetColumnSelection(sel.key, select);
       this.onColumnSelect?.(select);
     } else {
       this.cellSel = null;
