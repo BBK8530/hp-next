@@ -1178,6 +1178,15 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('左右对齐下拉的空值文案均为「默认」', () => {
+    const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
+    for (const key of ['align', 'halign']) {
+      const control = (byKey.get(key)! as { control: { options: Array<{ label: string; value: string }> } }).control;
+      const empty = control.options.find((o) => o.value === '');
+      expect(empty?.label, `${key} 的空值选项`).toBe('默认');
+    }
+  });
+
   it('列属性面板与元素面板同一套整行规则', () => {
     const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
     // 列名用多行文本，四个函数项用代码编辑：都压不到半列宽

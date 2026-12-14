@@ -35,7 +35,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     kind: 'field', key: 'halign', label: '表格头单元格左右对齐',
     control: {
       type: 'select', options: [
-        { label: '跟随水平对齐', value: '' },
+        { label: '默认', value: '' },
         { label: '居左', value: 'left' },
         { label: '居中', value: 'center' },
         { label: '居右', value: 'right' },
