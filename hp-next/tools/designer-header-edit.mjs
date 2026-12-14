@@ -79,6 +79,45 @@ try {
     return cols[0].field === 'name';
   }));
 
+  // ---- 场景 1b：文本框改动后点别处 → 取消，不写回 ----
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  const inputKind = await page.evaluate(() => {
+    const el = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
+    return el?.tagName;
+  });
+  report('再次双击出文本框', inputKind === 'INPUT', inputKind);
+  await page.evaluate(() => {
+    const input = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
+    if (input) input.value = '临时标题';
+  });
+  await page.mouse.click(1500, 900);
+  await new Promise((r) => setTimeout(r, 100));
+  const afterInputOutside = await page.evaluate(() => ({
+    editor: !!document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor'),
+    text: document.querySelector('.hp-designer-layer th[data-col="0"]')?.textContent.trim(),
+  }));
+  report('文本框点别处取消并还原', !afterInputOutside.editor && afterInputOutside.text === '新标题', JSON.stringify(afterInputOutside));
+  const inputAgain = await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return false;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    return document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor')?.tagName === 'INPUT';
+  });
+  report('取消后可再次双击编辑', inputAgain);
+  await page.evaluate(() => {
+    const input = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
+    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
   // ---- 场景 2：有字段字典（all-elements）→ 下拉选字段同时改标题 ----
   await page.evaluate(async () => {
     const res = await fetch('/fixtures/templates/all-elements.json');

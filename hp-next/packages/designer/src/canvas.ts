@@ -742,7 +742,8 @@ export class DesignerCanvas {
         if (e.key === 'Enter') { e.preventDefault(); commit(input.value); }
         if (e.key === 'Escape') { e.preventDefault(); cancel(); }
       });
-      input.addEventListener('blur', () => commit(input.value));
+      // 与下拉一致：点别处直接取消，不把未提交的输入写回
+      input.addEventListener('blur', () => cancel());
       editor = input;
     }
 
