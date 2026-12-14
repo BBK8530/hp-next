@@ -919,6 +919,9 @@ export class DesignerCanvas {
 
     let rows = t.rows;
     let select: TableHeaderCell | null = null;
+    // 对齐只改属性、不动结构：改完选择集必须原样保留（参照 setAlign 也不碰选择）。
+    // 否则对齐一次后表头高亮和「列」Tab 一起消失，得重新点一次才能继续。
+    let keepSelection = false;
     switch (op.type) {
       case 'insertRow': {
         rows = insertRow(rows, anchor.row, op.side, {}, anchor.rowspan);
@@ -947,6 +950,7 @@ export class DesignerCanvas {
       }
       case 'align': {
         rows = applyAlign(rows, sel.rect, op.key, op.value);
+        keepSelection = true;
         break;
       }
       case 'merge': {
@@ -970,7 +974,12 @@ export class DesignerCanvas {
       handle.element.options.columns,
       fromColumnRows(rows, t.nested),
     ));
-    if (select) {
+    if (keepSelection) {
+      // 结构没变，直接按原锚点回填（setSelectedColumn 在锚点相同时会保住多选矩形）
+      this.cellDrag = null;
+      this.paintColumnSelection();
+      this.onColumnSelect?.({ ...sel.anchor });
+    } else if (select) {
       this.resetColumnSelection(sel.key, select);
       this.onColumnSelect?.(select);
     } else {

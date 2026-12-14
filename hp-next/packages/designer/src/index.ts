@@ -464,8 +464,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       b.type = 'button';
       b.className = 'hp-designer-ctx-item';
       b.textContent = label;
+      // 没选中任何表头单元格（比如右键落在拖动区）时真禁用：
+      // 父项只是灰着，但子菜单仍能展开，按钮必须自己 disabled，否则点了没反应。
+      b.disabled = !info.cell;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (b.disabled) return;
         canvas.runTableOp({ type: 'align', key, value });
         closeCtxMenu();
       });
@@ -481,7 +485,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     addAlign('上', 'vAlign', 'top');
     addAlign('垂直居中', 'vAlign', 'middle');
     addAlign('下', 'vAlign', 'bottom');
-    addAlign('默认（垂直）', 'vAlign', '');
+    addAlign('默认', 'vAlign', '');
     alignItem.appendChild(sub);
     ctxMenu.appendChild(alignItem);
     sep();
