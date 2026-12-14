@@ -198,6 +198,8 @@ export interface PropertyPanelOptions {
   onLivePreview?: (key: string, value: number) => void;
   /** 输入无效时撤销轻量预览，回到文档当前状态 */
   onCancelPreview?: () => void;
+  /** 列属性编辑目标变化 -> 通知画布高亮对应表头列（key 为表格元素 key，index<0 表示清除） */
+  onColumnFocus?: (key: string, index: number) => void;
 }
 
 export class PropertyPanel {
@@ -240,6 +242,7 @@ export class PropertyPanel {
       this.selectedCol = -1;
       this.activeTab = 0;
     }
+    this.notifyColumnFocus();
     this.render();
   }
 
@@ -248,6 +251,7 @@ export class PropertyPanel {
     this.activePanelIndex = index;
     this.current = null;
     this.currentAll = [];
+    this.notifyColumnFocus();
     this.render();
   }
 
@@ -256,7 +260,22 @@ export class PropertyPanel {
     this.selectedCol = index;
     // 有 tabs 时自动切到含列属性的 Tab
     this.activeTab = -1; // render 里按含 column-props 的 Tab 落位
+    this.notifyColumnFocus();
     this.render();
+  }
+
+  /** 把当前列编辑目标同步给画布（画布据此高亮对应表头列） */
+  private notifyColumnFocus(): void {
+    if (!this.opts.onColumnFocus) return;
+    if (this.selectedCol < 0 || !this.current) {
+      this.opts.onColumnFocus('', -1);
+    } else {
+      this.opts.onColumnFocus(this.current.key, this.selectedCol);
+    }
+  }
+
+  set onColumnFocus(cb: PropertyPanelOptions['onColumnFocus']) {
+    this.opts.onColumnFocus = cb;
   }
 
   set onBatchChange(cb: PropertyPanelOptions['onBatchChange']) {
@@ -1181,6 +1200,7 @@ export class PropertyPanel {
         next.splice(i, 1);
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
         if (this.selectedCol === i) this.selectedCol = -1;
+        this.notifyColumnFocus();
         this.render();
       });
 
@@ -1205,6 +1225,7 @@ export class PropertyPanel {
         dragFrom = -1;
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
         if (this.selectedCol >= 0) this.selectedCol = i;
+        this.notifyColumnFocus();
         this.render();
       });
       li.addEventListener('dragend', () => {
@@ -1232,6 +1253,7 @@ export class PropertyPanel {
       const { columns, index } = insertTableColumn(value, this.selectedCol);
       this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, columns));
       this.selectedCol = index; // 自动选中新列，直接接着编辑它的列属性
+      this.notifyColumnFocus();
       this.render();
     });
     wrap.appendChild(add);

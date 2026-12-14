@@ -198,6 +198,55 @@ report('撤销后 A 表列恢复且 B 不受影响',
   undone.a === before.a && undone.b === before.b,
   `A=${undone.a}, B=${undone.b}`);
 
+// ---------------------------------------------------------------------------
+// 表头列选中高亮：点与属性面板编辑目标必须一致，多表格不串台，取消选中清除
+// ---------------------------------------------------------------------------
+const activeCols = () => page.evaluate(() =>
+  [...document.querySelectorAll('.hp-designer-layer th[data-col].is-column-active')].map((th) => ({
+    key: th.closest('[data-key]')?.dataset.key,
+    col: th.dataset.col,
+    title: th.textContent.trim(),
+  })));
+
+await clickTh('A', 2);
+let act = await activeCols();
+report('点 A 表头高亮 A 对应列',
+  act.length === 1 && act[0].title.startsWith('A列3'),
+  JSON.stringify(act));
+
+await clickTh('B', 0);
+act = await activeCols();
+report('点 B 表头高亮切到 B、A 不高亮（不串台）',
+  act.length === 1 && act[0].title.startsWith('B列1'),
+  JSON.stringify(act));
+
+// 从属性面板列列表点选 A 列1 → 画布高亮同步到 A 表
+await clickTh('A', 0);
+await page.evaluate(() => document.querySelectorAll('.hp-designer-tab')[0]?.click());
+await sleep(120);
+await page.evaluate(() => {
+  const title = [...document.querySelectorAll('.hp-designer-col-title')]
+    .find((n) => n.textContent.trim().startsWith('A列1'));
+  title?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+});
+await sleep(120);
+act = await activeCols();
+report('点属性面板列列表 → 画布高亮同步',
+  act.length === 1 && act[0].title.startsWith('A列1'),
+  JSON.stringify(act));
+
+// 点页面空白取消选中 → 列高亮清除
+await page.evaluate(() => {
+  const pg = document.querySelector('.hp-designer-page');
+  const r = pg.getBoundingClientRect();
+  pg.dispatchEvent(new MouseEvent('mousedown', {
+    bubbles: true, cancelable: true, button: 0, clientX: r.x + 2, clientY: r.y + 2,
+  }));
+});
+await sleep(120);
+act = await activeCols();
+report('取消选中 → 列高亮清除', act.length === 0, JSON.stringify(act));
+
 report('全程无运行时错误', errors.length === 0, errors.slice(0, 2).join('; ') || '无');
 
 console.log(`\n结果：${pass}/${pass + fail} 通过`);

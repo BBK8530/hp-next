@@ -385,6 +385,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   props.onCancelPreview = () => canvas.render();
   // 点画布表头 → 属性面板切到该列的列属性
   canvas.onColumnSelect = (colIndex) => props.selectColumn(colIndex);
+  // 属性面板列编辑目标变化 → 画布高亮对应表头列（双向联动，选中态以属性面板为源）
+  props.onColumnFocus = (key, index) => canvas.setSelectedColumn(key, index);
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
   // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸

@@ -158,6 +158,9 @@ export class DesignerCanvas {
   /** 标尺 + 页面的 grid 容器：标尺在页面外（上方/左侧），不遮挡画布内容 */
   private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
+  /** 当前正在编辑列属性的表格元素 key + 列下标；用于表头高亮，与属性面板 selectedCol 同源 */
+  private selectedColumnKey: string | null = null;
+  private selectedColumnIndex = -1;
   private drag: DragState | null = null;
   private marquee: MarqueeState | null = null;
   private lineDrag: LineDragState | null = null;
@@ -608,6 +611,40 @@ export class DesignerCanvas {
   }
 
   /**
+   * 属性面板切到某列时，由外层回调进来，在画布对应表格表头上高亮该列。
+   * key 为表格元素 key，index 为叶子列下标；index < 0 表示取消列选中。
+   * 只记状态 + 刷新 class，不重绘元素 DOM（列属性改动才由 doc.onChange 走完整 render）。
+   */
+  setSelectedColumn(key: string | null, index: number): void {
+    this.selectedColumnKey = key && index >= 0 ? key : null;
+    this.selectedColumnIndex = index >= 0 ? index : -1;
+    this.paintColumnSelection();
+  }
+
+  /**
+   * 表头列高亮类（is-column-active）与当前列选中对齐。
+   * 高亮只画在选中表格元素的叶子表头 th[data-col] 上（多表格不串台），
+   * 和 paintSelectionClass 同一时机重绘，保证元素 DOM 重建后不丢。
+   */
+  private paintColumnSelection(): void {
+    this.layerEl.querySelectorAll<HTMLElement>('th[data-col].is-column-active')
+      .forEach((th) => th.classList.remove('is-column-active'));
+    // 列高亮的表格必须仍是当前选中元素；换选/取消选中/切页后自动失效。
+    // 放在这里（drawOverlay 每次选中变化都会走）比在各 select 分支清理更可靠，
+    // 同时 render 重建 DOM 后仍按现有状态重画，不误清有效高亮。
+    if (this.selectedColumnKey
+      && !this.selection.some((h) => this.doc.keyOf(h.element) === this.selectedColumnKey)) {
+      this.selectedColumnKey = null;
+      this.selectedColumnIndex = -1;
+    }
+    if (!this.selectedColumnKey || this.selectedColumnIndex < 0) return;
+    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.selectedColumnKey}"]`);
+    if (!host) return;
+    const th = host.querySelector<HTMLElement>(`th[data-col="${this.selectedColumnIndex}"]`);
+    th?.classList.add('is-column-active');
+  }
+
+  /**
    * 选中态类（is-selected）与当前 selection 对齐。
    *
    * 只在 drawOverlay 里统一写：元素 DOM 会因属性变更（如设置边框）整体重建，
@@ -624,6 +661,7 @@ export class DesignerCanvas {
   /** overlay：多选细框 + 主选中 8+1 手柄（放独立层，不进元素 DOM） */
   private drawOverlay(guides: GuideLine[] = []): void {
     this.paintSelectionClass();
+    this.paintColumnSelection();
     if (!this.selection.length) {
       this.overlayEl.innerHTML = guides.map((g) => this.guideHtml(g)).join('');
       return;
@@ -1393,6 +1431,13 @@ export const DESIGNER_CSS = `
 .hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
+/* 列属性编辑中的表头列：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
+.hp-designer-layer th[data-col].is-column-active {
+  outline: 1.5pt solid #d97706; outline-offset: -1.5pt;
+  background-image: linear-gradient(#f59e0b, #f59e0b) !important;
+  background-size: 100% 3px !important; background-position: top !important; background-repeat: no-repeat !important;
+  cursor: pointer;
+}
 .hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
 .hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; }
