@@ -255,11 +255,9 @@ export class PropertyPanel {
     this.render();
   }
 
-  /** 选中表格某列（点画布表头 / 点列列表）时调用，面板切到列属性 */
+  /** 选中表格某列（点画布表头 / 点列列表）时调用：只记录列焦点并高亮，不切换 Tab（列属性 Tab 由用户自己点） */
   selectColumn(index: number): void {
     this.selectedCol = index;
-    // 有 tabs 时自动切到含列属性的 Tab
-    this.activeTab = -1; // render 里按含 column-props 的 Tab 落位
     this.notifyColumnFocus();
     this.render();
   }
@@ -342,15 +340,8 @@ export class PropertyPanel {
       | undefined;
 
     if (tabsNode) {
-      // 激活 Tab：-1 表示"跳到含列属性的 Tab"（selectColumn 触发）
-      let active = this.activeTab;
-      if (active < 0) {
-        const hit = tabsNode.children.findIndex((t) =>
-          t.children.some((c) => c.kind === 'field' && c.control?.type === 'column-props'),
-        );
-        active = hit >= 0 ? hit : 0;
-      }
-      active = Math.min(Math.max(active, 0), tabsNode.children.length - 1);
+      // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab
+      const active = Math.min(Math.max(this.activeTab, 0), tabsNode.children.length - 1);
       this.activeTab = active;
 
       const bar = document.createElement('div');

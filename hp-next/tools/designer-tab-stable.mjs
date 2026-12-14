@@ -96,7 +96,7 @@ try {
   await new Promise((r) => setTimeout(r, 100));
   report('切换元素后 Tab 重置到 0', (await activeTabIndex()) === 0, await activeTabLabel());
 
-  // ---- 场景 2：表格列属性（点表头 -> 列 Tab -> 改列属性 -> 列 Tab 保持）----
+  // ---- 场景 2：表格列（点表头不自动切 Tab；用户自己点「列」Tab 才看列属性）----
   await page.evaluate(async () => {
     const res = await fetch('/fixtures/templates/two-tables.json');
     const f = await res.json();
@@ -113,14 +113,23 @@ try {
   report('导入后选中表格元素', hasTable);
 
   if (hasTable) {
-    // 点表头第一列 -> 列属性
+    // 点表头第一列 -> 只高亮列，Tab 不自动切走
+    const tabBeforeColClick = await activeTabLabel();
     await page.evaluate(() => {
       const th = document.querySelector('.hp-designer-layer .hp-el th[data-col="0"]');
       if (th) { th.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }
     });
     await new Promise((r) => setTimeout(r, 120));
-    report('点表头切到列 Tab', (await activeTabLabel()) === '列', await activeTabLabel());
-    report('列属性面板已显示', !!(await page.$('.hp-designer-col-props')));
+    report('点表头不自动切 Tab', (await activeTabLabel()) === tabBeforeColClick, `${tabBeforeColClick} -> ${await activeTabLabel()}`);
+    report('列已高亮（焦点已记录）', await page.evaluate(() => !!document.querySelector('.hp-designer-layer th[data-col="0"].is-column-active')));
+
+    // 用户自己点「列」Tab -> 才显示列属性
+    await page.evaluate(() => {
+      const t = [...document.querySelectorAll('.hp-designer-props .hp-designer-tab')].find((x) => x.textContent.trim() === '列');
+      t?.click();
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    report('用户点列 Tab 后显示列属性', (await activeTabLabel()) === '列' && !!(await page.$('.hp-designer-col-props')), await activeTabLabel());
 
     // 改列属性 -> 仍停留列属性
     await page.evaluate(() => {
