@@ -333,7 +333,7 @@ defineElement({
       <div class="callout warn">
         <span class="t">文本元素的码型与独立码元素的区别</span>
         两者属性名与行为均不同，不可混用：<br>
-        · text 通过 <code>textType</code> + <code>barcodeMode</code> 指定码型，码色取 <code>barColor ?? color</code>（未设置 <code>barColor</code> 时，修改字体色会同时改变码色），码型下不输出标题前缀；<br>
+        · text 通过 <code>textType</code> + <code>barcodeMode</code> 指定码型，码图与明文都取 <code>color</code>（字体颜色），码型下不输出标题前缀；<br>
         · 独立 barcode / qrcode 使用 <code>barcodeType</code> / <code>qrcodeType</code>，<code>barColor</code> 控制码图、<code>color</code> 控制明文行，二者互不回退，并输出「标题:码值」。
       </div>
 

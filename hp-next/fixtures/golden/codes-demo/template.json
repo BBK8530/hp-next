@@ -62,7 +62,7 @@
             "height": 40,
             "title": "123456789",
             "textType": "barcode",
-            "barColor": "#c00000"
+            "color": "#c00000"
           },
           "printElementType": {
             "type": "text",

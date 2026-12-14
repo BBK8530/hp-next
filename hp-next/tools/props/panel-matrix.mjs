@@ -117,7 +117,6 @@ const CONTEXT = {
   borderStyle: { borderWidth: 2 },
   // 转大写只对带小数的数字有区别（整数 12 在「十点八」和「一十点八」下都写成 12）
   upperCase: { field: 'amount' },
-  barColor: { textType: 'barcode' },
   barWidth: { textType: 'barcode' },
   barTextMode: { textType: 'barcode' },
   barcodeMode: { textType: 'barcode' },

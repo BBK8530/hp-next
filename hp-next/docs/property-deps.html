@@ -204,19 +204,14 @@
             <td><span class="kind val">取值</span>串在数据类型之后（先格式化再转大写）；码型分支提前返回，<strong>不经过大小写转换</strong>。</td>
           </tr>
           <tr>
-            <td>码型属性组：<code>barcodeMode</code>、<code>barWidth</code>、<code>barAutoWidth</code>、<code>barTextMode</code>、<code>barColor</code>、<code>qrCodeLevel</code></td>
+            <td>码型属性组：<code>barcodeMode</code>、<code>barWidth</code>、<code>barAutoWidth</code>、<code>barTextMode</code>、<code>qrCodeLevel</code></td>
             <td><code>textType</code></td>
             <td><span class="kind path">分支</span>只有 <code>textType</code> 为 barcode / qrcode 才进入码型渲染；走文本路径时这些属性全部被忽略。<code>barcodeMode</code> 仅 barcode，<code>qrCodeLevel</code> 仅 qrcode。</td>
           </tr>
           <tr>
-            <td><code>barColor</code><span class="cn">条码颜色</span></td>
-            <td><code>textType</code>、<code>color</code></td>
-            <td><span class="kind val">取值</span>仅在码型下生效；码型画码色取 <code>barColor ?? color</code>，所以没设 <code>barColor</code> 时改 <code>color</code> 会连码色一起变。</td>
-          </tr>
-          <tr>
             <td><code>color</code><span class="cn">字体颜色</span></td>
-            <td><code>textType</code>、<code>barColor</code></td>
-            <td><span class="kind val">取值</span>文本路径下是文字色；码型路径下只作为码色的回退值，且明文行另有 <code>plainColor</code> 通道与它同源。</td>
+            <td><code>textType</code></td>
+            <td><span class="kind val">取值</span>文本路径下是文字色；码型路径下同时作为码图色与明文色，二者同源。</td>
           </tr>
           <tr>
             <td><code>barAutoWidth</code><span class="cn">条码自动增宽</span></td>
@@ -413,7 +408,7 @@
           <tr>
             <td><code>barColor</code> 与 <code>color</code><span class="cn">条码颜色 / 字体颜色</span></td>
             <td>渲染对象不同</td>
-            <td><span class="kind val">取值</span><code>barColor</code> 只给码图，<code>color</code> 只给明文行，互不回退（与 <code>text</code> 码型的 <code>??</code> 回退规则不同）。</td>
+            <td><span class="kind val">取值</span><code>barColor</code> 只给码图，<code>color</code> 只给明文行，互不回退（<code>text</code> 码型不使用 <code>barColor</code>，两处都取 <code>color</code>）。</td>
           </tr>
           <tr>
             <td><code>barcodeType</code><span class="cn">条码类型</span></td>

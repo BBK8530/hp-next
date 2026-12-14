@@ -40,7 +40,7 @@ describe('qrCodeLevel 映射（旧引擎的排列不是 L/M/Q/H）', () => {
   });
 });
 
-describe('barWidth / barColor', () => {
+describe('barWidth / color', () => {
   it('barWidth 缩放条宽：2 的自然宽度是 1 的两倍', async () => {
     const a = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', barWidth: 1 }));
     const b = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', barWidth: 2 }));
@@ -48,14 +48,15 @@ describe('barWidth / barColor', () => {
     expect(vbW(b.html)).toBeCloseTo(vbW(a.html) * 2, 0);
   });
 
-  it('barColor 写进符号颜色', async () => {
-    const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', barColor: '#ff0000' }));
+  it('color 写进符号颜色', async () => {
+    const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', color: '#ff0000' }));
     expect(r.html).toMatch(/#ff0000|ff0000/i);
   });
 
-  it('text 元素不设 barColor 时回落到 color（旧引擎这条路径用 color）', async () => {
-    const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', color: '#00aa00' }));
+  it('text 忽略 barColor，码色仍取 color', async () => {
+    const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', barColor: '#ff0000', color: '#00aa00' }));
     expect(r.html).toMatch(/#00aa00|00aa00/i);
+    expect(r.html).not.toMatch(/ff0000/i);
   });
 });
 

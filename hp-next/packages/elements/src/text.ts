@@ -321,12 +321,6 @@ export const textElement = defineElement({
               kind: 'field', key: 'styler', label: '样式函数',
               control: { type: 'code', lang: 'js', signature: '(value, options, data) => CSSProperties' },
             },
-            // 条码颜色是独立 barcode / qrcode 控件才有的属性，这里只在码型下额外提供
-            {
-              kind: 'field', key: 'barColor', label: '条码颜色',
-              control: { type: 'color' },
-              when: (o) => String(o.textType ?? 'text') !== 'text',
-            },
           ],
         },
       ],
@@ -341,7 +335,7 @@ export const textElement = defineElement({
      *
      * 这条路走的是 JsBarcode / QRCode.js，属性名与独立的 barcode / qrcode 控件不同：
      *   格式 → `barcodeMode`（默认 CODE128），不是 `barcodeType`
-     *   颜色 → `color`（barColor 是控件专用的），未设时用 #000
+     *   颜色 → `color`（文本颜色，码色与明文同色），未设时用 #000
      *   明文 → `barTextMode === 'text'`（默认）时另起一行 div，`hideTitle` 控制显不显示
      * 这些细节都来自 `updateTargetText()`，由 renderCodeView 统一收口。
      */
@@ -355,7 +349,7 @@ export const textElement = defineElement({
         kind: textType === 'qrcode' ? 'qrcode' : 'barcode',
         symbology: String(o.barcodeType ?? o.barcodeMode ?? o.qrcodeType ?? (textType === 'qrcode' ? 'qrcode' : 'code128')),
         scale: n(o.barWidth, 1),
-        barcolor: String(o.barColor ?? o.color ?? '#000000'),
+        barcolor: String(o.color ?? '#000000'),
         level: o.qrCodeLevel,
         hideTitle: !!o.hideTitle,
         barTextMode: o.barTextMode === undefined ? undefined : String(o.barTextMode),

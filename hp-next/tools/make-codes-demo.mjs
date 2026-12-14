@@ -9,11 +9,11 @@ const code = (type, options) => ({ options, printElementType: { type, title: typ
 
 const els = [];
 
-// ---- 第 1 行：barWidth / barTextMode / barColor ----
+// ---- 第 1 行：barWidth / barTextMode / color ----
 els.push(t({ left: 20, top: 30, width: 130, height: 40, title: '123456789', textType: 'barcode', barWidth: 1 }));
 els.push(t({ left: 160, top: 30, width: 130, height: 40, title: '123456789', textType: 'barcode', barWidth: 2 }));
 els.push(t({ left: 300, top: 30, width: 130, height: 40, title: '123456789', textType: 'barcode', barTextMode: 'svg' }));
-els.push(t({ left: 440, top: 30, width: 130, height: 40, title: '123456789', textType: 'barcode', barColor: '#c00000' }));
+els.push(t({ left: 440, top: 30, width: 130, height: 40, title: '123456789', textType: 'barcode', color: '#c00000' }));
 
 // ---- 第 2 行：barAutoWidth / hideTitle ----
 // 声明只有 60pt，自然宽度约 156pt，打开自动增宽后应被撑开

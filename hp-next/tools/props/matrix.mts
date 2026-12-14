@@ -333,8 +333,8 @@ const MANUAL_CONTEXT: Record<string, Record<string, unknown>> = {
   upperCase: { field: 'amount' },
   // 测试数据只在「没绑字段」时才作为内容
   testData: { field: '' },
-  // 码颜色/明文位置等 when 写的是 `!== 'text'`，反解不出来
-  barColor: { textType: 'barcode' },
+  // 条码属性要先把 textType 设为 barcode
+
   barWidth: { textType: 'barcode' },
   barTextMode: { textType: 'barcode' },
   // 自动增宽只在「符号自然宽度 > 元素宽度」时才动手，所以先把框改窄
