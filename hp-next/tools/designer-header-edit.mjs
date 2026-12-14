@@ -79,7 +79,7 @@ try {
     return cols[0].field === 'name';
   }));
 
-  // ---- 场景 1b：文本框改动后点别处 → 取消，不写回 ----
+  // ---- 场景 1b：文本框输入后点别处 → 提交保存（未改内容则还原） ----
   await page.evaluate(() => {
     const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
     if (!th) return;
@@ -103,7 +103,7 @@ try {
     editor: !!document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor'),
     text: document.querySelector('.hp-designer-layer th[data-col="0"]')?.textContent.trim(),
   }));
-  report('文本框点别处取消并还原', !afterInputOutside.editor && afterInputOutside.text === '新标题', JSON.stringify(afterInputOutside));
+  report('文本框输入后点别处提交保存', !afterInputOutside.editor && afterInputOutside.text === '临时标题', JSON.stringify(afterInputOutside));
   const inputAgain = await page.evaluate(() => {
     const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
     if (!th) return false;
@@ -112,7 +112,7 @@ try {
     }
     return document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor')?.tagName === 'INPUT';
   });
-  report('取消后可再次双击编辑', inputAgain);
+  report('提交后可再次双击编辑', inputAgain);
   await page.evaluate(() => {
     const input = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
