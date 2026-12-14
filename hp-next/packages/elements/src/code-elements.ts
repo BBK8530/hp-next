@@ -81,7 +81,16 @@ export const barcodeElement = defineElement({
               },
             },
             { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
-            { kind: 'field', key: 'barAutoWidth', label: '条码自动增宽', control: { type: 'switch' } },
+            {
+              kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '自动', value: 'true' },
+                  { label: '不自动', value: 'false' },
+                ],
+              },
+            },
             { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',

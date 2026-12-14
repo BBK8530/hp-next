@@ -30,7 +30,7 @@ import {
   type Rect,
 } from './commands.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
-import { renderDesignElement } from './render.js';
+import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
 import { clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
@@ -575,6 +575,11 @@ export class DesignerCanvas {
       panelFontFamily: this.opts.fontFamily,
       measureHtml: this.opts.measureHtml,
     });
+    // 对齐参照实现：barAutoWidth 撑开的宽度直接写回模板 options.width。
+    // 写回只放大、且写回后自然宽度不再大于声明宽度，因此幂等，不会反复重绘。
+    // 本方法由 doc.emit() 的 render() 调用，同一轮里 syncProps / onDataChanged
+    // 随后读取写回后的值，属性面板与导出的 JSON 天然同步。
+    writeBackAutoWidth(el, r.width);
     const o = el.options;
     // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 口径
     const rot = elementRotate(el);

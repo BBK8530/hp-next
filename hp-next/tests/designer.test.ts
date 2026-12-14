@@ -52,6 +52,7 @@ import {
   pxToPt,
   ptToPx,
   renderDesignElement,
+  writeBackAutoWidth,
   fitImageSize,
   outputMimeOf,
   DEFAULT_MAX_EDGE,
@@ -1685,5 +1686,58 @@ describe('字段名候选（字段字典）', () => {
       { field: 'code', text: 'code' },
       { field: 'date', text: '日期' },
     ]);
+  });
+});
+
+describe('设计态条码自动增宽', () => {
+  const render = (el: any) => renderDesignElement(el, { registry: defaultRegistry, data: {} });
+
+  it('text 条形码：设计态报告的宽度跟随码图自然宽度（只放大）', () => {
+    const r = render({
+      options: { left: 20, top: 20, width: 60, height: 40, title: '123456789', textType: 'barcode', barWidth: 2, barAutoWidth: 'true' },
+      printElementType: { type: 'text' },
+    });
+    expect((r as any).width).toBeGreaterThan(60);
+  });
+
+  it('独立 barcode 控件：设计态同样报告撑开后的宽度', () => {
+    const r = render({
+      options: { left: 20, top: 20, width: 60, height: 40, title: '条形码', testData: '123456789', barcodeType: 'code128', barWidth: 2, barAutoWidth: true },
+      printElementType: { type: 'barcode' },
+    });
+    expect((r as any).width).toBeGreaterThan(60);
+  });
+
+  it('自然宽度比声明窄时不缩小', () => {
+    const r = render({
+      options: { left: 20, top: 20, width: 300, height: 40, title: '1', textType: 'barcode', barWidth: 1, barAutoWidth: 'true' },
+      printElementType: { type: 'text' },
+    });
+    expect((r as any).width).toBeUndefined();
+  });
+
+  it('写回：报告宽度写进 options.width，且再次写回幂等（不会反复放大）', () => {
+    const el: any = {
+      options: { left: 20, top: 20, width: 60, height: 40, title: '123456789', textType: 'barcode', barWidth: 2, barAutoWidth: 'true' },
+      printElementType: { type: 'text' },
+    };
+    const reported = (render(el) as any).width as number;
+    expect(typeof reported).toBe('number');
+    expect(writeBackAutoWidth(el, reported)).toBe(true);
+    expect(el.options.width).toBe(Math.ceil(reported));
+    // 写回后再次渲染不再报告更宽的值，重复写回也不改文档
+    expect(writeBackAutoWidth(el, reported)).toBe(false);
+    expect(writeBackAutoWidth(el, (render(el) as any).width)).toBe(false);
+    expect(el.options.width).toBe(Math.ceil(reported));
+  });
+
+  it('写回：关闭自动增宽时不写（r.width 未报告）', () => {
+    const el: any = {
+      options: { left: 20, top: 20, width: 60, height: 40, title: '123456789', textType: 'barcode', barWidth: 2 },
+      printElementType: { type: 'text' },
+    };
+    expect((render(el) as any).width).toBeUndefined();
+    expect(writeBackAutoWidth(el, (render(el) as any).width)).toBe(false);
+    expect(el.options.width).toBe(60);
   });
 });
