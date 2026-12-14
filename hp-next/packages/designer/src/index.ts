@@ -34,7 +34,7 @@ import { DesignerDocument, type DesignerConfig, type ElementHandle } from './doc
 import { isDraggable } from './constraints.js';
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns, normalizeFields, type FieldOption } from './property-panel.js';
-import { highlightJson, JSON_VIEW_CSS } from './json-view.js';
+import { JSON_VIEW_CSS, renderJsonTree } from './json-view.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
 import type { ImagePickHandler } from './image-pick.js';
 import type { ImageCompressOptions } from './image-compress.js';
@@ -637,9 +637,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   };
 
   // 查看 JSON：只读快照。每次打开都重新序列化，保证反映最新编辑；高亮先转义再包 span。
+  // 对象/数组包成可折叠块，默认全展开；折叠只影响显示，「复制」始终给完整 JSON。
   function openJsonView(): void {
     const json = doc.toJSON();
-    jsonCode.innerHTML = highlightJson(json);
+    jsonCode.innerHTML = renderJsonTree(json);
     const panels = doc.template.panels;
     const count = panels.reduce((n, p) => n + (p.printElements?.length ?? 0), 0);
     jsonMeta.textContent = `${panels.length} 页 · ${count} 元素 · ${json.length} 字符`;
@@ -678,6 +679,18 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // 点遮罩（弹窗外部）关闭；点弹窗内部不关闭
   jsonMask.addEventListener('mousedown', (e) => {
     if (e.target === jsonMask) closeJsonView();
+  });
+  // 折叠/展开对象与数组：按钮嵌在开行的缩进带里，只切换该块显示，
+  // 不重排其它行的缩进，也不影响「复制」输出的完整 JSON。
+  jsonCode.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('.hp-json-fold');
+    if (!btn) return;
+    const block = btn.closest<HTMLElement>('.hp-json-block');
+    if (!block) return;
+    const folded = block.classList.toggle('is-folded');
+    btn.title = folded ? '展开' : '折叠';
+    btn.setAttribute('aria-label', folded ? '展开' : '折叠');
+    btn.setAttribute('aria-expanded', String(!folded));
   });
 
   root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.addEventListener('click', () => stack.undo());

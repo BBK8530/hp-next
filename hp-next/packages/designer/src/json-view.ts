@@ -39,6 +39,91 @@ export function highlightJson(json: string): string {
   return out;
 }
 
+/** 跨行容器：开行下标 → 闭行下标与闭合符 */
+interface BlockOpen {
+  closeLine: number;
+  closeChar: string;
+}
+
+/**
+ * 找出所有「跨行」的 `{...}` / `[...]`：开行 → 闭行。
+ *
+ * 只收跨行的容器 —— 空对象 `{}`、单行对象 `{"a":1}` 由同一行输出，不需要折叠。
+ * 扫字符时跳过字符串内容（含 `\\"` 转义），否则值里的括号会被当成结构。
+ * JSON.stringify 不产生跨行字符串（换行被转义成 \n），所以逐行扫描是安全的。
+ */
+function scanBlocks(lines: string[]): Map<number, BlockOpen> {
+  const opens = new Map<number, BlockOpen>();
+  const stack: { char: string; line: number }[] = [];
+  lines.forEach((line, i) => {
+    let inString = false;
+    for (let k = 0; k < line.length; k++) {
+      const c = line[k];
+      if (inString) {
+        if (c === '\\') k++;
+        else if (c === '"') inString = false;
+        continue;
+      }
+      if (c === '"') inString = true;
+      else if (c === '{' || c === '[') stack.push({ char: c, line: i });
+      else if (c === '}' || c === ']') {
+        const top = stack.pop();
+        // 同一行开合的容器（空对象/数组、单行对象）不折叠，直接按普通行输出
+        if (top && top.line !== i) opens.set(top.line, { closeLine: i, closeChar: c });
+      }
+    }
+  });
+  return opens;
+}
+
+/**
+ * 查看弹窗用的结构树：在 highlightJson 的基础上，把每个跨行对象/数组包成可折叠块。
+ *
+ * 输出是「行」的序列：每行文本仍是 highlightJson 的结果（缩进与 token 分类不变），
+ * 容器行额外带折叠按钮与闭合符（折叠后由 CSS 补 `… }`），层级结构由嵌套 div 表达。
+ * 折叠只动查看器的显示，复制与保存始终输出完整 JSON。
+ */
+export function renderJsonTree(json: string): string {
+  const lines = json.split('\n');
+  if (lines.length < 2) return highlightJson(json);
+  const opens = scanBlocks(lines);
+  if (!opens.size) return highlightJson(json);
+
+  const lineHtml = (i: number): string => `<div class="hp-json-line">${highlightJson(lines[i])}</div>`;
+  const indentOf = (i: number): number => lines[i].length - lines[i].replace(/^\s+/, '').length;
+
+  const renderBlock = (openLine: number, block: BlockOpen): string => {
+    // 按钮绝对定位到该行缩进带里（left 用 ch，与 code 的等宽字号一致），不推开正文。
+    // 三角由 CSS ::before 生成，按钮自身没有文本 —— 这样 innerText 仍等于原始 JSON
+    // 文本，脚本里「显示内容与 toJSON 一致」的校验不受折叠按钮影响。
+    const btn = `<button type="button" class="hp-json-fold" title="折叠" aria-label="折叠" aria-expanded="true"`
+      + ` style="left:calc(${indentOf(openLine)}ch - 14px)"></button>`;
+    const open = `<div class="hp-json-line hp-json-open" data-close="${escapeHtml(block.closeChar)}">`
+      + `${btn}${highlightJson(lines[openLine])}</div>`;
+    // 闭行属于 body：折叠后一起隐藏，由开行的 ::after 补出 `… }`
+    const body = render(openLine + 1, block.closeLine);
+    return `<div class="hp-json-block">${open}<div class="hp-json-body">${body}</div></div>`;
+  };
+
+  const render = (from: number, to: number): string => {
+    let out = '';
+    let i = from;
+    while (i <= to) {
+      const block = opens.get(i);
+      if (block && block.closeLine <= to) {
+        out += renderBlock(i, block);
+        i = block.closeLine + 1;
+      } else {
+        out += lineHtml(i);
+        i++;
+      }
+    }
+    return out;
+  };
+
+  return `<div class="hp-json-tree">${render(0, lines.length - 1)}</div>`;
+}
+
 export const JSON_VIEW_CSS = `
 /* 查看 JSON 弹窗：遮罩 + 只读代码区，滚动只在代码区内发生 */
 .hp-json-view-mask { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center;
@@ -66,4 +151,15 @@ export const JSON_VIEW_CSS = `
 .hp-json-view .hp-json-num { color: #b45309; }
 .hp-json-view .hp-json-bool { color: #1d4ed8; }
 .hp-json-view .hp-json-null { color: #6b7280; }
+/* 可折叠块：每行是正常文本行，按钮绝对定位在缩进带里，折叠只隐藏 body */
+.hp-json-tree { display: block; }
+.hp-json-line { position: relative; }
+.hp-json-fold { position: absolute; top: 1px; width: 14px; height: 18px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 10px; line-height: 18px; color: #9aa4b2; cursor: pointer; text-align: center; }
+.hp-json-fold::before { content: "▾"; }
+.hp-json-block.is-folded > .hp-json-open > .hp-json-fold::before { content: "▸"; }
+.hp-json-fold:hover { color: #1f6feb; }
+.hp-json-fold:focus-visible { outline: 1px solid #1f6feb; border-radius: 2px; }
+.hp-json-block.is-folded > .hp-json-body { display: none; }
+.hp-json-block.is-folded > .hp-json-open::after { content: " … " attr(data-close); color: #8b949e; }
 `;

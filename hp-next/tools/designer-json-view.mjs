@@ -188,6 +188,108 @@ check('长 JSON 时 pre 可滚动且弹窗高度受限',
   scroll.overflowY === 'auto' && scroll.scrollH > scroll.clientH && scroll.moved && scroll.viewH < scroll.scrollH,
   JSON.stringify(scroll));
 
+// ——— 9) 折叠对象 / 数组 ———
+await page.keyboard.press('Escape');
+await page.evaluate(() => {
+  window.__designer.importTemplate({ panels: [{ width: 210, height: 297, printElements: [
+    { options: { left: 10, top: 10, width: 100, height: 20, field: 'f_a', text: 'A' }, printElementType: { type: 'text' } },
+  ] }] });
+});
+await new Promise((r) => setTimeout(r, 150));
+await page.click(sel.btn);
+await new Promise((r) => setTimeout(r, 150));
+
+const foldInit = await page.evaluate((s) => {
+  const code = document.querySelector(s.code);
+  return {
+    blocks: code.querySelectorAll('.hp-json-block').length,
+    folds: code.querySelectorAll('.hp-json-fold').length,
+    folded: code.querySelectorAll('.hp-json-block.is-folded').length,
+    text: code.innerText,
+    json: window.__designer.toJSON(),
+    lines: code.querySelectorAll('.hp-json-line').length,
+  };
+}, sel);
+check('弹窗里有可折叠块（对象/数组各一个按钮）', foldInit.blocks > 0 && foldInit.folds === foldInit.blocks,
+  `blocks=${foldInit.blocks} folds=${foldInit.folds}`);
+check('默认全部展开，显示内容仍与 toJSON 一致',
+  foldInit.folded === 0 && foldInit.text.trim() === foldInit.json.trim(), `folded=${foldInit.folded}`);
+
+// 点顶层折叠按钮（真实鼠标）
+const topFold = await page.$(`${sel.code} > .hp-json-tree > .hp-json-block > .hp-json-open > .hp-json-fold`);
+await topFold.click();
+await new Promise((r) => setTimeout(r, 120));
+const foldedTop = await page.evaluate((s) => {
+  const code = document.querySelector(s.code);
+  const block = code.querySelector(':scope > .hp-json-tree > .hp-json-block');
+  const body = block.querySelector(':scope > .hp-json-body');
+  const open = block.querySelector(':scope > .hp-json-open');
+  const btn = open.querySelector('.hp-json-fold');
+  return {
+    folded: block.classList.contains('is-folded'),
+    bodyDisplay: getComputedStyle(body).display,
+    aria: btn.getAttribute('aria-expanded'),
+    title: btn.title,
+    after: getComputedStyle(open, '::after').content,
+    text: code.innerText,
+    lines: code.querySelectorAll('.hp-json-line').length,
+  };
+}, sel);
+check('点顶层按钮后整块折叠（body display:none）', foldedTop.folded === true && foldedTop.bodyDisplay === 'none', JSON.stringify(foldedTop).slice(0, 160));
+check('折叠后按钮变成「展开」（aria-expanded=false / title）', foldedTop.aria === 'false' && foldedTop.title === '展开');
+check('折叠行尾由 CSS 补出「… }」', foldedTop.after.includes('…') && foldedTop.after.includes('}'), foldedTop.after);
+check('折叠后只剩开行文本，子内容全部隐藏', foldedTop.text.trim() === '{', JSON.stringify(foldedTop.text));
+check('折叠只隐藏不删 DOM（行数不变，可再展开）', foldedTop.lines === foldInit.lines, `${foldedTop.lines}/${foldInit.lines}`);
+
+// 展开恢复
+await topFold.click();
+await new Promise((r) => setTimeout(r, 120));
+const restored = await page.evaluate((s) => ({
+  folded: document.querySelectorAll(`${s.code} .hp-json-block.is-folded`).length,
+  text: document.querySelector(s.code).innerText,
+  json: window.__designer.toJSON(),
+  aria: document.querySelector(`${s.code} .hp-json-fold`)?.getAttribute('aria-expanded'),
+}), sel);
+check('再点一次展开，内容恢复且与 toJSON 一致',
+  restored.folded === 0 && restored.text.trim() === restored.json.trim() && restored.aria === 'true');
+
+// 折叠内层 panels 数组：外层不受影响，正文里的元素字段随之隐藏
+const arrFold = await page.$(`${sel.code} .hp-json-open[data-close="]"] > .hp-json-fold`);
+await arrFold.click();
+await new Promise((r) => setTimeout(r, 120));
+const foldedArr = await page.evaluate((s) => {
+  const code = document.querySelector(s.code);
+  const top = code.querySelector(':scope > .hp-json-tree > .hp-json-block');
+  const arr = [...code.querySelectorAll('.hp-json-block')].find((b) => b.querySelector(':scope > .hp-json-open[data-close="]"]'));
+  return {
+    topFolded: top.classList.contains('is-folded'),
+    arrFolded: arr?.classList.contains('is-folded'),
+    hasField: code.innerText.includes('f_a'),
+    hasPanelsKey: code.innerText.includes('"panels"'),
+  };
+}, sel);
+check('内层数组折叠不影响外层对象', foldedArr.topFolded === false && foldedArr.arrFolded === true);
+check('折叠数组后元素内容隐藏，“panels” 开行仍在',
+  foldedArr.hasField === false && foldedArr.hasPanelsKey === true, JSON.stringify(foldedArr));
+
+// 折叠状态不写进数据：复制/保存/重开仍是完整 JSON
+const intact = await page.evaluate(() => ({
+  json: window.__designer.toJSON(),
+  hasField: window.__designer.toJSON().includes('f_a'),
+}));
+check('折叠不影响导出的完整 JSON', intact.hasField === true);
+await page.keyboard.press('Escape');
+await new Promise((r) => setTimeout(r, 80));
+await page.click(sel.btn);
+await new Promise((r) => setTimeout(r, 120));
+const reopened = await page.evaluate((s) => ({
+  folded: document.querySelectorAll(`${s.code} .hp-json-block.is-folded`).length,
+  text: document.querySelector(s.code).innerText,
+  json: window.__designer.toJSON(),
+}), sel);
+check('重新打开后回到全展开（折叠是一次性视图状态）',
+  reopened.folded === 0 && reopened.text.trim() === reopened.json.trim());
+
 check('无页面 JS 错误', pageErrors.length === 0, pageErrors.join(' | '));
 
 await browser.close();
