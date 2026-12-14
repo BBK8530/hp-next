@@ -101,7 +101,7 @@ export {
   SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
-export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields } from './property-panel.js';
+export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields, codeChangeError } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
 export {
   isDraggable, withinPaper, settleRect, clampLineTop,

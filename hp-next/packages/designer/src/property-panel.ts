@@ -37,6 +37,16 @@ const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * code 控件写回前的校验：返回 null 表示允许写回，返回字符串是错误提示。
+ * 空串是合法的「清空函数」——compileSync('') 会报 empty source，但删除格式化函数
+ * 应当被允许（渲染侧对空函数有 () => undefined 兜底），所以此处放行。
+ */
+export function codeChangeError(source: string): string | null {
+  if (source.trim() === '') return null;
+  return compileSync(source).error ?? null;
+}
+
+/**
  * 面板按两列栅格排布：简单控件各占一半宽度，下列控件独占一行的整宽。
  * 判据是控件本身能不能压缩到半个面板宽 —— 多行、长文本、复合输入都不行。
  */
@@ -854,10 +864,10 @@ export class PropertyPanel {
         input.addEventListener('change', () => {
           let v: string = input.value;
           if (isCode) {
-            const check = compileSync(v);
-            if (check.error) {
+            const err = codeChangeError(v);
+            if (err) {
               input.classList.add('is-error');
-              input.title = check.error;
+              input.title = err;
               return; // 代码不合法不写回，错误定位到该字段
             }
             input.classList.remove('is-error');
@@ -1355,10 +1365,10 @@ export class PropertyPanel {
         ta.placeholder = control.signature;
         ta.value = value === undefined || value === null ? '' : String(value);
         ta.addEventListener('change', () => {
-          const check = compileSync(ta.value);
-          if (check.error) {
+          const err = codeChangeError(ta.value);
+          if (err) {
             ta.classList.add('is-error');
-            ta.title = check.error;
+            ta.title = err;
             return;
           }
           ta.classList.remove('is-error');

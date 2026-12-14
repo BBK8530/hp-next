@@ -59,6 +59,7 @@ import {
   normalizeFields,
   matchPaperPreset,
   orientedPaper,
+  codeChangeError,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -130,6 +131,18 @@ describe('设计器文档与命令栈', () => {
     stack.undo();
     expect(el.options.left).toBe(0);
     expect(el.options.formatter).toBe('return "x"');
+  });
+
+  it('code 控件校验：空串/纯空格可写回（清空格式化函数），非法代码拦截，合法函数放行', () => {
+    // 空串过去会被 compileSync('') 报 empty source 拦住，导致格式化函数删不掉。
+    expect(codeChangeError('')).toBeNull();
+    expect(codeChangeError('   \n  ')).toBeNull();
+    // 合法的函数/表达式放行（compileSync 包装成 return (...)，裸 return 反而是语法错误）
+    expect(codeChangeError('function () { return "x" }')).toBeNull();
+    expect(codeChangeError('(value) => value + 1')).toBeNull();
+    expect(codeChangeError('{ color: "red" }')).toBeNull();
+    // 语法错误仍拦截
+    expect(codeChangeError('function (')).not.toBeNull();
   });
 
   it('toJSON 不带设计器私有字段，元素 key 不写进模板', () => {
