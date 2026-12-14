@@ -1578,7 +1578,18 @@ export const tableElement = defineElement({
               },
             },
             { kind: 'field', key: 'maxRows', label: '每页最大行数', control: { type: 'number', min: 0, max: 200, step: 1 } },
-            { kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' } },
+            {
+              kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' },
+              // 参照 TablePrintElement.filterOptionItems：列列表只在「表格可编辑且表头单层」时出现。
+              // editable 取 printElementType.editable（缺省 true）；表头单层指 columns 只有一行数组
+              // （兼容单层一维写法），多行/合并表头无法用扁平列列表表达，改由点击表头在「列」Tab 编辑。
+              when: (o) => {
+                if (o.editable !== undefined && !o.editable) return false;
+                const cols = o.columns;
+                if (!Array.isArray(cols) || cols.length === 0) return false;
+                return Array.isArray(cols[0]) ? cols.length === 1 : true;
+              },
+            },
           ],
         },
         {
