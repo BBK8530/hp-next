@@ -236,7 +236,11 @@ try {
           left: 10, top: 10, width: 180, height: 60,
           columns: [
             [{ title: '客户信息', colspan: 2, checked: true }, { title: '金额', rowspan: 2, checked: true }],
-            [{ title: '姓名', field: 'name', width: 90, checked: true }, { title: '电话', field: 'tel', width: 90, checked: true }],
+            [
+              { title: '姓名', field: 'name', width: 60, checked: true },
+              { title: '电话', field: 'tel', width: 60, checked: true },
+              { title: '金额数值', field: 'amount', width: 60, checked: true },
+            ],
           ],
         },
         printElementType: { type: 'table', title: '表格' },
@@ -300,9 +304,9 @@ try {
   report('rowspan 表头可双击编辑', rowspan.ok, JSON.stringify(rowspan));
   const afterRowspan = await page.evaluate(() => {
     const e = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0];
-    return { upper: e.options.columns[0][1].title, leaf: e.options.columns[1][1].title };
+    return { upper: e.options.columns[0][1].title, leaf1: e.options.columns[1][1].title, leaf2: e.options.columns[1][2].title };
   });
-  report('改 rowspan 表头只动该列', afterRowspan.upper === '合计金额' && afterRowspan.leaf === '联系电话', JSON.stringify(afterRowspan));
+  report('改 rowspan 表头只动该列', afterRowspan.upper === '合计金额' && afterRowspan.leaf1 === '联系电话' && afterRowspan.leaf2 === '金额数值', JSON.stringify(afterRowspan));
 
   // ---- 场景 5：编辑中点别的列 → 原列编辑态结束 ----
   await page.evaluate((t) => window.__designer.importTemplate(t), noFieldsTpl);
@@ -387,6 +391,36 @@ try {
     const input = document.querySelector('.hp-designer-layer .hp-designer-header-editor');
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
+
+  // ---- 场景 6：合并表头点击能选中对应叶子列 ----
+  await page.evaluate((t) => window.__designer.importTemplate(t), nestedTpl);
+  await new Promise((r) => setTimeout(r, 150));
+  const mergedPoint = await page.evaluate((text) => {
+    const th = [...document.querySelectorAll('.hp-designer-layer th')].find((t) => t.textContent.trim() === text);
+    if (!th) return null;
+    const r = th.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, '客户信息');
+  report('合并表头可定位', !!mergedPoint);
+  if (mergedPoint) {
+    await page.mouse.click(mergedPoint.x, mergedPoint.y);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  const activeAfterMerged = await page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.dataset.col));
+  report('点 colspan 合并表头选中列', activeAfterMerged.length === 1, JSON.stringify(activeAfterMerged));
+
+  const rowspanPoint = await page.evaluate((text) => {
+    const th = [...document.querySelectorAll('.hp-designer-layer th')].find((t) => t.textContent.trim() === text);
+    if (!th) return null;
+    const r = th.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, '金额');
+  if (rowspanPoint) {
+    await page.mouse.click(rowspanPoint.x, rowspanPoint.y);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  const activeAfterRowspan = await page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.dataset.col));
+  report('点 rowspan 合并表头选中列', activeAfterRowspan.length === 1 && activeAfterRowspan[0] === '2', JSON.stringify(activeAfterRowspan));
 
   const passed = results.filter(Boolean).length;
   console.log(`\n结果：${passed}/${results.length} 通过`);

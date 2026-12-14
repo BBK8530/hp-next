@@ -400,6 +400,30 @@ export class DesignerCanvas {
     return -1;
   }
 
+  /**
+   * 表头 th → 叶子列下标。普通表头直接取 data-col；
+   * 合并表头（colspan/rowspan）用自身左边界落在哪个叶子 th 的水平范围反推。
+   */
+  private headerColumnIndex(th: HTMLElement): number {
+    const direct = th.dataset.col;
+    if (direct !== undefined) {
+      const idx = Number(direct);
+      if (Number.isFinite(idx)) return idx;
+    }
+    const table = th.closest('table');
+    if (!table) return -1;
+    const rect = th.getBoundingClientRect();
+    const leafThs = Array.from(table.querySelectorAll<HTMLElement>('thead tr:last-child th[data-col]'));
+    for (const leaf of leafThs) {
+      const r = leaf.getBoundingClientRect();
+      if (rect.left >= r.left - 1 && rect.left < r.right) {
+        const idx = Number(leaf.dataset.col);
+        if (Number.isFinite(idx)) return idx;
+      }
+    }
+    return -1;
+  }
+
   /** 点表格表头选中某列 */
   onColumnSelect?: (colIndex: number) => void;
 
@@ -1001,10 +1025,11 @@ export class DesignerCanvas {
         this.select(handle);
       }
       // 点表头单元格 → 选中该列（联动列属性面板）
-      const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
-      if (th && target.contains(th)) {
-        const idx = Number(th.dataset.col);
-        if (Number.isFinite(idx)) this.onColumnSelect?.(idx);
+      // 合并表头（colspan/rowspan 上层）没有 data-col，按鼠标 X 反推叶子列。
+      const th = (e.target as HTMLElement).closest<HTMLElement>('th');
+      if (th && th.closest('thead') && target.contains(th)) {
+        const idx = this.headerColumnIndex(th);
+        if (idx >= 0) this.onColumnSelect?.(idx);
       }
       const o = handle.element.options;
       // false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
