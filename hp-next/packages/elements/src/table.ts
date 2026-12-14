@@ -274,8 +274,17 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     stylerHeader: c.stylerHeader,
   }));
 
-  const sum = slots.reduce((s, x) => s + (x.width || 0), 0);
+  /**
+   * 列宽归一化。
+   *
+   * 宽为 0/未设的列先按均分兜底，再整体按比例缩放到表格宽度。
+   * 这一步必须兜底：合并表头里 `rowspan` 的独立列常常没写 width，
+   * 若直接按 0 参与归一化，该列 colgroup 会是 0pt——表头宽度 0，
+   * 设计器里点不到（命中落在元素外），打印出来也是一列空白。
+   */
   const even = totalWidth / (slots.length || 1);
+  for (const s of slots) if (!(s.width > 0)) s.width = even;
+  const sum = slots.reduce((s, x) => s + (x.width || 0), 0);
   for (const s of slots) s.width = sum > 0 ? ((s.width || 0) / sum) * totalWidth : even;
   return slots;
 }
