@@ -266,6 +266,44 @@ try {
   report('嵌套表头改叶子列', nestedOk.ok && nestedAfter.title === '联系电话' && nestedAfter.field === 'tel', JSON.stringify(nestedAfter));
   report('嵌套表头上层未受影响', nestedAfter.upper === '客户信息', nestedAfter.upper);
 
+  // ---- 场景 4：合并表头（上层 colspan / rowspan）也能双击编辑 ----
+  const mergedInfo = await page.evaluate(() => {
+    const ths = [...document.querySelectorAll('.hp-designer-layer th')];
+    return ths.map((t) => ({ text: t.textContent.trim(), col: t.dataset.col ?? null, row: t.dataset.hrow ?? null }));
+  });
+  report('合并表头已渲染', mergedInfo.some((t) => t.text === '客户信息') && mergedInfo.some((t) => t.text === '金额'), JSON.stringify(mergedInfo));
+
+  const editMerged = async (text, nextTitle) => page.evaluate(({ text, nextTitle }) => {
+    const th = [...document.querySelectorAll('.hp-designer-layer th')].find((t) => t.textContent.trim() === text);
+    if (!th) return { ok: false, phase: 'no-th' };
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    const input = th.querySelector('.hp-designer-header-editor');
+    if (!input) return { ok: false, phase: 'no-editor' };
+    input.value = nextTitle;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    return { ok: true };
+  }, { text, nextTitle });
+
+  const upper = await editMerged('客户信息', '客户资料');
+  await new Promise((r) => setTimeout(r, 120));
+  report('上层 colspan 表头可双击编辑', upper.ok, JSON.stringify(upper));
+  const afterUpper = await page.evaluate(() => {
+    const e = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0];
+    return { upper: e.options.columns[0][0].title, leaf: e.options.columns[1][0].title };
+  });
+  report('改上层合并表头只动上层列', afterUpper.upper === '客户资料' && afterUpper.leaf === '姓名', JSON.stringify(afterUpper));
+
+  const rowspan = await editMerged('金额', '合计金额');
+  await new Promise((r) => setTimeout(r, 120));
+  report('rowspan 表头可双击编辑', rowspan.ok, JSON.stringify(rowspan));
+  const afterRowspan = await page.evaluate(() => {
+    const e = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0];
+    return { upper: e.options.columns[0][1].title, leaf: e.options.columns[1][1].title };
+  });
+  report('改 rowspan 表头只动该列', afterRowspan.upper === '合计金额' && afterRowspan.leaf === '联系电话', JSON.stringify(afterRowspan));
+
   const passed = results.filter(Boolean).length;
   console.log(`\n结果：${passed}/${results.length} 通过`);
   if (passed !== results.length) process.exitCode = 1;

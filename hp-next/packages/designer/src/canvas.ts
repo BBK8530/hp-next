@@ -635,19 +635,24 @@ export class DesignerCanvas {
    * 双击表头原地编辑列标题（参照行为）：
    * - 元素声明了 options.fields 字段字典 → 下拉，选字段同时改 title=text、field=field；
    * - 没声明 → 文本框，只改 title。
-   * 写回一条 SetColumnsCommand（整体替换 columns，单层/嵌套表头都定位准确），
+   * 写回一条 SetColumnsCommand（整体替换 columns，单层/嵌套/合并表头都定位准确），
    * 一次编辑合成一条可撤销历史；提交后 doc.emit() 触发画布与属性面板同步。
    */
-  private beginHeaderEdit(handle: ElementHandle, th: HTMLElement, index: number): void {
+  private beginHeaderEdit(handle: ElementHandle, th: HTMLElement, rowIdx: number, colIdx: number): void {
     if (this.headerEditing) return;
     const colsRaw = (handle.element.options as Record<string, unknown>).columns;
     const arr = Array.isArray(colsRaw)
       ? (colsRaw as unknown[])
       : [];
     if (!arr.length) return;
-    // 嵌套表头：data-col 落在最后一行（叶子列）；单层表头就是 arr 本身。
-    const leaf = Array.isArray(arr[0]) ? (arr[arr.length - 1] as Record<string, unknown>[]) : (arr as Record<string, unknown>[]);
-    const col = leaf[index];
+    // 嵌套表头按 data-hrow 定位到具体行（含 colspan/rowspan 的上层合并表头）；
+    // 单层表头 arr 本身就是那一行。写回只替换这一行的这一列。
+    const nested = Array.isArray(arr[0]);
+    const row = nested
+      ? (arr[rowIdx] as Record<string, unknown>[] | undefined)
+      : (arr as Record<string, unknown>[]);
+    if (!row) return;
+    const col = row[colIdx];
     if (!col) return;
 
     const fieldsRaw = (handle.element.options as Record<string, unknown>).fields;
@@ -690,11 +695,11 @@ export class DesignerCanvas {
         const nextCol: Record<string, unknown> = { ...col, title };
         if (nextField === undefined) delete nextCol.field;
         else nextCol.field = nextField;
-        const nextLeaf = leaf.slice();
-        nextLeaf[index] = nextCol;
-        const nextColumns = Array.isArray(arr[0])
-          ? [...arr.slice(0, -1), nextLeaf]
-          : nextLeaf;
+        const nextRow = row.slice();
+        nextRow[colIdx] = nextCol;
+        const nextColumns = nested
+          ? [...arr.slice(0, rowIdx), nextRow, ...arr.slice(rowIdx + 1)]
+          : nextRow;
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsRaw, nextColumns));
       } else {
         // 无变化也要把 DOM 还原（execute 触发的重绘会在有变化时自然替换 th）
@@ -1017,17 +1022,31 @@ export class DesignerCanvas {
     });
 
     // 双击表头 → 原地编辑列标题（有字段字典时给下拉，选字段同时改标题）
+    // 叶子行有 data-col，合并表头（上层 colspan/rowspan）没有：
+    // 从 th 在 thead 里的位置反推 columns[row][col]，不改 table 渲染产物。
     this.layerEl.addEventListener('dblclick', (e) => {
-      const th = (e.target as HTMLElement).closest<HTMLElement>('th[data-col]');
-      if (!th) return;
+      const th = (e.target as HTMLElement).closest<HTMLElement>('th');
+      if (!th || !th.closest('thead')) return;
       const keyEl = th.closest<HTMLElement>('[data-key]');
       const handle = keyEl ? this.doc.findByKey(keyEl.dataset.key!) : null;
       if (!handle || handle.element.printElementType?.type !== 'table') return;
-      const idx = Number(th.dataset.col);
-      if (!Number.isFinite(idx)) return;
+      const colsRaw = (handle.element.options as Record<string, unknown>).columns;
+      const arr = Array.isArray(colsRaw) ? (colsRaw as unknown[]) : [];
+      if (!arr.length) return;
+      const tr = th.closest('tr')!;
+      const rowIdx = Array.from(tr.parentElement!.children).indexOf(tr);
+      const cellIdx = Array.from(tr.children).filter((c) => c.tagName === 'TH').indexOf(th);
+      const nested = Array.isArray(arr[0]);
+      const rowRaw = nested ? arr[rowIdx] : arr;
+      if (!Array.isArray(rowRaw)) return;
+      // 渲染时过滤了 checked === false，按可见单元格下标回推原始列下标
+      const visible = (rowRaw as unknown[]).map((c, rawIdx) => ({ c, rawIdx }))
+        .filter(({ c }) => !!c && (c as Record<string, unknown>).checked !== false);
+      const rawIdx = visible[cellIdx]?.rawIdx;
+      if (rawIdx === undefined) return;
       e.preventDefault();
       e.stopPropagation();
-      this.beginHeaderEdit(handle, th, idx);
+      this.beginHeaderEdit(handle, th, nested ? rowIdx : 0, rawIdx);
     });
 
     // 表格单元格右键 → 列菜单（向左/向右插入列、删除列）
@@ -1588,7 +1607,7 @@ export const DESIGNER_CSS = `
   cursor: pointer;
 }
 /* 双击表头原地编辑：编辑框继承单元格字体宽度，铺满单元格 */
-.hp-designer-layer th[data-col].is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
+.hp-designer-layer th.is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
 .hp-designer-header-editor {
   display: block; width: 100%; box-sizing: border-box;
   font: inherit; color: inherit; text-align: inherit;
