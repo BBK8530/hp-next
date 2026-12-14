@@ -651,8 +651,14 @@ export class DesignerCanvas {
       return;
     }
     if (this.pagesCollapsed) {
-      const summary = `<span class="hp-designer-pages-summary">第 ${this.panelIndex + 1} / ${panels.length} 页</span>`;
-      this.pagesEl.innerHTML = `${toggle}${summary}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
+      // 收起态也要能翻页：‹ 上一页 / 下一页 ›，首末页各自禁用（单页时两个都禁用），
+      // 中间的页码保持纯文本，点击不会误触切页。展开后仍用缩略图切换。
+      const total = panels.length;
+      const at = this.panelIndex;
+      const nav = (action: 'prev' | 'next', text: string, disabled: boolean, title: string) =>
+        `<button type="button" class="hp-designer-page-nav" data-page-action="${action}" title="${title}"${disabled ? ' disabled' : ''}>${text}</button>`;
+      const summary = `<span class="hp-designer-pages-summary">第 ${at + 1} / ${total} 页</span>`;
+      this.pagesEl.innerHTML = `${toggle}${nav('prev', '‹', at <= 0, '上一页')}${summary}${nav('next', '›', at >= total - 1, '下一页')}<button type="button" class="hp-designer-page-add" data-page-action="add" title="在当前页后新增一页">＋ 新增页</button>`;
       return;
     }
     const maxW = 96;
@@ -1410,6 +1416,12 @@ export class DesignerCanvas {
       }
       if (action === 'add') {
         this.addPanel();
+        return;
+      }
+      // 收起态的翻页按钮：只切页，不改页面结构
+      if (action === 'prev' || action === 'next') {
+        const next = this.panelIndex + (action === 'next' ? 1 : -1);
+        if (next >= 0 && next < this.doc.panels.length) this.setPanel(next);
         return;
       }
       const thumb = (e.target as HTMLElement).closest<HTMLElement>('[data-panel-index]');
@@ -2277,6 +2289,10 @@ export const DESIGNER_CSS = `
   border-radius: 4px; background: #fff; color: #4b5563; cursor: pointer; white-space: nowrap; }
 .hp-designer-pages-toggle:hover { border-color: #1f6feb; color: #1f6feb; }
 .hp-designer-pages-summary { color: #4b5563; font-size: 12px; white-space: nowrap; }
+.hp-designer-page-nav { flex: 0 0 auto; font: inherit; font-size: 13px; line-height: 1; padding: 3px 7px; border: 1px solid #d7dce3;
+  border-radius: 4px; background: #fff; color: #4b5563; cursor: pointer; }
+.hp-designer-page-nav:hover:not(:disabled) { border-color: #1f6feb; color: #1f6feb; }
+.hp-designer-page-nav:disabled { opacity: .45; cursor: default; }
 .hp-designer-pages.is-collapsed .hp-designer-page-add { margin-bottom: 0; }
 .hp-designer-pages-empty { color: #9aa4b2; font-size: 12px; padding: 12px 0; }
 .hp-designer-page-thumb { position: relative; flex: 0 0 auto; width: 108px; padding: 6px; border: 1px solid #d7dce3;

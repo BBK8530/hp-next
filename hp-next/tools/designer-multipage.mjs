@@ -124,6 +124,57 @@ try {
     && decor.numPos === '100pt,180pt' && decor.wm,
     `${decor.header} / ${decor.footer} / ${decor.num}@${decor.numPos} / 水印=${decor.wm}`);
 
+  // ── 收起态翻页：‹ / › 也能切页，首末页各自禁用 ──
+  const THREE = {
+    panels: [0, 1, 2].map((i) => ({
+      width: 210, height: 297, paperHeader: 20 + i,
+      printElements: Array.from({ length: i + 1 }, (_, k) => ({
+        options: { left: 20, top: 20 + k * 30, width: 100, height: 20, field: `f${i}${k}` },
+        printElementType: { type: 'text' },
+      })),
+    })),
+  };
+  await page.evaluate((t) => window.__designer.importTemplate(t), THREE);
+  await wait();
+  if (!(await page.$eval('.hp-designer-pages', (el) => el.classList.contains('is-collapsed')))) {
+    await page.click('.hp-designer-pages-toggle');
+    await wait();
+  }
+  const nav = () => page.evaluate(() => ({
+    summary: document.querySelector('.hp-designer-pages-summary')?.textContent?.trim(),
+    hasPrev: !!document.querySelector('[data-page-action="prev"]'),
+    hasNext: !!document.querySelector('[data-page-action="next"]'),
+    prevDisabled: document.querySelector('[data-page-action="prev"]')?.disabled,
+    nextDisabled: document.querySelector('[data-page-action="next"]')?.disabled,
+    thumbs: document.querySelectorAll('.hp-designer-page-thumb').length,
+    domEls: document.querySelectorAll('.hp-designer-layer .hp-el').length,
+    header: document.querySelector('.hp-designer-headerline')?.style.top,
+  }));
+  let n = await nav();
+  report('收起态有 ‹ / › 翻页按钮', n.hasPrev && n.hasNext, JSON.stringify(n));
+  report('收起态不渲染缩略图（确认真的是收起态）', n.thumbs === 0);
+  report('收起态第 1 页：‹ 禁用、› 可用', n.prevDisabled === true && n.nextDisabled === false, `${n.prevDisabled}/${n.nextDisabled}`);
+  await page.click('[data-page-action="next"]');
+  await wait(200);
+  n = await nav();
+  report('收起态点 › 切到第 2 页', n.summary === '第 2 / 3 页' && n.domEls === 2, `${n.summary} domEls=${n.domEls}`);
+  report('收起态切页后页眉线跟随该页配置', n.header === '21pt', n.header);
+  await page.click('[data-page-action="next"]');
+  await wait(200);
+  n = await nav();
+  report('末页时 › 禁用', n.summary === '第 3 / 3 页' && n.nextDisabled === true, `${n.summary} nextDisabled=${n.nextDisabled}`);
+  await page.click('[data-page-action="prev"]');
+  await wait(200);
+  n = await nav();
+  report('收起态点 ‹ 回到第 2 页', n.summary === '第 2 / 3 页' && n.domEls === 2, `${n.summary} domEls=${n.domEls}`);
+  report('翻页不改页数与各页元素', (await panels()).length === 3 && (await panels()).join(',') === '1,2,3', JSON.stringify(await panels()));
+  const navAfter = await nav();
+  report('收起态仍保留「＋ 新增页」', !!(await page.$('.hp-designer-pages.is-collapsed [data-page-action="add"]')), `summary=${navAfter.summary}`);
+  await page.evaluate((t) => window.__designer.importTemplate(t), { panels: [{ width: 210, height: 297, printElements: [] }] });
+  await wait();
+  n = await nav();
+  report('单页模板：两个翻页按钮都禁用', n.prevDisabled === true && n.nextDisabled === true && n.summary === '第 1 / 1 页', `${n.summary} ${n.prevDisabled}/${n.nextDisabled}`);
+
   report('无浏览器报错', errors.length === 0, errors.slice(0, 2).join(' | '));
 } catch (e) {
   console.error('✗ 脚本异常:', e);
