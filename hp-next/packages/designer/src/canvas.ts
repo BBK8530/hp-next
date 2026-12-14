@@ -696,7 +696,7 @@ export class DesignerCanvas {
   /**
    * 双击表头原地编辑列标题（参照行为）：
    * - 元素声明了 options.fields 字段字典 → 下拉，选字段同时改 title=text、field=field；
-   * - 没声明 → 文本框，只改 title。
+   * - 没声明 → 文本框，默认只改 title；写 `列名#字段` 时按 # 拆分，同时改绑定字段。
    * 写回一条 SetColumnsCommand（整体替换 columns，单层/嵌套/合并表头都定位准确），
    * 一次编辑合成一条可撤销历史；提交后 doc.emit() 触发画布与属性面板同步。
    */
@@ -757,8 +757,17 @@ export class DesignerCanvas {
       if (changed) {
         // 一条历史整体替换 columns：title/field 同改时一次撤销全部还原
         const nextCol: Record<string, unknown> = { ...col, title };
-        if (nextField === undefined) delete nextCol.field;
-        else nextCol.field = nextField;
+        if (field !== undefined) {
+          // 只有明确给了字段（下拉选择 / `列名#字段`）才动 field，
+          // 并同步 columnId，与列属性面板的写回口径保持一致
+          if (nextField === undefined) {
+            delete nextCol.field;
+            delete nextCol.columnId;
+          } else {
+            nextCol.field = nextField;
+            nextCol.columnId = nextField;
+          }
+        }
         const nextRow = row.slice();
         nextRow[colIdx] = nextCol;
         const nextColumns = nested
@@ -808,13 +817,25 @@ export class DesignerCanvas {
       input.type = 'text';
       input.className = 'hp-designer-header-editor';
       input.value = String(col.title ?? '');
+      input.title = '列名；用 列名#字段 可同时改绑定字段';
+      // 参照 endEdit：文本框里写 `列名#字段` 时按 # 拆分，同时改标题与绑定字段
+      // （首尾带 # 视为普通标题，与列属性面板的判定一致）
+      const commitText = (raw: string) => {
+        const text = raw.trim();
+        if (text.includes('#') && !text.startsWith('#') && !text.endsWith('#')) {
+          const [t, f] = text.split('#');
+          commit(t ?? '', f);
+          return;
+        }
+        commit(raw);
+      };
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(input.value); }
+        if (e.key === 'Enter') { e.preventDefault(); commitText(input.value); }
         if (e.key === 'Escape') { e.preventDefault(); cancel(); }
       });
       // 输入了值再点别处 = 提交保存；未改内容时 commit 内部按无变化还原
-      input.addEventListener('blur', () => commit(input.value));
-      this.headerEditFinish = () => commit(input.value);
+      input.addEventListener('blur', () => commitText(input.value));
+      this.headerEditFinish = () => commitText(input.value);
       editor = input;
     }
 

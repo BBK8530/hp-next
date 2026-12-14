@@ -118,6 +118,61 @@ try {
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
+  // ---- 场景 1c：文本框写「列名#字段」→ 同时改标题与绑定字段，一次撤销全还原 ----
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  await page.evaluate(() => {
+    const input = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
+    if (input) {
+      input.value = '金额#amount';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const hashCol = await page.evaluate(() => {
+    const c = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0].options.columns[0][0];
+    return { title: c.title, field: c.field, columnId: c.columnId, th: document.querySelector('.hp-designer-layer th[data-col="0"]')?.textContent.trim() };
+  });
+  report('列名#字段 同时改标题与字段', hashCol.title === '金额' && hashCol.field === 'amount' && hashCol.columnId === 'amount' && hashCol.th === '金额', JSON.stringify(hashCol));
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+  await new Promise((r) => setTimeout(r, 150));
+  const hashUndone = await page.evaluate(() => {
+    const c = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0].options.columns[0][0];
+    return { title: c.title, field: c.field, columnId: c.columnId };
+  });
+  report('列名#字段 一次撤销完整还原', hashUndone.title === '临时标题' && hashUndone.field === 'name' && hashUndone.columnId === undefined, JSON.stringify(hashUndone));
+
+  // 只改标题（不带 #）不应动 field / columnId
+  await page.evaluate(() => {
+    const th = document.querySelector('.hp-designer-layer th[data-col="0"]');
+    if (!th) return;
+    for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
+      th.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  await page.evaluate(() => {
+    const input = document.querySelector('.hp-designer-layer th[data-col="0"] .hp-designer-header-editor');
+    if (input) {
+      input.value = '姓名';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const plainCol = await page.evaluate(() => {
+    const c = JSON.parse(window.__designer.toJSON()).panels[0].printElements[0].options.columns[0][0];
+    return { title: c.title, field: c.field, columnId: c.columnId };
+  });
+  report('只改标题不动字段', plainCol.title === '姓名' && plainCol.field === 'name' && plainCol.columnId === undefined, JSON.stringify(plainCol));
+
   // ---- 场景 2：有字段字典（all-elements）→ 下拉选字段同时改标题 ----
   await page.evaluate(async () => {
     const res = await fetch('/fixtures/templates/all-elements.json');
