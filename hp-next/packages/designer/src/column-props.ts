@@ -6,19 +6,24 @@
  * 的 `column-props` 控件统一渲染，写回走 SetColumnOptionCommand（目标是
  * `options.columns[i]` 这个列对象，不是元素顶层 options）。
  *
- * 顺序与文案按参照的 tableColumn 面板排：标题、对齐三项、字段类型、条码相关、
- * 内边距、底部聚合一组、转换与四个函数项。
+ * 顺序与文案按参照的 tableColumn 面板排：标题、字段名、对齐三项、字段类型、
+ * 条码相关、内边距、底部聚合一组、转换与四个函数项。
  */
 import type { SchemaNode } from '@hp/core';
 
 const CODE = (signature: string) => ({ type: 'code' as const, lang: 'js' as const, signature });
 
-/** 23 个列级属性 */
+/** 24 个列级属性 */
 export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
   {
-    // 参照用多行文本编辑列名，这里保持一致：可写 `列名#字段` 同时改绑定字段
+    // 标题保留现状：多行文本，可写 `列名#字段` 同时改绑定字段
     kind: 'field', key: 'title', label: '标题',
     control: { type: 'textarea', placeholder: '列名；用 列名#字段 可同时改绑定字段' },
+  },
+  {
+    // 字段名与其他元素一致：有字段字典给下拉（显示中文名、写回 key），无字典手填
+    kind: 'field', key: 'field', label: '字段名',
+    control: { type: 'field-picker' },
   },
   {
     kind: 'field', key: 'align', label: '单元格左右对齐',

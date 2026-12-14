@@ -1135,10 +1135,10 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
     expect(has).toBe(true);
   });
 
-  it('COLUMN_PROPS_SCHEMA 覆盖旧引擎 tableColumn 的 23 项', () => {
+  it('COLUMN_PROPS_SCHEMA 覆盖 24 项列级属性', () => {
     const keys = COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => (n as { key: string }).key);
-    expect(keys).toHaveLength(23);
-    for (const k of ['title', 'align', 'halign', 'vAlign', 'tableTextType', 'tableBarcodeMode',
+    expect(keys).toHaveLength(24);
+    for (const k of ['title', 'field', 'align', 'halign', 'vAlign', 'tableTextType', 'tableBarcodeMode',
       'tableQRCodeLevel', 'tableColumnHeight', 'showCodeTitle', 'paddingLeft', 'paddingRight',
       'tableSummaryTitle', 'tableSummaryText', 'tableSummaryColspan', 'tableSummary',
       'tableSummaryAlign', 'tableSummaryNumFormat', 'tableSummaryFormatter', 'upperCase',
@@ -1147,10 +1147,10 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
     }
   });
 
-  it('列属性面板顺序与文案对齐参照 tableColumn', () => {
-    // 参照 hiprint.config.js 的 tableColumn.supportOptions 顺序，后面是 bundle 里的面板文案
+  it('列属性面板顺序与文案符合预期', () => {
     const expected: Array<[string, string]> = [
       ['title', '标题'],
+      ['field', '字段名'],
       ['align', '单元格左右对齐'],
       ['halign', '表格头单元格左右对齐'],
       ['vAlign', '单元格上下对齐'],
@@ -1189,8 +1189,8 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
 
   it('列属性面板与元素面板同一套整行规则', () => {
     const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
-    // 列名用多行文本，四个函数项用代码编辑：都压不到半列宽
-    for (const key of ['title', 'tableSummaryFormatter', 'renderFormatter', 'formatter2', 'styler2', 'stylerHeader']) {
+    // 列名用多行文本、字段名用字段选择、四个函数项用代码编辑：都压不到半列宽
+    for (const key of ['title', 'field', 'tableSummaryFormatter', 'renderFormatter', 'formatter2', 'styler2', 'stylerHeader']) {
       expect(isFullRowNode(byKey.get(key)!), `${key} 应为整行`).toBe(true);
     }
     for (const key of ['align', 'vAlign', 'tableTextType', 'paddingLeft', 'tableSummary', 'upperCase']) {

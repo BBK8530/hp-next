@@ -1019,43 +1019,48 @@ export class PropertyPanel {
         wrap.appendChild(sel);
         return wrap;
       }
-      case 'field-picker': {
-        const fields = normalizeFields(this.opts.dataFields);
-        const cur = value === undefined || value === null ? '' : String(value);
-        // 有字段字典时给下拉（参照实现的字段名就是 select），完全没有字段定义时退回手填
-        if (fields.length) {
-          const sel = document.createElement('select');
-          const add = (text: string, v: string) => {
-            const o = document.createElement('option');
-            o.value = v;
-            o.textContent = text;
-            sel.appendChild(o);
-          };
-          add('请选择字段', '');
-          // 下拉显示字典的 text、写回 field，与参照的 option 拼装一致
-          for (const f of fields) add(f.text, f.field);
-          // 模板里的字段可能不在当前字典里，补一项以免被静默清空
-          if (cur && !fields.some((f) => f.field === cur)) add(cur, cur);
-          sel.value = cur;
-          sel.addEventListener('change', () => commit(sel.value));
-          return sel;
-        }
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = '请输入字段名';
-        input.value = cur;
-        input.addEventListener('change', () => commit(input.value));
-        return input;
-      }
+      case 'field-picker':
+        return this.fieldPickerOf(value, commit);
       case 'columns-editor': {
         // columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
         return this.columnsEditorOf(handle, value);
       }
       case 'column-props': {
-        // 渲染当前选中列的 23 项属性
+        // 渲染当前选中列的全部列级属性
         return this.columnPropsOf(handle);
       }
     }
+  }
+
+  /**
+   * 字段名控件：有字段字典时给下拉（显示 text、写回 field），无字典时退回手填。
+   * 元素面板与列属性面板共用同一套候选与回填逻辑。
+   */
+  private fieldPickerOf(value: unknown, commit: (v: unknown) => void): HTMLElement {
+    const fields = normalizeFields(this.opts.dataFields);
+    const cur = value === undefined || value === null ? '' : String(value);
+    if (fields.length) {
+      const sel = document.createElement('select');
+      const add = (text: string, v: string) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = text;
+        sel.appendChild(o);
+      };
+      add('请选择字段', '');
+      for (const f of fields) add(f.text, f.field);
+      // 模板里的字段可能不在当前字典里，补一项以免被静默清空
+      if (cur && !fields.some((f) => f.field === cur)) add(cur, cur);
+      sel.value = cur;
+      sel.addEventListener('change', () => commit(sel.value));
+      return sel;
+    }
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = '请输入字段名';
+    input.value = cur;
+    input.addEventListener('change', () => commit(input.value));
+    return input;
   }
 
   /**
@@ -1310,6 +1315,16 @@ export class PropertyPanel {
           this.render();
           return;
         }
+        // 字段名与其他元素同源：写回 field 并同步 columnId，单条 SetColumnsCommand 可一次撤销
+        if (node.key === 'field') {
+          const f = v === undefined || v === null ? '' : String(v);
+          const nextCols = arr.map((c, i) =>
+            i === idx ? { ...c, field: f, columnId: f } : c,
+          );
+          this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, colsValue, withLeafColumns(colsValue, nextCols)));
+          this.render();
+          return;
+        }
         this.opts.stack.execute(new SetColumnOptionCommand(this.doc, handle.element, col, node.key, col[node.key], v));
         col[node.key] = v;
       };
@@ -1341,6 +1356,8 @@ export class PropertyPanel {
         ta.addEventListener('change', () => commit(ta.value));
         return ta;
       }
+      case 'field-picker':
+        return this.fieldPickerOf(value, commit);
       case 'number': {
         const input = document.createElement('input');
         input.type = 'number';
