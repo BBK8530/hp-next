@@ -34,6 +34,7 @@ import { DesignerDocument, type DesignerConfig, type ElementHandle } from './doc
 import { isDraggable } from './constraints.js';
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns, normalizeFields, type FieldOption } from './property-panel.js';
+import { highlightJson, JSON_VIEW_CSS } from './json-view.js';
 import { applySchemaOverride, type SchemaOverride, type SchemaOverrides } from './config.js';
 import type { ImagePickHandler } from './image-pick.js';
 import type { ImageCompressOptions } from './image-compress.js';
@@ -211,7 +212,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   const root = document.createElement('div');
   root.className = 'hp-designer';
-  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}</style>
+  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${JSON_VIEW_CSS}</style>
     <div class="hp-designer-toolbar">
       <strong>设计器</strong>
       <button data-act="undo" title="撤销 Ctrl+Z">撤销</button>
@@ -240,6 +241,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <label class="hp-designer-check" title="关闭后拖动/缩放被挡在纸边：元素停在边界上，可沿边滑动"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
       <span class="hp-designer-sep"></span>
       <button data-act="import">导入 JSON</button>
+      <button data-act="view-json" title="查看当前模板 JSON（只读）">查看 JSON</button>
       <button data-act="clear-panel" title="只清空当前页的元素，其它页保留；可撤销">清空本页</button>
       <button data-act="clear" title="清空所有页的元素；可撤销">清空全部</button>
       <span class="hp-designer-zoom">
@@ -251,9 +253,26 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <button data-act="preview">预览/打印</button>
       <button data-act="save" class="hp-designer-save">保存 JSON</button>
     </div>
-    <div class="hp-designer-body"></div>`;
+    <div class="hp-designer-body"></div>
+    <div class="hp-json-view-mask" data-act="json-mask" hidden>
+      <div class="hp-json-view" role="dialog" aria-modal="true" aria-label="模板 JSON">
+        <div class="hp-json-view-head">
+          <strong>模板 JSON</strong>
+          <span class="hp-json-view-meta"></span>
+          <span class="hp-json-view-actions">
+            <button data-act="json-copy" title="复制完整 JSON 到剪贴板">复制</button>
+            <button data-act="json-close" title="关闭（Esc）">关闭</button>
+          </span>
+        </div>
+        <pre><code data-act="json-code"></code></pre>
+      </div>
+    </div>`;
 
   const body = root.querySelector<HTMLDivElement>('.hp-designer-body')!;
+  const jsonMask = root.querySelector<HTMLDivElement>('[data-act="json-mask"]')!;
+  const jsonCode = root.querySelector<HTMLElement>('[data-act="json-code"]')!;
+  const jsonMeta = root.querySelector<HTMLElement>('.hp-json-view-meta')!;
+  const jsonCopyBtn = root.querySelector<HTMLButtonElement>('[data-act="json-copy"]')!;
   const palette = new Palette({ registry });
   // 可变的 override 对象：setConfig 原地改写后重绘面板
   const overrides: SchemaOverrides = { ...(options.schemaOverrides ?? {}) };
@@ -592,6 +611,50 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     el: root,
   };
 
+  // 查看 JSON：只读快照。每次打开都重新序列化，保证反映最新编辑；高亮先转义再包 span。
+  function openJsonView(): void {
+    const json = doc.toJSON();
+    jsonCode.innerHTML = highlightJson(json);
+    const panels = doc.template.panels;
+    const count = panels.reduce((n, p) => n + (p.printElements?.length ?? 0), 0);
+    jsonMeta.textContent = `${panels.length} 页 · ${count} 元素 · ${json.length} 字符`;
+    jsonMask.hidden = false;
+    jsonCopyBtn.focus();
+  }
+  function closeJsonView(): void {
+    jsonMask.hidden = true;
+  }
+  async function copyJson(): Promise<void> {
+    const json = doc.toJSON();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+      } else {
+        // 非安全上下文兜底：临时 textarea + execCommand
+        const ta = document.createElement('textarea');
+        ta.value = json;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        root.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('copy failed');
+      }
+      jsonCopyBtn.textContent = '已复制';
+      setTimeout(() => { jsonCopyBtn.textContent = '复制'; }, 1200);
+    } catch (e) {
+      designer.onError?.(e);
+    }
+  }
+  root.querySelector<HTMLButtonElement>('[data-act="view-json"]')!.addEventListener('click', openJsonView);
+  root.querySelector<HTMLButtonElement>('[data-act="json-close"]')!.addEventListener('click', closeJsonView);
+  root.querySelector<HTMLButtonElement>('[data-act="json-copy"]')!.addEventListener('click', () => { void copyJson(); });
+  // 点遮罩（弹窗外部）关闭；点弹窗内部不关闭
+  jsonMask.addEventListener('mousedown', (e) => {
+    if (e.target === jsonMask) closeJsonView();
+  });
+
   root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.addEventListener('click', () => stack.undo());
   root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', () => stack.redo());
   root.querySelector<HTMLButtonElement>('[data-act="zoom-in"]')!.addEventListener('click', () => designer.setZoom(currentZoom + 0.1));
@@ -658,6 +721,15 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   // 键盘：Delete/Ctrl+Z/Y、方向键微调、Ctrl+A/C/V
   const onKey = (e: KeyboardEvent) => {
+    // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）穿透到画布。
+    // 直接 return（不 preventDefault）：保留浏览器原生的复制、Tab 聚焦等行为。
+    if (!jsonMask.hidden) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeJsonView();
+      }
+      return;
+    }
     const tag = (e.target as HTMLElement)?.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
       || (e.target as HTMLElement)?.isContentEditable;
