@@ -276,3 +276,22 @@ describe('独立 barcode / qrcode 控件', () => {
     expect(res.pages[0]!.elements[0]!.html).toMatch(/#0000ff|0000ff/i);
   });
 });
+
+describe('text 左右对齐', () => {
+  const alignHtml = async (textAlign: string) =>
+    (await htmlOf(textEl({ field: 'name', textAlign, title: '测试' }), { name: '甲乙 丙丁' })).html;
+
+  it('justify 两端对齐：补 text-align-last / text-justify 并让内容占满整行', async () => {
+    const html = await alignHtml('justify');
+    expect(html).toContain('text-align-last:justify');
+    expect(html).toContain('text-justify:distribute-all-lines');
+    expect(html).toMatch(/<span[^>]*flex:1[^>]*>/);
+  });
+
+  it('left/center/right 不加两端对齐样式，保持原输出', async () => {
+    for (const a of ['left', 'center', 'right']) {
+      const html = await alignHtml(a);
+      expect(html).not.toContain('text-align-last');
+    }
+  });
+});

@@ -407,6 +407,13 @@ export const textElement = defineElement({
     const lh = n(o.lineHeight, 0) || fontSize * LINE_RATIO;
     // 字间距同样是 pt，0.75pt 步进
     const ls = n(o.letterSpacing, 0);
+    /**
+     * 两端对齐：参照实现给 text-align:justify 同时补 text-align-last 与
+     * text-justify（最后一行也拉满）。本工程容器是 display:flex，内部 span 默认
+     * shrink-to-fit，text-align 对它不产生视觉作用——所以 justify 时让 span
+     * flex:1 占满整行，两端空白才会被拉开；其它档位保持原结构不变。
+     */
+    const isJustify = String(o.textAlign ?? '') === 'justify';
     const style = [
       `font-size:${fontSize}pt`,
       `font-weight:${o.fontWeight ?? 400}`,
@@ -417,14 +424,18 @@ export const textElement = defineElement({
       `display:flex`,
       `align-items:${vAlign === 'middle' ? 'center' : vAlign === 'bottom' ? 'flex-end' : 'flex-start'}`,
       `justify-content:${o.textAlign === 'center' ? 'center' : o.textAlign === 'right' ? 'flex-end' : 'flex-start'}`,
+      // join 用分号连接，这里必须是单条声明，不能带尾分号（否则与 ctx.style 粘连）
+      isJustify ? 'text-align-last:justify' : '',
+      isJustify ? 'text-justify:distribute-all-lines' : '',
       ctx.style,
     ]
       .filter(Boolean)
       .join(';');
 
     const titleHtml = showTitle ? `<span class="hp-text-title">${escapeHtml(title)}：</span>` : '';
+    const spanStyle = isJustify ? ' style="flex:1;width:100%"' : '';
     return {
-      html: `<div class="hp-text" style="width:100%;height:100%;overflow:hidden;${style}"><span>${titleHtml}${escapeHtml(text)}</span></div>`,
+      html: `<div class="hp-text" style="width:100%;height:100%;overflow:hidden;${style}"><span${spanStyle}>${titleHtml}${escapeHtml(text)}</span></div>`,
     };
   },
 });
