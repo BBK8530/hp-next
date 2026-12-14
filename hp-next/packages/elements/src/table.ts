@@ -1558,7 +1558,16 @@ export const tableElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'autoCompletion', label: '自动补全', control: { type: 'switch' } },
+            {
+              kind: 'field', key: 'autoCompletion', label: '自动补全',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                  { label: '否', value: 'false' },
+                ],
+              },
+            },
             { kind: 'field', key: 'maxRows', label: '每页最大行数', control: { type: 'number', min: 0, max: 200, step: 1 } },
             { kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' } },
           ],
@@ -1654,8 +1663,26 @@ export const tableElement = defineElement({
                 signature: '(row, col, colIndex, rowIndex, tableData, printData) => [rowSpan, colSpan]',
               },
             },
-            { kind: 'field', key: 'rowsColumnsMergeClean', label: '跨页合并是否清除', control: { type: 'switch' } },
-            { kind: 'field', key: 'groupSequenceContinue', label: '分组序号续编', control: { type: 'switch' } },
+            {
+              kind: 'field', key: 'rowsColumnsMergeClean', label: '跨页合并是否清除',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                  { label: '否', value: 'false' },
+                ],
+              },
+            },
+            {
+              kind: 'field', key: 'groupSequenceContinue', label: '分组序号续编',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '是', value: 'true' },
+                  { label: '否', value: 'false' },
+                ],
+              },
+            },
             {
               kind: 'field', key: 'groupFieldsFormatter', label: '分组字段函数',
               control: { type: 'code', lang: 'js', signature: '(options, data) => string[]' },
