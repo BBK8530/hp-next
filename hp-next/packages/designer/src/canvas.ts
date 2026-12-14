@@ -38,6 +38,9 @@ import { clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } fro
 import {
   adjacentCells,
   buildHeaderGrid,
+  cellAt,
+  cellsInRect,
+  columnWidthAt,
   deleteColumn,
   deleteRow,
   expandRect,
@@ -49,8 +52,6 @@ import {
   rectOf as cellRectOf,
   splitCell,
   applyAlign,
-  cellAt,
-  cellsInRect,
   toColumnRows,
   type CellRect,
   type ColumnRows,
@@ -254,6 +255,10 @@ export class DesignerCanvas {
     ptPerPx: number;
     scale: number;
     delta: number;
+    /** 按下点：移动超过阈值才算「拖列宽」，否则松开时当作点这一列的表头 */
+    pressX: number;
+    pressY: number;
+    started: boolean;
   } | null = null;
   /** 表头原地编辑中：阻止重复进入编辑；render 重建 DOM 时复位 */
   private headerEditing = false;
@@ -520,6 +525,17 @@ export class DesignerCanvas {
   }
 
   /**
+   * 槽位 → 表头单元格（叶子行优先，被 rowspan 盖住时指回上层行）。
+   * 列宽手柄只带边界序号（槽位），右键手柄时用它换算成菜单要用的单元格。
+   */
+  private cellAtSlot(key: string, slot: number): TableHeaderCell | null {
+    const t = this.tableGridOf(key);
+    if (!t || !Number.isFinite(slot)) return null;
+    const info = t.grid.slots[t.rows.length - 1]?.[slot];
+    return info ? { row: info.row, col: info.col } : null;
+  }
+
+  /**
    * 表体右键定位列：`data-col`（叶子行的数据下标）→ 表头单元格。
    * 该槽位被上方 rowspan 单元格占着时，叶子行没有 origin，按可见单元格顺序折回槽位再回找。
    */
@@ -557,6 +573,19 @@ export class DesignerCanvas {
   }
 
   /** 由网格单元格反查画布里的 th（DOM 会重建，不能缓存引用） */
+  /**
+   * 某个屏幕点落在哪个表头 th 里（几何命中，不走 elementFromPoint）。
+   * 列宽手柄盖在边界上，`elementFromPoint` 只会返回手柄；而「单击手柄」要还原成
+   * 「点了这个位置的表头单元格」，所以要按 th 的矩形来判。
+   */
+  private thAtPoint(host: HTMLElement, x: number, y: number): HTMLElement | null {
+    for (const th of Array.from(host.querySelectorAll<HTMLElement>('thead th'))) {
+      const r = th.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return th;
+    }
+    return null;
+  }
+
   private thOfCell(host: HTMLElement, grid: ReturnType<typeof buildHeaderGrid>, info: SlotInfo): HTMLElement | null {
     const tr = host.querySelectorAll<HTMLTableRowElement>('thead tr')[info.row];
     if (!tr) return null;
@@ -790,27 +819,44 @@ export class DesignerCanvas {
       const grid = buildHeaderGrid(rows);
       if (!grid.width) continue;
       const table = host.querySelector('table');
-      const trs = table?.querySelectorAll('thead tr');
-      const leafTr = trs?.[trs.length - 1];
-      if (!table || !leafTr) continue;
+      const thead = table?.querySelector('thead');
+      const trs = thead?.querySelectorAll('tr');
+      if (!table || !thead || !trs?.length) continue;
       const hostRect = host.getBoundingClientRect();
-      const leafRect = leafTr.getBoundingClientRect();
-      let slot = 0;
-      for (const th of Array.from(leafTr.children)) {
-        if (th.tagName !== 'TH') continue;
-        const span = Math.max(1, Number((th as HTMLTableCellElement).colSpan) || 1);
-        if (span === 1 && adjacentCells(rows, slot)) {
+      const theadRect = thead.getBoundingClientRect();
+      /**
+       * 按**每一行的每个 TH 右边界**生成手柄，而不是只看叶子行。
+       *
+       * 参照就是每行每格一个 `.columngrip`（`syncGrips`：left = 单元格右边缘，height 30）。
+       * 只看叶子行会漏掉被 rowspan 覆盖的列：比如「数量/单价/金额/备注」rowspan=2 时，
+       * 第二行只有 3 个格，第 4 列以后的边界上没有任何 th，那些列就永远拖不了。
+       *
+       * 同一条边界会被多行重复覆盖（普通单层表头每行都有），按边界序号去重；
+       * 表尾那条（= 总列数）不放手柄；跨列单元格的右边界（colspan>1）也不放。
+       */
+      const seen = new Set<number>();
+      for (const tr of Array.from(trs)) {
+        let slot = 0;
+        for (const th of Array.from(tr.children)) {
+          if (th.tagName !== 'TH') continue;
+          const span = Math.max(1, Number((th as HTMLTableCellElement).colSpan) || 1);
+          // 这个 th 的右边缘就是「它最后一个槽位」与下一槽位之间的边界
+          const boundary = slot + span - 1;
+          slot += span;
+          // 表尾那条不放手柄；同一条边界被多行重复覆盖时只放一个
+          if (boundary >= grid.width - 1 || seen.has(boundary)) continue;
+          if (!adjacentCells(rows, boundary)) continue;
+          seen.add(boundary);
           const r = th.getBoundingClientRect();
           const grip = document.createElement('div');
           grip.className = 'hp-designer-col-grip';
-          grip.dataset.colGrip = String(slot);
+          grip.dataset.colGrip = String(boundary);
           grip.title = '拖动调整列宽';
           grip.style.left = `${r.right - hostRect.left - 5}px`;
-          grip.style.top = `${leafRect.top - hostRect.top}px`;
-          grip.style.height = `${leafRect.height}px`;
+          grip.style.top = `${theadRect.top - hostRect.top}px`;
+          grip.style.height = `${theadRect.height}px`;
           grips.appendChild(grip);
         }
-        slot += span;
       }
     }
   }
@@ -1029,8 +1075,11 @@ export class DesignerCanvas {
     const ptPerPx = tableRect.width ? optW / tableRect.width : 1;
     const fromLeft = parseFloat(leftCol.style.width) || tableRect.width / Math.max(1, cols.length) * ptPerPx;
     const fromRight = parseFloat(rightCol.style.width) || tableRect.width / Math.max(1, cols.length) * ptPerPx;
-    const leaf = t.rows[t.rows.length - 1] ?? [];
-    const sumData = leaf.reduce((sum, c) => sum + num(c.width, 0), 0) || optW;
+    // 比例必须用**所有列**的宽度之和：嵌套表头的叶子行不含被 rowspan 覆盖的列，
+    // 只累加叶子行会少算（biz 模板 555 vs 741），拖 30px 只走 22px 的量。
+    let sumData = 0;
+    for (let s = 0; s < t.grid.width; s += 1) sumData += columnWidthAt(t.grid, t.rows, s);
+    if (!sumData) sumData = optW;
     this.colGrip = {
       key,
       slot,
@@ -1044,10 +1093,12 @@ export class DesignerCanvas {
       ptPerPx,
       scale: sumData / optW,
       delta: 0,
+      pressX: e.clientX,
+      pressY: e.clientY,
+      started: false,
     };
-    this.statusHint = '拖动调整列宽';
-    this.cellSel = null;
-    this.paintColumnSelection();
+    // 真正进入拖拽要等指针移动超过阈值（见 onMouseMove）：
+    // 手柄有 10px 宽，单击落在它上面应当仍然选中这一列，而不是把表头选择清掉。
     e.preventDefault();
     e.stopPropagation();
   }
@@ -1086,14 +1137,15 @@ export class DesignerCanvas {
       return;
     }
     const rows = t.rows.map((row) => row.slice());
-    rows[g.left.row]![g.left.col] = {
-      ...rows[g.left.row]![g.left.col]!,
-      width: Math.round((g.fromDataLeft + delta) * 2) / 2,
-    };
-    rows[g.right.row]![g.right.col] = {
-      ...rows[g.right.row]![g.right.col]!,
-      width: Math.round((g.fromDataRight - delta) * 2) / 2,
-    };
+    const newLeft = Math.round((g.fromDataLeft + delta) * 2) / 2;
+    // 两列各自取整会让「左加的量」和「右减的量」差 0.125pt，宽表多次拖会累积。
+    // 两列都有宽度时用「和守恒」：右列直接取 原和 - 新左（不再取整到 0.5），
+    // 边界只移动、两列之和严格不变（模板里的 161.875 这类小数也原样保留）。
+    const newRight = g.fromDataLeft > 0 && g.fromDataRight > 0
+      ? Math.round((g.fromDataLeft + g.fromDataRight - newLeft) * 1000) / 1000
+      : Math.round((g.fromDataRight - delta) * 2) / 2;
+    rows[g.left.row]![g.left.col] = { ...rows[g.left.row]![g.left.col]!, width: newLeft };
+    rows[g.right.row]![g.right.col] = { ...rows[g.right.row]![g.right.col]!, width: newRight };
     this.opts.stack.execute(new SetColumnsCommand(
       this.doc,
       handle.element,
@@ -1507,10 +1559,10 @@ export class DesignerCanvas {
       if (!target) return;
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
-      // 列宽手柄：只调列宽，不选中/不拖动元素
+      // 列宽手柄：只调列宽，不选中/不拖动元素（右键留给菜单，不启动拖拽）
       const grip = origin.closest<HTMLElement>('[data-col-grip]');
       if (grip) {
-        this.beginColumnGrip(handle, Number(grip.dataset.colGrip), e);
+        if (e.button === 0) this.beginColumnGrip(handle, Number(grip.dataset.colGrip), e);
         return;
       }
       // 在已多选的元素上按下：保持整组，供整组拖动；被按下的升为主选中。
@@ -1616,12 +1668,17 @@ export class DesignerCanvas {
       this.select(handle);
       const colIndex = this.columnIndexAt(target, e.clientX);
       let cell: TableHeaderCell | null = null;
-      const onDecor = !!target.closest('[data-table-handle]') || !!target.closest('[data-table-grips]');
+      // 手柄虽然挂在 [data-table-grips] 里，但它落在某条列边界上：右键它应当
+      // 解析成「左边那一列的表头单元格」，而不是像拖动区那样沿用（可能为空的）选择集。
+      const gripEl = target.closest<HTMLElement>('[data-col-grip]');
+      const onDecor = !gripEl && (!!target.closest('[data-table-handle]') || !!target.closest('[data-table-grips]'));
       if (onDecor) {
         cell = this.cellSel && this.cellSel.key === key ? { ...this.cellSel.anchor } : null;
       } else {
         const th = target.closest<HTMLElement>('th');
-        const hit = th && th.closest('thead') ? this.headerCellOf(th) : this.leafCellOf(key, colIndex);
+        const hit = gripEl
+          ? this.cellAtSlot(key, Number(gripEl.dataset.colGrip))
+          : th && th.closest('thead') ? this.headerCellOf(th) : this.leafCellOf(key, colIndex);
         const t = this.tableGridOf(key);
         const info = t && hit ? cellAt(t.grid, hit.row, hit.col) : null;
         if (t && hit && info) {
@@ -1678,6 +1735,17 @@ export class DesignerCanvas {
   private onMouseMove = (e: MouseEvent): void => {
     // 列宽拖拽：只改 col 宽度做预览，不写文档
     if (this.colGrip) {
+      if (!this.colGrip.started) {
+        const dx = e.clientX - this.colGrip.pressX;
+        const dy = e.clientY - this.colGrip.pressY;
+        // 阈值与「移动元素」一致：小于 3px 视为单击，不进入拖拽
+        if (dx * dx + dy * dy < 9) return;
+        this.colGrip.started = true;
+        this.statusHint = '拖动调整列宽';
+        this.cellSel = null;
+        this.cellDrag = null;
+        this.paintColumnSelection();
+      }
       this.previewColumnGrip(e.clientX);
       return;
     }
@@ -1842,6 +1910,27 @@ export class DesignerCanvas {
   private onMouseUp = (e: MouseEvent): void => {
     // 列宽拖拽落定：有位移才写命令
     if (this.colGrip) {
+      // 按下后没移动 = 单击手柄：当成点「左列的表头」，选中这一列（不清空选择）
+      if (!this.colGrip.started) {
+        const g = this.colGrip;
+        const { pressX, pressY } = g;
+        this.colGrip = null;
+        this.statusHint = '';
+        const handle = this.doc.findByKey(g.key);
+        const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${g.key}"]`);
+        // 按几何位置取该点所在的 th：点「客户信息」（colspan）中间时，命中的应该是它，
+        // 而不是下方那一列的子表头（两者的 y 范围本来就不一样）。
+        const th = host ? this.thAtPoint(host, pressX, pressY) : null;
+        if (handle && th) {
+          // 手柄的 mousedown 分支提前 return 了，没走常规的 select(handle)；
+          // 这里补上：属性面板没有 current 时，它的 onColumnFocus 会把刚建立的选择清掉。
+          this.select(handle);
+          this.beginCellSelect(handle, th);
+        } else {
+          this.paintColumnSelection();
+        }
+        return;
+      }
       this.finishColumnGrip();
       return;
     }

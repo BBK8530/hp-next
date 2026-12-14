@@ -203,14 +203,13 @@ function pruneEmptyRows(rows: ColumnRows): ColumnRows {
   }));
 }
 
-/**
- * 某槽位的「实际列宽」：取最下层（叶子行）里覆盖该槽位的单元格宽度。
+/** 某槽位的「实际列宽」：取最下层（叶子行）里覆盖该槽位的单元格宽度。
  *
  * 上层跨列单元格上写的 width 经常是过期的（比如 `商品信息` 写着 240，
  * 而它盖住的三个叶子列是 277.5/161.875/115.625）。新行/新列要跟真实列宽对齐，
  * 所以宽度一律从叶子行取，取不到才退回 origin 自己的 width/colspan。
  */
-function columnWidthAt(grid: HeaderGrid, rows: ColumnRows, slot: number): number {
+export function columnWidthAt(grid: HeaderGrid, rows: ColumnRows, slot: number): number {
   for (let r = rows.length - 1; r >= 0; r -= 1) {
     const info = grid.slots[r]?.[slot];
     if (!info) continue;
@@ -456,10 +455,11 @@ export function adjacentCells(
   const left = grid.slots[leafRow]?.[slot];
   const right = grid.slots[leafRow]?.[slot + 1];
   if (!left || !right) return null;
-  // 只支持「表头叶子行里两个单槽位单元格之间」的边界；
-  // 行跨单元格占用的槽位无法一对一映射回数据列，直接不给手柄。
-  if (left.row !== leafRow || right.row !== leafRow) return null;
+  // 只支持单槽位单元格之间的边界：
+  // - 跨列单元格（colspan>1）的 width 是「几列之和」，拖它没法一对一落到列宽，拒绝；
+  // - 跨行单元格（rowspan>1，origin 在上层行）的 width 就是这一列宽，**允许**——
+  //   否则 rowspan 表头盖住的那些列边界上根本没有手柄。
   if (left.colspan !== 1 || right.colspan !== 1) return null;
-  if (left.slot !== slot || right.slot !== slot + 1) return null;
+  if (left.row === right.row && left.col === right.col) return null;
   return { left: { row: left.row, col: left.col }, right: { row: right.row, col: right.col } };
 }

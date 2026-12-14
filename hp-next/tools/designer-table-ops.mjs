@@ -37,11 +37,31 @@ const rowsOf = async () => {
 };
 const nums = (row) => row.map((c) => (`${c.title ?? ''}${c.colspan > 1 ? `^${c.colspan}` : ''}${c.rowspan > 1 ? `v${c.rowspan}` : ''}`));
 
-/** 表头叶子行每个 th 的中心点 */
-const thPts = () => page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer thead tr:last-child th')].map((t) => {
-  const r = t.getBoundingClientRect();
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), text: t.textContent.trim(), w: Math.round(r.width) };
-}));
+/**
+ * 表头单元格内的安全取点（页面内执行）：在格内挑一个**真正命中该 th** 的点。
+ * 左上角 21pt 拖动区会盖住第一格的左上部分，列边界上还有 10px 宽的手柄，
+ * 直接用中心点会偶然撞上去（宽格中心恰好压在边界上）。
+ */
+const PICK_JS = `(th) => {
+  const r = th.getBoundingClientRect();
+  const y = Math.round(r.top + r.height / 2);
+  for (const f of [0.5, 0.62, 0.72, 0.38, 0.28, 0.8, 0.2]) {
+    const x = Math.round(r.left + r.width * f);
+    if (x - r.left < 9 || r.right - x < 9) continue;
+    const el = document.elementFromPoint(x, y);
+    if (el && el.closest('th') === th) return { x, y };
+  }
+  return { x: Math.round(r.left + r.width / 2), y };
+}`;
+
+/** 表头叶子行每个 th 的安全取点 */
+const thPts = () => page.evaluate(`(() => {
+  const pick = ${PICK_JS};
+  return [...document.querySelectorAll('.hp-designer-layer thead tr:last-child th')].map((t) => {
+    const r = t.getBoundingClientRect();
+    return { ...pick(t), text: t.textContent.trim(), w: Math.round(r.width) };
+  });
+})()`);
 /** 表体区域：表格下沿往里一点（设计器不渲染数据行，用表头下方的空白表体区域代表"表格非表头处"） */
 const bodyPt = () => page.evaluate(() => {
   const host = document.querySelector('.hp-designer-layer .hp-el[data-key]');
@@ -58,14 +78,14 @@ const handlePt = () => page.evaluate(() => {
   const h = document.querySelector('.hp-designer-layer [data-table-handle]');
   if (!h) return null;
   const r = h.getBoundingClientRect();
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), w: Math.round(r.width) };
+  return { x: Math.round(r.left + (r.width > 40 ? Math.max(14, r.width * 0.3) : r.width / 2)), y: Math.round(r.top + r.height / 2), w: Math.round(r.width) };
 });
 /** 指定槽位右边界上的列宽手柄中心 */
 const gripPt = (slot) => page.evaluate((s) => {
   const g = document.querySelector(`.hp-designer-layer [data-col-grip="${s}"]`);
   if (!g) return null;
   const r = g.getBoundingClientRect();
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  return { x: Math.round(r.left + (r.width > 40 ? Math.max(14, r.width * 0.3) : r.width / 2)), y: Math.round(r.top + r.height / 2) };
 }, slot);
 const activeCells = () => page.evaluate(() => [...document.querySelectorAll('.hp-designer-layer th.is-column-active')].map((t) => t.textContent.trim()));
 const tabLabels = () => page.$$eval('.hp-designer-props .hp-designer-tab', (t) => t.map((x) => x.textContent.trim()));
@@ -355,7 +375,7 @@ await load(NESTED);
   const upper = await page.evaluate(() => {
     const th = document.querySelector('.hp-designer-layer thead tr th');
     const r = th.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), text: th.textContent.trim() };
+    return { x: Math.round(r.left + (r.width > 40 ? Math.max(14, r.width * 0.3) : r.width / 2)), y: Math.round(r.top + r.height / 2), text: th.textContent.trim() };
   });
   await page.mouse.click(upper.x, upper.y);
   await sleep(220);

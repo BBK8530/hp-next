@@ -63,6 +63,18 @@ const geom = () => page.evaluate(() => {
 
 /** 当前 DOM 里每个表头单元格的落点（每次操作后都重新量） */
 const cells = () => page.evaluate(() => {
+  // 格内安全取点：避开左上角拖动区与列边界上的 10px 手柄
+  const pick = (th) => {
+    const r = th.getBoundingClientRect();
+    const y = Math.round(r.top + r.height / 2);
+    for (const f of [0.5, 0.62, 0.72, 0.38, 0.28, 0.8, 0.2]) {
+      const x = Math.round(r.left + r.width * f);
+      if (x - r.left < 9 || r.right - x < 9) continue;
+      const el = document.elementFromPoint(x, y);
+      if (el && el.closest('th') === th) return { x, y };
+    }
+    return { x: Math.round(r.left + r.width / 2), y };
+  };
   const out = [];
   [...document.querySelectorAll('.hp-designer-layer table thead tr')].forEach((tr, row) => {
     [...tr.children].forEach((th, i) => {
@@ -73,8 +85,7 @@ const cells = () => page.evaluate(() => {
         text: th.textContent.trim(),
         colspan: Number(th.getAttribute('colspan') ?? 1),
         rowspan: Number(th.getAttribute('rowspan') ?? 1),
-        x: Math.round(r.left + r.width / 2),
-        y: Math.round(r.top + r.height / 2),
+        ...pick(th),
       });
     });
   });

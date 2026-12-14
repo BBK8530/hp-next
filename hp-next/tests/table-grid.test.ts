@@ -4,6 +4,7 @@ import {
   applyAlign,
   buildHeaderGrid,
   cellAt,
+  columnWidthAt,
   deleteColumn,
   deleteRow,
   expandRect,
@@ -175,19 +176,54 @@ describe('表头网格模型', () => {
     expect(cleared[0]![1]!.align).toBe('center');
   });
 
-  it('列宽拖拽只认叶子行相邻的单槽位单元格', () => {
+  it('列宽拖拽：跨列单元格拒绝，跨行（rowspan）允许', () => {
     const flat = [[c('A'), c('B')]];
     expect(adjacentCells(flat, 0)).toEqual({ left: { row: 0, col: 0 }, right: { row: 0, col: 1 } });
+    // 第二行有三个格、第一行只有两个：边界都按叶子行取
     const spanned = [
       [c('组', { colspan: 2 }), c('C')],
       [c('A'), c('B'), c('D')],
     ];
     expect(adjacentCells(spanned, 0)).toEqual({ left: { row: 1, col: 0 }, right: { row: 1, col: 1 } });
+    expect(adjacentCells(spanned, 1)).toEqual({ left: { row: 1, col: 1 }, right: { row: 1, col: 2 } });
+    expect(adjacentCells(spanned, 2)).toBeNull(); // 表尾
+    // 跨行单元格只出现在上层行，第二行对应槽位没有自己的格：
+    // 它的 width 就是那一列的宽，所以左侧这条边界要能拖（origin 指回上层行）
     const rowspanned = [
-      [c('组', { rowspan: 2 }), c('C')],
-      [c('B'), c('D')],
+      [c('组', { rowspan: 2, width: 60 }), c('C', { width: 70 })],
+      [c('B', { width: 60 }), c('D', { width: 70 })],
     ];
-    expect(adjacentCells(rowspanned, 0)).toBeNull();
+    expect(adjacentCells(rowspanned, 0)).toEqual({ left: { row: 0, col: 0 }, right: { row: 1, col: 0 } });
+    expect(adjacentCells(rowspanned, 1)).toEqual({ left: { row: 1, col: 0 }, right: { row: 1, col: 1 } });
+    expect(adjacentCells(rowspanned, 2)).toBeNull();
+  });
+
+  it('biz-delivery-note 表头：rowspan 盖住的列边界都有坐标', () => {
+    const rows: ColumnRows = [
+      [
+        c('商品信息', { colspan: 3, width: 240 }),
+        c('数量', { rowspan: 2, width: 70 }),
+        c('单价', { rowspan: 2, width: 80 }),
+        c('金额', { rowspan: 2, width: 95 }),
+        c('备注', { rowspan: 2, width: 70 }),
+      ],
+      [c('商品名称', { width: 277.5 }), c('规格型号', { width: 161.875 }), c('单位', { width: 115.625 })],
+    ];
+    // 槽位：商品信息 0-2 / 数量 3 / 单价 4 / 金额 5 / 备注 6
+    // 叶子行：商品名称 0 / 规格型号 1 / 单位 2 / 数量 3(跨上) / 单价 4 / 金额 5 / 备注 6
+    expect(adjacentCells(rows, 0)).toEqual({ left: { row: 1, col: 0 }, right: { row: 1, col: 1 } });
+    expect(adjacentCells(rows, 1)).toEqual({ left: { row: 1, col: 1 }, right: { row: 1, col: 2 } });
+    // 单位 | 数量：右侧 origin 在第一行（rowspan=2）
+    expect(adjacentCells(rows, 2)).toEqual({ left: { row: 1, col: 2 }, right: { row: 0, col: 1 } });
+    // 数量 | 单价 · 单价 | 金额 · 金额 | 备注：两侧 origin 都在第一行
+    expect(adjacentCells(rows, 3)).toEqual({ left: { row: 0, col: 1 }, right: { row: 0, col: 2 } });
+    expect(adjacentCells(rows, 4)).toEqual({ left: { row: 0, col: 2 }, right: { row: 0, col: 3 } });
+    expect(adjacentCells(rows, 5)).toEqual({ left: { row: 0, col: 3 }, right: { row: 0, col: 4 } });
+    expect(adjacentCells(rows, 6)).toBeNull(); // 表尾
+    // 每一列的真实宽度都能取到（用于拖拽比例），不因 rowspan 漏算
+    const g = buildHeaderGrid(rows);
+    const sum = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + columnWidthAt(g, rows, i), 0);
+    expect(sum).toBeCloseTo(277.5 + 161.875 + 115.625 + 70 + 80 + 95 + 70, 3);
   });
 
   // ── 回归：biz-delivery-note 这类「colspan 组 + rowspan 列」的表头 ──────────
