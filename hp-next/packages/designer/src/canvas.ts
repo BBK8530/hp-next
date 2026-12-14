@@ -68,11 +68,11 @@ const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
  */
 export interface TableContextInfo {
   handle: ElementHandle;
-  /** 命中的叶子列（表体右键用；表头右键为 -1） */
+  /** 命中的表头叶子列下标（data-col）；落在合并表头/缝隙上为 -1 */
   colIndex: number;
   clientX: number;
   clientY: number;
-  /** 表头单元格坐标；表体/非表头为 null（此时只有列操作可用） */
+  /** 表头单元格坐标；右键落在拖动区且当时没有已选表头单元格时为 null（菜单项全灰） */
   cell: TableHeaderCell | null;
   single: boolean;
   multi: boolean;
@@ -474,10 +474,10 @@ export class DesignerCanvas {
   onSelectionChange?: (handle: ElementHandle | null) => void;
 
   /**
-   * 右键命中列定位：叶子表头行才有 data-col（见 table.ts 表头渲染）。
+   * 右键命中列定位（只服务表头区域）：叶子表头行才有 data-col（见 table.ts 表头渲染）。
    * 1) 直接右键 th[data-col] → 取它的下标；
-   * 2) 右键在 td/其它单元格 → 用鼠标 X 落在该表格叶子行各 th 的水平范围反推列；
-   * 3) 都没命中（合并表头/空白）→ -1，由外层决定禁用列菜单项。
+   * 2) 落在单元格边界/缝隙（target 是 tr/table）→ 用鼠标 X 在叶子表头各 th 的范围里反推；
+   * 3) 都没命中（合并表头）→ -1。
    */
   private columnIndexAt(target: HTMLElement, clientX: number): number {
     const th = target.closest<HTMLElement>('th[data-col]');
@@ -485,8 +485,6 @@ export class DesignerCanvas {
       const idx = Number(th.dataset.col);
       if (Number.isFinite(idx)) return idx;
     }
-    // 兜底：表体没渲染数据行时，元素框里表头以下是空白，target 不在 <table> 内；
-    // 此时按 x 在「本元素」的叶子表头里找，避免右键空白表体完全定位不到列。
     const scope = target.closest<HTMLElement>('[data-key]');
     const table = target.closest('table') ?? scope?.querySelector('table');
     if (!table) return -1;
@@ -532,23 +530,6 @@ export class DesignerCanvas {
     const t = this.tableGridOf(key);
     if (!t || !Number.isFinite(slot)) return null;
     const info = t.grid.slots[t.rows.length - 1]?.[slot];
-    return info ? { row: info.row, col: info.col } : null;
-  }
-
-  /**
-   * 表体右键定位列：`data-col`（叶子行的数据下标）→ 表头单元格。
-   * 该槽位被上方 rowspan 单元格占着时，叶子行没有 origin，按可见单元格顺序折回槽位再回找。
-   */
-  private leafCellOf(key: string, dataCol: number): TableHeaderCell | null {
-    if (!Number.isFinite(dataCol) || dataCol < 0) return null;
-    const t = this.tableGridOf(key);
-    if (!t) return null;
-    const leafRow = t.rows.length - 1;
-    if (cellAt(t.grid, leafRow, dataCol)) return { row: leafRow, col: dataCol };
-    const slot = (t.grid.origins[leafRow] ?? [])
-      .slice(0, dataCol)
-      .reduce((sum, o) => sum + o.colspan, 0);
-    const info = t.grid.slots[leafRow]?.[slot];
     return info ? { row: info.row, col: info.col } : null;
   }
 
@@ -1652,17 +1633,25 @@ export class DesignerCanvas {
 
     // 表格右键 → 表格菜单（插入/删除行、列、对齐、合并、解开）。
     //
-    // 菜单内容只看「当前表头选择集」，与右键落点无关（参照把菜单挂在拖动区上，也是这个语义）。
-    // 落点只决定要不要改选择集：
-    //   - 表头单元格：不在已选矩形内就改选它（在矩形内保留多选，否则「合并」永远点不到）；
-    //   - 表体单元格：改选该列的表头单元格，于是「删除列」在表体上右键也讲得通；
-    //   - 拖动区/列宽手柄：完全不动选择集。
+    // **只在表头区域响应**。菜单改的全是表头的东西（插入/删除表头行列、表头对齐、合并表头单元格），
+    // 参照也是把菜单绑在 `thead` 上（HiTale 的 handle = `...tableTarget:eq(0) thead`），
+    // 表体右键本来就不弹菜单。旧实现整张表都弹，还会把选择集改成表体那一列，属于越权。
+    // 判定按**几何**（指针落在 thead 矩形内）而不是看 target 归属：
+    //   - 列宽手柄压在同一条列边界上，垂直范围正是 thead，必须算表头；
+    //   - 左上角 21pt 拖动区盖住表头第一格的一角，用户看到的仍是表头。
+    // 表体、表格边框、页面空白一律 return，交回浏览器原生菜单。
     this.layerEl.addEventListener('contextmenu', (e) => {
       const target = e.target as HTMLElement;
       const keyEl = target.closest<HTMLElement>('[data-key]');
       if (!keyEl) return; // 空白处让浏览器原生菜单
       const handle = this.doc.findByKey(keyEl.dataset.key!);
       if (!handle || handle.element.printElementType?.type !== 'table') return;
+      const headRect = keyEl.querySelector('thead')?.getBoundingClientRect();
+      if (!headRect) return;
+      const inHead = e.clientX >= headRect.left && e.clientX <= headRect.right
+        && e.clientY >= headRect.top && e.clientY <= headRect.bottom;
+      if (!inHead) return; // 表体右键：不弹表格菜单
+
       const key = this.doc.keyOf(handle.element);
       this.finishHeaderEdit();
       this.select(handle);
@@ -1675,10 +1664,11 @@ export class DesignerCanvas {
       if (onDecor) {
         cell = this.cellSel && this.cellSel.key === key ? { ...this.cellSel.anchor } : null;
       } else {
-        const th = target.closest<HTMLElement>('th');
+        // 落在单元格边界/表头缝里时 target 可能是 <tr>/<table>，按坐标回查是哪个 th
+        const th = target.closest<HTMLElement>('th') ?? this.thAtPoint(keyEl, e.clientX, e.clientY);
         const hit = gripEl
           ? this.cellAtSlot(key, Number(gripEl.dataset.colGrip))
-          : th && th.closest('thead') ? this.headerCellOf(th) : this.leafCellOf(key, colIndex);
+          : th ? this.headerCellOf(th) : null;
         const t = this.tableGridOf(key);
         const info = t && hit ? cellAt(t.grid, hit.row, hit.col) : null;
         if (t && hit && info) {

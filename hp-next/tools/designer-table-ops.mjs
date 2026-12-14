@@ -341,28 +341,52 @@ await load(FLAT);
   report('合并/解开可连续撤销回原状', JSON.stringify(nums(rows[0])) === JSON.stringify(['姓名', '电话', '备注']), JSON.stringify(nums(rows[0])));
 }
 
-// ───────────────────────── 4b. 表体/拖动区右键 ─────────────────────────
+// ───────────────────────── 4b. 右键只在表头区域 ─────────────────────────
+// 参照把菜单绑在 `thead` 上（HiTale 的 handle = tableTarget thead），表体右键没有菜单。
 await load(FLAT);
 {
   await closeMenu();
+  const pts = await thPts();
+  await page.mouse.click(pts[1].x, pts[1].y);
+  await sleep(200);
+  const before = await activeCells();
+
   const td = await bodyPt();
   await openMenu(td);
   const onBody = await menuItems();
-  report('表体右键：定位到该列表头单元格', (await activeCells()).length === 1, JSON.stringify(await activeCells()));
-  report('表体右键：删除列可用', onBody.includes('删除列'), onBody.join(' | '));
-  await clickMenu('删除列');
-  const afterBody = await rowsOf();
-  report('表体右键删除列生效', afterBody[0].length === 2, JSON.stringify(nums(afterBody[0])));
-  await undo();
+  report('表体右键：不弹表格菜单', onBody.length === 0, onBody.join(' | ') || '(无菜单)');
+  report('表体右键：不动已选表头单元格', JSON.stringify(await activeCells()) === JSON.stringify(before), `${JSON.stringify(before)} → ${JSON.stringify(await activeCells())}`);
+  const rowsAfterBody = await rowsOf();
+  report('表体右键：列结构没被改', rowsAfterBody[0].length === 3, JSON.stringify(nums(rowsAfterBody[0])));
+  await closeMenu();
+
+  // 元素框内、表头下方的空白（设计态表体不渲染数据行，表格只有 25px 高的表头，
+  // 元素框 80pt 有一大截空着）。这里 target 就是这个表格元素自己，不是 th——
+  // 旧实现照样会弹菜单，新实现按几何判定必须不弹。
+  const outside = await page.evaluate(() => {
+    const host = document.querySelector('.hp-designer-layer .hp-el[data-key]');
+    const thead = host?.querySelector('thead');
+    if (!host || !thead) return null;
+    const hb = host.getBoundingClientRect();
+    const tb = thead.getBoundingClientRect();
+    const y = Math.round(tb.bottom + Math.max(6, (hb.bottom - tb.bottom) / 2));
+    const el = document.elementFromPoint(Math.round(tb.left + tb.width / 2), y);
+    return {
+      x: Math.round(tb.left + tb.width / 2),
+      y,
+      tag: el?.tagName ?? '',
+      onHostOnly: !!el?.closest('[data-key]') && !el.closest('table'),
+    };
+  });
+  await openMenu(outside);
+  const onOutside = await menuItems();
+  report('表头下方空白右键：不弹表格菜单', onOutside.length === 0 && !!outside?.onHostOnly, `${outside?.tag} inTable=false ${onOutside.join(' | ') || '(无菜单)'}`);
   await closeMenu();
 
   const h = await handlePt();
-  const pts = await thPts();
-  await page.mouse.click(pts[2].x, pts[2].y);
-  await sleep(200);
   await openMenu(h);
   const onHandle = await menuItems();
-  report('拖动区右键：保留已选表头单元格', (await activeCells()).length === 1 && onHandle.includes('删除列'), `${JSON.stringify(await activeCells())} ${onHandle.join(' | ')}`);
+  report('拖动区右键（盖在表头上）：仍出菜单且保留已选表头', onHandle.length > 0 && JSON.stringify(await activeCells()) === JSON.stringify(before), `${JSON.stringify(await activeCells())} ${onHandle.join(' | ')}`);
   await closeMenu();
 }
 
