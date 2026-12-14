@@ -361,7 +361,16 @@ defineElement({
         <li>聚合：<code>tableSummary</code>（<code>count/sum/avg/min/max/text</code>）、<code>tableSummaryTitle</code> / <code>tableSummaryText</code> / <code>tableSummaryColspan</code> / <code>tableSummaryAlign</code> / <code>tableSummaryNumFormat</code> / <code>tableSummaryFormatter</code>。</li>
         <li>代码：<code>renderFormatter</code>（单元格 HTML）、<code>formatter2</code>（格式化值）、<code>styler2</code>（单元格样式）、<code>stylerHeader</code>（表头样式），签名都带 <code>(value, row, index, options)</code>。</li>
       </ul>
-      <p>设计器中，在单元格上右击可向左或向右插入列、删除列；单击表头会选中该表头单元格并高亮，切到「列」Tab 即可编辑它的列属性（点列不会自动切 Tab）。合并表头（colspan/rowspan）也是一个个独立单元格，点哪一格就选中哪一格，属性面板里改的就是那一格的标题/对齐等属性；合并列若没写列宽，会按均分兜底，不会出现点不中的零宽表头。双击表头可原地改列标题：未配字段字典时为文本框（默认只改标题，写「列名#字段」可同时改绑定字段；回车或点别处提交、Esc 取消），配了字段字典时为下拉（选字段同时改标题与字段名，没选就点别处则还原），均可撤销。</p>
+      <p><strong>画布上的表格交互</strong>（对齐参照 hitable）：</p>
+      <ul>
+        <li><strong>移动</strong>：表格左上角有 21pt 的红色拖动区，<em>只有</em>拖它才会移动表格；拖表头只会选单元格，拖表体只会选中元素。</li>
+        <li><strong>选表头单元格</strong>：单击选中一格并高亮；按住左键拖动可矩形多选（合并表头也能框到）。点表体空白处清空选择。</li>
+        <li><strong>列宽</strong>：相邻两列边界处有 10px 手柄，拖动时左列加、右列减，总宽不变、单列最小 10pt；鼠标抬起才写入一条命令，可一次撤销。</li>
+        <li><strong>右键菜单</strong>：在上方/下方插入行、向左/向右插入列、删除行、删除列、对齐（水平左/左右居中/右/默认，垂直上/垂直居中/下/默认）、合并单元格、解开单元格。禁用条件与参照一致：插入/删除/解开只认<em>单格</em>选中，合并只认<em>多格</em>选中（单格灰掉），删除行在只剩一行时灰掉、删除列在只剩一列时灰掉。在表体上右键会先定位到该列的表头单元格，在左上角拖动区右键则保留当前选择。</li>
+        <li><strong>属性面板</strong>：选中表头单元格后属性面板才出现「列」Tab（取消选择后该 Tab 消失），标题形如「姓名 - 列属性」，合并表头标注「（合并表头）」。点列不会自动切 Tab——与参照一样按上次停留的页签记忆。</li>
+        <li><strong>合并表头</strong>（colspan/rowspan）也是一个个独立单元格，点哪一格就选中哪一格，属性面板里改的就是那一格的标题/对齐等属性；合并列若没写列宽，会按均分兜底，不会出现点不中的零宽表头。</li>
+        <li><strong>双击表头</strong>可原地改列标题：未配字段字典时为文本框（默认只改标题，写「列名#字段」可同时改绑定字段；回车或点别处提交、Esc 取消），配了字段字典时为下拉（选字段同时改标题与字段名，没选就点别处则还原），均可撤销。</li>
+      </ul>
 
       <h3 id="el-code">6.4 barcode / qrcode</h3>
       <table>

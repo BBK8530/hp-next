@@ -260,8 +260,10 @@ export class PropertyPanel {
    * 不切换 Tab（列属性 Tab 由用户自己点）。坐标是 `columns[row][col]`，
    * 合并表头（colspan/rowspan）也能作为独立单元格被选中和编辑。
    */
-  selectColumnCell(cell: TableHeaderCell): void {
+  selectColumnCell(cell: TableHeaderCell | null): void {
     this.selectedCell = cell;
+    // 取消单元格选择后「列」Tab 会消失；当时正停在列 Tab 上就回落到基础 Tab
+    if (!cell && this.activeTab > 0) this.activeTab = 0;
     this.notifyColumnFocus();
     this.render();
   }
@@ -357,33 +359,41 @@ export class PropertyPanel {
       | undefined;
 
     if (tabsNode) {
-      // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab
-      const active = Math.min(Math.max(this.activeTab, 0), tabsNode.children.length - 1);
+      // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab。
+      // 「列」Tab 与参照一致：只有选中了表头单元格才出现
+      // （hiprint option panel: tabs.filter(item => item.list.length || idx == 2 && customOptionsInput)），
+      // 没选列时整块列属性都不该占位。
+      const allTabs = tabsNode.children;
+      const visible = allTabs
+        .map((tab, i) => ({ tab, i }))
+        .filter(({ tab }) => !(tab.title === '列' && !this.selectedCell));
+      const active = visible.some((v) => v.i === this.activeTab) ? this.activeTab : (visible[0]?.i ?? 0);
       this.activeTab = active;
+      const activePos = visible.findIndex((v) => v.i === active);
 
       const bar = document.createElement('div');
       bar.className = 'hp-designer-tabs';
-      tabsNode.children.forEach((tab, i) => {
+      for (const item of visible) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'hp-designer-tab' + (i === active ? ' is-active' : '');
-        b.textContent = tab.title;
+        b.className = 'hp-designer-tab' + (item.i === active ? ' is-active' : '');
+        b.textContent = item.tab.title;
         b.addEventListener('click', () => {
-          this.activeTab = i;
+          this.activeTab = item.i;
           this.render();
         });
         bar.appendChild(b);
-      });
+      }
       this.el.appendChild(bar);
 
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body hp-designer-grid';
       // 位置坐标/宽高大小由元素 schema 声明（参照把它们放在「基础」Tab 首屏），
       // 元素自己没声明时才兜底补上；旋转角度在「样式」Tab，不再是「高级」里的独立项。
-      const tab = tabsNode.children[active]!;
-      const declared = declaredKeys(tabsNode.children.flatMap((t) => t.children));
+      const tab = allTabs[active]!;
+      const declared = declaredKeys(allTabs.flatMap((t) => t.children));
       const leading: SchemaNode[] = [];
-      if (active === 0 && !declared.has('coordinate')) leading.push(...GEOMETRY_NODES);
+      if (activePos === 0 && !declared.has('coordinate')) leading.push(...GEOMETRY_NODES);
       const children = [...leading, ...tab.children];
       for (const node of children) body.appendChild(this.groupNode(node, handle));
       this.el.appendChild(body);

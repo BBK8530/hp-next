@@ -35,9 +35,60 @@ import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
 import { clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
+import {
+  adjacentCells,
+  buildHeaderGrid,
+  deleteColumn,
+  deleteRow,
+  expandRect,
+  fromColumnRows,
+  insertColumn,
+  insertRow,
+  mergeCells,
+  rectBetween as cellRectBetween,
+  rectOf as cellRectOf,
+  splitCell,
+  applyAlign,
+  cellAt,
+  cellsInRect,
+  toColumnRows,
+  type CellRect,
+  type ColumnRows,
+  type SlotInfo,
+} from './table-grid.js';
 
 export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
+
+/**
+ * 表头右键菜单的能力查询结果：由画布按当前选中单元格实时计算。
+ * 对齐参照 hitable：插入/删除/对齐要求「有单个选中单元格」，
+ * 合并要求「多选」，解开要求「单格且确有跨度」。
+ */
+export interface TableContextInfo {
+  handle: ElementHandle;
+  /** 命中的叶子列（表体右键用；表头右键为 -1） */
+  colIndex: number;
+  clientX: number;
+  clientY: number;
+  /** 表头单元格坐标；表体/非表头为 null（此时只有列操作可用） */
+  cell: TableHeaderCell | null;
+  single: boolean;
+  multi: boolean;
+  canDeleteRow: boolean;
+  canDeleteColumn: boolean;
+  canMerge: boolean;
+  canSplit: boolean;
+}
+
+export type TableOp =
+  | { type: 'insertRow'; side: 'above' | 'below' }
+  | { type: 'insertColumn'; side: 'left' | 'right' }
+  | { type: 'deleteRow' }
+  | { type: 'deleteColumn' }
+  | { type: 'align'; key: 'align' | 'halign' | 'vAlign'; value: string }
+  | { type: 'merge' }
+  | { type: 'split' };
 
 /**
  * 拖动阈值（屏幕像素）：按下后位移小于它一律按点击处理。
@@ -182,9 +233,28 @@ export class DesignerCanvas {
   /** 标尺 + 页面的 grid 容器：标尺在页面外（上方/左侧），不遮挡画布内容 */
   private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
-  /** 当前正在编辑列属性的表格元素 key + 表头单元格坐标；用于表头高亮，与属性面板 selectedCell 同源 */
-  private selectedColumnKey: string | null = null;
-  private selectedColumnCell: TableHeaderCell | null = null;
+  /**
+   * 当前选中的表头单元格（与属性面板 selectedCell 同源）。
+   * anchor 是起始单元格（属性面板编辑它），rect 是拖拽出来的矩形多选范围。
+   */
+  private cellSel: { key: string; anchor: TableHeaderCell; rect: CellRect } | null = null;
+  /** 表头单元格框选中：记录起点矩形，mousemove 时按矩形扩展 */
+  private cellDrag: { key: string; anchorRect: CellRect; rect: CellRect } | null = null;
+  /** 列宽拖拽：正在拖的分隔线（左右两列 + 起始宽度 + 起点屏幕坐标 + 比例） */
+  private colGrip: {
+    key: string;
+    slot: number;
+    left: TableHeaderCell;
+    right: TableHeaderCell;
+    fromLeft: number;
+    fromRight: number;
+    fromDataLeft: number;
+    fromDataRight: number;
+    startX: number;
+    ptPerPx: number;
+    scale: number;
+    delta: number;
+  } | null = null;
   /** 表头原地编辑中：阻止重复进入编辑；render 重建 DOM 时复位 */
   private headerEditing = false;
   /** 当前表头编辑的结束回调：点别的列/画布时主动收尾（mousedown 的 preventDefault 会吞掉 blur） */
@@ -410,7 +480,10 @@ export class DesignerCanvas {
       const idx = Number(th.dataset.col);
       if (Number.isFinite(idx)) return idx;
     }
-    const table = target.closest('table');
+    // 兜底：表体没渲染数据行时，元素框里表头以下是空白，target 不在 <table> 内；
+    // 此时按 x 在「本元素」的叶子表头里找，避免右键空白表体完全定位不到列。
+    const scope = target.closest<HTMLElement>('[data-key]');
+    const table = target.closest('table') ?? scope?.querySelector('table');
     if (!table) return -1;
     const leafThs = Array.from(table.querySelectorAll<HTMLElement>('thead tr:last-child th[data-col]'));
     for (const leafTh of leafThs) {
@@ -446,6 +519,23 @@ export class DesignerCanvas {
     return { row, col: col ?? visIdx };
   }
 
+  /**
+   * 表体右键定位列：`data-col`（叶子行的数据下标）→ 表头单元格。
+   * 该槽位被上方 rowspan 单元格占着时，叶子行没有 origin，按可见单元格顺序折回槽位再回找。
+   */
+  private leafCellOf(key: string, dataCol: number): TableHeaderCell | null {
+    if (!Number.isFinite(dataCol) || dataCol < 0) return null;
+    const t = this.tableGridOf(key);
+    if (!t) return null;
+    const leafRow = t.rows.length - 1;
+    if (cellAt(t.grid, leafRow, dataCol)) return { row: leafRow, col: dataCol };
+    const slot = (t.grid.origins[leafRow] ?? [])
+      .slice(0, dataCol)
+      .reduce((sum, o) => sum + o.colspan, 0);
+    const info = t.grid.slots[leafRow]?.[slot];
+    return info ? { row: info.row, col: info.col } : null;
+  }
+
   /** 取 columns 第 row 行的可见单元格及原始下标（单层 columns 只有第 0 行） */
   private visibleHeaderCells(columns: unknown, row: number): Array<{ cell: Record<string, unknown>; idx: number }> {
     if (!Array.isArray(columns) || !columns.length) return [];
@@ -457,33 +547,34 @@ export class DesignerCanvas {
       .filter(({ cell }) => !!cell && cell.checked !== false);
   }
 
-  /** 由表格元素 key + 单元格坐标反查画布里的 th（DOM 会重建，不能缓存引用） */
-  private headerThOf(key: string, cell: TableHeaderCell): HTMLElement | null {
-    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${key}"]`);
-    if (!host) return null;
-    const tr = host.querySelectorAll<HTMLTableRowElement>('thead tr')[cell.row];
-    if (!tr) return null;
+  /** 取某个表格元素的表头网格（数据坐标 ↔ 渲染槽位） */
+  private tableGridOf(key: string): { grid: ReturnType<typeof buildHeaderGrid>; rows: ColumnRows; nested: boolean } | null {
     const cols = (this.doc.findByKey(key)?.element.options as Record<string, unknown> | undefined)?.columns;
-    const visIdx = this.visibleHeaderCells(cols, cell.row).findIndex((c) => c.idx === cell.col);
-    if (visIdx < 0) return null;
-    const ths = Array.from(tr.children).filter((c) => c.tagName === 'TH');
-    return (ths[visIdx] as HTMLElement | undefined) ?? null;
+    if (!Array.isArray(cols) || !cols.length) return null;
+    const rows = toColumnRows(cols);
+    if (!rows.length) return null;
+    return { grid: buildHeaderGrid(rows), rows, nested: Array.isArray((cols as unknown[])[0]) };
   }
 
-  /** 点表格表头选中某一列：坐标指向该表头单元格自己（合并表头也是独立单元格） */
-  onColumnSelect?: (cell: TableHeaderCell) => void;
+  /** 由网格单元格反查画布里的 th（DOM 会重建，不能缓存引用） */
+  private thOfCell(host: HTMLElement, grid: ReturnType<typeof buildHeaderGrid>, info: SlotInfo): HTMLElement | null {
+    const tr = host.querySelectorAll<HTMLTableRowElement>('thead tr')[info.row];
+    if (!tr) return null;
+    const idx = (grid.origins[info.row] ?? []).indexOf(info);
+    if (idx < 0) return null;
+    const ths = Array.from(tr.children).filter((c) => c.tagName === 'TH');
+    return (ths[idx] as HTMLElement | undefined) ?? null;
+  }
+
+  /** 点表格表头选中某一列：坐标指向该表头单元格自己（合并表头也是独立单元格）；null = 取消 */
+  onColumnSelect?: (cell: TableHeaderCell | null) => void;
 
   /**
    * 在表格单元格上右键，弹出列操作菜单。
    * colIndex 已定位到叶子列；无命中列（如右键落在合并表头上）时为 -1。
    * 菜单 UI 由外层创建，这里只负责命中与定位。
    */
-  onColumnContextMenu?: (info: {
-    handle: ElementHandle;
-    colIndex: number;
-    clientX: number;
-    clientY: number;
-  }) => void;
+  onColumnContextMenu?: (info: TableContextInfo) => void;
 
   /** 单击自动页码：打开面板级设置 */
   onPageNumberClick?: () => void;
@@ -642,6 +733,7 @@ export class DesignerCanvas {
     this.layerEl.innerHTML = (panel.printElements ?? [])
       .map((el) => this.elementHtml(el, w, h))
       .join('');
+    this.syncTableDecor();
     this.drawOverlay();
   }
 
@@ -671,11 +763,56 @@ export class DesignerCanvas {
       wrap: r.wrap,
       rotate: rot,
     };
+    // 表格与其它元素交互不同：只有左上角的小拖动区能移动它，
+    // 表头用来选单元格 / 拖列宽，表体只负责选中元素（对齐参照实现）。
+    const isTable = el.printElementType?.type === 'table';
+    const decor = isTable
+      ? '<div class="hp-designer-table-handle" data-table-handle title="拖动表格"></div>'
+        + '<div class="hp-designer-table-grips" data-table-grips></div>'
+      : '';
     return `${elementBoxTag(box, {
       cls: 'hp-designer-el',
       attrs: ` data-key="${key}"`,
-      style: 'cursor:move',
-    })}${r.html}</div>`;
+      style: isTable ? 'cursor:default' : 'cursor:move',
+    })}${r.html}${decor}</div>`;
+  }
+
+  /** 表格设计态装饰：按表头实际布局摆列宽手柄（每次 render 后重算，缩放/改列都会跟随） */
+  private syncTableDecor(): void {
+    for (const host of this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el[data-key]')) {
+      const handle = this.doc.findByKey(host.dataset.key!);
+      const el = handle?.element;
+      if (!el || el.printElementType?.type !== 'table') continue;
+      const grips = host.querySelector<HTMLElement>('[data-table-grips]');
+      if (!grips) continue;
+      grips.innerHTML = '';
+      const rows = toColumnRows((el.options as Record<string, unknown>).columns);
+      const grid = buildHeaderGrid(rows);
+      if (!grid.width) continue;
+      const table = host.querySelector('table');
+      const trs = table?.querySelectorAll('thead tr');
+      const leafTr = trs?.[trs.length - 1];
+      if (!table || !leafTr) continue;
+      const hostRect = host.getBoundingClientRect();
+      const leafRect = leafTr.getBoundingClientRect();
+      let slot = 0;
+      for (const th of Array.from(leafTr.children)) {
+        if (th.tagName !== 'TH') continue;
+        const span = Math.max(1, Number((th as HTMLTableCellElement).colSpan) || 1);
+        if (span === 1 && adjacentCells(rows, slot)) {
+          const r = th.getBoundingClientRect();
+          const grip = document.createElement('div');
+          grip.className = 'hp-designer-col-grip';
+          grip.dataset.colGrip = String(slot);
+          grip.title = '拖动调整列宽';
+          grip.style.left = `${r.right - hostRect.left - 5}px`;
+          grip.style.top = `${leafRect.top - hostRect.top}px`;
+          grip.style.height = `${leafRect.height}px`;
+          grips.appendChild(grip);
+        }
+        slot += span;
+      }
+    }
   }
 
   /**
@@ -699,8 +836,262 @@ export class DesignerCanvas {
    * 只记状态 + 刷新 class，不重绘元素 DOM（列属性改动才由 doc.onChange 走完整 render）。
    */
   setSelectedColumn(key: string | null, cell: TableHeaderCell | null): void {
-    this.selectedColumnKey = key && cell ? key : null;
-    this.selectedColumnCell = key && cell ? cell : null;
+    if (!key || !cell) {
+      this.cellSel = null;
+      this.cellDrag = null;
+      this.paintColumnSelection();
+      return;
+    }
+    // 面板回传的单个单元格：与当前锚点一致时保留已有的矩形多选，避免把拖选范围打回单格
+    const same = this.cellSel?.key === key
+      && this.cellSel.anchor.row === cell.row
+      && this.cellSel.anchor.col === cell.col;
+    if (!same) {
+      const t = this.tableGridOf(key);
+      const info = t ? cellAt(t.grid, cell.row, cell.col) : null;
+      this.cellSel = {
+        key,
+        anchor: cell,
+        rect: info
+          ? cellRectOf(t!.grid, info)
+          : { row0: cell.row, row1: cell.row, slot0: 0, slot1: 0 },
+      };
+    }
+    this.paintColumnSelection();
+  }
+
+  /** 当前表头选中能做什么（右键菜单按此禁用无关项） */
+  private tableContextOf(handle: ElementHandle, clientX: number, clientY: number, colIndex: number, cell: TableHeaderCell | null): TableContextInfo {
+    const key = this.doc.keyOf(handle.element);
+    const t = this.tableGridOf(key);
+    const info = t && cell ? cellAt(t.grid, cell.row, cell.col) : null;
+    const sel = this.cellSel && this.cellSel.key === key ? this.cellSel : null;
+    // 「多选」按**单元格个数**算，不能按矩形槽位数算：
+    // 一个 colspan=2 的合并单元格本身就是 2 个槽位，但它仍然是一个单元格，
+    // 若按槽位判断会被当成多选，导致「解开单元格」永远灰掉、「合并单元格」反而亮着。
+    const picked = sel && t ? cellsInRect(t.grid, expandRect(t.grid, sel.rect)).length : 0;
+    const multi = picked > 1;
+    // 参照的禁用条件全部以「单格选中」为门槛：插入/删除只认单格，合并只认多格（单格禁用）。
+    const single = !!info && picked === 1;
+    return {
+      handle,
+      colIndex,
+      clientX,
+      clientY,
+      cell: info ? { row: info.row, col: info.col } : null,
+      single,
+      multi,
+      canDeleteRow: single && t!.rows.length > 1,
+      canDeleteColumn: single && t!.grid.width > 1,
+      canMerge: multi,
+      canSplit: single && (info.colspan > 1 || info.rowspan > 1),
+    };
+  }
+
+  /**
+   * 执行表头菜单操作。全部落到一份新的 columns 上，一条 SetColumnsCommand 进撤销栈。
+   * 返回 false 表示当前选择不支持该操作（不写任何东西）。
+   */
+  runTableOp(op: TableOp): boolean {
+    const sel = this.cellSel;
+    if (!sel) return false;
+    const handle = this.doc.findByKey(sel.key);
+    const t = this.tableGridOf(sel.key);
+    if (!handle || !t) return false;
+    const anchor = cellAt(t.grid, sel.anchor.row, sel.anchor.col);
+    if (!anchor) return false;
+
+    let rows = t.rows;
+    let select: TableHeaderCell | null = null;
+    switch (op.type) {
+      case 'insertRow': {
+        rows = insertRow(rows, anchor.row, op.side, {}, anchor.rowspan);
+        const at = op.side === 'above' ? anchor.row : anchor.row + anchor.rowspan;
+        select = { row: Math.min(at, rows.length - 1), col: 0 };
+        break;
+      }
+      case 'insertColumn': {
+        const before = op.side === 'left' ? anchor.slot : anchor.slot + anchor.colspan;
+        rows = insertColumn(rows, before);
+        select = { row: anchor.row, col: anchor.col };
+        break;
+      }
+      case 'deleteRow': {
+        const next = deleteRow(rows, anchor.row);
+        if (!next) return false;
+        rows = next;
+        break;
+      }
+      case 'deleteColumn': {
+        const next = deleteColumn(rows, anchor.slot);
+        if (!next) return false;
+        rows = next;
+        break;
+      }
+      case 'align': {
+        rows = applyAlign(rows, sel.rect, op.key, op.value);
+        break;
+      }
+      case 'merge': {
+        const merged = mergeCells(rows, sel.rect);
+        if (!merged) return false;
+        rows = merged.rows;
+        select = merged.cell;
+        break;
+      }
+      case 'split': {
+        const next = splitCell(rows, anchor.row, anchor.col);
+        if (!next) return false;
+        rows = next;
+        break;
+      }
+    }
+
+    this.opts.stack.execute(new SetColumnsCommand(
+      this.doc,
+      handle.element,
+      handle.element.options.columns,
+      fromColumnRows(rows, t.nested),
+    ));
+    if (select) {
+      this.setSelectedColumn(sel.key, select);
+      this.onColumnSelect?.(select);
+    } else {
+      this.cellSel = null;
+      this.cellDrag = null;
+      this.onColumnSelect?.(null);
+    }
+    queueMicrotask(() => this.paintColumnSelection());
+    return true;
+  }
+
+  /** 按下表头单元格：选中它并进入框选（按住拖动可矩形多选，参照 hitable 行为） */
+  private beginCellSelect(handle: ElementHandle, th: HTMLElement): void {
+    const key = this.doc.keyOf(handle.element);
+    const t = this.tableGridOf(key);
+    const cell = this.headerCellOf(th);
+    if (!t || !cell) return;
+    const info = cellAt(t.grid, cell.row, cell.col);
+    if (!info) return;
+    const anchorRect = cellRectOf(t.grid, info);
+    this.cellSel = { key, anchor: { row: info.row, col: info.col }, rect: anchorRect };
+    this.cellDrag = { key, anchorRect, rect: anchorRect };
+    this.paintColumnSelection();
+    this.onColumnSelect?.({ row: info.row, col: info.col });
+  }
+
+  /**
+   * 列宽拖拽起点：记下左右两列的宽度与屏幕比例。
+   * 预览直接改 colgroup 的 col 宽度（表格 table-layout:fixed，改 col 即改列宽），
+   * 鼠标抬起才写一条 SetColumnsCommand —— 拖动过程不进撤销栈。
+   */
+  private beginColumnGrip(handle: ElementHandle, slot: number, e: MouseEvent): void {
+    if (!Number.isFinite(slot)) return;
+    const key = this.doc.keyOf(handle.element);
+    const t = this.tableGridOf(key);
+    if (!t) return;
+    const adj = adjacentCells(t.rows, slot);
+    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${key}"]`);
+    const table = host?.querySelector('table');
+    if (!adj || !host || !table) return;
+    const cols = table.querySelectorAll<HTMLElement>('colgroup col');
+    const leftCol = cols[slot];
+    const rightCol = cols[slot + 1];
+    if (!leftCol || !rightCol) return;
+    const optW = num(handle.element.options.width, 100);
+    const tableRect = table.getBoundingClientRect();
+    const ptPerPx = tableRect.width ? optW / tableRect.width : 1;
+    const fromLeft = parseFloat(leftCol.style.width) || tableRect.width / Math.max(1, cols.length) * ptPerPx;
+    const fromRight = parseFloat(rightCol.style.width) || tableRect.width / Math.max(1, cols.length) * ptPerPx;
+    const leaf = t.rows[t.rows.length - 1] ?? [];
+    const sumData = leaf.reduce((sum, c) => sum + num(c.width, 0), 0) || optW;
+    this.colGrip = {
+      key,
+      slot,
+      left: adj.left,
+      right: adj.right,
+      fromLeft,
+      fromRight,
+      fromDataLeft: num(t.rows[adj.left.row]![adj.left.col]!.width, 0),
+      fromDataRight: num(t.rows[adj.right.row]![adj.right.col]!.width, 0),
+      startX: e.clientX,
+      ptPerPx,
+      scale: sumData / optW,
+      delta: 0,
+    };
+    this.statusHint = '拖动调整列宽';
+    this.cellSel = null;
+    this.paintColumnSelection();
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** 列宽预览：把指针位移折算成 col 宽度（不写文档） */
+  private previewColumnGrip(clientX: number): void {
+    const g = this.colGrip;
+    if (!g) return;
+    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${g.key}"]`);
+    const table = host?.querySelector('table');
+    const cols = table?.querySelectorAll<HTMLElement>('colgroup col');
+    if (!cols) return;
+    const raw = (clientX - g.startX) * g.ptPerPx * g.scale;
+    // 数据宽度最小 10pt（与参照的列宽下限一致）
+    const delta = Math.max(10 - g.fromDataLeft, Math.min(g.fromDataRight - 10, raw));
+    g.delta = delta;
+    const shownLeft = g.fromLeft + delta / (g.scale || 1);
+    const shownRight = g.fromRight - delta / (g.scale || 1);
+    if (cols[g.slot]) cols[g.slot]!.style.width = `${shownLeft}pt`;
+    if (cols[g.slot + 1]) cols[g.slot + 1]!.style.width = `${shownRight}pt`;
+    this.statusHint = `列宽 ${Math.round(shownLeft)}pt / ${Math.round(shownRight)}pt`;
+  }
+
+  /** 列宽落定：一条 SetColumnsCommand（相邻两列一加一减，总宽不变），可撤销 */
+  private finishColumnGrip(): void {
+    const g = this.colGrip;
+    this.colGrip = null;
+    if (!g) return;
+    const handle = this.doc.findByKey(g.key);
+    const t = this.tableGridOf(g.key);
+    if (!handle || !t) { this.render(); return; }
+    const delta = Math.round(g.delta * 2) / 2;
+    if (!delta) {
+      // 没动：把预览宽度还原
+      this.render();
+      return;
+    }
+    const rows = t.rows.map((row) => row.slice());
+    rows[g.left.row]![g.left.col] = {
+      ...rows[g.left.row]![g.left.col]!,
+      width: Math.round((g.fromDataLeft + delta) * 2) / 2,
+    };
+    rows[g.right.row]![g.right.col] = {
+      ...rows[g.right.row]![g.right.col]!,
+      width: Math.round((g.fromDataRight - delta) * 2) / 2,
+    };
+    this.opts.stack.execute(new SetColumnsCommand(
+      this.doc,
+      handle.element,
+      handle.element.options.columns,
+      fromColumnRows(rows, t.nested),
+    ));
+  }
+
+  /** 表头框选：指针落在哪个单元格，就把选择矩形扩到那里 */
+  private updateCellDrag(clientX: number, clientY: number): void {
+    const drag = this.cellDrag;
+    if (!drag) return;
+    const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const th = el?.closest<HTMLElement>('th');
+    const host = th?.closest<HTMLElement>('[data-key]');
+    if (!th || !host || host.dataset.key !== drag.key || !th.closest('thead')) return;
+    const t = this.tableGridOf(drag.key);
+    const cell = this.headerCellOf(th);
+    if (!t || !cell) return;
+    const info = cellAt(t.grid, cell.row, cell.col);
+    if (!info) return;
+    const rect = cellRectBetween(drag.anchorRect, cellRectOf(t.grid, info));
+    drag.rect = rect;
+    if (this.cellSel) this.cellSel.rect = rect;
     this.paintColumnSelection();
   }
 
@@ -876,16 +1267,25 @@ export class DesignerCanvas {
   private paintColumnSelection(): void {
     this.layerEl.querySelectorAll<HTMLElement>('th.is-column-active')
       .forEach((th) => th.classList.remove('is-column-active'));
-    // 列高亮的表格必须仍是当前选中元素；换选/取消选中/切页后自动失效。
+    // 高亮的表格必须仍是当前选中元素；换选/取消选中/切页后自动失效。
     // 放在这里（drawOverlay 每次选中变化都会走）比在各 select 分支清理更可靠，
     // 同时 render 重建 DOM 后仍按现有状态重画，不误清有效高亮。
-    if (this.selectedColumnKey
-      && !this.selection.some((h) => this.doc.keyOf(h.element) === this.selectedColumnKey)) {
-      this.selectedColumnKey = null;
-      this.selectedColumnCell = null;
+    if (this.cellSel && !this.selection.some((h) => this.doc.keyOf(h.element) === this.cellSel!.key)) {
+      this.cellSel = null;
+      this.cellDrag = null;
     }
-    if (!this.selectedColumnKey || !this.selectedColumnCell) return;
-    this.headerThOf(this.selectedColumnKey, this.selectedColumnCell)?.classList.add('is-column-active');
+    if (!this.cellSel) return;
+    const host = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.cellSel.key}"]`);
+    const t = this.tableGridOf(this.cellSel.key);
+    if (!host || !t) return;
+    // 框选范围要先扩展成完整单元格，否则合并单元格会被“选中一半”
+    const area = expandRect(t.grid, this.cellSel.rect);
+    for (let r = area.row0; r <= area.row1; r += 1) {
+      for (const info of t.grid.origins[r] ?? []) {
+        if (info.slot < area.slot0 || info.slot > area.slot1) continue;
+        this.thOfCell(host, t.grid, info)?.classList.add('is-column-active');
+      }
+    }
   }
 
   /**
@@ -1051,6 +1451,7 @@ export class DesignerCanvas {
     // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会穿透
     // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
     this.pageEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return; // 右键留给 contextmenu
       const t = e.target as HTMLElement;
       if (t.closest('[data-key]') || t.closest('[data-h]')) return; // 元素/手柄由各自逻辑处理
       this.finishHeaderEdit();
@@ -1068,13 +1469,24 @@ export class DesignerCanvas {
     // 注意：layerEl 是 pointer-events:none，这里只会因点击 .hp-el（pointer-events:auto）
     // 而触发；空白点击/框选起点已在 pageEl 的 mousedown 里统一处理。
     this.layerEl.addEventListener('mousedown', (e) => {
+      // 只有左键参与「选中 / 拖动 / 选单元格」。右键（button 2）也会先发 mousedown，
+      // 若照常走一遍会把表头的多选矩形打回单格，右键菜单里的「合并单元格」就永远不可用了
+      // （参照的右键菜单不读按下位置，只看当前表头选择集）。
+      if (e.button !== 0) return;
       // 编辑框自身的 mousedown 已 stopPropagation，不会到这里；其余点击先收尾旧编辑
       this.finishHeaderEdit();
-      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
+      const origin = e.target as HTMLElement;
+      const target = origin.closest<HTMLElement>('[data-key]');
       const additive = e.ctrlKey || e.metaKey;
       if (!target) return;
       const handle = this.doc.findByKey(target.dataset.key!);
       if (!handle) return;
+      // 列宽手柄：只调列宽，不选中/不拖动元素
+      const grip = origin.closest<HTMLElement>('[data-col-grip]');
+      if (grip) {
+        this.beginColumnGrip(handle, Number(grip.dataset.colGrip), e);
+        return;
+      }
       // 在已多选的元素上按下：保持整组，供整组拖动；被按下的升为主选中。
       // 没拖动就松开时再落回单选（保持「纯点击=单选」的既有语义）。
       const keepMulti = !additive && this.selection.length > 1
@@ -1088,12 +1500,27 @@ export class DesignerCanvas {
       } else {
         this.select(handle);
       }
-      // 点表头单元格 → 选中该表头单元格的列属性（联动属性面板）。
-      // 合并表头（colspan/rowspan）也是 columns 里的独立单元格，同样能选中。
-      const th = (e.target as HTMLElement).closest<HTMLElement>('th');
-      if (th && th.closest('thead') && target.contains(th)) {
-        const cell = this.headerCellOf(th);
-        if (cell) this.onColumnSelect?.(cell);
+      // 表格：只有左上角拖动区能移动它（对齐参照实现），其余位置用于选单元格 / 选元素
+      const isTable = handle.element.printElementType?.type === 'table';
+      if (isTable) {
+        const onHandle = !!origin.closest<HTMLElement>('[data-table-handle]');
+        const th = origin.closest<HTMLElement>('th');
+        if (!onHandle && th && th.closest('thead') && target.contains(th)) {
+          this.beginCellSelect(handle, th);
+          e.preventDefault();
+          return;
+        }
+        if (!onHandle) {
+          // 点表体 / 表格其它位置：只选中元素，不做单元格选择
+          this.cellSel = null;
+          this.cellDrag = null;
+          this.paintColumnSelection();
+          this.onColumnSelect?.(null);
+          e.preventDefault();
+          return;
+        }
+      } else {
+        // 非表格元素：保持原有的「点哪都能拖」
       }
       const o = handle.element.options;
       // false === options.draggable 时元素禁止移动，但仍可选中/编辑属性
@@ -1145,18 +1572,48 @@ export class DesignerCanvas {
       this.beginHeaderEdit(handle, th, cell.row, cell.col);
     });
 
-    // 表格单元格右键 → 列菜单（向左/向右插入列、删除列）
+    // 表格右键 → 表格菜单（插入/删除行、列、对齐、合并、解开）。
+    //
+    // 菜单内容只看「当前表头选择集」，与右键落点无关（参照把菜单挂在拖动区上，也是这个语义）。
+    // 落点只决定要不要改选择集：
+    //   - 表头单元格：不在已选矩形内就改选它（在矩形内保留多选，否则「合并」永远点不到）；
+    //   - 表体单元格：改选该列的表头单元格，于是「删除列」在表体上右键也讲得通；
+    //   - 拖动区/列宽手柄：完全不动选择集。
     this.layerEl.addEventListener('contextmenu', (e) => {
       const target = e.target as HTMLElement;
       const keyEl = target.closest<HTMLElement>('[data-key]');
       if (!keyEl) return; // 空白处让浏览器原生菜单
       const handle = this.doc.findByKey(keyEl.dataset.key!);
       if (!handle || handle.element.printElementType?.type !== 'table') return;
-      const colIndex = this.columnIndexAt(target, e.clientX);
+      const key = this.doc.keyOf(handle.element);
+      this.finishHeaderEdit();
       this.select(handle);
+      const colIndex = this.columnIndexAt(target, e.clientX);
+      let cell: TableHeaderCell | null = null;
+      const onDecor = !!target.closest('[data-table-handle]') || !!target.closest('[data-table-grips]');
+      if (onDecor) {
+        cell = this.cellSel && this.cellSel.key === key ? { ...this.cellSel.anchor } : null;
+      } else {
+        const th = target.closest<HTMLElement>('th');
+        const hit = th && th.closest('thead') ? this.headerCellOf(th) : this.leafCellOf(key, colIndex);
+        const t = this.tableGridOf(key);
+        const info = t && hit ? cellAt(t.grid, hit.row, hit.col) : null;
+        if (t && hit && info) {
+          const inside = this.cellSel && this.cellSel.key === key
+            && info.slot >= this.cellSel.rect.slot0 && info.slot <= this.cellSel.rect.slot1
+            && info.row >= this.cellSel.rect.row0 && info.row <= this.cellSel.rect.row1;
+          if (!inside) {
+            this.cellSel = { key, anchor: { row: info.row, col: info.col }, rect: cellRectOf(t.grid, info) };
+            this.cellDrag = null;
+            this.onColumnSelect?.({ row: info.row, col: info.col });
+          }
+          this.paintColumnSelection();
+          cell = { row: info.row, col: info.col };
+        }
+      }
       e.preventDefault();
       e.stopPropagation();
-      this.onColumnContextMenu?.({ handle, colIndex, clientX: e.clientX, clientY: e.clientY });
+      this.onColumnContextMenu?.(this.tableContextOf(handle, e.clientX, e.clientY, colIndex, cell));
     });
 
     // 缩放 / 旋转手柄起点（overlay 层）
@@ -1193,6 +1650,16 @@ export class DesignerCanvas {
   }
 
   private onMouseMove = (e: MouseEvent): void => {
+    // 列宽拖拽：只改 col 宽度做预览，不写文档
+    if (this.colGrip) {
+      this.previewColumnGrip(e.clientX);
+      return;
+    }
+    // 表头单元格框选：按起止单元格扩展矩形，实时高亮
+    if (this.cellDrag && (e.buttons & 1) === 1) {
+      this.updateCellDrag(e.clientX, e.clientY);
+      return;
+    }
     // 框选预览
     if (this.marquee) {
       const cur = this.clientToPt(e.clientX, e.clientY, this.marquee.pageRect);
@@ -1347,6 +1814,17 @@ export class DesignerCanvas {
   };
 
   private onMouseUp = (e: MouseEvent): void => {
+    // 列宽拖拽落定：有位移才写命令
+    if (this.colGrip) {
+      this.finishColumnGrip();
+      return;
+    }
+    // 表头框选落定：保留选中范围，退出拖拽态
+    if (this.cellDrag) {
+      this.cellDrag = null;
+      this.paintColumnSelection();
+      return;
+    }
     // 框选落定：选中与矩形相交的元素
     if (this.marquee) {
       const cur = this.clientToPt(e.clientX, e.clientY, this.marquee.pageRect);
@@ -1728,12 +2206,22 @@ export const DESIGNER_CSS = `
 .hp-designer-layer .hp-el { pointer-events: auto; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
 /* 列属性编辑中的表头单元格：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
+/* 选中的表头单元格：与参照 .hitable .selected 一样用深蓝底反白 */
 .hp-designer-layer th.is-column-active {
-  outline: 1.5pt solid #d97706; outline-offset: -1.5pt;
-  background-image: linear-gradient(#f59e0b, #f59e0b) !important;
-  background-size: 100% 3px !important; background-position: top !important; background-repeat: no-repeat !important;
+  background: #3e66ad !important;
+  color: #fff !important;
   cursor: pointer;
 }
+/* 表格拖动区：参照在表格左上角放一个 21pt 红块，只有它能拖动整张表格 */
+.hp-designer-table-handle {
+  position: absolute; left: 0; top: 0; width: 21pt; height: 21pt;
+  background: #e11d48; z-index: 6; cursor: move; border-radius: 1px;
+}
+.hp-designer-table-handle:hover { background: #be123c; }
+/* 列宽手柄层：透明命中区压在表头分隔线上，视觉上不新增装饰 */
+.hp-designer-table-grips { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 5; }
+.hp-designer-col-grip { position: absolute; width: 10px; cursor: col-resize; pointer-events: auto; }
+.hp-designer-col-grip:hover { background: rgba(62, 102, 173, 0.2); }
 /* 双击表头原地编辑：编辑框继承单元格字体宽度，铺满单元格 */
 .hp-designer-layer th.is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
 .hp-designer-header-editor {

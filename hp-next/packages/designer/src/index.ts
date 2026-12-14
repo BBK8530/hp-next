@@ -411,55 +411,82 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸
   canvas.onPanelChange = () => syncPaperSelect();
 
-  // 表格单元格右键菜单：向左/向右插入列、删除列。
+  // 表头右键菜单：插入/删除行、列、对齐、合并、解开（对齐参照 hitable 的菜单项与禁用条件）
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
   const ctxMenu = document.createElement('div');
   ctxMenu.className = 'hp-designer-ctxmenu';
   ctxMenu.style.display = 'none';
   (document.body ?? root).appendChild(ctxMenu);
   const closeCtxMenu = (): void => { ctxMenu.style.display = 'none'; ctxMenu.innerHTML = ''; };
-  let ctxMenuCtx: Parameters<NonNullable<typeof canvas.onColumnContextMenu>>[0] | null = null;
-
-  const runColumns = (nextColumns: unknown[], selectIndex: number): void => {
-    if (!ctxMenuCtx) return;
-    const el = ctxMenuCtx.handle.element;
-    const from = el.options.columns;
-    stack.execute(new SetColumnsCommand(doc, el, from, nextColumns));
-    if (selectIndex >= 0) props.selectColumn(selectIndex);
-    closeCtxMenu();
-  };
 
   canvas.onColumnContextMenu = (info) => {
-    ctxMenuCtx = info;
     ctxMenu.innerHTML = '';
-    const value = info.handle.element.options.columns;
-    const leafCount = countLeafColumns(value);
-    const canTouch = info.colIndex >= 0 && leafCount > 0;
-    const canDelete = canTouch && leafCount > 1; // 只剩一列时禁用删除
-
-    const addItem = (label: string, enabled: boolean, act: () => void) => {
+    const addItem = (label: string, enabled: boolean, act: () => void, cls = ''): HTMLButtonElement => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = 'hp-designer-ctx-item' + (cls ? ` ${cls}` : '');
       btn.textContent = label;
       btn.disabled = !enabled;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (btn.disabled) return;
         act();
+        closeCtxMenu();
       });
       ctxMenu.appendChild(btn);
+      return btn;
     };
-    addItem('向左方插入列', canTouch, () => {
-      const r = insertTableColumn(value, info.colIndex, 'left');
-      runColumns(r.columns, r.index);
-    });
-    addItem('向右方插入列', canTouch, () => {
-      const r = insertTableColumn(value, info.colIndex, 'right');
-      runColumns(r.columns, r.index);
-    });
-    addItem('删除列', canDelete, () => {
-      const r = deleteTableColumn(value, info.colIndex);
-      if (r.ok) runColumns(r.columns, r.index);
-    });
+    const sep = (): void => {
+      const line = document.createElement('div');
+      line.className = 'hp-designer-ctx-sep';
+      ctxMenu.appendChild(line);
+    };
+    const single = !!info.cell && info.single;
+    addItem('在上方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'above' }));
+    addItem('在下方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'below' }));
+    sep();
+    addItem('向左方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'left' }));
+    addItem('向右方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'right' }));
+    sep();
+    addItem('删除行', single && info.canDeleteRow, () => canvas.runTableOp({ type: 'deleteRow' }));
+    addItem('删除列', single && info.canDeleteColumn, () => canvas.runTableOp({ type: 'deleteColumn' }));
+    sep();
+
+    // 对齐：悬停展开子菜单，水平四档 + 垂直四档（空值=默认/清除）。
+    // 用 div 承载子菜单，避免 button 里嵌 button（非法嵌套会让点击事件错乱）。
+    const alignItem = document.createElement('div');
+    alignItem.className = 'hp-designer-ctx-item has-sub' + (info.cell ? '' : ' is-disabled');
+    alignItem.textContent = '对齐';
+    const sub = document.createElement('div');
+    sub.className = 'hp-designer-ctx-sub';
+    const addAlign = (label: string, key: 'align' | 'halign' | 'vAlign', value: string): void => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hp-designer-ctx-item';
+      b.textContent = label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        canvas.runTableOp({ type: 'align', key, value });
+        closeCtxMenu();
+      });
+      sub.appendChild(b);
+    };
+    addAlign('左', 'align', 'left');
+    addAlign('左右居中', 'align', 'center');
+    addAlign('右', 'align', 'right');
+    addAlign('默认', 'align', '');
+    const subSep = document.createElement('div');
+    subSep.className = 'hp-designer-ctx-sep';
+    sub.appendChild(subSep);
+    addAlign('上', 'vAlign', 'top');
+    addAlign('垂直居中', 'vAlign', 'middle');
+    addAlign('下', 'vAlign', 'bottom');
+    addAlign('默认（垂直）', 'vAlign', '');
+    alignItem.appendChild(sub);
+    ctxMenu.appendChild(alignItem);
+    sep();
+    addItem('合并单元格', info.canMerge, () => canvas.runTableOp({ type: 'merge' }));
+    addItem('解开单元格', info.canSplit && info.single, () => canvas.runTableOp({ type: 'split' }));
 
     ctxMenu.style.display = 'block';
     // 先显示再测量，定位在鼠标处并夹在视口内
@@ -826,4 +853,18 @@ export const TOOLBAR_CSS = `
   border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
 .hp-designer-ctxmenu button:hover:not(:disabled) { background: #e8f0fe; color: #1f6feb; }
 .hp-designer-ctxmenu button:disabled { color: #b6bcc6; cursor: default; }
+/* 分隔线与二级菜单（对齐）：与参照的菜单分组感一致 */
+.hp-designer-ctxmenu .hp-designer-ctx-sep { height: 1px; margin: 4px 2px; background: #e3e6ea; }
+.hp-designer-ctxmenu .hp-designer-ctx-item { display: block; width: 100%; text-align: left; padding: 5px 10px;
+  border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
+.hp-designer-ctxmenu .hp-designer-ctx-item:hover { background: #e8f0fe; color: #1f6feb; }
+.hp-designer-ctxmenu .hp-designer-ctx-item.is-disabled { color: #b6bcc6; cursor: default; background: none; }
+.hp-designer-ctxmenu .hp-designer-ctx-item.has-sub { position: relative; padding-right: 22px; }
+.hp-designer-ctxmenu .hp-designer-ctx-item.has-sub.is-disabled:hover .hp-designer-ctx-sub { display: none; }
+.hp-designer-ctxmenu .hp-designer-ctx-item.has-sub::after { content: '▸'; position: absolute; right: 8px; opacity: .55; }
+.hp-designer-ctxmenu .hp-designer-ctx-sub { display: none; position: absolute; left: calc(100% + 2px); top: -4px;
+  min-width: 116px; padding: 4px; background: #fff; border: 1px solid #d7dce3; border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.hp-designer-ctxmenu .hp-designer-ctx-item.has-sub:hover .hp-designer-ctx-sub,
+.hp-designer-ctxmenu .hp-designer-ctx-sub:hover { display: block; }
 `;
