@@ -6,7 +6,8 @@
  *   DELETE /api/status   清空全部状态，需要口令
  *
  * 环境变量：
- *   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN  Upstash 集成自动注入
+ *   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN  或
+ *   KV_REST_API_URL / KV_REST_API_TOKEN                （Vercel Storage 的 Upstash 集成自动注入，两种命名都认）
  *   STATUS_TOKEN   写接口口令；未配置时写接口返回 503（避免裸奔）
  *   STATUS_HASH_KEY  可选，默认 hp-manual-cases-v1
  *
@@ -28,8 +29,10 @@ function send(res, status, body) {
 }
 
 function upstashEnv() {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+  // Vercel Storage 的 Upstash 集成注入 KV_REST_API_URL / KV_REST_API_TOKEN；
+  // Upstash 原生集成注入 UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN。两套都认。
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
   if (!url || !token) return null;
   return { url, token };
 }

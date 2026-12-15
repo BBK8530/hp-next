@@ -59,6 +59,8 @@ describe('api/status（Upstash REST 测试状态接口）', () => {
     vi.unstubAllGlobals();
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
     delete process.env.STATUS_TOKEN;
   });
 
@@ -77,6 +79,20 @@ describe('api/status（Upstash REST 测试状态接口）', () => {
     mockRedis({ 'A-01': 'pass', 'X': 'bad' });
     const res = await call(makeReq('GET'));
     expect(res.body).toEqual({ ok: true, state: { 'A-01': 'pass' } });
+  });
+
+  it('支持 Vercel Storage 注入的 KV_REST_API_URL/TOKEN 命名', async () => {
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.KV_REST_API_URL = 'https://kv.example.upstash.io';
+    process.env.KV_REST_API_TOKEN = 'kv-token';
+    mockRedis(['A-01', 'pass']);
+    const res = await call(makeReq('GET'));
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ok: true, state: { 'A-01': 'pass' } });
+    const [url, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string> }];
+    expect(url).toBe('https://kv.example.upstash.io/hgetall/hp-manual-cases-v1');
+    expect(init.headers.Authorization).toBe('Bearer kv-token');
   });
 
   it('PUT 未带口令返回 401 且不访问存储', async () => {
