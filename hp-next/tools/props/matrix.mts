@@ -903,15 +903,19 @@ async function main() {
         continue;
       }
       /**
-       * 横线/竖线只认 rotate：面板已不提供「旋转角度」(transform)，渲染层也不再读它。
-       * 这里若照常扰动 transform，量到的必然是「无效」，那是设计结果而不是缺口；
-       * 旋转能力由 schema 循环里的 rotate 覆盖。
+       * 有意不支持旋转的元素：照常扰动 transform 量到的必然是「无效」，那是设计结果而不是缺口。
+       * - 横线/竖线只认 rotate：面板已不提供「旋转角度」(transform)，渲染层也不再读它；
+       *   旋转能力由 schema 循环里的 rotate 覆盖。
+       * - 表格是分页排版块，外壳旋转会让表头/续页/分页与打印框错位，参照也没有该能力；
+       *   rotateOf() 对 table 恒返回 0，面板不注入旋转控件（TABLE_COMPAT.style 为空）。
        */
-      if ((type === 'hline' || type === 'vline') && gp.key === 'transform') {
+      if ((type === 'hline' || type === 'vline' || type === 'table') && gp.key === 'transform') {
         geomSkipped++;
         rows.push({
           type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'skip',
-          why: '线元素旋转统一走 rotate（样式 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
+          why: type === 'table'
+            ? '表格不支持旋转：分页排版块旋转后表头/续页会与打印框错位（参照也无此能力）；面板无旋转控件，画布与打印侧都忽略 rotate/transform'
+            : '线元素旋转统一走 rotate（样式 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
         });
         continue;
       }
