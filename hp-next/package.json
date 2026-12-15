@@ -28,7 +28,8 @@
     "font:subset": "node tools/font-subset.mjs",
     "pdf:visual": "node tools/pdf-visual-check.mjs",
     "deco:check": "node tools/deco-pdf-check.mjs",
-    "code-example:check": "node tools/designer-code-example.mjs"
+    "code-example:check": "node tools/designer-code-example.mjs",
+    "code-types:check": "node tools/designer-code-types.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^0.1.100",

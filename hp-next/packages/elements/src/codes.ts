@@ -15,48 +15,157 @@
 import bwipjs from 'bwip-js';
 
 /**
- * 模板的条码格式 → bwip-js 的 bcid。
+ * 模板的条码格式 → bwip-js 的 bcid（key 是 norm() 后的形式：小写、去空格/连字符/下划线）。
  *
- * 两处取值：`text` 元素的 `barcodeMode`（JsBarcode 风格，CODE128A 这种），
- * 独立 `barcode` 控件的 `barcodeType`（小写 code128 这种）。两边都收。
+ * 覆盖参照设计器的全部 100 个 bcid（barcodeType 82 + qrcodeType 18），已实测
+ * bwip-js 4.11.4 全部支持。绝大多数 key 就等于 bcid 自身；特例是 bcid 里含
+ * 连字符或大写的几个（gs1-128→gs1128、rationalizedCodabar、gs1-cc→gs1cc），
+ * 以及旧清单/JsBarcode 风格的兼容别名（code128a/b/c、upc、itf、msi10…）。
  */
 const SYMBOLOGY: Record<string, string> = {
-  // CODE128 家族：bwip 的 code128 会自动挑 A/B/C 子集，不需要分别指定
-  code128: 'code128',
+  // —— 兼容别名（旧扁平清单 / JsBarcode 风格 / 旧模板） ——
   code128a: 'code128',
   code128b: 'code128',
   code128c: 'code128',
-  code39: 'code39',
-  code93: 'code93',
-  ean13: 'ean13',
-  ean8: 'ean8',
-  ean5: 'ean5',
-  ean2: 'ean2',
-  // "UPC（A）"
   upc: 'upca',
-  upca: 'upca',
-  upce: 'upce',
-  // "ITF" 是 interleaved 2 of 5，"ITF14" 是独立的 itf14
   itf: 'interleaved2of5',
-  itf14: 'itf14',
-  interleaved2of5: 'interleaved2of5',
-  codabar: 'rationalizedCodabar',
-  // MSI 的几种校验位变体在 bwip 里用 msi + checkdigit，这里只认符号体系
-  msi: 'msi',
   msi10: 'msi',
   msi11: 'msi',
   msi1010: 'msi',
   msi1110: 'msi',
-  pharmacode: 'pharmacode',
-  datamatrix: 'datamatrix',
-  datamatrixrectangular: 'datamatrixrectangular',
   pdf417: 'pdf417',
-  qrcode: 'qrcode',
-  microqrcode: 'microqrcode',
+  codabar: 'rationalizedCodabar',
+  // —— 参照全部 bcid（key=norm(bcid)，value=真实 bcid） ——
+  "ean13": "ean13",
+  "ean8": "ean8",
+  "upca": "upca",
+  "upce": "upce",
+  "isbn": "isbn",
+  "ismn": "ismn",
+  "issn": "issn",
+  "code39": "code39",
+  "code39ext": "code39ext",
+  "code93": "code93",
+  "code93ext": "code93ext",
+  "code128": "code128",
+  "interleaved2of5": "interleaved2of5",
+  "ean14": "ean14",
+  "gs1128": "gs1-128",
+  "itf14": "itf14",
+  "sscc18": "sscc18",
+  "databarexpanded": "databarexpanded",
+  "databarexpandedstacked": "databarexpandedstacked",
+  "databarlimited": "databarlimited",
+  "databaromni": "databaromni",
+  "databarstacked": "databarstacked",
+  "databarstackedomni": "databarstackedomni",
+  "databartruncated": "databartruncated",
+  "gs1northamericancoupon": "gs1northamericancoupon",
+  "auspost": "auspost",
+  "identcode": "identcode",
+  "leitcode": "leitcode",
+  "japanpost": "japanpost",
+  "kix": "kix",
+  "royalmail": "royalmail",
+  "mailmark": "mailmark",
+  "maxicode": "maxicode",
+  "symbol": "symbol",
+  "onecode": "onecode",
+  "planet": "planet",
+  "postnet": "postnet",
+  "code32": "code32",
+  "pharmacode": "pharmacode",
+  "pzn": "pzn",
+  "pharmacode2": "pharmacode2",
+  "hibcazteccode": "hibcazteccode",
+  "hibccodablockf": "hibccodablockf",
+  "hibccode128": "hibccode128",
+  "hibccode39": "hibccode39",
+  "code11": "code11",
+  "code16k": "code16k",
+  "code2of5": "code2of5",
+  "code49": "code49",
+  "codeone": "codeone",
+  "rationalizedcodabar": "rationalizedCodabar",
+  "codablockf": "codablockf",
+  "bc412": "bc412",
+  "coop2of5": "coop2of5",
+  "channelcode": "channelcode",
+  "datalogic2of5": "datalogic2of5",
+  "dotcode": "dotcode",
+  "iata2of5": "iata2of5",
+  "msi": "msi",
+  "matrix2of5": "matrix2of5",
+  "plessey": "plessey",
+  "posicode": "posicode",
+  "telepen": "telepen",
+  "telepennumeric": "telepennumeric",
+  "ean13composite": "ean13composite",
+  "ean8composite": "ean8composite",
+  "upcacomposite": "upcacomposite",
+  "upcecomposite": "upcecomposite",
+  "databarexpandedstackedcomposite": "databarexpandedstackedcomposite",
+  "databarexpandedcomposite": "databarexpandedcomposite",
+  "databarlimitedcomposite": "databarlimitedcomposite",
+  "databaromnicomposite": "databaromnicomposite",
+  "databarstackedcomposite": "databarstackedcomposite",
+  "databarstackedomnicomposite": "databarstackedomnicomposite",
+  "databartruncatedcomposite": "databartruncatedcomposite",
+  "gs1128composite": "gs1-128composite",
+  "ean2": "ean2",
+  "ean5": "ean5",
+  "gs1cc": "gs1-cc",
+  "raw": "raw",
+  "daft": "daft",
+  "flattermarken": "flattermarken",
+  "qrcode": "qrcode",
+  "microqrcode": "microqrcode",
+  "swissqrcode": "swissqrcode",
+  "rectangularmicroqrcode": "rectangularmicroqrcode",
+  "azteccode": "azteccode",
+  "aztecrune": "aztecrune",
+  "azteccodecompact": "azteccodecompact",
+  "datamatrix": "datamatrix",
+  "datamatrixrectangular": "datamatrixrectangular",
+  "hanxin": "hanxin",
+  "gs1datamatrix": "gs1datamatrix",
+  "gs1datamatrixrectangular": "gs1datamatrixrectangular",
+  "gs1qrcode": "gs1qrcode",
+  "hibcdatamatrix": "hibcdatamatrix",
+  "hibcdatamatrixrectangular": "hibcdatamatrixrectangular",
+  "hibcmicropdf417": "hibcmicropdf417",
+  "hibcpdf417": "hibcpdf417",
+  "hibcqrcode": "hibcqrcode",
 };
 
-/** 矩阵码（没有"条宽"概念，按正方形排） */
-const MATRIX = new Set(['qrcode', 'microqrcode', 'datamatrix', 'datamatrixrectangular', 'pdf417']);
+/**
+ * 矩阵码（没有"条宽"概念，按正方形排）的 bcid 集合。
+ *
+ * 收全参照 qrcodeType 的 18 个 2D 符号，以及旧表里的 pdf417。
+ * 注意：symbology 先经 SYMBOLOGY 归一成 bcid 再判 2D，所以这里存的是 bcid。
+ * 二维码元素（kind='qrcode'）本身已强制走 2D 分支，这个集合主要用于
+ * 条码元素里选到 2D 符号时的兜底，以及 codeSvg 的 eclevel / 正方形渲染判定。
+ */
+const MATRIX = new Set([
+  'qrcode', 'microqrcode', 'swissqrcode', 'rectangularmicroqrcode',
+  'azteccode', 'aztecrune', 'azteccodecompact',
+  'datamatrix', 'datamatrixrectangular', 'hanxin',
+  'gs1datamatrix', 'gs1datamatrixrectangular', 'gs1qrcode',
+  'hibcdatamatrix', 'hibcdatamatrixrectangular', 'hibcmicropdf417', 'hibcpdf417', 'hibcqrcode',
+  'pdf417',
+]);
+
+/**
+ * 只有这些 2D 符号接受 bwip 的 `eclevel` 参数——其余（Aztec 系列、Han Xin、
+ * PDF417、hibcpdf417）传了会抛 `invalidOptionType`，导致整码渲染失败降级成文本。
+ * 已用 bwip-js 4.11.4 实测。二维码容错率属性只对这些符号生效。
+ */
+const ECLEVEL_BCIDS = new Set([
+  'qrcode', 'microqrcode', 'swissqrcode', 'rectangularmicroqrcode',
+  'datamatrix', 'datamatrixrectangular',
+  'gs1datamatrix', 'gs1datamatrixrectangular', 'gs1qrcode',
+  'hibcdatamatrix', 'hibcdatamatrixrectangular', 'hibcmicropdf417', 'hibcqrcode',
+]);
 
 /**
  * `qrCodeLevel` → bwip 的 `eclevel`。
@@ -156,7 +265,8 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
   if (opts.barcolor) params.barcolor = opts.barcolor;
 
   if (matrix) {
-    if (opts.eclevel) params.eclevel = opts.eclevel;
+    // 部分 2D 符号（Aztec / Han Xin / PDF417…）不接受 eclevel，传了会整码失败
+    if (opts.eclevel && ECLEVEL_BCIDS.has(bcid)) params.eclevel = opts.eclevel;
     if (opts.widthMm) {
       params.width = opts.widthMm;
       params.height = opts.widthMm;

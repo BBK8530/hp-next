@@ -22,7 +22,14 @@ export type Control =
   | { type: 'number'; min?: number; max?: number; step?: number; suffix?: 'pt' | 'mm' | '%' | 'deg' }
   | {
       type: 'select';
+      /** 完整扁平档位表——所有读写（含查找、校验、工具脚本）都只看这里 */
       options: Array<{ label: string; value: string | number }>;
+      /**
+       * 可选分组展示：每组按 `values` 引用上面 `options` 里的 value，渲染成 <optgroup>。
+       * 不在任何组里的 option 会作为裸 <option> 排在最前面（如「默认(Code 128)」）。
+       * 只影响 UI 分组，不参与写回——barcodeType 的 90+ 档位靠它对照参照的分组。
+       */
+      groups?: Array<{ label: string; values: Array<string | number> }>;
       /**
        * 写回时把档位值转成真类型。
        *

@@ -48,6 +48,43 @@ export function codeChangeError(source: string): string | null {
 }
 
 /**
+ * 填充 <select> 的档位（元素面板与列面板共用）。
+ *
+ * 有 groups 时按分组渲染 <optgroup>，组内 value 引用自 control.options；
+ * 未被任何组收录的档位作为裸 <option> 放在最前（参照里「默认」项就是这种）。
+ * 无论是否分组，选项集合都等于 control.options，查找/写回逻辑不受影响。
+ */
+function fillSelectOptions(sel: HTMLSelectElement, control: Extract<Control, { type: 'select' }>): void {
+  const byValue = (v: string | number) => control.options.find((o) => String(o.value) === String(v));
+  const groupedValues = new Set<string>();
+  if (control.groups) {
+    for (const group of control.groups) {
+      const og = document.createElement('optgroup');
+      og.label = group.label;
+      for (const val of group.values) {
+        const opt = byValue(val);
+        if (!opt) continue;
+        groupedValues.add(String(opt.value));
+        const o = document.createElement('option');
+        o.value = String(opt.value);
+        o.textContent = opt.label;
+        og.appendChild(o);
+      }
+      if (og.childElementCount) sel.appendChild(og);
+    }
+  }
+  const ungrouped: HTMLOptionElement[] = [];
+  for (const opt of control.options) {
+    if (groupedValues.has(String(opt.value))) continue;
+    const o = document.createElement('option');
+    o.value = String(opt.value);
+    o.textContent = opt.label;
+    ungrouped.push(o);
+  }
+  for (let i = ungrouped.length - 1; i >= 0; i--) sel.insertBefore(ungrouped[i]!, sel.firstChild);
+}
+
+/**
  * 代码输入框的示例行为（元素面板与列面板共用）：
  * - placeholder 显示该属性的「透明」示例函数（填入不影响渲染，见 core/code.ts）
  * - title 保留函数签名，鼠标悬停可见
@@ -973,12 +1010,7 @@ export class PropertyPanel {
       }
       case 'select': {
         const sel = document.createElement('select');
-        for (const opt of control.options) {
-          const o = document.createElement('option');
-          o.value = String(opt.value);
-          o.textContent = opt.label;
-          sel.appendChild(o);
-        }
+        fillSelectOptions(sel, control);
         // 当前值不在档位里（模板里手写了非档位值，如 fontSize=12.5）：
         // prepend 一个 option 保留原值，
         // 否则 sel.value 落空会把用户模板的值悄悄显示成第一项、一改就丢原值。
@@ -1435,12 +1467,7 @@ export class PropertyPanel {
       }
       case 'select': {
         const sel = document.createElement('select');
-        for (const opt of control.options) {
-          const o = document.createElement('option');
-          o.value = String(opt.value);
-          o.textContent = opt.label;
-          sel.appendChild(o);
-        }
+        fillSelectOptions(sel, control);
         sel.value = value === undefined || value === null ? '' : String(value);
         sel.addEventListener('change', () => {
           const raw = control.options.find((x) => String(x.value) === sel.value)?.value ?? sel.value;

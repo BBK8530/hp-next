@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { layoutTemplate, type Template } from '@hp/core';
+import { defaultRegistry, layoutTemplate, type Control, type SchemaNode, type Template } from '@hp/core';
 import { applyUpperCase, ecLevelOf } from '@hp/elements';
 import '@hp/elements';
+
+/** 从元素 schema 里取某 key 的控件（递归 tabs / group） */
+function controlOf(type: string, key: string): Control | undefined {
+  let found: Control | undefined;
+  const walk = (nodes: SchemaNode[]) => {
+    for (const n of nodes) {
+      if (found) return;
+      if (n.kind === 'tabs') { n.children.forEach((t) => walk(t.children)); continue; }
+      if (n.kind === 'group') { walk(n.children); continue; }
+      if (n.kind === 'field' && n.key === key) found = n.control;
+    }
+  };
+  walk(defaultRegistry.get(type)?.schema ?? []);
+  return found;
+}
 
 const panel = (els: Template['panels'][0]['printElements'], footer = 780) =>
   ({ panels: [{ index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: footer, printElements: els }] }) as Template;
@@ -293,5 +308,92 @@ describe('text 左右对齐', () => {
       const html = await alignHtml(a);
       expect(html).not.toContain('text-align-last');
     }
+  });
+});
+
+// ============================================================================
+// 条码 / 二维码类型的档位表：与参照逐项对齐
+// ============================================================================
+
+describe('条码 / 二维码类型选项与参照对齐', () => {
+  const valuesOf = (c: Control | undefined): string[] =>
+    c && c.type === 'select' ? c.options.map((o) => String(o.value)) : [];
+
+  it('条码类型：83 档 + 10 分组，参照关键符号齐全', () => {
+    const c = controlOf('barcode', 'barcodeType');
+    expect(c?.type).toBe('select');
+    const vals = valuesOf(c);
+    expect(vals.length).toBe(83);
+    expect(vals[0]).toBe(''); // 默认项在最前
+    for (const v of ['ean13', 'upca', 'upce', 'isbn', 'gs1-128', 'sscc18',
+      'databarexpanded', 'auspost', 'postnet', 'pharmacode', 'hibccode128',
+      'rationalizedCodabar', 'ean13composite', 'ean2', 'gs1-cc', 'flattermarken']) {
+      expect(vals, `缺少 ${v}`).toContain(v);
+    }
+    // 参照把这些 2D 码归到二维码类型，条码下拉里不该再有
+    for (const v of ['datamatrix', 'pdf417', 'code128a', 'code128b', 'code128c', 'itf', 'upc']) {
+      expect(vals, `不应出现 ${v}`).not.toContain(v);
+    }
+    if (c?.type === 'select') {
+      expect(c.groups?.length).toBe(10);
+      // 每个分组的 value 都能在扁平表里找到
+      const flat = new Set(vals);
+      for (const g of c.groups ?? []) for (const v of g.values) expect(flat, `${g.label}/${v} 引用了不存在的档位`).toContain(String(v));
+    }
+  });
+
+  it('二维码类型：19 档，含参照新增符号，不含旧扁平项', () => {
+    const vals = valuesOf(controlOf('qrcode', 'qrcodeType'));
+    expect(vals.length).toBe(19);
+    expect(vals[0]).toBe(''); // 默认项
+    for (const v of ['swissqrcode', 'rectangularmicroqrcode', 'azteccode', 'aztecrune',
+      'hanxin', 'gs1datamatrix', 'gs1qrcode', 'hibcqrcode', 'hibcpdf417']) {
+      expect(vals, `缺少 ${v}`).toContain(v);
+    }
+    expect(vals).not.toContain('pdf417'); // 参照里只有 hibcPDF417，没有裸 pdf417
+  });
+
+  const codeEl = (type: 'barcode' | 'qrcode', options: Record<string, unknown>) => ({
+    options: { left: 20, top: 20, width: 160, height: 60, field: 'code', ...options },
+    printElementType: { type },
+  });
+  const htmlOfCode = async (type: 'barcode' | 'qrcode', options: Record<string, unknown>, code: string) => {
+    const res = await layoutTemplate(panel([codeEl(type, options)]), { code });
+    return res.pages[0]!.elements[0]!.html;
+  };
+
+  it('默认空串回落正确：条码→code128、二维码→正方形 QR（不是一维码）', async () => {
+    const b = await htmlOfCode('barcode', {}, 'HP-0001');
+    expect(b).toContain('<svg');
+    expect(b).not.toContain('码生成失败');
+    const q = await htmlOfCode('qrcode', {}, 'https://example.com/a');
+    expect(q).toContain('<svg');
+    expect(q).not.toContain('码生成失败');
+    const vb = q.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
+    expect(vb).not.toBeNull();
+    expect(Number(vb![1]) / Number(vb![2])).toBeCloseTo(1, 0); // 正方形=真二维码
+  });
+
+  it('参照新增 bcid 真能编出 SVG（映射表生效）', async () => {
+    // 每个符号用 bwip 官方样例文本，证明映射没回落成 code128
+    const cases: Array<[string, string]> = [
+      ['code39ext', 'CODE39 EXTENDED'],
+      ['upce', '0123456'],
+      ['code93', 'CODE93'],
+      ['azteccode', 'This is an Aztec Code'],
+      ['datamatrixrectangular', '01234567'],
+    ];
+    for (const [bcid, text] of cases) {
+      const h = await htmlOfCode('barcode', { barcodeType: bcid }, text);
+      expect(h, `${bcid} 应编出 SVG`).toContain('<svg');
+      expect(h, `${bcid} 不应降级`).not.toContain('码生成失败');
+    }
+  });
+
+  it('不接受 eclevel 的 2D 符号不会被容错率设置搞失败', async () => {
+    // azteccode 传 eclevel 会抛 invalidOptionType —— 白名单应挡住
+    const h = await htmlOfCode('qrcode', { qrcodeType: 'azteccode', qrCodeLevel: 2 }, 'Aztec sample');
+    expect(h).toContain('<svg');
+    expect(h).not.toContain('码生成失败');
   });
 });
