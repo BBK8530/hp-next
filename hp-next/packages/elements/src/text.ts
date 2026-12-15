@@ -82,7 +82,7 @@ export const textElement = defineElement({
     fontWeight: '400',
     textAlign: 'left',
     color: '#000000',
-    textContentVerticalAlign: 'middle',
+    // 上下对齐不设默认值：与参照一致，新建文本默认顶部对齐；要居中/底部由用户显式选
   },
   schema: [
     // 4 Tab：基础 / 样式 / 边框 / 高级
@@ -397,7 +397,8 @@ export const textElement = defineElement({
      */
     const text = bound ? value : title;
     const showTitle = bound && !!title && !o.hideTitle;
-    const vAlign = String(o.textContentVerticalAlign ?? 'middle');
+    // 空值/缺失都不加垂直对齐样式（顶部），与参照一致；middle/bottom 才居中/底部
+    const vAlign = String(o.textContentVerticalAlign ?? '');
 
     /**
      * `lineHeight` 的单位是 **pt**，不是倍数，下拉框取值 6pt…36pt。
