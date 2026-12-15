@@ -62,6 +62,7 @@ import {
   matchPaperPreset,
   orientedPaper,
   codeChangeError,
+  optionTargetOf,
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
@@ -145,6 +146,32 @@ describe('设计器文档与命令栈', () => {
     expect(codeChangeError('{ color: "red" }')).toBeNull();
     // 语法错误仍拦截
     expect(codeChangeError('function (')).not.toBeNull();
+  });
+
+  it('代码型属性读写位置：options 有值优先 options（template7 的合并函数回显）', () => {
+    // template7/template3 把 rowsColumnsMerge 写在 options；只认 printElementType 会
+    // 既回显不出来、改了也不生效（渲染侧 options 优先）。
+    const tpl7 = {
+      options: { rowsColumnsMerge: '(row) => [1, 1]', groupFormatter: '(g) => "G"' },
+      printElementType: { type: 'table' },
+    };
+    expect(optionTargetOf(tpl7, 'rowsColumnsMerge')).toBe('options');
+    expect(optionTargetOf(tpl7, 'groupFormatter')).toBe('options');
+
+    // group-demo：groupFields 在 printElementType，groupFormatter 在 options，各读各的
+    const demo = {
+      options: { groupFormatter: '(g) => "G"' },
+      printElementType: { type: 'table', groupFields: ['g'] },
+    };
+    expect(optionTargetOf(demo, 'groupFields')).toBe('typeOptions');
+    expect(optionTargetOf(demo, 'groupFormatter')).toBe('options');
+
+    // 两边都没有落到 typeOptions（设计器新建元素的旧约定）
+    const fresh = { options: {}, printElementType: { type: 'table' } };
+    expect(optionTargetOf(fresh, 'rowsColumnsMerge')).toBe('typeOptions');
+
+    // 普通属性永远读写 options
+    expect(optionTargetOf(tpl7, 'formatter')).toBe('options');
   });
 
   it('toJSON 不带设计器私有字段，元素 key 不写进模板', () => {

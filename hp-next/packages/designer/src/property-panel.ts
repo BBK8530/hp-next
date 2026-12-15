@@ -26,11 +26,41 @@ import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 import type { TableHeaderCell } from './canvas.js';
 
-/** 少数属性（如分组函数）写在 printElementType 上，面板按 key 决定写入位置 */
+/** 少数属性（如分组/合并函数）既可能写在 printElementType 上，也可能写在 options 上 */
 const TYPE_OPTION_KEYS = new Set([
   'groupFields', 'groupFormatter', 'groupFooterFormatter', 'groupFieldsFormatter',
   'rowsColumnsMerge', 'gridColumnsFooterFormatter',
 ]);
+
+/**
+ * 解析「代码型属性」的读写位置：参照实现的面板读 `options[name] || printElementType[name]`，
+ * 官方模板（template3/template7/group-demo/biz-edge-dirty）把这些函数写在 `options`，
+ * 而设计器自己新建的则写在 `printElementType`。
+ *
+ * 以「值的实际所在处」为准：哪边有值就读写哪边，两边都没有时落到 typeOptions（沿用旧约定）。
+ * 不能只读 typeOptions —— 否则模板自带的合并/分组函数既回显不出来，改了也不会生效
+ * （渲染侧 `{...typeOptions, ...options}` 是 options 优先）。
+ */
+export function optionTargetOf(
+  element: { options: Record<string, unknown>; printElementType?: Record<string, unknown> },
+  key: string,
+): OptionTarget {
+  if (!TYPE_OPTION_KEYS.has(key)) return 'options';
+  if (element.options[key] !== undefined) return 'options';
+  if (element.printElementType && element.printElementType[key] !== undefined) return 'typeOptions';
+  return 'typeOptions';
+}
+
+/** 按 optionTargetOf 的结果取到实际承载值的那个 bag（必要时创建 printElementType） */
+function bagForTarget(
+  element: { options: Record<string, unknown>; printElementType?: Record<string, unknown> },
+  target: OptionTarget,
+): Record<string, unknown> {
+  if (target === 'typeOptions') {
+    return (element.printElementType ??= { type: '' }) as Record<string, unknown>;
+  }
+  return element.options;
+}
 
 /** 这些字段在输入过程中需要同步预览到画布；commit 仍走 change 事件 */
 const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
@@ -896,10 +926,7 @@ export class PropertyPanel {
   }
 
   private bagOf(handle: ElementHandle, key: string): Record<string, unknown> {
-    if (TYPE_OPTION_KEYS.has(key)) {
-      return (handle.element.printElementType ??= { type: '' }) as Record<string, unknown>;
-    }
-    return handle.element.options as Record<string, unknown>;
+    return bagForTarget(handle.element, optionTargetOf(handle.element, key));
   }
 
   private controlOf(
@@ -910,7 +937,9 @@ export class PropertyPanel {
     handle: ElementHandle,
     batch = false,
   ): HTMLElement {
-    const target: OptionTarget = TYPE_OPTION_KEYS.has(key) ? 'typeOptions' : 'options';
+    // 与 bagOf 同源：值在 options 就写回 options（template7 等官方模板），
+    // 值在 printElementType 才写 typeOptions。否则回显出来的函数一编辑就写错地方。
+    const target: OptionTarget = optionTargetOf(handle.element, key);
     const commit = (v: unknown) => {
       if (batch) {
         this.opts.onBatchChange?.(key, v, target);
