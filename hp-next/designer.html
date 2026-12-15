@@ -12,6 +12,7 @@
     .bar strong { font-weight: 600; font-size: 13px; }
     .bar .badge { font-size: 11px; color: #fff; background: #1f6feb; padding: 2px 7px; border-radius: 10px; }
     .bar select { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid #d5d9de; border-radius: 5px; background: #fff; cursor: pointer; }
+    .bar-actions { margin-left: auto; display: flex; align-items: center; }
     #designer-root { flex: 1 1 auto; min-height: 0; overflow: auto; }
   </style>
 </head>
@@ -20,6 +21,7 @@
     <strong>设计器</strong>
     <span class="badge">hp-next · ESM</span>
     <select id="fixture" title="切换测试数据"></select>
+    <div class="bar-actions" id="designer-actions"></div>
   </div>
   <div id="designer-root"></div>
   <script type="module" src="/packages/playground/designer-main.ts"></script>

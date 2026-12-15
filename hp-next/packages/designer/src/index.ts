@@ -140,6 +140,11 @@ export interface CreateDesignerOptions extends DesignerConfig {
   onImageChoose?: ImagePickHandler;
   /** 图片压缩默认参数（maxEdge/quality/outputType） */
   imageCompressOptions?: ImageCompressOptions;
+  /**
+   * 顶部操作按钮容器（导入 JSON / 查看 JSON / 清空本页 / 清空全部 / 预览/打印 / 保存 JSON）。
+   * 传入时把这一组按钮挂到该容器（如页面最上方栏的右侧）；不传时仍留在工具栏右侧。
+   */
+  actionsContainer?: HTMLElement;
 }
 
 export interface Designer {
@@ -214,7 +219,6 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   root.className = 'hp-designer';
   root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${JSON_VIEW_CSS}</style>
     <div class="hp-designer-toolbar">
-      <strong>设计器</strong>
       <button data-act="undo" title="撤销 Ctrl+Z">撤销</button>
       <button data-act="redo" title="重做 Ctrl+Shift+Z">重做</button>
       <span class="hp-designer-sep"></span>
@@ -240,18 +244,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       <label class="hp-designer-check"><input type="checkbox" data-act="ruler">标尺</label>
       <label class="hp-designer-check" title="关闭后拖动/缩放被挡在纸边：元素停在边界上，可沿边滑动"><input type="checkbox" data-act="will-out-of-bounds">允许越界</label>
       <span class="hp-designer-sep"></span>
-      <button data-act="import">导入 JSON</button>
-      <button data-act="view-json" title="查看当前模板 JSON（只读）">查看 JSON</button>
-      <button data-act="clear-panel" title="只清空当前页的元素（纸张、页眉页脚、页码、水印保留），其它页保留；可撤销">清空本页</button>
-      <button data-act="clear" title="清空所有页的元素（页数与各页配置保留）；可撤销">清空全部</button>
       <span class="hp-designer-zoom">
         <button data-act="zoom-out" title="缩小">−</button>
         <span class="hp-designer-zoom-val">${Math.round(zoom * 100)}%</span>
         <button data-act="zoom-in" title="放大">+</button>
       </span>
       <span class="hp-designer-status"></span>
-      <button data-act="preview">预览/打印</button>
-      <button data-act="save" class="hp-designer-save">保存 JSON</button>
     </div>
     <div class="hp-designer-body"></div>
     <div class="hp-json-view-mask" data-act="json-mask" hidden>
@@ -290,6 +288,23 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;
+
+  // 顶部操作按钮组：导入/查看 JSON、清空、预览/打印、保存 JSON。
+  // 传入 actionsContainer 时挂到该容器（页面顶部栏右侧）；否则留在工具栏右侧。
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'hp-designer-actions';
+  actionsEl.innerHTML = `
+      <button data-act="import">导入 JSON</button>
+      <button data-act="view-json" title="查看当前模板 JSON（只读）">查看 JSON</button>
+      <button data-act="clear-panel" title="只清空当前页的元素（纸张、页眉页脚、页码、水印保留），其它页保留；可撤销">清空本页</button>
+      <button data-act="clear" title="清空所有页的元素（页数与各页配置保留）；可撤销">清空全部</button>
+      <button data-act="preview">预览/打印</button>
+      <button data-act="save" class="hp-designer-save">保存 JSON</button>`;
+  if (options.actionsContainer) {
+    options.actionsContainer.appendChild(actionsEl);
+  } else {
+    root.querySelector<HTMLElement>('.hp-designer-toolbar')!.appendChild(actionsEl);
+  }
 
   // 设计态用真实 DOM 量 HTML 高度（renderFormatter 等），带上模板 CSS
   const htmlMeasurer = typeof document !== 'undefined' ? new DomHtmlMeasurer(options.extendCss) : undefined;
@@ -673,7 +688,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       designer.onError?.(e);
     }
   }
-  root.querySelector<HTMLButtonElement>('[data-act="view-json"]')!.addEventListener('click', openJsonView);
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="view-json"]')!.addEventListener('click', openJsonView);
   root.querySelector<HTMLButtonElement>('[data-act="json-close"]')!.addEventListener('click', closeJsonView);
   root.querySelector<HTMLButtonElement>('[data-act="json-copy"]')!.addEventListener('click', () => { void copyJson(); });
   // 点遮罩（弹窗外部）关闭；点弹窗内部不关闭
@@ -697,8 +712,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', () => stack.redo());
   root.querySelector<HTMLButtonElement>('[data-act="zoom-in"]')!.addEventListener('click', () => designer.setZoom(currentZoom + 0.1));
   root.querySelector<HTMLButtonElement>('[data-act="zoom-out"]')!.addEventListener('click', () => designer.setZoom(currentZoom - 0.1));
-  root.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => designer.onPreview?.());
-  root.querySelector<HTMLButtonElement>('[data-act="save"]')!.addEventListener('click', () => {
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => designer.onPreview?.());
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="save"]')!.addEventListener('click', () => {
     const blob = new Blob([doc.toJSON()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -746,14 +761,14 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
 
   // O3 导入 / 清空
-  root.querySelector<HTMLButtonElement>('[data-act="import"]')!.addEventListener('click', () => {
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="import"]')!.addEventListener('click', () => {
     const raw = window.prompt('粘贴模板 JSON：');
     if (raw) designer.importTemplate(raw);
   });
-  root.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
     if (window.confirm('清空当前页的全部元素？纸张、页眉页脚、页码、水印保留，其它页保留，可用撤销恢复。')) designer.clearPanel();
   });
-  root.querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener('click', () => {
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="clear"]')!.addEventListener('click', () => {
     if (window.confirm('清空所有页的元素？页数与各页纸张、页眉页脚、页码、水印保留，可用撤销恢复。')) designer.clear();
   });
 
@@ -855,6 +870,12 @@ export const TOOLBAR_CSS = `
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }
 /* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
 .hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
+/* 顶部操作按钮组：默认挂在工具栏右侧，也可由 actionsContainer 挂到页面顶部栏最右 */
+.hp-designer-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.hp-designer-actions button { font: inherit; padding: 4px 10px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; white-space: nowrap; }
+.hp-designer-actions button:hover:not(:disabled) { border-color: #1f6feb; }
+.hp-designer-actions button:disabled { opacity: .45; cursor: default; }
+.hp-designer-actions button.hp-designer-save { background: #1f6feb; border-color: #1f6feb; color: #fff; }
 .hp-designer-body { display: flex; flex: 1; min-height: 0; }
 /* 表格单元格右键菜单（挂 body，避免被画布 overflow 裁剪） */
 .hp-designer-ctxmenu { position: fixed; z-index: 10000; min-width: 128px; padding: 4px;

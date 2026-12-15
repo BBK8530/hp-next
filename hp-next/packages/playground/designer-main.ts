@@ -92,6 +92,8 @@ const demoFields = fieldsDemo
 
 const designer = createDesigner({
   container,
+  // 操作按钮组挂到页面最上方栏的右侧（导入/查看 JSON、清空、预览/打印、保存 JSON）
+  actionsContainer: document.getElementById('designer-actions') ?? undefined,
   template: JSON.parse(JSON.stringify(current.json)) as Template,
   data: current.printData,
   fields: demoFields,
