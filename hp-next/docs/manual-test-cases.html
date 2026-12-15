@@ -22,6 +22,11 @@
     .bar button:hover { border-color: var(--brand); color: var(--brand); }
     .bar .grow { flex: 1; }
     .bar .counter { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .bar .sync { font-size: 12px; color: var(--muted); white-space: nowrap; cursor: pointer;
+      border-bottom: 1px dashed transparent; }
+    .bar .sync:hover { border-bottom-color: currentColor; }
+    .bar .sync.ok { color: var(--green); }
+    .bar .sync.err { color: var(--red); }
 
     /* 进度 */
     .progress { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin: 14px 0 4px;
@@ -108,12 +113,12 @@
       <header>
         <h1><span class="kicker ok">QA</span>手动测试用例</h1>
         <p class="lead">
-          按模块拆到可照做的粒度：每条都有前置条件、操作步骤与能判定的预期。左上角的通过 / 失败标记会存在本机浏览器，
-          关掉页面再回来仍然保留，便于分几次测完。
+          按模块拆到可照做的粒度：每条都有前置条件、操作步骤与能判定的预期。通过 / 失败标记会保留：
+          部署到 Vercel 后写入口令会同步到云端（所有设备看到同一份）；本地打开时退回存在本机浏览器。
         </p>
         <p class="toolbar-note">
           入口：<code>npm run dev</code> 后打开 <code>/designer.html</code>；文档页右侧有「设计器」直达。
-          标记状态只存在本地，换浏览器或清缓存会重置。
+          筛选栏右侧的「仅本地 / 云端已同步」可点击设置同步口令；未连接云端时标记只存在本机，换浏览器或清缓存会重置。
         </p>
       </header>
 
@@ -143,6 +148,7 @@
         <button id="print">打印全部</button>
         <button id="reset">清空标记</button>
         <span class="counter" id="shown"></span>
+        <span class="sync" id="sync" role="button" tabindex="0" title="点击设置/更新同步口令">连接云端…</span>
       </div>
 
       <div id="list"></div>
@@ -1027,9 +1033,12 @@ C('N-12', 'N', '多标签页并行', 2,
 
 /* ============================== 渲染与交互 ============================== */
 const KEY = 'hp-manual-cases-v1';
+const TOKEN_KEY = 'hp-manual-cases-token-v1';
+// 默认同源 /api/status；本地 dev 可用 ?statusApi=https://xxx.vercel.app/api/status 指向线上接口
+const API = new URLSearchParams(location.search).get('statusApi') || '/api/status';
 let state = {};
 try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { state = {}; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
 
 const list = document.getElementById('list');
 const toc = document.getElementById('toc');
@@ -1051,6 +1060,106 @@ for (const m of MODULES) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PRI = ['P0 阻断', 'P1 主流程', 'P2 边界'];
+
+/* ============================== 云端同步（Vercel + Upstash） ============================== */
+const syncEl = document.getElementById('sync');
+let cloud = false; // true = 连上云端接口；false = 仅本地
+const tokenGet = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; } };
+const tokenSet = (t) => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (_) {} };
+function setSync(text, cls) {
+  syncEl.textContent = text;
+  syncEl.className = 'sync' + (cls ? ' ' + cls : '');
+}
+/** 拉取云端全部状态；拿不到（本地开发/未配置）就退回仅本地 */
+async function pullStatus() {
+  try {
+    const r = await fetch(API, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    if (!data || !data.ok) throw new Error((data && data.error) || 'bad response');
+    state = data.state && typeof data.state === 'object' ? data.state : {};
+    saveLocal();
+    cloud = true;
+    setSync('云端已同步', 'ok');
+    render();
+  } catch (_) {
+    cloud = false;
+    setSync('仅本地', '');
+  }
+}
+function rollback(id, prev) {
+  if (prev === undefined) delete state[id];
+  else state[id] = prev;
+  saveLocal();
+  render();
+}
+/** 写单条到云端；401 时提示口令并重试一次，最终失败则回滚本地改动 */
+async function pushStatus(id, status, prev) {
+  let token = tokenGet();
+  if (!token) {
+    const t = prompt('请输入同步口令（用于写入云端测试状态）');
+    if (!t || !t.trim()) { rollback(id, prev); return; }
+    token = t.trim();
+    tokenSet(token);
+  }
+  setSync('同步中…', '');
+  try {
+    const headers = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token });
+    let r = await fetch(API, { method: 'PUT', headers: headers(), body: JSON.stringify({ id, status }) });
+    if (r.status === 401) {
+      tokenSet('');
+      const t = prompt('同步口令不正确，请重新输入：');
+      if (!t || !t.trim()) throw new Error('未输入口令');
+      token = t.trim();
+      tokenSet(token);
+      r = await fetch(API, { method: 'PUT', headers: headers(), body: JSON.stringify({ id, status }) });
+    }
+    if (!r.ok) {
+      const d = await r.json().catch(() => null);
+      throw new Error((d && d.error) || ('HTTP ' + r.status));
+    }
+    setSync('云端已同步', 'ok');
+  } catch (e) {
+    rollback(id, prev);
+    setSync('同步失败：' + ((e && e.message) || e), 'err');
+  }
+}
+async function clearCloud() {
+  let token = tokenGet();
+  if (!token) {
+    const t = prompt('请输入同步口令（清空云端状态需要口令）');
+    if (!t || !t.trim()) return;
+    token = t.trim();
+    tokenSet(token);
+  }
+  setSync('清空中…', '');
+  try {
+    const r = await fetch(API, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) {
+      const d = await r.json().catch(() => null);
+      throw new Error((d && d.error) || ('HTTP ' + r.status));
+    }
+    state = {};
+    saveLocal();
+    setSync('云端已同步', 'ok');
+    render();
+  } catch (e) {
+    setSync('清空失败：' + ((e && e.message) || e), 'err');
+  }
+}
+syncEl.addEventListener('click', () => {
+  const t = prompt('同步口令（写入云端时需要；留空保存则清除本机口令）：', tokenGet());
+  if (t === null) return;
+  tokenSet(t.trim());
+  void pullStatus();
+});
+syncEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); syncEl.click(); }
+});
+// 从别的标签页/设备回来时刷新一次，看到别人的改动
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cloud) void pullStatus();
+});
 
 function render() {
   const kw = qEl.value.trim().toLowerCase();
@@ -1153,10 +1262,12 @@ function render() {
       head.querySelectorAll('button').forEach((b) => {
         b.addEventListener('click', () => {
           const s = b.dataset.s;
+          const prev = state[c.id];
           if (s === 'none') delete state[c.id];
           else state[c.id] = s;
-          save();
+          saveLocal();
           render();
+          if (cloud) void pushStatus(c.id, s, prev);
         });
       });
 
@@ -1194,7 +1305,11 @@ stEl.addEventListener('change', render);
 
 document.getElementById('reset').addEventListener('click', () => {
   if (!Object.keys(state).length) return;
-  if (confirm('清空本机记录的全部通过 / 失败标记？')) { state = {}; save(); render(); }
+  if (cloud) {
+    if (confirm('清空云端与本机的全部通过 / 失败标记？')) void clearCloud();
+    return;
+  }
+  if (confirm('清空本机记录的全部通过 / 失败标记？')) { state = {}; saveLocal(); render(); }
 });
 
 document.getElementById('print').addEventListener('click', () => {
@@ -1207,6 +1322,7 @@ document.getElementById('print').addEventListener('click', () => {
 });
 
 render();
+void pullStatus();
 </script>
 </body>
 </html>
