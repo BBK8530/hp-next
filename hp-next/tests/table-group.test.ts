@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutTemplate, type Template } from '@hp/core';
+import { codeExample, layoutTemplate, type Template } from '@hp/core';
 import '@hp/elements';
 
 const panel = (els: Template['panels'][0]['printElements'], footer = 780) =>
@@ -215,6 +215,20 @@ describe('表尾模式（tableFooterRepeat 三态）', () => {
       { rows: sparse },
     );
     expect(res.pages[0]!.elements[0]!.html).toContain('计数:3');
+  });
+
+  it('tableSummaryFormatter 透明示例：填入后与不填函数的汇总完全一致', async () => {
+    const mk = (extra: Record<string, unknown>) =>
+      panel([tableEl({ columns: [[{ title: '值', field: 'v', width: 200, checked: true, tableSummary: 'sum', ...extra }]] })], 200);
+    const plain = await layoutTemplate(mk({}), { rows: big });
+    const withExample = await layoutTemplate(
+      mk({ tableSummaryFormatter: codeExample('tableSummaryFormatter') }),
+      { rows: big },
+    );
+    expect(withExample.pages.map((p) => p.elements[0]!.html)).toEqual(
+      plain.pages.map((p) => p.elements[0]!.html),
+    );
+    expect(plain.pages[0]!.elements[0]!.html).toContain('合计:');
   });
 
   it('footerFormatter 追加自定义表尾行', async () => {

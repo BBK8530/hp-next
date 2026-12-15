@@ -866,39 +866,39 @@ function buildSummary(
       return fallback;
     };
 
+    // 默认聚合：自定义函数缺席或返回空时都走这里，保证「透明示例函数」等同于没配函数
+    const defaultSummary = () => {
+      const total = fieldData.reduce((a, b) => a + b, 0);
+      switch (def.tableSummary) {
+        case 'count':
+          return `${titleOf('计数:')}${rows.filter((r) => r).length}`;
+        case 'sum':
+          return `${titleOf('合计:')}${fmt(total)}`;
+        case 'avg':
+          return `${titleOf('平均值:')}${fmt(total / (fieldData.length || 1))}`;
+        case 'min':
+          return `${titleOf('最小值:')}${fmt(fieldData.length ? Math.min(...fieldData) : 0)}`;
+        case 'max':
+          return `${titleOf('最大值:')}${fmt(fieldData.length ? Math.max(...fieldData) : 0)}`;
+        case 'text':
+          return escapeHtml(def.tableSummaryText ?? '');
+        default:
+          return '';
+      }
+    };
+
     let html = '';
     const custom = def.tableSummaryFormatter ? ctx.compile?.(def.tableSummaryFormatter) : undefined;
     if (custom) {
       try {
         const out = custom(def, fieldData, rows, 0);
-        html = out === undefined || out === null ? '' : String(out);
+        // 空返回视为「不自定义」：回退默认聚合（示例函数即靠此保持透明）
+        html = out === undefined || out === null || out === '' ? defaultSummary() : String(out);
       } catch {
-        html = '';
+        html = defaultSummary();
       }
     } else {
-      const total = fieldData.reduce((a, b) => a + b, 0);
-      switch (def.tableSummary) {
-        case 'count':
-          html = `${titleOf('计数:')}${rows.filter((r) => r).length}`;
-          break;
-        case 'sum':
-          html = `${titleOf('合计:')}${fmt(total)}`;
-          break;
-        case 'avg':
-          html = `${titleOf('平均值:')}${fmt(total / (fieldData.length || 1))}`;
-          break;
-        case 'min':
-          html = `${titleOf('最小值:')}${fmt(fieldData.length ? Math.min(...fieldData) : 0)}`;
-          break;
-        case 'max':
-          html = `${titleOf('最大值:')}${fmt(fieldData.length ? Math.max(...fieldData) : 0)}`;
-          break;
-        case 'text':
-          html = escapeHtml(def.tableSummaryText ?? '');
-          break;
-        default:
-          html = '';
-      }
+      html = defaultSummary();
     }
 
     cells.push({

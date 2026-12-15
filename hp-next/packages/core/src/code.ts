@@ -91,6 +91,36 @@ export const CODE_OPTION_KEYS = [
 
 export type CodeOptionKey = (typeof CODE_OPTION_KEYS)[number];
 
+/**
+ * 代码型属性的「透明」示例函数：作为面板输入框的 placeholder，双击空输入框时填入。
+ *
+ * 关键约束：示例函数必须**不影响渲染** —— 行为等同于没有配置该函数。
+ * 因此示例只返回该函数的中性值（formatter 原样返回值、styler 空样式、
+ * 接管型函数返回空串/空数组/默认 span 让渲染走原路径），不含任何可见副作用。
+ * 参数名与各属性 signature 一致，用户填入后可照着参数直接改函数体。
+ */
+const CODE_EXAMPLES: Record<CodeOptionKey, string> = {
+  formatter: 'function(value, options, data){ return value; }',
+  styler: 'function(value, options, data){ return {}; }',
+  footerFormatter: "function(options, rows, data, pageRows, pageIndex){ return ''; }",
+  gridColumnsFooterFormatter: "function(options, rows, printData, pageRows){ return ''; }",
+  groupFormatter: "function(options, groupRows, data){ return ''; }",
+  groupFooterFormatter: "function(options, groupRows, data){ return ''; }",
+  groupFieldsFormatter: 'function(options, data){ return []; }',
+  rowStyler: 'function(row, index, options){ return {}; }',
+  rowsColumnsMerge: 'function(row, col, colIndex, rowIndex, tableData, printData){ return [1, 1]; }',
+  formatter2: 'function(value, row, index, options){ return value; }',
+  styler2: 'function(value, row, index, options){ return {}; }',
+  stylerHeader: 'function(value, options){ return {}; }',
+  renderFormatter: "function(value, row, index, options){ return ''; }",
+  tableSummaryFormatter: "function(options, rows, data, pageRows){ return ''; }",
+};
+
+/** 取某代码属性的透明示例函数；非代码 key 返回空串 */
+export function codeExample(key: string): string {
+  return CODE_EXAMPLES[key as CodeOptionKey] ?? '';
+}
+
 const CODE_KEY_SET = new Set<string>(CODE_OPTION_KEYS);
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   InlineRunner,
   compileSync,
+  codeExample,
   layoutTemplate,
   mmToPt,
   ptToMm,
@@ -68,6 +69,51 @@ describe('代码型属性（formatter / styler）', () => {
     expect(res.codeErrors[0]?.key).toBe('0:0');
     expect(res.codeErrors[0]?.error).toContain('boom');
     expect(res.html).toContain('7');
+  });
+
+  it('每个代码属性都有示例函数，且都能编译通过', () => {
+    const keys = [
+      'formatter', 'styler', 'footerFormatter', 'gridColumnsFooterFormatter',
+      'groupFormatter', 'groupFooterFormatter', 'groupFieldsFormatter', 'rowStyler',
+      'rowsColumnsMerge', 'formatter2', 'styler2', 'stylerHeader',
+      'renderFormatter', 'tableSummaryFormatter',
+    ];
+    for (const key of keys) {
+      const example = codeExample(key);
+      expect(example, `${key} 缺少示例`).toBeTruthy();
+      expect(compileSync(example).error, `${key} 示例无法编译`).toBeUndefined();
+    }
+  });
+
+  it('示例函数是透明的：formatter 原样返回、styler 空样式、接管型返回中性值', () => {
+    const sentinel = { keep: 'me' };
+    // formatter 类：返回传入的值（等价没有函数）
+    expect(compileSync(codeExample('formatter'))!.fn!(sentinel, {}, {})).toBe(sentinel);
+    expect(compileSync(codeExample('formatter2'))!.fn!(sentinel, {}, 0, {})).toBe(sentinel);
+    // styler 类：空对象（渲染层视为无样式）
+    for (const key of ['styler', 'styler2', 'stylerHeader', 'rowStyler']) {
+      expect(compileSync(codeExample(key))!.fn!({}, {}, 0, {}), `${key} 应返回空样式`).toEqual({});
+    }
+    // 接管型：空串让渲染走默认路径
+    for (const key of ['renderFormatter', 'footerFormatter', 'gridColumnsFooterFormatter', 'groupFormatter', 'groupFooterFormatter', 'tableSummaryFormatter']) {
+      expect(compileSync(codeExample(key))!.fn!({}, [], {}, [], 0), `${key} 应返回空串`).toBe('');
+    }
+    // 数组/span 型：中性默认
+    expect(compileSync(codeExample('groupFieldsFormatter'))!.fn!([], {})).toEqual([]);
+    expect(compileSync(codeExample('rowsColumnsMerge'))!.fn!({}, {}, 0, 0, [], {})).toEqual([1, 1]);
+  });
+
+  it('填入 formatter/styler 示例后渲染结果与不填完全一致', async () => {
+    const el = (extra: Record<string, unknown>) => ({
+      options: { left: 10, top: 10, width: 100, height: 20, field: 'n', color: '#123456', ...extra },
+      printElementType: { type: 'text' },
+    });
+    const plain = await renderTemplate(tpl([el({})]), { n: '原样文本' });
+    const withExample = await renderTemplate(tpl([
+      el({ formatter: codeExample('formatter'), styler: codeExample('styler') }),
+    ]), { n: '原样文本' });
+    expect(withExample.codeErrors).toHaveLength(0);
+    expect(withExample.html).toBe(plain.html);
   });
 
   it('styler 返回的 CSS 被拼进元素样式', async () => {

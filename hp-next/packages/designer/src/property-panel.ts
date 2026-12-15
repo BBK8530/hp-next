@@ -6,6 +6,7 @@
  */
 import {
   compileSync,
+  codeExample,
   DEFAULT_PAGE_NUMBER_FORMAT,
   type Control,
   type ElementRegistry,
@@ -44,6 +45,25 @@ const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
 export function codeChangeError(source: string): string | null {
   if (source.trim() === '') return null;
   return compileSync(source).error ?? null;
+}
+
+/**
+ * 代码输入框的示例行为（元素面板与列面板共用）：
+ * - placeholder 显示该属性的「透明」示例函数（填入不影响渲染，见 core/code.ts）
+ * - title 保留函数签名，鼠标悬停可见
+ * - 双击输入框且当前为空时，把示例函数填入并触发 change 走正常校验与写回；
+ *   非空时不覆盖，避免误改用户已写的代码。
+ * change 监听由调用方各自绑定，这里只负责填入后 dispatch，保证撤销语义一致。
+ */
+function applyCodeExample(ta: HTMLTextAreaElement, key: string, signature: string): void {
+  const example = codeExample(key);
+  if (example) ta.placeholder = example;
+  ta.title = signature;
+  ta.addEventListener('dblclick', () => {
+    if (ta.value.trim() !== '' || !example) return;
+    ta.value = example;
+    ta.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }
 
 /**
@@ -912,6 +932,8 @@ export class PropertyPanel {
           }
           commit(v);
         });
+        // 示例函数占位 + 双击空输入框填入（change 已绑定，dispatch 可正常写回）
+        if (isCode && input instanceof HTMLTextAreaElement) applyCodeExample(input, key, control.signature);
         return input;
       }
       case 'number': {
@@ -1360,7 +1382,7 @@ export class PropertyPanel {
         writeCell({ ...col, [node.key]: v });
       };
 
-      row.appendChild(this.columnControlOf(node.control, col[node.key], commit));
+      row.appendChild(this.columnControlOf(node.control, col[node.key], commit, node.key));
       grid.appendChild(row);
     }
     wrap.appendChild(grid);
@@ -1368,7 +1390,7 @@ export class PropertyPanel {
   }
 
   /** 列属性用的控件（复用 controlOf 的视觉，但 commit 整体替换该表头单元格） */
-  private columnControlOf(control: Control, value: unknown, commit: (v: unknown) => void): HTMLElement {
+  private columnControlOf(control: Control, value: unknown, commit: (v: unknown) => void, key = ''): HTMLElement {
     switch (control.type) {
       case 'text': {
         const input = document.createElement('input');
@@ -1432,7 +1454,6 @@ export class PropertyPanel {
         ta.className = 'hp-designer-code';
         ta.rows = 4;
         ta.spellcheck = false;
-        ta.placeholder = control.signature;
         ta.value = value === undefined || value === null ? '' : String(value);
         ta.addEventListener('change', () => {
           const err = codeChangeError(ta.value);
@@ -1445,6 +1466,8 @@ export class PropertyPanel {
           ta.title = control.signature;
           commit(ta.value);
         });
+        // 示例函数占位 + 双击空输入框填入（与元素面板一致）
+        applyCodeExample(ta, key, control.signature);
         return ta;
       }
       default: {
