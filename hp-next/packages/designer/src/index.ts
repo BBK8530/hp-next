@@ -870,9 +870,12 @@ export const TOOLBAR_CSS = `
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }
 /* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
 .hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
-/* 顶部操作按钮组：默认挂在工具栏右侧，也可由 actionsContainer 挂到页面顶部栏最右 */
-.hp-designer-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
-.hp-designer-actions button { font: inherit; padding: 4px 10px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; white-space: nowrap; }
+/* 顶部操作按钮组：默认挂在工具栏右侧，也可由 actionsContainer 挂到页面顶部栏最右。
+   挂到组件外时不会继承 .hp-designer 的 13px 字号，这里显式给 12px 与顶部下拉一致 */
+.hp-designer-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+  font: 12px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; }
+.hp-designer-actions * { box-sizing: border-box; }
+.hp-designer-actions button { font: inherit; padding: 3px 8px; border: 1px solid #d7dce3; border-radius: 5px; background: #fff; cursor: pointer; white-space: nowrap; }
 .hp-designer-actions button:hover:not(:disabled) { border-color: #1f6feb; }
 .hp-designer-actions button:disabled { opacity: .45; cursor: default; }
 .hp-designer-actions button.hp-designer-save { background: #1f6feb; border-color: #1f6feb; color: #fff; }
