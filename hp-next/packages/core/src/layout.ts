@@ -324,6 +324,14 @@ export async function layoutTemplate(
       const declaredH = numOr(el.options.height, 0);
       /** 与上一个元素并排时，本元素的高度差不往后传（见 prevBox 的说明） */
       const sideBySide = sideBySideWith(declaredTop);
+      /**
+       * 与下一个元素并排时，本元素同样不传播高度差 —— 并排组共享进入组前的位移，
+       * 组内任一元素的实际高度差都不该污染组的基准位移，否则先处理的元素改了 delta，
+       * 后处理的同排元素会吃到被改过的 delta 而错位（并排组不影响纵向流）。
+       */
+      const nextEi = bodyOrder[bi + 1];
+      const nextTop = nextEi === undefined ? NaN : numOr(els[nextEi]!.options.top, 0);
+      const sideBySideWithNext = Number.isFinite(nextTop) && nextTop >= declaredTop && nextTop < declaredTop + Math.max(declaredH, 1);
 
       /** 掉页：整块挪到下一页顶部，本元素成为新的锚点 */
       const breakPage = () => {
@@ -363,7 +371,7 @@ export async function layoutTemplate(
         segments.set(key, [{ html: placeholderHtml(type), height: pt(h) }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, y);
-        if (!sideBySide) delta += h - declaredH;
+        if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
         prevBox = { top: declaredTop, height: declaredH };
         warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
         continue;
@@ -395,8 +403,8 @@ export async function layoutTemplate(
           const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
 
           if (segs.length === 1) {
-            if (!sideBySide) delta += lastH - declaredH;
-          } else if (!sideBySide) {
+            if (!sideBySide && !sideBySideWithNext) delta += lastH - declaredH;
+          } else if (!sideBySide && !sideBySideWithNext) {
             /**
              * 跨页元素之后的整块锚定。
              *
@@ -432,7 +440,7 @@ export async function layoutTemplate(
           segments.set(key, [{ html: res.html, height: pt(h) }]);
           startPageOf.set(key, cursorPage);
           firstYOf.set(key, y);
-          if (!sideBySide) delta += h - declaredH;
+          if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
           prevBox = { top: declaredTop, height: declaredH };
         }
       } catch (e) {

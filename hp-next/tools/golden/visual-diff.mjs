@@ -353,6 +353,9 @@ export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng
   // 2. 本工程：只挂它自己的 BASE_CSS（硬塞旧样式就是伪造环境）
   const newShots = await runner.shootPages(newHtml, newCss, NEW_PAGE_SELECTOR);
   const newLines = await extractLines(runner.page, NEW_PAGE_SELECTOR);
+  // 清掉挂载状态：mount() 会把本工程的 BASE_CSS 写进共享 harness 页的 #hp-css，
+  // 残留到下一个样本会让旧引擎量行高时吃到这份样式（two-tables 的旧引擎分页 38→34 行）。
+  await runner.mount('', null);
 
   // 3. 文本内容
   const dom = comparePages(oldLines.lines, newLines.lines);

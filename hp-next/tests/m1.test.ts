@@ -374,6 +374,32 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     // 两个 longText 各 13pt，声明各 100 → 累计 -174
     expect(tx.y).toBeCloseTo(400 - 174, 1); // 226
   });
+
+  it('并排元素的高度差不传播：同排两项顶部对齐，后续元素只吃排前补偿', async () => {
+    // 复现 biz-work-order：左侧 longText(声明90/实际13) 与右侧 text 同为 top=380 并排，
+    // 上游表格声明 260/实际 180 → 排前补偿 -80；并排组的高度差不该再往下传。
+    const t = panel([
+      {
+        options: { left: 10, top: 0, width: 300, height: 260, field: 'tbl', rows: [] },
+        printElementType: { type: 'table' },
+      },
+      {
+        options: { left: 10, top: 380, width: 200, height: 90, field: 'note', fontSize: 9, lineHeight: 13 },
+        printElementType: { type: 'longText' },
+      },
+      { options: { left: 250, top: 380, width: 60, height: 20, title: '侧标' }, printElementType: { type: 'text' } },
+      { options: { left: 10, top: 500, width: 200, height: 20, title: '后续' }, printElementType: { type: 'text' } },
+    ]);
+    const res = await layoutTemplate(t, { tbl: [], note: '短' });
+    const [side, follow] = res.pages[0]!.elements.filter((e) => e.type === 'text') as Array<{ y: number; title?: string }>;
+    const note = res.pages[0]!.elements.find((e) => e.type === 'longText')!;
+    const tbl = res.pages[0]!.elements.find((e) => e.type === 'table')!;
+    // 并排两项共享同一位移（只吃表格高度差），顶部对齐，不因 longText 矮而错开
+    expect(note.y).toBeCloseTo(side.y, 1);
+    expect(side.y).toBeCloseTo(380 + (tbl.h - 260), 1);
+    // 后续元素与并排组的相对间距保持声明值 500-380，不被并排组的高度差带偏
+    expect(follow.y - side.y).toBeCloseTo(500 - 380, 1);
+  });
 });
 
 describe('字体：元素 → 面板 的两级继承', () => {
