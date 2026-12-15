@@ -1,5 +1,5 @@
 import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
-import { fontSizeOptions, fontWeightOptions, letterSpacingOptions, lineHeightOptions } from './legacy-controls.js';
+import { fontSizeOptions, fontWeightOptions, letterSpacingOptions, lineHeightOptions, longTextIndentOptions, textAlignOptions } from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -139,27 +139,10 @@ export const longTextElement = defineElement({
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            {
-              kind: 'field', key: 'textAlign', label: '左右对齐',
-              control: {
-                type: 'select', options: [
-                  { label: '左', value: 'left' },
-                  { label: '中', value: 'center' },
-                  { label: '右', value: 'right' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
-            {
-              kind: 'field', key: 'longTextIndent', label: '每行缩进',
-              control: {
-                type: 'select', options: [
-                  { label: '默认(不缩进)', value: '' },
-                  { label: '缩进两字符', value: '2' },
-                ],
-              },
-            },
+            { kind: 'field', key: 'longTextIndent', label: '每行缩进', control: { type: 'select', options: longTextIndentOptions } },
             {
               kind: 'field', key: 'leftSpaceRemoved', label: '移除段落左侧空白',
               control: {

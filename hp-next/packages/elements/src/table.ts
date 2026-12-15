@@ -1,4 +1,5 @@
 import { renderCodeView } from './code-view.js';
+import { applyUpperCase } from './uppercase.js';
 import {
   fontSizeOptions,
   gridColumnsOptions,
@@ -107,6 +108,8 @@ interface ColDef {
   /** 自定义汇总单元格（返回 HTML） */
   tableSummaryFormatter?: string;
   tableSummaryText?: string;
+  /** 列级数字转中文大写/金额，0-7 档；作用于表尾聚合数值（参照 column.upperCase） */
+  upperCase?: string;
 }
 
 /** 展开 colspan 之后的一个「数据列」 */
@@ -867,19 +870,21 @@ function buildSummary(
     };
 
     // 默认聚合：自定义函数缺席或返回空时都走这里，保证「透明示例函数」等同于没配函数
+    // upperCase 只作用于数值部分（参照 hinnn.toUpperCase），标题与 text 分支不加转换
+    const upper = (v: string | number) => applyUpperCase(def.upperCase, v);
     const defaultSummary = () => {
       const total = fieldData.reduce((a, b) => a + b, 0);
       switch (def.tableSummary) {
         case 'count':
-          return `${titleOf('计数:')}${rows.filter((r) => r).length}`;
+          return `${titleOf('计数:')}${upper(rows.filter((r) => r).length)}`;
         case 'sum':
-          return `${titleOf('合计:')}${fmt(total)}`;
+          return `${titleOf('合计:')}${upper(fmt(total))}`;
         case 'avg':
-          return `${titleOf('平均值:')}${fmt(total / (fieldData.length || 1))}`;
+          return `${titleOf('平均值:')}${upper(fmt(total / (fieldData.length || 1)))}`;
         case 'min':
-          return `${titleOf('最小值:')}${fmt(fieldData.length ? Math.min(...fieldData) : 0)}`;
+          return `${titleOf('最小值:')}${upper(fmt(fieldData.length ? Math.min(...fieldData) : 0))}`;
         case 'max':
-          return `${titleOf('最大值:')}${fmt(fieldData.length ? Math.max(...fieldData) : 0)}`;
+          return `${titleOf('最大值:')}${upper(fmt(fieldData.length ? Math.max(...fieldData) : 0))}`;
         case 'text':
           return escapeHtml(def.tableSummaryText ?? '');
         default:
@@ -1534,7 +1539,8 @@ export const tableElement = defineElement({
      */
     fontSize: 9,
     borderColor: '#000000',
-    tableHeaderRepeat: 'true',
+    // 参照新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 兜底为每页显示），
+    // 写 'true' 会落在档位之外导致面板显示「true（自定义）」
     rowOverflow: 'split',
     // 新增表格自带 3 个示例列，否则列面板一片空白没法编辑
     columns: [
@@ -1611,15 +1617,7 @@ export const tableElement = defineElement({
           children: [
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
-            {
-              kind: 'field', key: 'lineHeight', label: '字体行高',
-              control: {
-                type: 'select', options: [
-                  { label: '默认', value: '' },
-                  ...[6, 6.75, 7.5, 8.25, 9, 9.75, 10.5, 11.25, 12, 12.75, 13.5, 14.25, 15, 15.75, 16.5, 17.25, 18, 18.75, 19.5, 20.25, 21, 22.5, 24].map((v) => ({ label: `${v}pt`, value: v })),
-                ],
-              },
-            },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             {
               kind: 'field', key: 'textAlign', label: '左右对齐',
               control: { type: 'select', options: textAlignOptions },

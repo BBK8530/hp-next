@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRegistry, layoutTemplate, type Control, type SchemaNode, type Template } from '@hp/core';
-import { applyUpperCase, ecLevelOf } from '@hp/elements';
+import { applyUpperCase, codeSvg, ecLevelOf } from '@hp/elements';
 import '@hp/elements';
 
 /** 从元素 schema 里取某 key 的控件（递归 tabs / group） */
@@ -395,5 +395,35 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     const h = await htmlOfCode('qrcode', { qrcodeType: 'azteccode', qrCodeLevel: 2 }, 'Aztec sample');
     expect(h).toContain('<svg');
     expect(h).not.toContain('码生成失败');
+  });
+});
+
+describe('跨引擎写出对齐（参照 big-cap value）', () => {
+  it('barAutoWidth 面板写字符串不写 boolean（参照 getValue 返回 "true"/"false"）', () => {
+    const c = controlOf('barcode', 'barAutoWidth');
+    expect(c?.type).toBe('select');
+    if (c?.type === 'select') {
+      expect(c.valueType).toBeUndefined(); // 不设 boolean，否则写 true/false
+      expect(c.options.map((o) => String(o.value))).toEqual(['', 'true', 'false']);
+    }
+  });
+
+  it('text.barcodeMode 面板写参照大写 value', () => {
+    const c = controlOf('text', 'barcodeMode');
+    const vals = c && c.type === 'select' ? c.options.map((o) => String(o.value)) : [];
+    for (const v of ['CODE128A', 'CODE128B', 'CODE128C', 'CODE39', 'EAN13', 'UPC', 'ITF', 'ITF14', 'MSI10', 'Pharmacode']) {
+      expect(vals, `缺少 ${v}`).toContain(v);
+    }
+    expect(vals).not.toContain('code128a'); // 不再写小写
+  });
+
+  it('UPC（A）全角括号别名：渲染出 upca 而非回落 code128', () => {
+    const value = '123456789012';
+    const upcA = codeSvg(value, { symbology: 'UPC（A）' });
+    const upca = codeSvg(value, { symbology: 'upca' });
+    const code128 = codeSvg(value, { symbology: 'code128' });
+    expect(upcA).toBeDefined();
+    expect(upcA?.svg).toBe(upca?.svg);
+    expect(upcA?.svg).not.toBe(code128?.svg);
   });
 });

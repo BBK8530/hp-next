@@ -10,6 +10,7 @@
  * 条码相关、内边距、底部聚合一组、转换与四个函数项。
  */
 import type { SchemaNode } from '@hp/core';
+import { paddingOptions } from '@hp/elements';
 
 const CODE = (signature: string) => ({ type: 'code' as const, lang: 'js' as const, signature });
 
@@ -33,6 +34,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
         { label: '居左', value: 'left' },
         { label: '居中', value: 'center' },
         { label: '居右', value: 'right' },
+        { label: '两端对齐', value: 'justify' },
       ],
     },
   },
@@ -44,6 +46,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
         { label: '居左', value: 'left' },
         { label: '居中', value: 'center' },
         { label: '居右', value: 'right' },
+        { label: '两端对齐', value: 'justify' },
       ],
     },
   },
@@ -51,8 +54,9 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     kind: 'field', key: 'vAlign', label: '单元格上下对齐',
     control: {
       type: 'select', options: [
-        { label: '居中', value: 'middle' },
+        { label: '默认', value: '' },
         { label: '居顶', value: 'top' },
+        { label: '居中', value: 'middle' },
         { label: '居底', value: 'bottom' },
       ],
     },
@@ -125,11 +129,17 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
     when: (o) => o.tableTextType === 'barcode' || o.tableTextType === 'qrcode',
   },
-  { kind: 'field', key: 'paddingLeft', label: '左内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
-  { kind: 'field', key: 'paddingRight', label: '右内边距', control: { type: 'number', suffix: 'pt', min: 0, max: 20, step: 0.75 } },
+  { kind: 'field', key: 'paddingLeft', label: '左内边距', control: { type: 'select', options: paddingOptions } },
+  { kind: 'field', key: 'paddingRight', label: '右内边距', control: { type: 'select', options: paddingOptions } },
   {
     kind: 'field', key: 'tableSummaryTitle', label: '底部聚合标题',
-    control: { type: 'text', placeholder: '空=默认（计数:/合计:），false=隐藏' },
+    control: {
+      type: 'select', valueType: 'boolean', options: [
+        { label: '默认', value: '' },
+        { label: '显示', value: 'true' },
+        { label: '隐藏', value: 'false' },
+      ],
+    },
   },
   {
     kind: 'field', key: 'tableSummaryText',
@@ -160,12 +170,25 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
         { label: '居左', value: 'left' },
         { label: '居中', value: 'center' },
         { label: '居右', value: 'right' },
+        { label: '两端对齐', value: 'justify' },
       ],
     },
   },
   {
+    // 参照是 select：默认 / 整数(0) / 保留1~6位，value 为字符串 '0'~'6'（bundle L4737-4745）
     kind: 'field', key: 'tableSummaryNumFormat', label: '底部聚合小数',
-    control: { type: 'number', min: 0, max: 6, step: 1 },
+    control: {
+      type: 'select', options: [
+        { label: '默认', value: '' },
+        { label: '整数', value: '0' },
+        { label: '保留1位', value: '1' },
+        { label: '保留2位', value: '2' },
+        { label: '保留3位', value: '3' },
+        { label: '保留4位', value: '4' },
+        { label: '保留5位', value: '5' },
+        { label: '保留6位', value: '6' },
+      ],
+    },
   },
   {
     kind: 'field', key: 'tableSummaryFormatter', label: '底部聚合格式化函数',
@@ -175,10 +198,15 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     kind: 'field', key: 'upperCase', label: '转大小写',
     control: {
       type: 'select', options: [
-        { label: '否', value: '' },
-        { label: '人民币大写', value: 'upperCaseRMB' },
-        { label: '中文大写', value: 'chinese' },
-        { label: '中文数字', value: 'chineseNumber' },
+        { label: '默认', value: '' },
+        { label: '「小写」十点八', value: '0' },
+        { label: '「小写」一十点八', value: '1' },
+        { label: '「大写」拾点捌', value: '2' },
+        { label: '「大写」壹拾点捌', value: '3' },
+        { label: '「金额」人民币拾元捌角', value: '4' },
+        { label: '「金额」人民币壹拾元捌角', value: '5' },
+        { label: '「金额」人民币壹拾元捌角零分', value: '6' },
+        { label: '「金额」壹拾元捌角零分', value: '7' },
       ],
     },
   },

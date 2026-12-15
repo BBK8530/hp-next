@@ -70,15 +70,15 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `contentPaddingLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四向内边距 |
 | `borderRadius` | — | ✅ | — | — | — | — | — | 图片圆角 |
 | `textType` | ✅ | — | — | — | — | — | — | text 元素画条码/二维码 |
-| `barcodeMode` / `barcodeType` | ✅ | — | — | — | — | ✅ | — | 条码码制。两处属性名不同（text 用 `barcodeMode`、控件用 `barcodeType`），都读 |
+| `barcodeMode` / `barcodeType` | ✅ | — | — | — | — | ✅ | — | 条码码制。两处属性名不同（text 用 `barcodeMode`、控件用 `barcodeType`），都读；text 面板写参照大写 value（`CODE128A`/`UPC`/`ITF`…），`norm()` 归一后查别名表，旧模板小写也兼容（`UPC（A）` 全角括号已加别名） |
 | `barTextMode` | ✅ | — | — | — | — | ✅ | — | `text`=明文另起一行（默认），`svg`=画进符号里 |
 | `barWidth` | ✅ | — | — | — | — | ✅ | — | 条宽 1~4，映射 bwip `scale` |
-| `barAutoWidth` | ✅ | — | — | — | — | ✅ | — | 符号比框宽时撑开元素。**只认字符串 `"true"`** |
+| `barAutoWidth` | ✅ | — | — | — | — | ✅ | — | 符号比框宽时撑开元素。**只认字符串 `"true"`**（面板写字符串不写 boolean，与参照 getValue 一致；渲染侧 `v===true\|\|v==='true'` 两种都兼容） |
 | `barColor` | ✅ | — | — | — | — | ✅ | ✅ | 码颜色；text 元素未设时回落 `color` |
 | `qrCodeLevel` | ✅ | — | — | — | — | — | ✅ | 纠错等级。**映射顺序是 M/L/H/Q**，不是 L/M/Q/H |
 | `upperCase` | ✅ | — | — | — | — | — | — | 数字转中文/大写/金额，8 档（0-7） |
 | `includeText` | ✅ | — | — | — | — | ✅ | — | 我们早期加的别名，等价于 `!hideTitle` |
-| `longTextIndent` | — | — | ✅ | — | — | — | — | 每行缩进（按「宽度−缩进」折行，不溢出） |
+| `longTextIndent` | — | — | ✅ | — | — | — | — | 每行缩进（按「宽度−缩进」折行，不溢出）；档位 6~36pt（step 0.75）写 number，与参照一致 |
 | `leftSpaceRemoved` | — | — | ✅ | — | — | — | — | 默认移除段首空白，显式 false 才保留 |
 | `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式 |
 | `formatter` / `styler` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 代码型属性 |
@@ -140,7 +140,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `renderFormatter` / `formatter2` / `styler2` / `stylerHeader` | ✅ | 列级代码属性 |
 | `barcodeType` / `qrcodeType` | ✅ | 码制 |
 | `barColor` | ✅ | 条码/二维码颜色 |
-| `upperCase` | ✅ | 数字转中文大写（列级） |
+| `upperCase` | ✅ | 数字转中文大写（列级），档位 `0-7`，作用于表尾聚合数值（count/sum/avg/min/max 的 numFormat 之后），标题不加转换 |
 
 ---
 

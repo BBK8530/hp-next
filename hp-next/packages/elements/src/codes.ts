@@ -28,6 +28,9 @@ const SYMBOLOGY: Record<string, string> = {
   code128b: 'code128',
   code128c: 'code128',
   upc: 'upca',
+  // 参照列 tableBarcodeMode 写出的全角括号值 UPC（A）（norm 只删 \s_-，括号保留），
+  // 归一后是 upc（a），需显式映射，否则回落 code128
+  'upc（a）': 'upca',
   itf: 'interleaved2of5',
   msi10: 'msi',
   msi11: 'msi',

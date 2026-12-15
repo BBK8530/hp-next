@@ -475,7 +475,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | `printElementType.groupFields` | **从这里读**（旧引擎就是这么写的，放 `options` 不生效） | `table.ts` |
 | `options.formatter` 等代码型属性 | 字符串原样保留，执行走 `CodeRunner`（§3.1） | `code.ts` |
 | `options.paperNumberFormat` | 占位符字符串 `${paperNo}` / `${paperCount}`，**不 eval** | `decorations.ts` |
-| `options.transform`（旋转角度） | 原样使用，输出 `transform: rotate(Ndeg)` | `render-html` |
+| `options.transform`（旋转角度） | 旧模板兼容读取，输出 `transform: rotate(Ndeg)`；新模板统一写 `options.rotate`（设计器不再产出 transform） | `layout` / `render-html` |
 | `dataMode` | 不处理（对渲染无影响） | — |
 
 ### 什么情况下才需要转换层

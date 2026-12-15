@@ -403,6 +403,42 @@ describe('内置元素的设计器元数据契约', () => {
     return out;
   };
 
+  /** 递归找某 key 的 control（穿过 group 与 tabs） */
+  const controlOf = (type: string, key: string): import('@hp/core').Control | undefined => {
+    let found: import('@hp/core').Control | undefined;
+    const walk = (nodes: import('@hp/core').SchemaNode[]) => {
+      for (const n of nodes) {
+        if (found) return;
+        if (n.kind === 'field' && n.key === key) found = n.control;
+        else if (n.kind === 'group') walk(n.children);
+        else if (n.kind === 'tabs') for (const t of n.children) walk(t.children);
+      }
+    };
+    walk(defaultRegistry.get(type)!.schema ?? []);
+    return found;
+  };
+  const selectValues = (type: string, key: string): string[] => {
+    const c = controlOf(type, key);
+    return c && c.type === 'select' ? c.options.map((o) => String(o.value)) : [];
+  };
+
+  it('长文本档位与参照对齐：每行缩进 6~36（41 档）、左右对齐含默认与两端', () => {
+    const indents = selectValues('longText', 'longTextIndent');
+    expect(indents[0]).toBe(''); // 默认
+    expect(indents.length).toBe(42); // 默认 + 41 档
+    expect(indents[1]).toBe('6');
+    expect(indents[indents.length - 1]).toBe('36');
+    expect(indents).toContain('20.25'); // 参照 6+0.75n 序列含 20.25（手册 H-12 的「20pt」近似值）
+    expect(selectValues('longText', 'textAlign')).toEqual(['', 'left', 'center', 'right', 'justify']);
+  });
+
+  it('表格字体行高档位与共享档一致（6~36，41 档）', () => {
+    const vals = selectValues('table', 'lineHeight');
+    expect(vals.length).toBe(42);
+    expect(vals[1]).toBe('6');
+    expect(vals[vals.length - 1]).toBe('36');
+  });
+
   it('形状元素暴露边框属性，rect/oval 还暴露填充色', () => {
     for (const t of ['hline', 'vline', 'rect', 'oval']) {
       expect(fieldKeys(t)).toContain('borderWidth');
@@ -412,6 +448,31 @@ describe('内置元素的设计器元数据契约', () => {
     for (const t of ['rect', 'oval']) {
       expect(fieldKeys(t), `${t} 缺少填充色属性`).toContain('backgroundColor');
     }
+  });
+
+  it('rect/oval 默认不写 borderWidth（参照 undefined，渲染兜底保持视觉）', () => {
+    for (const t of ['rect', 'oval']) {
+      const defs = defaultRegistry.get(t)!.defaultOptions ?? {};
+      expect(defs, `${t} 默认不应显式写 borderWidth`).not.toHaveProperty('borderWidth');
+    }
+  });
+
+  it('表格默认不写 tableHeaderRepeat（参照缺省，渲染兜底每页显示）', () => {
+    const defs = defaultRegistry.get('table')!.defaultOptions ?? {};
+    expect(defs).not.toHaveProperty('tableHeaderRepeat');
+  });
+
+  it('列 padding 与 tableSummaryNumFormat 是档位下拉（参照 select）', () => {
+    const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
+    for (const key of ['paddingLeft', 'paddingRight']) {
+      const c = (byKey.get(key)! as { control: { type: string; options: Array<{ value: unknown }> } }).control;
+      expect(c.type, `${key} 应为 select`).toBe('select');
+      expect(String(c.options[0].value)).toBe('');
+      expect(String(c.options[c.options.length - 1].value)).toBe('21.75');
+    }
+    const nf = (byKey.get('tableSummaryNumFormat')! as { control: { type: string; options: Array<{ value: unknown }> } }).control;
+    expect(nf.type).toBe('select');
+    expect(nf.options.map((o) => String(o.value))).toEqual(['', '0', '1', '2', '3', '4', '5', '6']);
   });
 
   it('全部元素的 schema 顶层是 Tab 分页（对齐旧设计器 prop-tabs）', () => {
@@ -616,12 +677,15 @@ describe('布尔下拉写回真布尔（避免 "false" 被当成真值）', () =
   ];
 
   it('档位值只有 true/false 的 select 必须声明 valueType: boolean', () => {
+    // 例外：barcode.barAutoWidth 有意写字符串（参照 getValue 返回 "true"/"false"），
+    // 因为渲染侧 isAutoWidth 明确按 v === true || v === 'true' 判定，字符串 'false' 不会误判为真。
+    const STRING_OK = new Set(['barcode.barAutoWidth']);
     const bad: string[] = [];
     for (const type of TYPES) {
       for (const s of selectsOf(type)) {
         const values = s.control.options.map((o) => String(o.value)).filter((v) => v !== '');
         if (!values.length || !values.every((v) => v === 'true' || v === 'false')) continue;
-        if (s.control.valueType !== 'boolean') bad.push(`${type}.${s.key}`);
+        if (s.control.valueType !== 'boolean' && !STRING_OK.has(`${type}.${s.key}`)) bad.push(`${type}.${s.key}`);
       }
     }
     expect(bad, `这些下拉写回的是字符串 'false'，渲染侧会当成真值`).toEqual([]);
@@ -1214,6 +1278,18 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
       const empty = control.options.find((o) => o.value === '');
       expect(empty?.label, `${key} 的空值选项`).toBe('默认');
     }
+  });
+
+  it('列对齐档位与参照一致：三种对齐含 justify、vAlign 含默认档', () => {
+    const byKey = new Map(COLUMN_PROPS_SCHEMA.filter((n) => n.kind === 'field').map((n) => [n.key, n]));
+    const values = (key: string) => {
+      const ctl = (byKey.get(key)! as { control: { options: Array<{ value: string }> } }).control;
+      return ctl.options.map((o) => String(o.value));
+    };
+    for (const key of ['align', 'halign', 'tableSummaryAlign']) {
+      expect(values(key), `${key} 应含 justify`).toEqual(['', 'left', 'center', 'right', 'justify']);
+    }
+    expect(values('vAlign'), 'vAlign 应含默认档且与参照同序').toEqual(['', 'top', 'middle', 'bottom']);
   });
 
   it('列属性面板与元素面板同一套整行规则', () => {

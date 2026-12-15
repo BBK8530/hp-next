@@ -193,9 +193,11 @@ export const barcodeElement = defineElement({
             },
             { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
             {
+              // 参照 getValue 返回字符串 "true"/"false"（t || void 0），不是 boolean。
+              // 不设 valueType，让面板写字符串，旧引擎（=== "true"）才能识别。
               kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
               control: {
-                type: 'select', valueType: 'boolean', options: [
+                type: 'select', options: [
                   { label: '默认', value: '' },
                   { label: '自动', value: 'true' },
                   { label: '不自动', value: 'false' },

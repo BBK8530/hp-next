@@ -45,5 +45,6 @@ export {
   htmlElement,
 };
 export { codeSvg, ecLevelOf, isMatrixCode } from './codes.js';
+export { paddingOptions } from './legacy-controls.js';
 export { renderCodeView, isAutoWidth } from './code-view.js';
 export { applyUpperCase, isUpperCaseMode } from './uppercase.js';

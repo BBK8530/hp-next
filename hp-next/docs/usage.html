@@ -321,12 +321,12 @@ defineElement({
         <tbody>
           <tr><td><code>dataType</code></td><td>结构化对象 <code>{ dataType, format }</code>：<code>datetime</code>（配套日期格式表）、<code>boolean</code>（格式形如 <code>true:false</code>）</td></tr>
           <tr><td><code>textType</code>（text）</td><td>打印类型：<code>''</code> / <code>text</code> 为文本、<code>barcode</code> 为条形码、<code>qrcode</code> 为二维码。通过该属性绘制码时，属性名与独立码元素不同，见下</td></tr>
-          <tr><td><code>upperCase</code>（text）</td><td>数字转中文大写 / 金额，档位 <code>'0'</code>–<code>'7'</code>（小写 / 大写 / 金额的不同精度）</td></tr>
+          <tr><td><code>upperCase</code>（text / 表格列）</td><td>数字转中文大写 / 金额，档位 <code>'0'</code>–<code>'7'</code>（小写 / 大写 / 金额的不同精度）。表格列上作用于表尾聚合数值（<code>count/sum/avg/min/max</code>），标题不加转换</td></tr>
           <tr><td><code>textContentWrap</code></td><td><code>nowrap</code> 不换行 / <code>clip</code> 不换行且裁掉 / <code>ellipsis</code> 不换行且省略号</td></tr>
-          <tr><td><code>barcodeMode</code>（text 码型）</td><td>码制：<code>code128</code>/<code>code39</code>/<code>ean13</code>/<code>upc</code>/<code>itf</code>/<code>msi</code>/<code>pharmacode</code> 等；与独立 barcode 的 <code>barcodeType</code> 不同</td></tr>
-          <tr><td><code>barAutoWidth</code></td><td>码图自然宽度超过元素宽度时自动加宽，仅放大不缩小</td></tr>
+          <tr><td><code>barcodeMode</code>（text 码型）</td><td>码制：面板写参照大写 value <code>CODE128A</code>/<code>CODE39</code>/<code>EAN13</code>/<code>UPC</code>/<code>ITF</code>/<code>MSI</code>/<code>Pharmacode</code> 等；渲染归一后查表，旧模板小写值也兼容；与独立 barcode 的 <code>barcodeType</code> 不同</td></tr>
+          <tr><td><code>barAutoWidth</code></td><td>码图自然宽度超过元素宽度时自动加宽，仅放大不缩小。面板写字符串 <code>"true"</code>/<code>"false"</code>（与参照一致）</td></tr>
           <tr><td><code>hideTitle</code></td><td>绑定字段时隐藏「标题：」前缀；未绑定字段时标题即为正文，该开关无效</td></tr>
-          <tr><td><code>longTextIndent</code></td><td>（longText）每行缩进，档位 <code>'2'</code> = 缩进两字符</td></tr>
+          <tr><td><code>longTextIndent</code></td><td>（longText）每行缩进，档位 <code>6</code>–<code>36</code>pt（步长 0.75）写 number，与参照一致</td></tr>
           <tr><td><code>leftSpaceRemoved</code></td><td>（longText）移除段落左侧空白</td></tr>
           <tr><td><code>lHeight</code></td><td>（longText / table）最低高度，pt</td></tr>
         </tbody>

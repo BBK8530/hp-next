@@ -313,7 +313,9 @@ export const rectElement = defineElement({
   type: 'rect',
   name: '矩形',
   group: '基础',
-  defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
+  // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
+  // 本引擎渲染兜底 n(...,1) 保持视觉一致，只是模板 JSON 不再显式写该键
+  defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
     // 3 Tab：基础 / 样式 / 高级
     {
@@ -402,7 +404,9 @@ export const ovalElement = defineElement({
   type: 'oval',
   name: '椭圆',
   group: '基础',
-  defaultOptions: { borderStyle: 'solid', borderWidth: 1, borderColor: '#000000' },
+  // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
+  // 本引擎渲染兜底 n(...,1) 保持视觉一致，只是模板 JSON 不再显式写该键
+  defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
     // 3 Tab：基础 / 样式 / 高级
     {

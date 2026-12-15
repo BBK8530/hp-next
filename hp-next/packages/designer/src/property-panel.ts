@@ -1029,7 +1029,13 @@ export class PropertyPanel {
         }
         input.addEventListener('change', () => {
           const n = Number(input.value);
-          if (input.value === '' || !Number.isFinite(n)) {
+          if (input.value === '') {
+            // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（参照 getValue 空返回 undefined）
+            if (live) this.opts.onCancelPreview?.();
+            else commit(undefined);
+            return;
+          }
+          if (!Number.isFinite(n)) {
             if (live) this.opts.onCancelPreview?.();
             return;
           }
@@ -1489,7 +1495,9 @@ export class PropertyPanel {
         }
         input.addEventListener('change', () => {
           const n = Number(input.value);
-          if (input.value === '' || !Number.isFinite(n)) return;
+          // 清空写 undefined 回默认（参照 getValue 空返回 undefined），不再直接忽略
+          if (input.value === '') { commit(undefined); return; }
+          if (!Number.isFinite(n)) return;
           commit(n);
         });
         return wrap;

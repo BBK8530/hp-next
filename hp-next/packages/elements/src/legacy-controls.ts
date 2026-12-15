@@ -36,6 +36,9 @@ export const tableHeaderFontSizeOptions: Opt[] = fontSizeOptions;
 /** 行高 / 文本行高：6pt ~ 36pt，步长 0.75（lineHeight / tableHeaderRowHeight / tableBodyRowHeight / longTextIndent） */
 export const lineHeightOptions: Opt[] = withDefault(steps(6, 36), pt);
 
+/** 长文本每行缩进：6pt ~ 36pt，步长 0.75（参照 longTextIndent，getValue 用 parseFloat 写 number） */
+export const longTextIndentOptions: Opt[] = withDefault(steps(6, 36), pt);
+
 /** 字间距：0.75pt ~ 12pt，步长 0.75（letterSpacing） */
 export const letterSpacingOptions: Opt[] = withDefault(steps(0.75, 12), pt);
 

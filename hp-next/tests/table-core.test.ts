@@ -445,6 +445,30 @@ describe('表格汇总行（tfoot）', () => {
     expect(html).toContain('最大值:100.00');
   });
 
+  it('列 upperCase：作用于表尾聚合数值，标题不加转换（参照 0-7 档）', async () => {
+    // num 单条 10.8，sum 格式化为 10.80 后转人民币大写
+    const one = [{ name: 'N', num: 10.8, empty: '' }];
+    const res = await layoutTemplate(
+      panel([tableEl({
+        columns: [[
+          { title: '值', field: 'num', width: 200, checked: true, tableSummary: 'sum', upperCase: '5' },
+        ]],
+      })]),
+      { rows: one },
+    );
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(res.pages[0]!.elements[0]!.html)?.[0] ?? '';
+    expect(tfoot).toContain('合计:');
+    expect(tfoot).toContain('人民币壹拾元捌角');
+    expect(tfoot).not.toContain('10.80');
+  });
+
+  it('列 upperCase 非法档位（参照旧值 upperCaseRMB）不转换，数值原样', async () => {
+    const res = await mk([
+      { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', upperCase: 'upperCaseRMB' },
+    ]);
+    expect(res.pages[0]!.elements[0]!.html).toContain('合计:550.00');
+  });
+
   it('tableSummaryTitle: false 隐藏标题', async () => {
     const res = await mk([
       { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryTitle: false },
