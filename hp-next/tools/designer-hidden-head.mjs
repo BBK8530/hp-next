@@ -126,6 +126,42 @@ if (hidden) {
   }
 }
 
+// —— 表尾三态：设计态也要尊重 tableFooterRepeat:'no'（参照 getTableHtml 不区分设计/打印）——
+await page.evaluate(() => window.__designer.importTemplate({ panels: [{ width: 210, height: 297, paperFooter: 780, printElements: [{
+  options: {
+    left: 20, top: 30, width: 400, height: 80, field: 'rows', fontSize: 9,
+    columns: [[
+      { title: '名称', field: 'name', width: 200, checked: true },
+      { title: '金额', field: 'amount', width: 200, checked: true, tableSummary: 'sum', tableSummaryTitle: true },
+    ]],
+    testData: JSON.stringify([{ name: '甲', amount: 10 }, { name: '乙', amount: 20 }]),
+  },
+  printElementType: { type: 'table', title: '表格' },
+}] }] }));
+await sleep(300);
+const footerState = async (repeat) => {
+  await page.evaluate((repeat) => {
+    const j = JSON.parse(window.__designer.toJSON());
+    const t = j.panels[0].printElements[0];
+    if (repeat === undefined) delete t.options.tableFooterRepeat;
+    else t.options.tableFooterRepeat = repeat;
+    window.__designer.importTemplate(j);
+  }, repeat);
+  await sleep(220);
+  return page.evaluate(() => {
+    const t = document.querySelector('.hp-designer-layer .hp-el[data-key] table');
+    return { hasTfoot: !!t?.querySelector('tfoot'), text: t?.querySelector('tfoot')?.textContent?.trim() ?? '' };
+  });
+};
+let f = await footerState('no');
+report('设计态 tableFooterRepeat=no 不出表尾', !f.hasTfoot, JSON.stringify(f));
+f = await footerState('last');
+report('设计态 tableFooterRepeat=last 出表尾（含合计）', f.hasTfoot && f.text.includes('合计'), JSON.stringify(f));
+f = await footerState('page');
+report('设计态 tableFooterRepeat=page 出表尾', f.hasTfoot && f.text.includes('合计'), JSON.stringify(f));
+f = await footerState(undefined);
+report('设计态 默认出表尾', f.hasTfoot && f.text.includes('合计'), JSON.stringify(f));
+
 report('无页面异常', errors.length === 0, errors.slice(0, 2).join(' | '));
 const passed = results.filter((r) => r.ok).length;
 console.log(`\n${passed}/${results.length} 通过`);

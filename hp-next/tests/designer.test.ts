@@ -1781,3 +1781,41 @@ describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () 
     expect(res.pages[0]!.elements[0]!.html).toContain('<thead');
   });
 });
+
+describe('表尾三态在设计态与打印态一致', () => {
+  const sumCols = [[
+    { title: '名称', field: 'name', width: 200, checked: true },
+    { title: '金额', field: 'amount', width: 200, checked: true, tableSummary: 'sum', tableSummaryTitle: true },
+  ]];
+  const el = (repeat?: string) => ({
+    options: {
+      left: 20, top: 20, width: 400, height: 60, field: 'rows', fontSize: 9,
+      columns: sumCols,
+      testData: JSON.stringify([{ name: '甲', amount: 10 }, { name: '乙', amount: 20 }]),
+      ...(repeat === undefined ? {} : { tableFooterRepeat: repeat }),
+    },
+    printElementType: { type: 'table' },
+  });
+  const designHasTfoot = (repeat?: string) =>
+    renderDesignElement(el(repeat) as any, { registry: defaultRegistry, data: {} }).html.includes('<tfoot');
+
+  it('设计态：tableFooterRepeat=no 不出表尾（曾错误地出了合计行）', () => {
+    expect(designHasTfoot('no')).toBe(false);
+  });
+
+  it('设计态：默认 / last / page 仍出表尾', () => {
+    expect(designHasTfoot(undefined)).toBe(true);
+    expect(designHasTfoot('last')).toBe(true);
+    expect(designHasTfoot('page')).toBe(true);
+  });
+
+  it('打印态：no 不出表尾，其它模式照常出（设计/打印两态一致）', async () => {
+    for (const [repeat, want] of [['no', false], ['last', true], ['page', true]] as const) {
+      const tpl = {
+        panels: [{ width: 210, height: 297, paperFooter: 780, printElements: [el(repeat)] }],
+      } as unknown as Template;
+      const res = await layoutTemplate(tpl, { rows: [{ name: '甲', amount: 10 }] });
+      expect(res.pages[0]!.elements[0]!.html.includes('<tfoot')).toBe(want);
+    }
+  });
+});

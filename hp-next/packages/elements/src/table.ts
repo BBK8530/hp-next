@@ -1071,6 +1071,19 @@ function theadHtml(
   return `<thead>${rows}</thead>`;
 }
 
+/**
+ * 表尾模式（设计态与打印态共用，避免两处判断漂移）：
+ *   'no'   → 不出表尾（参照 getTableHtml 里 `"no" == tableFooterRepeat` 连 thead 一起就不插 tfoot）
+ *   'last' → 只在最后一页出，统计全量数据（总计）
+ *   其它    → 每页都出，统计当页数据（小计）—— 默认
+ * `tableSummaryScope:'all'` 是 'last' 的等价写法。
+ */
+function footerModeOf(options: Record<string, unknown>): 'no' | 'page' | 'last' {
+  const repeat = String(options.tableFooterRepeat ?? '');
+  const scope = String(options.tableSummaryScope ?? '');
+  return repeat === 'no' ? 'no' : repeat === 'last' || scope === 'all' ? 'last' : 'page';
+}
+
 function tableHtml(
   slots: Slot[],
   vrows: VRow[],
@@ -1752,7 +1765,10 @@ export const tableElement = defineElement({
       headerStyles: b.headerStyles,
       borderOpts: b.borderOpts,
       summary: b.hasSummary ? b.summaryFor(b.rows) : null,
-      showFooter: b.hasSummary || !!b.footerFn,
+      // 设计态也要尊重 tableFooterRepeat:'no'（参照 getTableHtml 不区分设计/打印，
+      // 'no' 时连 tfoot 都不插）。只有 hasSummary/footerFn 而漏判模式，会让设计态
+      // 错误地多出一条汇总行，与打印态不一致。
+      showFooter: footerModeOf(ctx.options) !== 'no' && (b.hasSummary || !!b.footerFn),
       footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
     });
     const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, b.rows);
@@ -1785,17 +1801,7 @@ export const tableElement = defineElement({
     const showHeaderAtAll = headerMode !== 'none';
     const contH = (continuationHeight as number | undefined) ?? (usableHeight as number);
 
-    /**
-     * 表尾模式 —— `tableFooterRepeat` 的三态（见 createTableFooter）：
-     *   'no'   → 不出表尾
-     *   'last' → 只在最后一页出，且统计**全量数据**（总计）
-     *   其它    → 每页都出，统计当页数据（小计）—— 默认
-     * `tableSummaryScope: 'all'` 是 'last' 的等价写法。
-     */
-    const footerRepeat = String(ctx.options.tableFooterRepeat ?? '');
-    const scopeOpt = String(ctx.options.tableSummaryScope ?? '');
-    const footerMode: 'no' | 'page' | 'last' =
-      footerRepeat === 'no' ? 'no' : footerRepeat === 'last' || scopeOpt === 'all' ? 'last' : 'page';
+    const footerMode = footerModeOf(ctx.options);
     const hasFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
     const footerEveryPage = hasFooter && footerMode === 'page';
     /**
