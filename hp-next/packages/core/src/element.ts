@@ -87,6 +87,14 @@ export interface RenderContext {
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
   /**
+   * 设计态画布渲染（打印/预览不设置）。
+   *
+   * 元素可用它保留「仅供编辑」的结构：例如表格 `tableHeaderRepeat:'none'` 在打印时
+   * 不输出 thead，但设计态必须保留表头，用户才能点选列、右键列菜单、拖列宽。
+   * 参照实现同样在设计态保留表头（getTableHtml 里只有 isNotDesign 才移除）。
+   */
+  design?: boolean;
+  /**
    * 逐行测量表格高度（pt），顺序与 `tbody > tr` 一致。
    *
    * 传进去的表格必须是**没有写死 height** 的那一版 —— 这一版只用来量，不用于输出。

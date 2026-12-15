@@ -1445,8 +1445,9 @@ function build(ctx: RenderContext) {
     );
     const measured = ctx.measureRows(
       tableHtml(slots, probeRows, probeRows.map((_, i) => i), headerRows, {
-        // 量行高必须和最终输出同构：'none' 时没有 thead，多量一行会让下标整体错位
-        showHeader: String(o.tableHeaderRepeat ?? 'true') !== 'none',
+        // 量行高必须和最终输出同构：设计态始终有 thead（供选列），打印 'none' 时没有，
+        // 多量一行会让下标整体错位
+        showHeader: ctx.design === true || String(o.tableHeaderRepeat ?? 'true') !== 'none',
         fontSize,
         padX,
         padY,
@@ -1740,8 +1741,9 @@ export const tableElement = defineElement({
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
     const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
-      // 'none' = 有数据就完全不出表头（见 paginate 里的三态说明）
-      showHeader: String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
+      // 'none' = 打印有数据时不出表头（见 paginate 里的三态说明）；
+      // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽（参照同）
+      showHeader: ctx.design === true || String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
       fontSize: b.fontSize,
       padX: b.padX,
       padY: b.padY,

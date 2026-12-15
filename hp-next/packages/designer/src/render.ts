@@ -144,6 +144,7 @@ export function renderDesignElement(
     compile: (src: string) => compileSync(src).fn,
     typeOptions: el.printElementType,
     measureHtml: opts.measureHtml,
+    design: true,
   };
 
   let html: string;

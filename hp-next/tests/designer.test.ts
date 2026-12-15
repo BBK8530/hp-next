@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   defaultRegistry,
   defineElement,
+  layoutTemplate,
   type Template,
 } from '@hp/core';
 import '@hp/elements';
@@ -1739,5 +1740,44 @@ describe('设计态条码自动增宽', () => {
     expect((render(el) as any).width).toBeUndefined();
     expect(writeBackAutoWidth(el, (render(el) as any).width)).toBe(false);
     expect(el.options.width).toBe(60);
+  });
+});
+
+describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () => {
+  const cols = [[{ title: '名称', field: 'name', width: 300, checked: true }]];
+  const el = (repeat: string) => ({
+    options: { left: 20, top: 20, width: 320, height: 60, field: 'rows', tableHeaderRepeat: repeat, columns: cols },
+    printElementType: { type: 'table' },
+  });
+
+  it('设计态：repeat=none 仍输出 thead（参照设计态保留表头供选列）', () => {
+    const html = renderDesignElement(el('none') as any, { registry: defaultRegistry, data: {} }).html;
+    expect(html).toContain('<thead');
+    expect(html).toContain('名称');
+  });
+
+  it('设计态：first/page/true 都输出 thead', () => {
+    for (const v of ['first', 'page', 'true']) {
+      const html = renderDesignElement(el(v) as any, { registry: defaultRegistry, data: {} }).html;
+      expect(html).toContain('<thead');
+    }
+  });
+
+  it('打印态：repeat=none 有数据时不输出 thead（设计态标识不外泄）', async () => {
+    const tpl = {
+      panels: [{ width: 210, height: 297, paperFooter: 780, printElements: [el('none')] }],
+    } as unknown as Template;
+    const res = await layoutTemplate(tpl, { rows: [{ name: '甲' }] });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).not.toContain('<thead');
+    expect(html).toContain('甲');
+  });
+
+  it('打印态：repeat=page 仍输出 thead', async () => {
+    const tpl = {
+      panels: [{ width: 210, height: 297, paperFooter: 780, printElements: [el('page')] }],
+    } as unknown as Template;
+    const res = await layoutTemplate(tpl, { rows: [{ name: '甲' }] });
+    expect(res.pages[0]!.elements[0]!.html).toContain('<thead');
   });
 });
