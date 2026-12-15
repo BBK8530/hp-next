@@ -114,6 +114,7 @@ npm run dev        # http://localhost:5178/
 - `docs/replacement-checklist.html` — 能力清单
 - `docs/property-compare.html` — 属性对照
 - `docs/property-deps.html` — 属性依赖
+- `docs/code-values.md` — 条码 / 二维码码型与可用数据值对照
 
 ## 技术栈
 
