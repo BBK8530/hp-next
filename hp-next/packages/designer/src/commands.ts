@@ -13,6 +13,22 @@ export interface Command {
   undo(): void;
   /** 返回 true 表示当前命令已被合并进 this，调用方不必再压栈 */
   merge?(next: Command): boolean;
+  /**
+   * 本命令作用的页面（撤销/重做后用于把画布切到受影响页）。
+   * 模板级命令（如 willOutOfBounds）返回空数组；页面已被移除时仍返回原引用，
+   * 由调用方按当前文档是否存在决定是否切页。
+   */
+  affectedPanels?(direction?: 'undo' | 'redo'): Panel[];
+}
+
+/** 从元素反查所属面板（去重）；元素当前不在文档中时返回空数组 */
+function panelsOfElements(doc: DesignerDocument, elements: PrintElement[]): Panel[] {
+  const out: Panel[] = [];
+  for (const el of elements) {
+    const panel = doc.handleOf(el)?.panel;
+    if (panel && !out.includes(panel)) out.push(panel);
+  }
+  return out;
 }
 
 /** 写值的目标：options 或 typeOptions（printElementType） */
@@ -51,6 +67,8 @@ export class SetColumnOptionCommand implements Command {
     this.to = next.to;
     return true;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 /** 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原 */
@@ -70,6 +88,8 @@ export class SetColumnsCommand implements Command {
   undo(): void {
     (this.element.options as Record<string, unknown>).columns = this.from;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 export class AddElementCommand implements Command {
@@ -92,6 +112,8 @@ export class AddElementCommand implements Command {
     const at = arr.indexOf(this.element);
     if (at >= 0) arr.splice(at, 1);
   }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 export class DeleteElementCommand implements Command {
@@ -114,6 +136,8 @@ export class DeleteElementCommand implements Command {
     // 原位置可能已被其它元素占据， clamp 到数组尾部
     arr.splice(Math.min(this.index < 0 ? arr.length : this.index, arr.length), 0, this.element);
   }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 /** 面板级属性（页码/水印/页眉页脚线）批量写入，撤销还原 */
@@ -142,6 +166,8 @@ export class SetPanelOptionsCommand implements Command {
       else (this.panel as unknown as Record<string, unknown>)[key] = value;
     }
   }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 /**
@@ -160,6 +186,9 @@ export class SetWillOutOfBoundsCommand implements Command {
 
   do(): void { this.doc.willOutOfBounds = this.to; }
   undo(): void { this.doc.willOutOfBounds = this.from; }
+
+  /** 模板级设置，不属于任何页面，撤销/重做不切页 */
+  affectedPanels(): Panel[] { return []; }
 }
 
 /**
@@ -174,6 +203,8 @@ export class AddPanelCommand implements Command {
   readonly label = '新增页面';
   private panel: Panel;
   private index: number;
+  /** 新增前的基准页：撤销新增后切回这一页，而不是停在同下标的别的页 */
+  private origin?: Panel;
 
   constructor(
     private doc: DesignerDocument,
@@ -181,6 +212,7 @@ export class AddPanelCommand implements Command {
     size?: { width: number; height: number },
   ) {
     const ref = doc.panelAt(afterIndex) ?? doc.panelAt(doc.panels.length - 1);
+    this.origin = ref;
     this.index = doc.panels.length ? Math.max(0, Math.min(doc.panels.length, afterIndex + 1)) : 0;
     // 整页配置复制（深拷贝），再覆盖掉必须变的三个字段
     const copy = (ref ? JSON.parse(JSON.stringify(ref)) : {}) as Panel;
@@ -208,6 +240,12 @@ export class AddPanelCommand implements Command {
     const at = this.doc.panels.indexOf(this.panel);
     if (at >= 0) this.doc.panels.splice(at, 1);
   }
+
+  affectedPanels(direction?: 'undo' | 'redo'): Panel[] {
+    // 撤销后新增页已被移除：回到新增前的基准页；重做后跳到重新出现的页
+    if (direction === 'undo') return this.origin ? [this.origin] : [];
+    return [this.panel];
+  }
 }
 
 /** 删除面板：至少保留一页；撤销时回到原位置 */
@@ -232,6 +270,8 @@ export class RemovePanelCommand implements Command {
     if (this.index < 0) return;
     this.doc.panels.splice(Math.min(this.index, this.doc.panels.length), 0, this.panel);
   }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 export interface Rect {
@@ -272,6 +312,8 @@ abstract class GeometryCommand implements Command {
     this.to = next.to;
     return true;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 export class MoveCommand extends GeometryCommand {
@@ -332,6 +374,8 @@ export class SetOptionCommand implements Command {
     this.to = next.to;
     return true;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 /** 单个元素的变更前 / 变更后几何对，批量命令持有 */
@@ -378,6 +422,8 @@ export class MultiMoveCommand implements Command {
     this.to = next.to; // 保留最早的 from，只更新 to
     return true;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, this.elements); }
 }
 
 /** 批量属性修改：多选后统一改一个属性（表单项、字体等） */
@@ -414,6 +460,8 @@ export class MultiSetOptionCommand implements Command {
       else bag[this.key] = v;
     });
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, this.elements); }
 }
 
 /** 复制一批元素：深拷贝 + +10pt 错位偏移，一次撤销全部移除 */
@@ -449,6 +497,8 @@ export class CopyElementsCommand implements Command {
       if (at >= 0) arr.splice(at, 1);
     }
   }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 /**
@@ -478,6 +528,8 @@ export class ClearPanelsCommand implements Command {
       p.printElements = this.from[i].slice();
     });
   }
+
+  affectedPanels(): Panel[] { return this.panels.slice(); }
 }
 
 /** 整份模板替换（导入 JSON）。保存元素对象引用，撤销后 key 不变 */
@@ -500,6 +552,16 @@ export class ReplaceDocumentCommand implements Command {
     const arr = this.doc.template.panels;
     arr.splice(0, arr.length, ...this.fromPanels);
   }
+
+  /**
+   * 整份模板已替换：撤销回到旧模板、重做回到新模板，统一落到新文档第一页。
+   * 只返回首页引用而不是整个数组 —— 若返回全部页，当前索引钳制后仍落在新文档某页上，
+   * 会被「当前页在受影响范围内就不跳」的规则挡掉，无法回到第一页。
+   */
+  affectedPanels(direction?: 'undo' | 'redo'): Panel[] {
+    const target = direction === 'undo' ? this.fromPanels : this.toPanels;
+    return target.length ? [target[0]!] : [];
+  }
 }
 
 /** 设置纸张宽高（mm），撤销恢复。作用于单个面板 */
@@ -521,6 +583,8 @@ export class SetPaperCommand implements Command {
 
   do(): void { this.apply(this.to); }
   undo(): void { this.apply(this.from); }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 /**
@@ -558,6 +622,8 @@ export class RotatePaperCommand implements Command {
 
   do(): void { this.apply(this.to); }
   undo(): void { this.apply(this.from); }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
 }
 
 /** 元素旋转：属性面板 rotate 与画布旋转手柄共用，连续操作合并 */
@@ -582,6 +648,8 @@ export class RotateCommand implements Command {
     this.to = next.to;
     return true;
   }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 export class CommandStack {
@@ -609,22 +677,26 @@ export class CommandStack {
     this.doc.emit();
   }
 
-  undo(): void {
+  /** 撤销一步；返回被撤销的命令（调用方据此把画布切到受影响页） */
+  undo(): Command | undefined {
     const cmd = this.undoStack.pop();
-    if (!cmd) return;
+    if (!cmd) return undefined;
     cmd.undo();
     this.redoStack.push(cmd);
     this.lastAt = 0;
     this.doc.emit();
+    return cmd;
   }
 
-  redo(): void {
+  /** 重做一步；返回被重做的命令 */
+  redo(): Command | undefined {
     const cmd = this.redoStack.pop();
-    if (!cmd) return;
+    if (!cmd) return undefined;
     cmd.do();
     this.undoStack.push(cmd);
     this.lastAt = 0;
     this.doc.emit();
+    return cmd;
   }
 
   get canUndo(): boolean {

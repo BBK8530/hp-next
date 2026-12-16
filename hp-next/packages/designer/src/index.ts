@@ -28,6 +28,7 @@ import {
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
   SetColumnsCommand,
+  type Command,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
@@ -327,6 +328,30 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   let currentZoom = zoom;
 
   /**
+   * 撤销/重做后自动切到命令实际作用的页面。
+   *
+   * 历史仍是全局单栈（顺序与合并语义不变）：若最近一步发生在别的页，
+   * 画布停着不动会让用户误以为撤销没生效；这里把当前页切到受影响页。
+   * - 当前页本身就在受影响范围内（如清空全部）时不跳，避免无谓切页；
+   * - 命令作用的页已被移除（撤销新增页 / 重做删除页）或返回空（模板级开关）时不跳，
+   *   当前页索引越界由 render() 的钳制兜底；
+   * - 整份替换后旧页已不在文档中，落到新文档第一页。
+   */
+  function focusHistoryPage(cmd: Command | undefined, direction: 'undo' | 'redo'): void {
+    const panels = cmd?.affectedPanels?.(direction) ?? [];
+    if (!panels.length) return;
+    const current = doc.panelAt(canvas.currentPanelIndex);
+    if (current && panels.includes(current)) return;
+    const target = panels.find((p) => doc.panels.includes(p));
+    if (!target) return;
+    const index = doc.panels.indexOf(target);
+    if (index >= 0 && index !== canvas.currentPanelIndex) canvas.setPanel(index);
+  }
+
+  const undoOnce = (): void => focusHistoryPage(stack.undo(), 'undo');
+  const redoOnce = (): void => focusHistoryPage(stack.redo(), 'redo');
+
+  /**
    * 工具栏纸张下拉回显当前面板的实际尺寸。
    *
    * 下拉只有 6 个固定预设，而模板尺寸可能不落在预设上（自定义、横向、旧模板）。
@@ -541,8 +566,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const designer: Designer = {
     template: doc.template,
     toJSON: () => doc.toJSON(),
-    undo: () => stack.undo(),
-    redo: () => stack.redo(),
+    undo: undoOnce,
+    redo: redoOnce,
     canUndo: () => stack.canUndo,
     canRedo: () => stack.canRedo,
     setZoom: (z) => {
@@ -708,8 +733,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     btn.setAttribute('aria-expanded', String(!folded));
   });
 
-  root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.addEventListener('click', () => stack.undo());
-  root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', () => stack.redo());
+  root.querySelector<HTMLButtonElement>('[data-act="undo"]')!.addEventListener('click', undoOnce);
+  root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', redoOnce);
   root.querySelector<HTMLButtonElement>('[data-act="zoom-in"]')!.addEventListener('click', () => designer.setZoom(currentZoom + 0.1));
   root.querySelector<HTMLButtonElement>('[data-act="zoom-out"]')!.addEventListener('click', () => designer.setZoom(currentZoom - 0.1));
   actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => designer.onPreview?.());
@@ -813,12 +838,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     const isY = code === 'KeyY' || lower === 'y';
     if (mod && isZ) {
       e.preventDefault();
-      if (e.shiftKey) stack.redo(); else stack.undo();
+      if (e.shiftKey) redoOnce(); else undoOnce();
       return;
     }
     if (mod && isY) {
       e.preventDefault();
-      stack.redo();
+      redoOnce();
       return;
     }
     if (typing) return;
