@@ -202,6 +202,47 @@ describe('视口换算与吸附', () => {
     expect(r.guides.some((g) => g.axis === 'x' && g.pos === 100)).toBe(true);
   });
 
+  it('snapRect 滞回：进入阈值内吸附，拉开到释放阈值内保持，超过释放阈值才松开', () => {
+    const other = { left: 100, top: 100, width: 100, height: 50 };
+    const canvas = { width: 595, height: 842 };
+    const state = {};
+    const opts = { releaseThreshold: 9, state };
+    // 左边距 100 为 2.5pt：进入阈值 3 内 → 吸附到 100
+    const a = snapRect({ left: 97.5, top: 300, width: 30, height: 10 }, [other], canvas, 3, opts);
+    expect(a.left).toBe(100);
+    expect(a.guides.some((g) => g.axis === 'x' && g.pos === 100)).toBe(true);
+    // 拉到距 100 为 6pt：超出进入阈值 3，但在释放阈值 9 内 → 继续吸附
+    const b = snapRect({ left: 94, top: 300, width: 30, height: 10 }, [other], canvas, 3, opts);
+    expect(b.left).toBe(100);
+    // 拉到距 100 为 10pt：超过释放阈值 → 松开，不吸附
+    const c = snapRect({ left: 90, top: 300, width: 30, height: 10 }, [other], canvas, 3, opts);
+    expect(c.left).toBe(90);
+    expect(c.guides.filter((g) => g.axis === 'x')).toHaveLength(0);
+    // 松开后回到距 6pt：不会立刻重新吸上，需要重新进到 3pt 内
+    const d = snapRect({ left: 94, top: 300, width: 30, height: 10 }, [other], canvas, 3, opts);
+    expect(d.left).toBe(94);
+  });
+
+  it('snapResizeRect 滞回：被拖边吸附后需拉开到释放阈值才松开', () => {
+    const others = [{ left: 200, top: 300, width: 10, height: 10 }];
+    const canvas = { width: 595, height: 842 };
+    const state = {};
+    const opts = { releaseThreshold: 9, state };
+    // 拖右边：right=197.5 距 200 为 2.5pt → 吸到 200
+    const a = snapResizeRect({ left: 100, top: 300, width: 97.5, height: 20 }, 'e', others, canvas, 3, opts);
+    expect(a.left + a.width).toBe(200);
+    // right=194 距 200 为 6pt：释放阈值内 → 仍吸在 200
+    const b = snapResizeRect({ left: 100, top: 300, width: 94, height: 20 }, 'e', others, canvas, 3, opts);
+    expect(b.left + b.width).toBe(200);
+    // right=190 距 200 为 10pt：超过释放阈值 → 松开
+    const c = snapResizeRect({ left: 100, top: 300, width: 90, height: 20 }, 'e', others, canvas, 3, opts);
+    expect(c.width).toBe(90);
+    expect(c.guides.filter((g) => g.axis === 'x')).toHaveLength(0);
+    // 松开后回到 6pt 不重新吸附
+    const d = snapResizeRect({ left: 100, top: 300, width: 94, height: 20 }, 'e', others, canvas, 3, opts);
+    expect(d.width).toBe(94);
+  });
+
   it('距离超过阈值不吸附', () => {
     const other = { left: 200, top: 200, width: 100, height: 50 };
     const cand = { left: 100, top: 100, width: 20, height: 10 };

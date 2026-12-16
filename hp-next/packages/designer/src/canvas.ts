@@ -33,7 +33,7 @@ import {
 import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
-import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
+import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
 import { clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
 import {
   adjacentCells,
@@ -97,6 +97,21 @@ export type TableOp =
  * 会出现「点一下元素，位置就变了」的现象。
  */
 const DRAG_THRESHOLD_PX = 3;
+/**
+ * 自动吸附阈值（屏幕 CSS px）。
+ * - 常速：进入 4px，已吸附后拉开到 6px 释放（轻滞回，只防阈值边缘 1~2px 抖动，不能拉长死区）
+ * - 慢速精细拖动：收窄到进入 2px / 释放 3px —— 吸附的"钉住"距离就是死区，
+ *   慢速时鼠标一帧只走零点几 px，死区一大就表现为元素不动、突然跳一下（卡顿感）
+ * - 快速甩动（见下方速度门控）：直接跳过吸附
+ */
+const SNAP_ENTER_PX = 4;
+const SNAP_RELEASE_PX = 6;
+const SNAP_SLOW_ENTER_PX = 2;
+const SNAP_SLOW_RELEASE_PX = 3;
+/** 速度门控：至少积累 25ms 的位移估算速度；低于 0.15 视为慢速精细拖动，超过 0.6 视为快速甩动 */
+const SNAP_SPEED_WINDOW_MS = 25;
+const SNAP_SLOW_SPEED_PX_PER_MS = 0.15;
+const SNAP_FAST_SPEED_PX_PER_MS = 0.6;
 
 /**
  * 表头单元格坐标：`columns[row][col]`。
@@ -189,6 +204,11 @@ interface DragState {
   rotateFrom?: number;
   /** 表格缩放预览基线：按下时各列宽（pt），拖动中按宽度比例实时缩放列宽 */
   tableCols?: Array<{ el: HTMLElement; width: number }>;
+  /** 吸附滞回状态（上一帧吸附住的线）；新拖动时重置 */
+  snapState?: SnapSession;
+  /** 速度门控：测速锚点与最近一次估算速度（CSS px/ms） */
+  speedAnchor?: { x: number; y: number; t: number };
+  speed?: number;
 }
 
 /** 橡皮筋框选状态 */
@@ -1975,6 +1995,21 @@ export class DesignerCanvas {
       return;
     }
 
+    // 速度门控：按最近 ≥25ms 的位移估算指针速度；快速甩动跳过吸附，慢速收窄吸附窗口，慢下来恢复常规
+    const nowT = performance.now();
+    const anchor = this.drag.speedAnchor;
+    if (!anchor) {
+      this.drag.speedAnchor = { x: e.clientX, y: e.clientY, t: nowT };
+      this.drag.speed = 0;
+    } else if (nowT - anchor.t >= SNAP_SPEED_WINDOW_MS) {
+      const dt = nowT - anchor.t;
+      this.drag.speed = Math.hypot(e.clientX - anchor.x, e.clientY - anchor.y) / dt;
+      this.drag.speedAnchor = { x: e.clientX, y: e.clientY, t: nowT };
+    }
+    const speed = this.drag.speed ?? 0;
+    const fastMove = speed > SNAP_FAST_SPEED_PX_PER_MS;
+    const slowMove = speed < SNAP_SLOW_SPEED_PX_PER_MS;
+
     // willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
     // =false：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边。
     const allowOutOfBounds = this.doc.willOutOfBounds;
@@ -1989,9 +2024,11 @@ export class DesignerCanvas {
     const d = constrainDelta(axis, dx, dy);
     let rect: Rect;
     if (mode === 'move') {
+      // 预览用原始浮点坐标，不逐帧取整：取整会造成高倍缩放下的台阶感，
+      // 0.5pt 量化统一放到松手落盘时（见 quantizeMoveRect）
       rect = settleRect({
-        left: snapHalf(f.left + d.dx),
-        top: snapHalf(f.top + d.dy),
+        left: f.left + d.dx,
+        top: f.top + d.dy,
         width: f.width,
         height: f.height,
       }, f, allowOutOfBounds, panel);
@@ -2010,19 +2047,37 @@ export class DesignerCanvas {
         width: num(el.options.width, 100), height: num(el.options.height, 20),
       }));
     let guides: GuideLine[];
-    if (mode === 'move') {
-      const snapped = snapRect(rect, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
-      rect = { ...rect, left: snapHalf(snapped.left), top: snapHalf(snapped.top) };
+    const snapEnter = pxToPt(slowMove ? SNAP_SLOW_ENTER_PX : SNAP_ENTER_PX, this.opts.zoom);
+    const snapRelease = pxToPt(slowMove ? SNAP_SLOW_RELEASE_PX : SNAP_RELEASE_PX, this.opts.zoom);
+    if (fastMove) {
+      // 快速甩动：本帧完全绕过吸附并清掉滞回状态，元素严格跟随指针；慢下来后可重新进入吸附
+      this.drag.snapState = undefined;
+      guides = [];
+      if (mode === 'move') {
+        if (axis === 'h') rect = { ...rect, top: f.top };
+        else if (axis === 'v') rect = { ...rect, left: f.left };
+        if (d.dx === 0) rect = { ...rect, left: f.left };
+        if (d.dy === 0) rect = { ...rect, top: f.top };
+        if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
+      } else {
+        rect = pinResizeEdges(rect, f, mode);
+      }
+    } else if (mode === 'move') {
+      const snapState = (this.drag.snapState ??= {});
+      const snapped = snapRect(rect, others, { width: canvasW, height: canvasH }, snapEnter, {
+        releaseThreshold: snapRelease,
+        state: snapState,
+      });
+      rect = { ...rect, left: snapped.left, top: snapped.top };
       // 吸附是两轴独立的，会把受限轴也拉走；这里用起点精确还原。
-      // 用 f 而不是 snapHalf 后的值：否则 0.25 会被抬到 0.5，表现为「不动也漂」。
+      // 用 f 而不是吸附后的值：否则 0.25 会被抬到 0.5，表现为「不动也漂」。
       if (axis === 'h') rect = { ...rect, top: f.top };
       else if (axis === 'v') rect = { ...rect, left: f.left };
-      // 该轴根本没有位移时严格保留原值：吸附与 0.5pt 取整都不该把元素
-      // 在没被拖的方向上推走（left=10.25 横拖时 top 不能变成 10.5）
+      // 该轴根本没有位移时严格保留原值：吸附不该把元素在没被拖的方向上推走
       if (d.dx === 0) rect = { ...rect, left: f.left };
       if (d.dy === 0) rect = { ...rect, top: f.top };
-      // 吸附可能把元素拉出纸外（吸附阈值范围内），半 pt 取整也会让右缘超出 0~0.5pt；
-      // 越界关闭时再钳一次，保证「停在纸边」是精确的，而不是差一点点。
+      // 吸附可能把元素拉出纸外（吸附阈值范围内）；越界关闭时再钳一次，
+      // 保证「停在纸边」是精确的，而不是差一点点。
       if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
       guides = snapped.guides.filter((g) => {
         if (axis === 'h') return g.axis !== 'y';
@@ -2031,11 +2086,12 @@ export class DesignerCanvas {
       });
     } else {
       // 旋转(mode='r')已在上方提前 return；这里只剩 resize 方向
-      const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, 3 / this.opts.zoom);
-      rect = {
-        left: snapHalf(snapped.left), top: snapHalf(snapped.top),
-        width: snapHalf(snapped.width), height: snapHalf(snapped.height),
-      };
+      const snapState = (this.drag.snapState ??= {});
+      const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, snapEnter, {
+        releaseThreshold: snapRelease,
+        state: snapState,
+      });
+      rect = { left: snapped.left, top: snapped.top, width: snapped.width, height: snapped.height };
       if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel, mode);
       rect = pinResizeEdges(rect, f, mode);
       guides = snapped.guides;
@@ -2177,7 +2233,7 @@ export class DesignerCanvas {
       return;
     }
     if (!this.drag) return;
-    const { handle, from, mode, current, multiFrom, multiCurrent, collapseOnNoMove } = this.drag;
+    const { handle, from, mode, current, multiFrom, multiCurrent, collapseOnNoMove, snapState } = this.drag;
     this.drag = null;
     this.overlayEl.innerHTML = '';
 
@@ -2194,23 +2250,46 @@ export class DesignerCanvas {
       return;
     }
 
+    // 落盘量化：拖动中预览是浮点（跟手），这里统一量化到 0.5pt；
+    // 吸附命中的轴保留参考线精确坐标（见 quantizeMoveRect / quantizeResizeRect）
+    const snappedX = snapState?.x !== undefined;
+    const snappedY = snapState?.y !== undefined;
+    let commitRect = current;
+    let commitMulti = multiCurrent;
+    if (mode === 'move') {
+      commitRect = quantizeMoveRect(current, from, snappedX, snappedY);
+      if (multiFrom && multiCurrent && multiFrom.length > 1) {
+        // 整组按锚点量化后的实际位移平移，保持刚体相对位置不变
+        const mdx = commitRect.left - from.left;
+        const mdy = commitRect.top - from.top;
+        commitMulti = multiFrom.map((r) => ({
+          left: trimCoord(r.left + mdx),
+          top: trimCoord(r.top + mdy),
+          width: r.width,
+          height: r.height,
+        }));
+      }
+    } else {
+      commitRect = quantizeResizeRect(current, from, mode, snappedX, snappedY);
+    }
+
     // 真正落盘：一条命令，进入 Undo 栈
-    const changed = current.left !== from.left || current.top !== from.top
-      || current.width !== from.width || current.height !== from.height;
+    const changed = commitRect.left !== from.left || commitRect.top !== from.top
+      || commitRect.width !== from.width || commitRect.height !== from.height;
     if (!changed) {
       if (collapseOnNoMove) this.select(handle);
       else this.drawOverlay();
       return;
     }
-    if (mode === 'move' && multiFrom && multiCurrent && multiFrom.length > 1) {
+    if (mode === 'move' && multiFrom && commitMulti && multiFrom.length > 1) {
       // 多选移动：一条 MultiMoveCommand（排除锁定元素，保持 from/to 一一对应）
       const movable = this.selection.filter((h) => isDraggable(h.element.options));
       const elements = movable.map((h) => h.element);
-      this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, multiFrom, multiCurrent));
+      this.opts.stack.execute(new MultiMoveCommand(this.doc, elements, multiFrom, commitMulti));
     } else if (mode === 'move') {
-      this.opts.stack.execute(new MoveCommand(this.doc, handle.element, from, current));
+      this.opts.stack.execute(new MoveCommand(this.doc, handle.element, from, commitRect));
     } else {
-      this.opts.stack.execute(new ResizeCommand(this.doc, handle.element, from, current));
+      this.opts.stack.execute(new ResizeCommand(this.doc, handle.element, from, commitRect));
     }
   };
 
@@ -2466,26 +2545,75 @@ function pinResizeEdges(rect: Rect, f: Rect, dir: HandleDir): Rect {
 }
 
 /** 8 向缩放几何：按手柄方向改边，最小 8pt */
+/** 缩放几何：预览用原始浮点，0.5pt 量化在松手落盘时做（见 quantizeResizeRect） */
 function resizeRect(f: Rect, dir: HandleDir, dx: number, dy: number): Rect {
   const MIN = 8;
   let { left, top, width, height } = f;
   if (dir.includes('w')) {
-    const nl = snapHalf(f.left + dx);
-    width = Math.max(MIN, snapHalf(f.width + (f.left - nl)));
-    left = snapHalf(f.left + f.width - width);
+    const nl = f.left + dx;
+    width = Math.max(MIN, f.width + (f.left - nl));
+    left = f.left + f.width - width;
   }
   if (dir.includes('e')) {
-    width = Math.max(MIN, snapHalf(f.width + dx));
+    width = Math.max(MIN, f.width + dx);
   }
   if (dir.includes('n')) {
-    const nt = snapHalf(f.top + dy);
-    height = Math.max(MIN, snapHalf(f.height + (f.top - nt)));
-    top = snapHalf(f.top + f.height - height);
+    const nt = f.top + dy;
+    height = Math.max(MIN, f.height + (f.top - nt));
+    top = f.top + f.height - height;
   }
   if (dir.includes('s')) {
-    height = Math.max(MIN, snapHalf(f.height + dy));
+    height = Math.max(MIN, f.height + dy);
   }
   return { left, top, width, height };
+}
+
+/** 落盘数值去浮点尾巴（保留 0.001pt，远小于打印精度） */
+function trimCoord(v: number): number {
+  return Math.round(v * 1000) / 1000;
+}
+
+/**
+ * 移动落盘量化：未吸附轴四舍五入到 0.5pt；吸附命中的轴直接采用参考线精确坐标，
+ * 不再取整（否则 mm 换算来的参考线会被抬偏，下一次拖动又要重新去吸）。
+ * 没被拖动的轴（坐标与起始值相同）保持原值，避免单击/双击时元素自己漂移。
+ */
+function quantizeMoveRect(rect: Rect, from: Rect, snappedX: boolean, snappedY: boolean): Rect {
+  const left = rect.left === from.left ? from.left : (snappedX ? trimCoord(rect.left) : snapHalf(rect.left));
+  const top = rect.top === from.top ? from.top : (snappedY ? trimCoord(rect.top) : snapHalf(rect.top));
+  return { left, top, width: rect.width, height: rect.height };
+}
+
+/**
+ * 缩放落盘量化：只量化被拖动的边（未吸附时取 0.5pt），锚定对边保持原值；
+ * 吸附命中的轴保留精确坐标，使被拖边精确落在参考线上。
+ */
+function quantizeResizeRect(
+  rect: Rect,
+  from: Rect,
+  dir: HandleDir,
+  snappedX: boolean,
+  snappedY: boolean,
+): Rect {
+  const right = from.left + from.width;
+  const bottom = from.top + from.height;
+  let left = from.left;
+  let top = from.top;
+  let width = from.width;
+  let height = from.height;
+  if (dir.includes('w')) {
+    left = snappedX ? trimCoord(rect.left) : snapHalf(rect.left);
+    width = trimCoord(right - left);
+  } else if (dir.includes('e')) {
+    width = snappedX ? trimCoord(rect.width) : snapHalf(rect.width);
+  }
+  if (dir.includes('n')) {
+    top = snappedY ? trimCoord(rect.top) : snapHalf(rect.top);
+    height = trimCoord(bottom - top);
+  } else if (dir.includes('s')) {
+    height = snappedY ? trimCoord(rect.height) : snapHalf(rect.height);
+  }
+  return pinResizeEdges({ left, top, width, height }, from, dir);
 }
 
 function num(v: unknown, fallback: number): number {
