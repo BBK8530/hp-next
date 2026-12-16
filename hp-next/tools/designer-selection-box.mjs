@@ -121,8 +121,8 @@ await clickBlank();
 s = await read();
 check('设边框后取消选中：overlay 框清空', s.frames.length === 0, `frames=${s.frames.length}`);
 check('设边框后取消选中：is-selected 全部移除', s.marked.length === 0, `marked=${s.marked.join(',') || '(空)'}`);
-check('设边框后取消选中：元素描边回到 none',
-  s.outlines.find((o) => o.key === kA).outline.startsWith('none'),
+check('设边框后取消选中：元素描边回到设计态虚线轮廓',
+  s.outlines.find((o) => o.key === kA).outline === 'dashed/1px/rgb(206, 188, 188)',
   s.outlines.find((o) => o.key === kA).outline);
 
 // ============ 2) 长文本：同样路径 ============

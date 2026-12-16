@@ -2539,6 +2539,10 @@ export const DESIGNER_CSS = `
 .hp-designer-pagenum:hover, .hp-designer-pagenum.is-dragging { outline: 1px dotted #1f6feb; }
 .hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
+/* 设计态元素虚线轮廓：对标参照，仅文本 / 长文本内容有 1px dashed #cebcbc 轮廓（其它元素不加）。
+   用 outline 画、负 offset 贴在内缘：不占盒模型、不影响打印输出，旋转时随元素一起转。
+   选中态（is-selected）的蓝色实线 outline 特异性更高，会自然覆盖它。 */
+.hp-designer-el.hp-el-text, .hp-designer-el.hp-el-longText { outline: 1px dashed #cebcbc; outline-offset: -1px; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
 /* 列属性编辑中的表头单元格：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
 /* 选中的表头单元格：与参照 .hitable .selected 一样用深蓝底反白 */
