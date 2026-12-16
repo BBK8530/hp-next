@@ -187,6 +187,8 @@ interface DragState {
   collapseOnNoMove?: boolean;
   /** 旋转手柄起始角度 */
   rotateFrom?: number;
+  /** 表格缩放预览基线：按下时各列宽（pt），拖动中按宽度比例实时缩放列宽 */
+  tableCols?: Array<{ el: HTMLElement; width: number }>;
 }
 
 /** 橡皮筋框选状态 */
@@ -1329,6 +1331,21 @@ export class DesignerCanvas {
     finish();
   }
 
+  /**
+   * 画布按下时释放画布外控件的焦点（工具栏按钮 / checkbox、属性面板输入框等）。
+   *
+   * 画布的 mousedown 普遍 preventDefault 来接管拖选，浏览器默认的「点别处就失焦」被一并
+   * 阻止，焦点会一直滞留在最后点过的 toolbar 控件上。焦点落在 checkbox/输入框时，
+   * window 上的方向键微调会被当成「正在输入」而跳过；点画布后也无法恢复。
+   * 画布内部的编辑控件（表头原地编辑）不在此列，避免打断编辑。
+   */
+  private releaseExternalFocus(): void {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body) return;
+    if (this.el.contains(active)) return;
+    active.blur();
+  }
+
   private paintColumnSelection(): void {
     this.layerEl.querySelectorAll<HTMLElement>('th.is-column-active')
       .forEach((th) => th.classList.remove('is-column-active'));
@@ -1523,6 +1540,7 @@ export class DesignerCanvas {
     // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
     this.pageEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // 右键留给 contextmenu
+      this.releaseExternalFocus();
       const t = e.target as HTMLElement;
       if (t.closest('[data-key]') || t.closest('[data-h]')) return; // 元素/手柄由各自逻辑处理
       this.finishHeaderEdit();
@@ -1546,6 +1564,7 @@ export class DesignerCanvas {
       if (e.button !== 0) return;
       // 编辑框自身的 mousedown 已 stopPropagation，不会到这里；其余点击先收尾旧编辑
       this.finishHeaderEdit();
+      this.releaseExternalFocus();
       const origin = e.target as HTMLElement;
       const target = origin.closest<HTMLElement>('[data-key]');
       const additive = e.ctrlKey || e.metaKey;
@@ -1704,6 +1723,7 @@ export class DesignerCanvas {
     // 缩放 / 旋转手柄起点（overlay 层）
     this.overlayEl.addEventListener('mousedown', (e) => {
       this.finishHeaderEdit();
+      this.releaseExternalFocus();
       const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]');
       if (!h || !this.selection.length) return;
       const primary = this.selected!;
@@ -1725,6 +1745,15 @@ export class DesignerCanvas {
       if (h.dataset.h === 'r') {
         this.dragFromRotate = num(o.rotate, 0);
         this.pendingRotateAngle = this.dragFromRotate;
+      } else if (primary.element.printElementType?.type === 'table') {
+        // 记录起始列宽，拖动缩放时按比例实时预览（见 previewTableCols）
+        const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.doc.keyOf(primary.element)}"]`);
+        const cols = node
+          ? Array.from(node.querySelectorAll<HTMLElement>('colgroup col'))
+              .map((el) => ({ el, width: parseFloat(el.style.width) }))
+              .filter((c) => Number.isFinite(c.width) && c.width > 0)
+          : [];
+        if (cols.length) this.drag.tableCols = cols;
       }
       e.stopPropagation();
       e.preventDefault();
@@ -2099,10 +2128,29 @@ export class DesignerCanvas {
         node.style.top = `${rect.top}pt`;
         node.style.width = `${rect.width}pt`;
         node.style.height = `${rect.height}pt`;
+        this.previewTableCols(rect);
       }
     }
     this.drawGuides(guides);
     this.onLiveGeometry?.({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+  }
+
+  /**
+   * 表格缩放中的列宽实时预览。
+   *
+   * 设计态表格是 table-layout:fixed + colgroup 写死列宽（pt），<table width:100%>
+   * 不会窄于列宽之和：拖手柄缩小宽度时，外层盒子和选中框已变窄，内部表格却被
+   * 旧列宽撑住不跟手，直到松手重渲染才按新宽度重算列比例。
+   * 这里按「目标宽度 / 按下宽度」等比缩放各列宽，让整张表在拖动过程中实时跟随。
+   * 只改 DOM，落盘仍由 mouseup 的 ResizeCommand 触发重渲染。
+   */
+  private previewTableCols(rect: Rect): void {
+    const drag = this.drag;
+    if (!drag || drag.mode === 'move' || drag.mode === 'r') return;
+    if (!drag.tableCols?.length || !(drag.from.width > 0)) return;
+    const ratio = rect.width / drag.from.width;
+    if (!Number.isFinite(ratio) || ratio <= 0) return;
+    for (const c of drag.tableCols) c.el.style.width = `${c.width * ratio}pt`;
   }
 
   private drawGuides(guides: GuideLine[]): void {

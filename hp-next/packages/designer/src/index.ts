@@ -773,6 +773,24 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
 
   // 键盘：Delete/Ctrl+Z/Y、方向键微调、Ctrl+A/C/V
+  // 只有「文字输入类」控件才需要让出快捷键：文本框 / 文本域 / 下拉 / 可编辑区 / 数字等。
+  // 工具栏 checkbox、按钮、单选框等被点击后浏览器会把焦点留在它们身上，而画布 mousedown
+  // 普遍 preventDefault 阻止了失焦（见 canvas.ts releaseExternalFocus），若把它们也当作
+  // 「正在输入」，方向键微调 / Delete 就会被一直吞掉。
+  const NON_TEXT_INPUT_TYPES = new Set([
+    'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image',
+  ]);
+  const isTypingTarget = (el: HTMLElement | null): boolean => {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (el as HTMLInputElement).type?.toLowerCase() || 'text';
+      return !NON_TEXT_INPUT_TYPES.has(type);
+    }
+    return false;
+  };
   const onKey = (e: KeyboardEvent) => {
     // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）穿透到画布。
     // 直接 return（不 preventDefault）：保留浏览器原生的复制、Tab 聚焦等行为。
@@ -783,9 +801,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       }
       return;
     }
-    const tag = (e.target as HTMLElement)?.tagName;
-    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
-      || (e.target as HTMLElement)?.isContentEditable;
+    const typing = isTypingTarget(e.target as HTMLElement | null);
     const mod = e.metaKey || e.ctrlKey;
     // 撤销/重做用 e.code（物理键位 KeyZ/KeyY）判断，而不是 e.key：
     // 输入法激活或特殊键盘布局下，带 Shift 的字母 e.key 会被改写成 'Process'/'Unidentified'，
