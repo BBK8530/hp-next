@@ -525,6 +525,7 @@ export async function layoutTemplate(
           page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
         }
 
+        const rot = elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
         page.elements.push({
           key,
           idx: ei,
@@ -534,7 +535,7 @@ export async function layoutTemplate(
           w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
           h: seg.height,
           html: seg.html,
-          ...(rotateOf(el.options, String(el.printElementType?.type ?? '')) ? { rotate: rotateOf(el.options, String(el.printElementType?.type ?? '')) } : {}),
+          ...(rot ? { rotate: rot } : {}),
           ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
         });
       }
@@ -721,21 +722,24 @@ function numOr(v: unknown, fallback: number): number {
 }
 
 /**
- * 旋转角度：rotate 是画布与面板写入的唯一字段，transform 是参照模板里的旧字段。
+ * 元素旋转角度：画布、属性面板与打印/PDF 共用这一口径（单一来源，避免两边漂移）。
  *
- * 面板只暴露一个旋转入口（样式 Tab 的 rotate），渲染侧统一以 rotate 为准；
- * transform 仅作旧模板兜底 —— 没有 rotate 时才用它，避免旧数据丢失旋转。
- *
- * 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
- * 旧模板残留的 rotate / transform 一律忽略，画布侧同样忽略，保证两端一致（都不转）。
+ * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
+ *   旧模板残留的 rotate / transform 一律忽略（画布与打印都不转）。
+ * - 横线/竖线只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
+ *   会出现「画布是平的、打印是斜的」。
+ * - 其它元素：rotate 有效时优先（显式写 0 也算有效，用于覆盖旧 transform 实现「取消旋转」）；
+ *   只有 rotate 缺失/无效时才用旧模板的 transform 兜底，旧数据不丢旋转。
  */
-function rotateOf(o: Record<string, unknown>, type = ''): number {
+export function elementRotateOf(o: Record<string, unknown>, type = ''): number {
   if (type === 'table') return 0;
-  // 线元素只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
-  // 会出现「画布是平的、打印是斜的」。其余元素 rotate 优先、transform 兜底。
   if (type === 'hline' || type === 'vline') return numOr(o.rotate, 0);
-  const r = numOr(o.rotate, 0);
-  return r !== 0 ? r : numOr(o.transform, 0);
+  const raw = o.rotate;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const r = typeof raw === 'string' ? parseFloat(raw) : Number(raw);
+    if (Number.isFinite(r)) return r;
+  }
+  return numOr(o.transform, 0);
 }
 
 const UNITLESS = new Set([

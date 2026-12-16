@@ -6,6 +6,7 @@
  */
 import {
   elementBoxTag,
+  elementRotateOf,
   formatPageNumber,
   mmToPt,
   pageNumberBox,
@@ -149,12 +150,12 @@ export function handlesForType(type: string | undefined): HandleDir[] {
 
 /**
  * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一口径：
- * 表格不旋转（分页排版块），其它元素取 options.rotate。
+ * 直接复用 core 的 elementRotateOf（与打印/PDF 同源）——
+ * 表格恒为 0；横线/竖线只认 rotate；其它元素 rotate 有效优先、旧模板 transform 兜底。
  * 选中框和手柄必须跟元素用同一个角度，否则手柄会停在未旋转的矩形角上。
  */
 function elementRotate(el: PrintElement): number {
-  const type = String(el.printElementType?.type ?? '');
-  return type === 'table' ? 0 : num(el.options.rotate, 0);
+  return elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
 }
 
 /** 元素缺省尺寸（pt），仅当自定义组件没声明 defaultSize 时用 */
@@ -1886,10 +1887,10 @@ export class DesignerCanvas {
         startPt: this.clientToPt(e.clientX, e.clientY),
         startClient: { x: e.clientX, y: e.clientY },
         pageRect: this.pageEl.getBoundingClientRect(),
-        rotateFrom: h.dataset.h === 'r' ? num(o.rotate, 0) : undefined,
+        rotateFrom: h.dataset.h === 'r' ? elementRotate(primary.element) : undefined,
       };
       if (h.dataset.h === 'r') {
-        this.dragFromRotate = num(o.rotate, 0);
+        this.dragFromRotate = elementRotate(primary.element);
         this.pendingRotateAngle = this.dragFromRotate;
       } else if (primary.element.printElementType?.type === 'table') {
         // 记录起始列宽，拖动缩放时按比例实时预览（见 previewTableCols）

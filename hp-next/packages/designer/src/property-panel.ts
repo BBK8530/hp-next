@@ -8,6 +8,7 @@ import {
   compileSync,
   codeExample,
   DEFAULT_PAGE_NUMBER_FORMAT,
+  elementRotateOf,
   type Control,
   type ElementRegistry,
   type SchemaNode,
@@ -667,7 +668,12 @@ export class PropertyPanel {
 
     // field
     const bag = this.bagOf(handle, node.key);
-    const value = bag[node.key];
+    let value = bag[node.key];
+    if (node.key === 'rotate') {
+      // 旧模板没有 rotate、只有 transform 时，按画布/打印同一口径兜底显示；
+      // 一旦在面板编辑就写 rotate，之后以 rotate 为准。
+      value = elementRotateOf(handle.element.options, String(handle.element.printElementType?.type ?? ''));
+    }
     if (node.when && !node.when({ ...handle.element.options, ...handle.element.printElementType, ...bag })) {
       const hidden = document.createElement('div');
       hidden.style.display = 'none';

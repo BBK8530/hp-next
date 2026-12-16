@@ -209,6 +209,7 @@ describe('元素旋转', () => {
       onePanel([
         { options: { left: 40, top: 100, width: 120, height: 40, rotate: 30, transform: 15 }, printElementType: { type: 'rect' } },
         { options: { left: 200, top: 100, width: 120, height: 40, transform: 25 }, printElementType: { type: 'rect' } },
+        { options: { left: 40, top: 200, width: 120, height: 40, rotate: 0, transform: 25 }, printElementType: { type: 'rect' } },
       ]),
       {},
     );
@@ -216,6 +217,8 @@ describe('元素旋转', () => {
     // 同时存在时面板写入的 rotate 胜出；只有旧 transform 时仍兜底，旧数据不丢旋转。
     expect(rects[0]!.rotate).toBe(30);
     expect(rects[1]!.rotate).toBe(25);
+    // 显式 rotate=0 也算有效值：覆盖旧 transform，面板把旋转改回 0 后不会弹回旧角度。
+    expect(rects[2]!.rotate).toBeUndefined();
   });
 
   it('印章只认 rotate：旧 rotation 字段不参与绘制（印章为新增元素，无旧模板兼容）', async () => {
