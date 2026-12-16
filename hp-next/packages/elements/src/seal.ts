@@ -65,7 +65,6 @@ export const sealElement = defineElement({
     const text = String(o.text ?? '');
     const bottom = String(o.bottomText ?? '');
     const opacity = n(o.opacity, 0.92);
-    const rotation = n(o.rotation, 0);
     const arcId = `hp-seal-arc-${++seq}`;
 
     // 环形文字：沿上半圆弧排布，落在内外圈之间。
@@ -82,7 +81,9 @@ export const sealElement = defineElement({
       : '';
 
     return {
-      html: `<div style="width:100%;height:100%;opacity:${opacity};transform:rotate(${rotation}deg);${ctx.style}">
+      // 旋转统一走外壳 rotate（元素旋转由外框 transform 负责），章面内层不再自转；
+      // 印章是新增元素，不兼容参照的旧 rotation 字段。
+      html: `<div style="width:100%;height:100%;opacity:${opacity};${ctx.style}">
   <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
     <circle cx="50" cy="50" r="47" fill="none" stroke="${color}" stroke-width="2.6"/>
     <circle cx="50" cy="50" r="33" fill="none" stroke="${color}" stroke-width="0.8"/>

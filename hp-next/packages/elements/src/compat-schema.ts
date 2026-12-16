@@ -31,7 +31,7 @@ const dataType: SchemaNode = {
 
 /**
  * 旋转放「样式」Tab；允许拖动放「高级」Tab 末尾（元素自己已声明时不重复注入）。
- * 旧模板里的 transform / rotation 只由渲染侧兜底读取，不再进入面板。
+ * 旧模板里的 transform 只由渲染侧兜底读取；印章是新增元素，不兼容旧 rotation。两者都不再进入面板。
  */
 const rotate: SchemaNode = {
   kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 },

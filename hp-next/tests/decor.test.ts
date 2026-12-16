@@ -218,6 +218,22 @@ describe('元素旋转', () => {
     expect(rects[1]!.rotate).toBe(25);
   });
 
+  it('印章只认 rotate：旧 rotation 字段不参与绘制（印章为新增元素，无旧模板兼容）', async () => {
+    const res = await layoutTemplate(
+      onePanel([
+        { options: { left: 40, top: 100, width: 100, height: 100, rotate: 30, rotation: 25, text: '章' }, printElementType: { type: 'seal' } },
+        { options: { left: 200, top: 100, width: 100, height: 100, rotation: 25, text: '章' }, printElementType: { type: 'seal' } },
+      ]),
+      {},
+    );
+    const seals = res.pages[0]!.elements.filter((e) => e.type === 'seal');
+    // 外壳旋转取面板写入的 rotate；只有旧 rotation 的印章视为不旋转
+    expect(seals[0]!.rotate).toBe(30);
+    expect(seals[1]!.rotate).toBeUndefined();
+    // 章面内层不再带旋转 transform，避免与外壳 rotate 叠加
+    for (const s of seals) expect(s.html).not.toMatch(/rotate\(/);
+  });
+
   it('表格不旋转：残留的 transform / rotate 都不参与绘制', async () => {
     const tableOpts = {
       left: 40, top: 100, width: 240, height: 60,
