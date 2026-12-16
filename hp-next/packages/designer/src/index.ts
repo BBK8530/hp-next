@@ -106,7 +106,7 @@ export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
 export {
-  isDraggable, withinPaper, settleRect, clampLineTop,
+  isDraggable, withinPaper, settleRect, clampGroupDelta, clampLineTop,
   dragAxisOf, constrainDelta, type DragAxis,
 } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';

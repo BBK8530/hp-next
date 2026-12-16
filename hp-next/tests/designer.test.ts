@@ -33,6 +33,7 @@ import {
   isDraggable,
   withinPaper,
   settleRect,
+  clampGroupDelta,
   clampLineTop,
   dragAxisOf,
   constrainDelta,
@@ -1499,6 +1500,29 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     // 纸内不动，且不产生新对象（拖动中每条 mousemove 都跑，避免无谓重建）
     const inside = { left: 20, top: 10, width: 100, height: 50 };
     expect(settleRect(inside, from, false, panel)).toBe(inside);
+  });
+
+  it('clampGroupDelta：多选整组按包围盒统一约束位移（四边一致、保持刚体）', () => {
+    // 两个元素：甲在左上、乙在右下；无论哪个当锚点，同一鼠标位移都应收敛到同一整组位移
+    const rects = [
+      { left: 40, top: 60, width: 120, height: 30 },
+      { left: 200, top: 120, width: 120, height: 30 },
+    ];
+    // 整组包围盒 [40,200] x [60,150]
+    expect(clampGroupDelta(-100, 0, rects, panel)).toEqual({ dx: -40, dy: 0 }); // 左边界：甲贴 0
+    expect(clampGroupDelta(0, -100, rects, panel)).toEqual({ dx: 0, dy: -60 }); // 上边界：甲贴 0
+    expect(clampGroupDelta(500, 0, rects, panel).dx).toBeCloseTo(ptW - 320, 5); // 右边界：乙右缘贴纸宽
+    expect(clampGroupDelta(0, 1000, rects, panel).dy).toBeCloseTo(ptH - 150, 5); // 下边界：乙下缘贴纸高
+    // 纸内移动不钳制
+    expect(clampGroupDelta(30, 20, rects, panel)).toEqual({ dx: 30, dy: 20 });
+    // 整组比纸还宽：可位移区间为空时，包围盒左边贴 0（不反向甩出）
+    const wide = [
+      { left: 10, top: 0, width: ptW, height: 20 },
+      { left: 10 + ptW, top: 0, width: 100, height: 20 },
+    ];
+    expect(clampGroupDelta(50, 0, wide, panel).dx).toBe(-10);
+    // 空数组原样返回
+    expect(clampGroupDelta(5, 6, [], panel)).toEqual({ dx: 5, dy: 6 });
   });
 
   it('settleRect 缩放：只钳被拖的边，对边不动', () => {

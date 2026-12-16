@@ -34,7 +34,7 @@ import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine } from './viewport.js';
-import { clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
+import { clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
 import {
   adjacentCells,
   buildHeaderGrid,
@@ -237,6 +237,12 @@ export class DesignerCanvas {
   private rulerBox: HTMLDivElement;
   private selection: ElementHandle[] = [];
   /**
+   * 当前选区是否来自画布框选。
+   * 框选是「整组选区」语义：只画选框，不画默认选中态的逐元素细框/主选中手柄，
+   * 避免看起来像单选、误导用户去拖单元素手柄；点击元素或点选/API 选中会回到默认态。
+   */
+  private marqueeMode = false;
+  /**
    * 当前选中的表头单元格（与属性面板 selectedCell 同源）。
    * anchor 是起始单元格（属性面板编辑它），rect 是拖拽出来的矩形多选范围。
    */
@@ -331,6 +337,7 @@ export class DesignerCanvas {
   setPanel(index: number): void {
     this.panelIndex = index;
     this.selection = [];
+    this.marqueeMode = false;
     this.onSelectionChange?.(null);
     this.render();
     this.onPanelChange?.(index);
@@ -459,6 +466,7 @@ export class DesignerCanvas {
   }
 
   select(handle: ElementHandle | null, additive = false): void {
+    this.marqueeMode = false;
     if (!handle) {
       this.selection = [];
     } else if (additive) {
@@ -628,6 +636,7 @@ export class DesignerCanvas {
 
   selectAll(): void {
     const panel = this.doc.panelAt(this.panelIndex);
+    this.marqueeMode = false;
     this.selection = (panel?.printElements ?? []).map((el) => this.doc.handleOf(el)!).filter(Boolean);
     this.drawOverlay();
     this.onSelectionChange?.(this.selected);
@@ -635,6 +644,7 @@ export class DesignerCanvas {
 
   /** 精确选中一批元素（selectByField 用） */
   selectElements(elements: PrintElement[]): void {
+    this.marqueeMode = false;
     this.selection = elements.map((el) => this.doc.handleOf(el)!).filter(Boolean);
     this.drawOverlay();
     this.onSelectionChange?.(this.selected);
@@ -862,6 +872,7 @@ export class DesignerCanvas {
     const alive = this.selection.filter((h) => this.doc.handleOf(h.element) !== undefined);
     if (alive.length === this.selection.length) return;
     this.selection = alive;
+    if (!alive.length) this.marqueeMode = false;
     this.onSelectionChange?.(this.selected);
   }
 
@@ -1346,6 +1357,28 @@ export class DesignerCanvas {
     active.blur();
   }
 
+  /**
+   * 视口坐标下最上层的设计元素（多选选框盖住时用）。
+   * 选框在 overlay 层且 pointer-events:auto，Ctrl/⌘ 点选被盖住的元素要靠它反查。
+   */
+  private handleAtClient(clientX: number, clientY: number): ElementHandle | null {
+    for (const node of document.elementsFromPoint(clientX, clientY)) {
+      const box = node.closest<HTMLElement>('.hp-designer-el[data-key]');
+      if (!box || !this.layerEl.contains(box)) continue;
+      const handle = this.doc.findByKey(box.dataset.key!);
+      if (handle) return handle;
+    }
+    // elementsFromPoint 未命中时按几何兜底
+    let fallback: ElementHandle | null = null;
+    for (const box of Array.from(this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el[data-key]'))) {
+      const r = box.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        fallback = this.doc.findByKey(box.dataset.key!) ?? fallback;
+      }
+    }
+    return fallback;
+  }
+
   private paintColumnSelection(): void {
     this.layerEl.querySelectorAll<HTMLElement>('th.is-column-active')
       .forEach((th) => th.classList.remove('is-column-active'));
@@ -1378,18 +1411,69 @@ export class DesignerCanvas {
    * class 就留在旧元素上，表现为蓝色描边不消失（直到再拖动触发重建）。
    */
   private paintSelectionClass(): void {
-    const keys = new Set(this.selection.map((h) => this.doc.keyOf(h.element)));
+    // 框选态不套默认选中描边：选中范围由选框整体表达
+    const keys = this.marqueeMode
+      ? new Set<string>()
+      : new Set(this.selection.map((h) => this.doc.keyOf(h.element)));
     this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el').forEach((node) => {
       node.classList.toggle('is-selected', keys.has(node.dataset.key ?? ''));
     });
   }
 
-  /** overlay：多选细框 + 主选中 8+1 手柄（放独立层，不进元素 DOM） */
+  /** 多选时覆盖在选中元素上方的选框：视觉框 + 整组拖动入口（见 overlay mousedown） */
+  private selectionBounds(overrides?: Map<ElementHandle, Rect>): Rect | null {
+    if (!this.selection.length) return null;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const h of this.selection) {
+      const r = overrides?.get(h) ?? rectOf(h.element);
+      const rot = elementRotate(h.element);
+      if (!rot) {
+        left = Math.min(left, r.left);
+        top = Math.min(top, r.top);
+        right = Math.max(right, r.left + r.width);
+        bottom = Math.max(bottom, r.top + r.height);
+        continue;
+      }
+      // 旋转元素的包围盒按实际四角算，保证选框确实盖住它
+      const rad = rot * Math.PI / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const hw = r.width / 2;
+      const hh = r.height / 2;
+      const cx = r.left + hw;
+      const cy = r.top + hh;
+      for (const [dx, dy] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as const) {
+        const x = cx + dx * cos - dy * sin;
+        const y = cy + dx * sin + dy * cos;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    return { left, top, width: right - left, height: bottom - top };
+  }
+
+  private groupBoxHtml(): string {
+    const b = this.selectionBounds();
+    if (!b) return '';
+    return `<div class="hp-designer-group" style="left:${b.left}pt;top:${b.top}pt;width:${b.width}pt;height:${b.height}pt"></div>`;
+  }
+
+  /** overlay：多选选框 + 多选细框 + 主选中 8+1 手柄（放独立层，不进元素 DOM） */
   private drawOverlay(guides: GuideLine[] = []): void {
     this.paintSelectionClass();
     this.paintColumnSelection();
     if (!this.selection.length) {
       this.overlayEl.innerHTML = guides.map((g) => this.guideHtml(g)).join('');
+      return;
+    }
+    // 框选选中：只保留整体选框，不渲染默认选中态的细框与手柄（单元素框选同样按框选算）
+    if (this.marqueeMode) {
+      this.overlayEl.innerHTML = this.groupBoxHtml() + guides.map((g) => this.guideHtml(g)).join('');
       return;
     }
     const primary = this.selection[this.selection.length - 1]!;
@@ -1413,7 +1497,10 @@ export class DesignerCanvas {
       const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
       return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${handles}</div>`;
     });
-    this.overlayEl.innerHTML = frames.join('') + guides.map((g) => this.guideHtml(g)).join('');
+    // 多选选框放在细框之前：细框继承 overlay 的 pointer-events:none 只是视觉，
+    // 手柄（pointer-events:auto）在其后绘制，仍压在选框上方可点。
+    const group = this.selection.length > 1 ? this.groupBoxHtml() : '';
+    this.overlayEl.innerHTML = group + frames.join('') + guides.map((g) => this.guideHtml(g)).join('');
   }
 
   private guideHtml(g: GuideLine): string {
@@ -1724,9 +1811,48 @@ export class DesignerCanvas {
     this.overlayEl.addEventListener('mousedown', (e) => {
       this.finishHeaderEdit();
       this.releaseExternalFocus();
-      const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]');
-      if (!h || !this.selection.length) return;
-      const primary = this.selected!;
+    const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]');
+    if (!h || !this.selection.length) {
+      // 多选选框：整组拖动的唯一入口（盖在元素上方，拖动时不会误点元素打回单选）
+      const groupEl = (e.target as HTMLElement).closest<HTMLElement>('.hp-designer-group');
+      if (!groupEl || e.button !== 0) return;
+      // 默认选中态只有多选才画选框；框选态单元素也按框选处理
+      if (this.selection.length < 2 && !this.marqueeMode) return;
+      if (e.ctrlKey || e.metaKey) {
+        // Ctrl/⌘ 点选：选框盖住了元素，按坐标找回下面的元素做切换
+        const targetHandle = this.handleAtClient(e.clientX, e.clientY);
+        if (targetHandle) this.select(targetHandle, true);
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      const movable = this.selection.filter((mk) => isDraggable(mk.element.options));
+      if (!movable.length) {
+        this.statusHint = '选中元素均已锁定位置（允许拖动=否）';
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      const anchor = movable.includes(this.selected!) ? this.selected! : movable[movable.length - 1]!;
+      const from = rectOf(anchor.element);
+      const multiFrom = movable.map((mk) => rectOf(mk.element));
+      this.drag = {
+        handle: anchor,
+        mode: 'move',
+        from,
+        current: { ...from },
+        startPt: this.clientToPt(e.clientX, e.clientY),
+        startClient: { x: e.clientX, y: e.clientY },
+        pageRect: this.pageEl.getBoundingClientRect(),
+        multiFrom,
+        multiCurrent: multiFrom.map((r) => ({ ...r })),
+        collapseOnNoMove: false,
+      };
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    const primary = this.selected!;
       const o = primary.element.options;
       const from: Rect = {
         left: num(o.left, 0), top: num(o.top, 0),
@@ -1919,19 +2045,32 @@ export class DesignerCanvas {
     // 命令是唯一的文档写入路径，保证 Undo/Redo 语义干净。
     this.drag.current = rect;
     if (this.drag.multiFrom && this.drag.multiCurrent) {
-      // 多选：按主选中的实际位移（含吸附）平移其余元素
-      const mdx = rect.left - f.left;
-      const mdy = rect.top - f.top;
+      // 多选：按主选中的实际位移（含吸附）整体平移其余元素。
+      // 禁止越界时按整组包围盒统一钳制位移（见 clampGroupDelta），
+      // 不能再对单个元素各自 settleRect —— 否则锚点/非锚点谁先碰边结果不同，
+      // 会让整组在左/上边界被压扁重叠、右/下边界却正常。
       const movable = this.selection.filter((h) => isDraggable(h.element.options));
-      this.drag.multiCurrent = this.drag.multiFrom.map((r, i) => {
-        if (movable[i]?.element === this.drag!.handle.element) return rect;
-        return settleRect({
-          left: snapHalf(r.left + mdx),
-          top: snapHalf(r.top + mdy),
-          width: r.width,
-          height: r.height,
-        }, r, allowOutOfBounds, panel);
-      });
+      let mdx = rect.left - f.left;
+      let mdy = rect.top - f.top;
+      if (!allowOutOfBounds) {
+        const clamped = clampGroupDelta(mdx, mdy, this.drag.multiFrom, panel);
+        mdx = clamped.dx;
+        mdy = clamped.dy;
+      }
+      this.drag.multiCurrent = this.drag.multiFrom.map((r) => ({
+        left: r.left + mdx,
+        top: r.top + mdy,
+        width: r.width,
+        height: r.height,
+      }));
+      // 整组被边界钳住时，锚点的实际落点也要跟着改成整组位移后的位置，
+      // 否则 drag.current 仍是锚点单独钳制的结果，会触发无位移的假命令/错位预览
+      const anchorIdx = movable.findIndex((h) => h.element === this.drag!.handle.element);
+      const anchorRect = anchorIdx >= 0 ? this.drag.multiCurrent[anchorIdx] : undefined;
+      if (anchorRect) {
+        rect = { ...rect, left: anchorRect.left, top: anchorRect.top };
+        this.drag.current = rect;
+      }
       this.previewMulti(this.drag.multiCurrent, guides);
     } else {
       this.previewRect(rect, guides);
@@ -1971,7 +2110,7 @@ export class DesignerCanvas {
       this.paintColumnSelection();
       return;
     }
-    // 框选落定：选中与矩形相交的元素
+    // 框选落定：选中与矩形相交的元素，并进入框选态（不渲染默认选中的细框/手柄）
     if (this.marquee) {
       const cur = this.clientToPt(e.clientX, e.clientY, this.marquee.pageRect);
       const a = this.marquee.start;
@@ -1979,17 +2118,26 @@ export class DesignerCanvas {
         left: Math.min(a.x, cur.x), top: Math.min(a.y, cur.y),
         right: Math.max(a.x, cur.x), bottom: Math.max(a.y, cur.y),
       };
+      const additive = this.marquee.additive;
       this.overlayEl.querySelectorAll('.hp-designer-marquee').forEach((n) => n.remove());
       const panel = this.doc.panelAt(this.panelIndex);
       if (panel && (box.right - box.left > 2 || box.bottom - box.top > 2)) {
         const hits = (panel.printElements ?? []).filter((el) => {
+          // 锁定元素（允许拖动=否）不参与框选：框选是整组拖动语义，
+          // 把锁定的元素圈进选区后它既拖不动又会被选框盖住，容易被误解为「锁了还能拖」。
+          if (!isDraggable(el.options)) return false;
           const l = num(el.options.left, 0), t = num(el.options.top, 0);
           const w = num(el.options.width, 100), h = num(el.options.height, 20);
           return l < box.right && l + w > box.left && t < box.bottom && t + h > box.top;
         }).map((el) => this.doc.handleOf(el)!).filter(Boolean);
-        this.selection = this.marquee.additive
-          ? [...this.selection, ...hits.filter((h) => !this.selection.some((s) => s.element === h.element))]
-          : hits;
+        if (additive) {
+          const extra = hits.filter((h) => !this.selection.some((s) => s.element === h.element));
+          this.selection = [...this.selection, ...extra];
+          if (extra.length) this.marqueeMode = true;
+        } else {
+          this.selection = hits;
+          this.marqueeMode = hits.length > 0;
+        }
         this.onSelectionChange?.(this.selected);
       }
       this.marquee = null;
@@ -2104,6 +2252,22 @@ export class DesignerCanvas {
         frame.style.height = `${r.height}pt`;
       }
     });
+    // 多选选框跟随整组一起移动
+    const group = this.overlayEl.querySelector<HTMLElement>('.hp-designer-group');
+    if (group) {
+      const overrides = new Map<ElementHandle, Rect>();
+      this.selection.forEach((h) => {
+        const r = byHandle.get(h);
+        if (r) overrides.set(h, r);
+      });
+      const b = this.selectionBounds(overrides);
+      if (b) {
+        group.style.left = `${b.left}pt`;
+        group.style.top = `${b.top}pt`;
+        group.style.width = `${b.width}pt`;
+        group.style.height = `${b.height}pt`;
+      }
+    }
     this.drawGuides(guides);
     if (rects[0]) {
       const r = rects[0];
@@ -2184,6 +2348,7 @@ export class DesignerCanvas {
     if (!this.selection.length) return;
     const handles = this.selection.slice();
     this.selection = [];
+    this.marqueeMode = false;
     this.onSelectionChange?.(null);
     // 每个元素一条命令：撤销时按逆序逐个恢复，位置稳定
     for (const h of handles) {
@@ -2269,6 +2434,7 @@ export class DesignerCanvas {
     const before = (panel.printElements ?? []).length;
     this.opts.stack.execute(new CopyElementsCommand(this.doc, panel, this.clipboard));
     const added = (panel.printElements ?? []).slice(before);
+    this.marqueeMode = false;
     this.selection = added.map((el) => this.doc.handleOf(el)!).filter(Boolean);
     this.onSelectionChange?.(this.selected);
   }
@@ -2417,6 +2583,9 @@ export const DESIGNER_CSS = `
 .hp-designer-guide-x { top: 0; bottom: 0; width: 1px; }
 .hp-designer-guide-y { left: 0; right: 0; height: 1px; }
 .hp-designer-marquee { position: absolute; border: 1px dashed #1f6feb; background: rgba(31,111,235,.08); pointer-events: none; }
+/* 多选选框：框选后保留、盖在选中元素上方，拖动它整组移动（不会误点元素打回单选） */
+.hp-designer-group { position: absolute; box-sizing: border-box; border: 1px dashed #1f6feb;
+  background: rgba(31,111,235,.08); pointer-events: auto; cursor: move; }
 .hp-designer-page.hp-designer-grid { background-image: linear-gradient(rgba(31,111,235,.12) 1px, transparent 1px),
   linear-gradient(90deg, rgba(31,111,235,.12) 1px, transparent 1px); background-size: 10pt 10pt; }
 /* 标尺：独立的 grid 单元格，位于页面外部，不遮挡画布内容 */

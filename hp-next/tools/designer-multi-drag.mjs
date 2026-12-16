@@ -118,13 +118,13 @@ check('重做：两个元素一起回到拖动后位置',
     && Math.abs(e.top - byText(after, e.text).top) < 0.6),
   JSON.stringify(redone.model));
 
-// 纯点击组内的元素仍落回单选（不拖时不改变已有语义）
+// 纯点击组内元素：现在由多选选框盖住接收点击，保持多选（不再误落回单选）
 const c = await centerOf('甲');
 await page.mouse.click(c.x, c.y);
 await new Promise((r) => setTimeout(r, 200));
 const clicked = await state();
-check('纯点击：落回单选', clicked.selected.length === 1 && clicked.selected[0] === '甲',
-  `selected=${clicked.selected.join(',')}`);
+check('点击选框内元素：保持多选不误落回单选', clicked.selected.length === 2 && clicked.frames === 2,
+  `selected=${clicked.selected.join(',')} frames=${clicked.frames}`);
 
 // 混合锁定：锁定元素留在原位，不参与位移，选中框也不错位
 await page.evaluate(() => window.__designer.importTemplate({

@@ -110,6 +110,44 @@ export function settleRect(
 }
 
 /**
+ * 多选整组平移的边界约束（willOutOfBounds=false）。
+ *
+ * 整组必须保持相对位置，不能对每个元素各自 settleRect：否则碰边的元素停下、
+ * 其余元素继续移动，整组会被压扁/重叠（且是否压扁取决于锚点在不在移动方向最外侧）。
+ * 这里把所有可移动元素的原矩形取并集，按整组包围盒的四条边统一约束位移：
+ * 任一元素碰边即整组停下，仍可沿边滑动。
+ *
+ * 返回修正后的位移 { dx, dy }；整组比纸张还大（可位移区间为空）时，
+ * 与 settleRect 处理超大元素一致，让包围盒左/上贴 0。
+ */
+export function clampGroupDelta(
+  dx: number,
+  dy: number,
+  rects: Rect[],
+  panel: Panel,
+): { dx: number; dy: number } {
+  if (!rects.length) return { dx, dy };
+  const pw = mmToPt(panel.width ?? 210);
+  const ph = mmToPt(panel.height ?? 297);
+  let minLeft = Infinity;
+  let minTop = Infinity;
+  let maxRight = -Infinity;
+  let maxBottom = -Infinity;
+  for (const r of rects) {
+    if (r.left < minLeft) minLeft = r.left;
+    if (r.top < minTop) minTop = r.top;
+    if (r.left + r.width > maxRight) maxRight = r.left + r.width;
+    if (r.top + r.height > maxBottom) maxBottom = r.top + r.height;
+  }
+  const clamp = (v: number, lo: number, hi: number): number =>
+    lo > hi ? lo : Math.min(Math.max(v, lo), hi);
+  return {
+    dx: clamp(dx, -minLeft, pw - maxRight),
+    dy: clamp(dy, -minTop, ph - maxBottom),
+  };
+}
+
+/**
  * 页眉线 / 页脚线拖动后的落点钳制：
  *   - 页眉：n >= paperFooter 时 n = paperFooter - 10；再钳到 >= 0
  *   - 页脚：n <= paperHeader 时 n = paperHeader + 10（无上限）
