@@ -18,6 +18,7 @@ export default defineConfig({
         designer: fromRoot('designer.html'),
         legacyDesigner: fromRoot('compare/legacy-designer.html'),
         docsUsage: fromRoot('docs/usage.html'),
+        docsHandbook: fromRoot('docs/property-handbook.html'),
         docsDevelopment: fromRoot('docs/development.html'),
         docsChecklist: fromRoot('docs/replacement-checklist.html'),
         docsPropertyCompare: fromRoot('docs/property-compare.html'),

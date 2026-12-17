@@ -53,6 +53,7 @@ const pages = [
   ['设计器', '/designer.html'],
   ['设计器 template7', '/designer.html?fixture=template7'],
   ['使用指南', '/docs/usage.html'],
+  ['属性速查', '/docs/property-handbook.html'],
   ['开发上手', '/docs/development.html'],
   ['手动测试用例', '/docs/manual-test-cases.html'],
   ['能力清单', '/docs/replacement-checklist.html'],
