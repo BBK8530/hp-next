@@ -6,7 +6,7 @@
  */
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
 import '@hp/elements';
-import { createDesigner } from '@hp/designer';
+import { createDesigner, matchPaperPreset } from '@hp/designer';
 import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
@@ -30,6 +30,7 @@ let htmlMeasurer = new DomHtmlMeasurer(current.extendCss);
 let lastCss = '';
 let lastW = 595.28;
 let lastH = 841.89;
+let lastOrient: 'portrait' | 'landscape' | undefined;
 let previewHtml = '';
 
 // 预览面板（复用现有渲染链路），挂在页面底部
@@ -138,6 +139,7 @@ async function renderPreview(): Promise<boolean> {
   lastCss = res.css;
   lastW = res.pages[0]?.width ?? lastW;
   lastH = res.pages[0]?.height ?? lastH;
+  lastOrient = res.pages[0]?.orient;
   previewBox.querySelector('[data-p="stage"]')!.innerHTML = `<style>${res.css}</style>${res.html}`;
   statusEl.textContent = `${res.pages.length} 页`;
   return true;
@@ -162,7 +164,15 @@ async function outputWithCurrentData(): Promise<boolean> {
 
 previewBox.querySelector('[data-p="print"]')!.addEventListener('click', () => {
   void outputWithCurrentData().then((ok) => {
-    if (ok) void printViaBrowser({ html: previewHtml, css: lastCss, widthPt: lastW, heightPt: lastH, title: current.name });
+    if (!ok) return;
+    const panel = designer.template.panels[0];
+    const preset = panel ? matchPaperPreset(panel.width, panel.height) : null;
+    void printViaBrowser({
+      html: previewHtml, css: lastCss, widthPt: lastW, heightPt: lastH,
+      title: current.name, orient: lastOrient,
+      paperType: preset?.name,
+      widthMm: panel?.width, heightMm: panel?.height,
+    });
   });
 });
 previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {

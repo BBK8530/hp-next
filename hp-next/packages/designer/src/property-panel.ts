@@ -522,6 +522,7 @@ export class PropertyPanel {
     }
     const bag = panel as unknown as Record<string, unknown>;
     const wm = (panel.watermarkOptions ?? {}) as Record<string, unknown>;
+    const layoutOpts = (panel.panelLayoutOptions ?? {}) as Record<string, unknown>;
     const val = (key: string, fallback: unknown = '') => {
       const v = bag[key];
       return v === undefined || v === null ? String(fallback) : String(v);
@@ -530,14 +531,49 @@ export class PropertyPanel {
       const v = wm[key];
       return v === undefined || v === null ? String(fallback) : String(v);
     };
-    const numRow = (key: string, label: string, value: string, suffix: string, watermark = false) =>
-      `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-num"><input type="number" step="0.5" value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div></div>`;
+    const loVal = (key: string, fallback: unknown = '') => {
+      const v = layoutOpts[key];
+      return v === undefined || v === null ? String(fallback) : String(v);
+    };
+    // fontSize 存的是 CSS 长度（如 '14px'），滑块只显示数值部分
+    const wmFontSize = parseInt(wmVal('fontSize', '14'), 10) || 14;
+    const wmNum = (key: string, fallback: number) => {
+      const n = Number(wm[key]);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    // 水印颜色（fillStyle）拆成 #rrggbb + 透明度百分比，供原生拾色器与透明度输入回显
+    const parseWmColor = (raw: string): { hex: string; alphaPct: number } => {
+      const s = raw.trim();
+      const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(s);
+      if (m) {
+        const hex = '#' + m.slice(1, 4).map((n) =>
+          Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16).padStart(2, '0')).join('');
+        const alpha = m[4] === undefined ? 1 : Number(m[4]);
+        return { hex, alphaPct: Math.round(Math.max(0, Math.min(1, alpha)) * 100) };
+      }
+      if (/^#[0-9a-f]{6}$/i.test(s)) return { hex: s.toLowerCase(), alphaPct: 100 };
+      if (/^#[0-9a-f]{3}$/i.test(s)) return { hex: '#' + [...s.slice(1)].map((c) => c + c).join(''), alphaPct: 100 };
+      return { hex: '#b8b8b8', alphaPct: 30 };
+    };
+    const wmColor = parseWmColor(wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'));
+    // 与参照设计器一致：水印数值用滑块（range）+ 当前值显示
+    const rangeRow = (key: string, label: string, value: number, min: number, max: number, suffix = '') => {
+      const v = Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : min;
+      return `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-range"><input type="range" min="${min}" max="${max}" step="1" value="${v}" data-wm-key="${key}"><span data-wm-show="${key}" data-wm-suffix="${suffix}">${v}${suffix ? ` ${suffix}` : ''}</span></div></div>`;
+    };
+    // 与参照设计器一致：字体颜色用拾色器（含透明度）
+    const colorRow = `<div class="hp-designer-field"><label>字体颜色</label><div class="hp-designer-color">
+        <input type="color" data-wm-color value="${wmColor.hex}">
+        <input type="number" min="0" max="100" step="1" data-wm-alpha value="${wmColor.alphaPct}"><span>%</span>
+      </div></div>`;
+    const numRow = (key: string, label: string, value: string, suffix: string, watermark = false, attrs = '') =>
+      `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-num"><input type="number" step="0.5"${attrs ? ` ${attrs}` : ''} value="${escapeText(value)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}><span>${suffix}</span></div></div>`;
     const textRow = (key: string, label: string, value: string, watermark = false, placeholder = '') =>
       `<div class="hp-designer-field"><label>${label}</label><input type="text" value="${escapeText(value)}" placeholder="${escapeText(placeholder)}" ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}></div>`;
-    const boolRow = (key: string, label: string, value: string, watermark = false) =>
-      `<div class="hp-designer-field"><label>${label}</label><select ${watermark ? `data-wm-key="${key}"` : `data-panel-key="${key}"`}>
-        <option value="0"${value === 'false' || value === '0' ? ' selected' : ''}>否</option>
-        <option value="1"${value === 'true' || value === '1' ? ' selected' : ''}>是</option>
+    // 文本枚举下拉（与 0/1 布尔下拉区分：data-panel-kind="string" 写回原始字符串）
+    const selectRow = (key: string, label: string, value: string, options: Array<[string, string]>, title = '') =>
+      `<div class="hp-designer-field"${title ? ` title="${escapeText(title)}"` : ''}><label${title ? ` title="${escapeText(title)}"` : ''}>${label}</label><select data-panel-key="${key}" data-panel-kind="string">
+        ${options.map(([v, t]) => `<option value="${escapeText(v)}"${value === v ? ' selected' : ''}>${escapeText(t)}</option>`).join('')}
       </select></div>`;
     // 与参照设计器一致：标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
     const showNumberRow = (value: string) => {
@@ -555,6 +591,26 @@ export class PropertyPanel {
         <option value="0"${reset ? ' selected' : ''}>重排</option>
       </select></div>`;
     };
+    // 偶数页页码切换（参照为打印参数 paperNumberToggleInEven，这里同时提供面板开关并存进面板字段）
+    const evenRow = (value: string) => {
+      const on = value === 'true' || value === '1';
+      return `<div class="hp-designer-field"><label>偶数页切换</label><select data-panel-key="paperNumberToggleInEven">
+        <option value="0"${on ? '' : ' selected'}>否</option>
+        <option value="1"${on ? ' selected' : ''}>是</option>
+      </select></div>`;
+    };
+    // 水印时间：参照是勾选框
+    const checkRow = (key: string, label: string, value: string) => {
+      const checked = value === 'true' || value === '1';
+      return `<div class="hp-designer-field"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-wm-key="${key}"${checked ? ' checked' : ''} style="width:16px;height:16px;margin:0;flex:0 0 auto">${label}</label></div>`;
+    };
+    // 时间格式选项与参照设计器一致；空串表示默认 YYYY-MM-DD HH:mm
+    const TIME_FORMATS = ['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD HH:mm', 'YYYY-MM-DD HH', 'YYYY-MM-DD', 'YYYY-MMMM', 'YYYY-MM', 'YYYY'];
+    const formatRow = (value: string) =>
+      `<div class="hp-designer-field"><label>时间格式</label><select data-wm-key="format">
+        <option value=""${!value ? ' selected' : ''}>默认（YYYY-MM-DD HH:mm）</option>
+        ${TIME_FORMATS.map((f) => `<option value="${f}"${value === f ? ' selected' : ''}>${f}</option>`).join('')}
+      </select></div>`;
 
     this.el.innerHTML = `<div class="hp-designer-pane-title">页面设置（第 ${this.activePanelIndex + 1} 页）</div>
       <div class="hp-designer-props-empty" style="padding:8px">未选中元素，修改的是整页属性</div>
@@ -564,6 +620,29 @@ export class PropertyPanel {
           ${numRow('height', '高', val('height', 297), 'mm')}
           ${numRow('paperHeader', '页眉线', val('paperHeader'), 'pt')}
           ${numRow('paperFooter', '页脚线', val('paperFooter'), 'pt')}
+        </div>
+        <div class="hp-designer-grid">
+          ${selectRow('fontFamily', '字体', val('fontFamily'), [['', '默认'], ['SimSun', '宋体'], ['Microsoft YaHei', '微软雅黑']])}
+          ${selectRow('orient', '纸张方向', val('orient'), [['', '默认'], ['1', '纵向'], ['2', '横向']], '仅自定义纸质有效')}
+        </div>
+      </div>
+      <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 分页与页尾</div>
+        <div class="hp-designer-grid">
+          ${selectRow('panelPaperRule', '打印规则', val('panelPaperRule'), [['', '默认'], ['odd', '保持奇数'], ['even', '保持偶数']])}
+          ${selectRow('panelPageRule', '分页规则', val('panelPageRule'), [['', '默认'], ['none', '不分页']])}
+          ${numRow('firstPaperFooter', '首页页尾', val('firstPaperFooter'), 'pt')}
+          ${numRow('evenPaperFooter', '偶数页页尾', val('evenPaperFooter'), 'pt')}
+          ${numRow('oddPaperFooter', '奇数页页尾', val('oddPaperFooter'), 'pt')}
+          ${numRow('lastPaperFooter', '尾页页尾', val('lastPaperFooter'), 'pt')}
+          ${numRow('leftOffset', '左偏移', val('leftOffset'), 'pt')}
+          ${numRow('topOffset', '顶部偏移', val('topOffset'), 'pt')}
+        </div>
+      </div>
+      <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 面板排列</div>
+        <div class="hp-designer-grid">
+          ${selectRow('panelLayoutOptions.layoutType', '排列方式', loVal('layoutType', 'column'), [['column', '纵向'], ['row', '横向']])}
+          ${numRow('panelLayoutOptions.layoutRowGap', '垂直间距', loVal('layoutRowGap'), 'mm')}
+          ${numRow('panelLayoutOptions.layoutColumnGap', '水平间距', loVal('layoutColumnGap'), 'mm')}
         </div>
       </div>
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 页码</div>
@@ -576,22 +655,33 @@ export class PropertyPanel {
           ${numRow('paperNumberLeft', '距左', val('paperNumberLeft'), 'pt')}
           ${numRow('paperNumberTop', '距顶', val('paperNumberTop'), 'pt')}
         </div>
+        <div class="hp-designer-grid">
+          ${evenRow(val('paperNumberToggleInEven', false))}
+        </div>
       </div>
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 水印</div>
-        ${textRow('content', '内容', wmVal('content'), true)}
-        ${textRow('fillStyle', '颜色', wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'), true)}
+        ${textRow('content', '水印内容', wmVal('content'), true)}
+        ${colorRow}
         <div class="hp-designer-grid">
-          ${numRow('rotate', '角度', wmVal('rotate', 25), '°', true)}
-          ${numRow('width', '平铺宽', wmVal('width', 200), 'px', true)}
-          ${numRow('height', '平铺高', wmVal('height', 200), 'px', true)}
-          ${boolRow('timestamp', '时间戳', wmVal('timestamp', false), true)}
+          ${rangeRow('fontSize', '字体大小', wmFontSize, 10, 80, 'px')}
+          ${rangeRow('rotate', '旋转角度', wmNum('rotate', 25), 0, 180, '°')}
+          ${rangeRow('width', '水平密度', wmNum('width', 200), 100, 800, 'px')}
+          ${rangeRow('height', '垂直密度', wmNum('height', 200), 100, 800, 'px')}
         </div>
+        ${checkRow('timestamp', '水印时间', wmVal('timestamp', false))}
+        ${formatRow(wmVal('format'))}
       </div>`;
 
-    const parse = (input: HTMLInputElement | HTMLSelectElement): unknown => {
-      if (input instanceof HTMLSelectElement) return input.value === '1';
+    const parse = (input: HTMLInputElement | HTMLSelectElement, key = ''): unknown => {
+      if (input instanceof HTMLSelectElement) {
+        // 文本枚举：水印时间格式，以及页面设置里带 data-panel-kind="string" 的下拉
+        if (key === 'format' || input.dataset.panelKind === 'string') return input.value;
+        // 其余下拉是 0/1 布尔开关
+        return input.value === '1';
+      }
+      if (input instanceof HTMLInputElement && input.type === 'checkbox') return input.checked;
       const raw = input.value;
-      if (input instanceof HTMLInputElement && input.type === 'number') {
+      if (input instanceof HTMLInputElement && (input.type === 'number' || input.type === 'range')) {
         const n = parseFloat(raw);
         return Number.isFinite(n) ? n : undefined;
       }
@@ -600,21 +690,64 @@ export class PropertyPanel {
     this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-panel-key]').forEach((input) => {
       input.addEventListener('change', () => {
         const key = input.dataset.panelKey!;
-        const value = parse(input);
-        if (value === undefined) return;
+        const rawValue = parse(input);
+        const emptied = input instanceof HTMLInputElement
+          && (input.type === 'number' || input.type === 'range')
+          && input.value.trim() === '';
+        // 可选字段清空（或文本枚举选回「默认」）表示「未设置」：写回 undefined 删除该字段
+        const value = rawValue === '' ? undefined : rawValue;
+        if (value === undefined && !emptied && rawValue !== '') return;
+        if (key.startsWith('panelLayoutOptions.')) {
+          const sub = key.slice('panelLayoutOptions.'.length);
+          const cur = { ...((this.doc.panelAt(this.activePanelIndex)?.panelLayoutOptions ?? {}) as Record<string, unknown>) };
+          if (value === undefined) delete cur[sub];
+          else cur[sub] = value;
+          this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, { panelLayoutOptions: cur }));
+          return;
+        }
         this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, { [key]: value }));
       });
     });
     this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-wm-key]').forEach((input) => {
       input.addEventListener('change', () => {
         const key = input.dataset.wmKey!;
-        const value = parse(input);
+        let value = parse(input, key);
         if (value === undefined) return;
+        // fontSize 以 CSS 长度字符串存储（如 '14px'），与参照模板一致
+        if (key === 'fontSize') value = `${value}px`;
         this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
           watermarkOptions: { ...wm, [key]: value },
         }));
       });
     });
+    // 滑块拖动过程实时更新旁边的当前值（松手 change 才写回模板）
+    this.el.querySelectorAll<HTMLInputElement>('input[type="range"][data-wm-key]').forEach((input) => {
+      input.addEventListener('input', () => {
+        const show = this.el.querySelector<HTMLElement>(`[data-wm-show="${input.dataset.wmKey}"]`);
+        if (!show) return;
+        const suffix = show.dataset.wmSuffix ?? '';
+        show.textContent = `${input.value}${suffix ? ` ${suffix}` : ''}`;
+      });
+    });
+    // 字体颜色：原生拾色器 + 透明度百分比，合并写回 rgba(...)
+    const colorInput = this.el.querySelector<HTMLInputElement>('[data-wm-color]');
+    const alphaInput = this.el.querySelector<HTMLInputElement>('[data-wm-alpha]');
+    const commitColor = () => {
+      if (!colorInput || !alphaInput) return;
+      const pct = parseFloat(alphaInput.value);
+      if (!Number.isFinite(pct)) return;
+      const hex = /^#[0-9a-f]{6}$/i.test(colorInput.value) ? colorInput.value : '#b8b8b8';
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const a = Math.max(0, Math.min(100, pct)) / 100;
+      const fillStyle = `rgba(${r}, ${g}, ${b}, ${parseFloat(a.toFixed(2))})`;
+      this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
+        watermarkOptions: { ...wm, fillStyle },
+      }));
+    };
+    colorInput?.addEventListener('change', commitColor);
+    alphaInput?.addEventListener('change', commitColor);
   }
 
   set onDelete(cb: ((handle: ElementHandle) => void) | undefined) {
@@ -1707,6 +1840,13 @@ export const PROPS_CSS = `
   border: 1px solid #d7dce3; border-radius: 3px; background: #fafbfc; color: #6b7280; cursor: pointer; white-space: nowrap; }
 .hp-designer-color-clear:hover:not(:disabled) { border-color: #1f6feb; color: #1f6feb; }
 .hp-designer-color-clear:disabled { opacity: .45; cursor: default; }
+.hp-designer-color input[type=number] { flex: 0 0 56px; width: 56px; box-sizing: border-box; padding: 4px 6px;
+  border: 1px solid #d7dce3; border-radius: 3px; font: inherit; }
+.hp-designer-color > span { color: #9aa4b2; flex: 0 0 auto; }
+/* 滑块字段：滑块 + 当前值（水印字体大小/旋转角度/水平密度/垂直密度） */
+.hp-designer-range { width: 100%; display: flex; align-items: center; gap: 6px; }
+.hp-designer-range input[type=range] { flex: 1; min-width: 0; width: 100%; margin: 0; accent-color: #1f6feb; }
+.hp-designer-range > span { flex: 0 0 auto; min-width: 34px; text-align: right; color: #9aa4b2; font-size: 11px; white-space: nowrap; }
 .hp-designer-field input.is-error, .hp-designer-field textarea.is-error { border-color: #e5484d; }
 /* 一个属性拆成多个单元格时用：外层只做分组，不参与栅格布局 */
 .hp-designer-split { display: contents; }

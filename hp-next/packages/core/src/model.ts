@@ -50,8 +50,38 @@ export interface Panel {
   paperNumberDisabled?: boolean;
   paperNumberContinue?: boolean;
   paperNumberFormat?: string;
+  /** 偶数页页码切换：开启后偶数页页码从右侧镜像定位（对应参照打印参数 paperNumberToggleInEven） */
+  paperNumberToggleInEven?: boolean;
+  /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页（参照 panelPaperRule） */
+  panelPaperRule?: '' | 'odd' | 'even';
+  /** 分页规则：'' 默认分页 / 'none' 不分页（连续纸，面板高度随内容增长；参照 panelPageRule） */
+  panelPageRule?: '' | 'none';
+  /** pt，首页 / 偶数页 / 奇数页 / 尾页的内容区下边界（页尾线） */
+  firstPaperFooter?: number;
+  evenPaperFooter?: number;
+  oddPaperFooter?: number;
+  /** 尾页页尾阈值：末页内容底边超过该值则再加一页 */
+  lastPaperFooter?: number;
+  /** pt，页面内容整体偏移 */
+  leftOffset?: number;
+  topOffset?: number;
+  /** 面板级默认字体（元素未设置 fontFamily 时继承） */
+  fontFamily?: string;
+  /** 纸张方向：'' 默认 / '1' 纵向 / '2' 横向（仅自定义纸质有效，参照 orient） */
+  orient?: '' | '1' | '2';
+  /** 多面板排列（参照 panelLayoutOptions） */
+  panelLayoutOptions?: PanelLayoutOptions;
   watermarkOptions?: WatermarkOptions;
   printElements?: PrintElement[];
+}
+
+export interface PanelLayoutOptions {
+  /** 'column' 纵向（默认）/ 'row' 横向并排 */
+  layoutType?: 'column' | 'row';
+  /** mm，垂直间距 */
+  layoutRowGap?: number;
+  /** mm，水平间距 */
+  layoutColumnGap?: number;
 }
 
 export interface Template {

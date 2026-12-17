@@ -131,7 +131,7 @@
           <tr><td><code>paperHeader / paperFooter</code></td><td>pt</td><td>可打印区上下界，分页基于此</td></tr>
           <tr><td>元素 <code>left/top/width/height</code></td><td>pt</td><td>相对纸张左上角；1mm ≈ 2.8346pt</td></tr>
           <tr><td><code>fontSize / lineHeight / letterSpacing / borderWidth</code></td><td>pt</td><td>不是倍数、不是 px</td></tr>
-          <tr><td>水印 <code>width / height</code></td><td>px</td><td>唯一用 px 的属性：SVG 平铺单元</td></tr>
+          <tr><td>水印 <code>width / height</code></td><td>px</td><td>唯一用 px 的属性：SVG 平铺单元（小于水印外接尺寸时自动放大，保证单个水印完整）</td></tr>
         </tbody>
       </table>
       <pre><code><span class="kw">import</span> { mmToPt, ptToMm } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
@@ -178,7 +178,7 @@ document.querySelector(<span class="st">'#stage'</span>).innerHTML =
       <table>
         <thead><tr><th>API</th><th>关键选项</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式</td></tr>
+          <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code>，可选 <code>paperType / widthMm / heightMm / orient</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式；<code>@page</code> 尺寸对齐参照 <code>getPrintSizeStyle</code>：传了 <code>paperType</code>（预设纸型）时方向只认宽高、忽略 <code>orient</code>，自定义纸质（不传 <code>paperType</code>）时按 <code>orient</code> 定向；未传 mm 宽高时回退 pt</td></tr>
           <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code></td><td>基于 html2canvas 逐页截图；页数达到 50 时自动将倍率降至 1.5，以避免画布尺寸超限</td></tr>
           <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 false）、<code>css</code>、<code>filename</code></td><td>默认使用系统字体 + UniGB-UCS2-H 标准中文编码，不嵌字形，文字可选中、可搜索；传 <code>embedGlyphs: true</code> 时需自备 <code>fontSubset</code> 与 <code>glyphMap</code></td></tr>
         </tbody>
@@ -313,7 +313,21 @@ defineElement({
           <tr><td><code>formatter</code> / <code>styler</code></td><td>代码型属性：<code>(value, options, data) =&gt; any</code> / <code>… =&gt; CSS</code>；源码字符串由引擎预编译</td></tr>
         </tbody>
       </table>
-      <p>页码不属于元素，而是面板级配置 <code>paperNumberFormat</code>（占位符 <code>${paperNo}</code> / <code>${paperCount}</code>，默认 <code>${paperNo}-${paperCount}</code>）。画布中可直接拖动调整其坐标，宽度随文字自适应。</p>
+      <p>页码不属于元素，而是面板级配置 <code>paperNumberFormat</code>（占位符 <code>${paperNo}</code> / <code>${paperCount}</code>，默认 <code>${paperNo}-${paperCount}</code>）。画布中可直接拖动调整其坐标，宽度随文字自适应。另有 <code>paperNumberToggleInEven</code>（偶数页切换，对应参照设计器的同名打印参数）：既可在属性面板的页码分组中切换（写入面板字段 <code>paperNumberToggleInEven</code>），也可通过 <code>renderTemplate(template, data, { paperNumberToggleInEven: true })</code> 传入覆盖；开启后页码为偶数的页改按 <code>paperNumberLeft</code> 从右侧定位，与奇数页左右镜像。</p>
+      <p><strong>页面设置（<code>panel</code> 属性）</strong>：参照设计器的全部页面设置项均已支持，属性面板中的字段与打印参数传入均可覆盖。</p>
+      <table>
+        <thead><tr><th>属性 / 参数</th><th>取值与语义</th></tr></thead>
+        <tbody>
+          <tr><td><code>fontFamily</code> / <code>orient</code></td><td>面板级默认字体（元素未设字体时继承；画布与渲染即时生效）；纸张方向 <code>'1'</code> 纵向 / <code>'2'</code> 横向，对齐参照：仅自定义纸质有效——尺寸匹配纸张预设（A3/A4/A5/B3/B4/B5）时按宽高定横竖、<code>orient</code> 被忽略；只影响浏览器打印 <code>@page</code> 方向，不改设计尺寸、不影响 PDF；与工具栏「旋转纸张」互不联动（旋转纸张只交换面板宽高）</td></tr>
+          <tr><td><code>panelPaperRule</code></td><td>打印规则：<code>''</code> 默认 / <code>'odd'</code> 保持奇数页 / <code>'even'</code> 保持偶数页；页数不符时自动补空白页（补页保留页眉页脚带与页码）</td></tr>
+          <tr><td><code>panelPageRule</code></td><td>分页规则：<code>''</code> 默认 / <code>'none'</code> 不分页（连续纸：不自然换页、<code>pageBreak</code> 不生效，页面高度随内容增长，长表格排为单页）</td></tr>
+          <tr><td><code>firstPaperFooter</code> / <code>evenPaperFooter</code> / <code>oddPaperFooter</code></td><td>首页 / 偶数页 / 奇数页的内容区下边界（pt），未设置回退 <code>paperFooter</code></td></tr>
+          <tr><td><code>lastPaperFooter</code></td><td>尾页页尾阈值（pt）：末页内容底边超过该值则再加一页</td></tr>
+          <tr><td><code>leftOffset</code> / <code>topOffset</code></td><td>页面内容整体偏移（pt），页码不随偏移移动</td></tr>
+          <tr><td><code>panelLayoutOptions</code></td><td>面板排列 <code>{ layoutType: 'column' | 'row', layoutRowGap, layoutColumnGap }</code>；<code>row</code> 时各页横向并排，垂直 / 水平间距单位 mm</td></tr>
+          <tr><td>打印参数覆盖</td><td><code>renderTemplate(template, data, opts)</code> / <code>layoutTemplate</code> 第三个参数可传入 <code>paperNumberToggleInEven</code>、<code>leftOffset</code>、<code>topOffset</code>、<code>panelPaperRule</code>、<code>panelPageRule</code>、<code>lastPaperFooter</code>、<code>fontFamily</code>、<code>orient</code>（仅自定义纸质生效）、<code>panelLayoutOptions</code>，优先于面板字段</td></tr>
+        </tbody>
+      </table>
 
       <h3 id="el-text">6.2 text / longText</h3>
       <table>

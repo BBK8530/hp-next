@@ -9,7 +9,7 @@
  * 页面页码统一由面板自动页码承担，模板里不再有独立的页码元素。
  */
 import { mmToPt, pt, type Pt } from './units.js';
-import { getField, type Panel, type Template, type PrintData } from './model.js';
+import { getField, type Panel, type PanelLayoutOptions, type Template, type PrintData } from './model.js';
 import {
   defaultRegistry,
   type ElementRegistry,
@@ -68,6 +68,8 @@ export interface LayoutPage {
    * 所以面板字体必须真的落在页容器上。
    */
   fontFamily?: string;
+  /** 纸张方向（来自面板 orient，仅自定义纸质有效） */
+  orient?: 'portrait' | 'landscape';
 }
 
 export interface LayoutOptions {
@@ -76,6 +78,29 @@ export interface LayoutOptions {
   measurer?: TextMeasurer;
   /** 任意 HTML 的高度测量能力；不传则元素内部的 renderFormatter 只能降级估算 */
   htmlMeasurer?: HtmlMeasurer;
+  /**
+   * 偶数页页码切换（对应参照设计器的打印参数 `paperNumberToggleInEven`）。
+   *
+   * 未传时读取面板字段 `panel.paperNumberToggleInEven`（属性面板可设置）；
+   * 开启后页码为偶数的页按 `paperNumberLeft` 从右侧定位，与奇数页形成左右镜像（书刊装订常见排版）；默认关闭。
+   */
+  paperNumberToggleInEven?: boolean;
+  /* ---- 以下为页面设置属性的打印参数覆盖（未传时读取面板字段） ---- */
+  /** pt，页面内容整体偏移（参照打印参数 leftOffset / topOffset） */
+  leftOffset?: number;
+  topOffset?: number;
+  /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页 */
+  panelPaperRule?: '' | 'odd' | 'even';
+  /** 分页规则：'' 默认 / 'none' 不分页（面板高度随内容增长） */
+  panelPageRule?: '' | 'none';
+  /** 面板级默认字体 */
+  fontFamily?: string;
+  /** 纸张方向：'' 默认 / '1' 纵向 / '2' 横向 */
+  orient?: '' | '1' | '2';
+  /** 多面板排列 */
+  panelLayoutOptions?: PanelLayoutOptions;
+  /** 尾页页尾阈值（pt） */
+  lastPaperFooter?: number;
 }
 
 export interface LayoutResult {
@@ -83,6 +108,8 @@ export interface LayoutResult {
   warnings: string[];
   /** 代码型属性的编译/执行错误，按元素定位 */
   codeErrors: Array<{ key: string; prop: string; error: string }>;
+  /** 多面板排列设置（取首面板，可被打印参数覆盖） */
+  layoutOptions?: PanelLayoutOptions;
 }
 
 interface CallSite {
@@ -201,19 +228,30 @@ export async function layoutTemplate(
       return globalPageIndex % 2 === 0 ? numOr(pAny.oddPaperFooter, base) : numOr(pAny.evenPaperFooter, base);
     };
 
-    // 面板级整体偏移（left/top 偏移等效于所有元素平移）
-    const offsetX = numOr((panel as { leftOffset?: number }).leftOffset, 0);
-    const offsetY = numOr((panel as { topOffset?: number }).topOffset, 0);
+    // 打印规则 / 分页规则 / 尾页页尾：打印参数优先，未传时读取面板字段
+    const panelPaperRule = opts.panelPaperRule ?? (panel as { panelPaperRule?: '' | 'odd' | 'even' }).panelPaperRule ?? '';
+    const panelPageRule = opts.panelPageRule ?? (panel as { panelPageRule?: '' | 'none' }).panelPageRule ?? '';
+    /** 不分页（连续纸）：不换页，面板高度随内容增长 */
+    const pageless = panelPageRule === 'none';
+    const lastPaperFooter = opts.lastPaperFooter ?? (panel as { lastPaperFooter?: number }).lastPaperFooter;
+
+    // 面板级整体偏移（left/top 偏移等效于所有元素平移；打印参数可覆盖）
+    const offsetX = numOr(opts.leftOffset ?? (panel as { leftOffset?: number }).leftOffset, 0);
+    const offsetY = numOr(opts.topOffset ?? (panel as { topOffset?: number }).topOffset, 0);
 
     // 水印是面板级属性：整个面板的每一页共用同一份图层
     const panelWatermark = watermarkHtml((panel as { watermarkOptions?: WatermarkOptions }).watermarkOptions);
 
-    // 面板级字体：元素没设 fontFamily 时靠它生效（元素侧写 font-family:inherit）
+    // 面板级字体：元素没设 fontFamily 时靠它生效（元素侧写 font-family:inherit）；打印参数可覆盖
+    const fontSource = opts.fontFamily ?? (panel as { fontFamily?: unknown }).fontFamily;
     const panelFontFamily =
-      typeof (panel as { fontFamily?: unknown }).fontFamily === 'string'
-        ? String((panel as { fontFamily?: unknown }).fontFamily).trim() || undefined
-        : undefined;
+      typeof fontSource === 'string' ? fontSource.trim() || undefined : undefined;
     env.panelFontFamily = panelFontFamily;
+
+    // 纸张方向（仅自定义纸质有效，透传给打印 @page 与渲染元信息）
+    const orientRaw = String(opts.orient ?? (panel as { orient?: unknown }).orient ?? '').trim();
+    const pageOrient: 'portrait' | 'landscape' | undefined =
+      orientRaw === '2' ? 'landscape' : orientRaw === '1' ? 'portrait' : undefined;
 
     // 页码元素已移除，统一用面板自动页码（paperNumber*）。旧模板里残留的
     // pageNumber 元素直接忽略：既不渲染成占位块，也不参与分页占位。
@@ -283,8 +321,9 @@ export async function layoutTemplate(
     });
 
     const bodyTop = header as number;
-    const bodyBottom = footer as number;
-    const fullBody = Math.max(1, bodyBottom - bodyTop);
+    // 不分页模式：内容区不限高，不触发自然换页
+    const bodyBottom = pageless ? Number.POSITIVE_INFINITY : (footer as number);
+    const fullBody = pageless ? 1e6 : Math.max(1, bodyBottom - bodyTop);
 
     let cursorPage = 0;
     /**
@@ -354,7 +393,7 @@ export async function layoutTemplate(
       const wantBreak = el.options.pageBreak === true || String(el.options.pageBreak) === 'true';
       /** 在元素自然落位之后叠加强制分页的空页：额外换一页并把元素锚到正文顶部 */
       const applyPageBreak = () => {
-        if (!wantBreak) return;
+        if (!wantBreak || pageless) return;
         cursorPage += 1;
         delta = bodyTop - declaredTop;
       };
@@ -392,9 +431,9 @@ export async function layoutTemplate(
 
           const pageBase = globalStart + cursorPage;
           const segs = await def.paginate(ctx, {
-            usableHeight: pt(Math.max(0, footerAt(pageBase) - y)),
+            usableHeight: pt(pageless ? 1e6 : Math.max(0, footerAt(pageBase) - y)),
             continuationHeight: pt(fullBody),
-            continuationHeightAt: (i) => pt(Math.max(0, footerAt(pageBase + 1 + i) - (header as number))),
+            continuationHeightAt: (i) => pt(pageless ? 1e6 : Math.max(0, footerAt(pageBase + 1 + i) - (header as number))),
           });
           if (!segs.length) segs.push({ html: '', height: pt(0) });
 
@@ -432,7 +471,7 @@ export async function layoutTemplate(
           }
           applyPageBreak();
           y = declaredTop + delta;
-          if (y + h > bodyBottom + 0.5) {
+          if (!pageless && y + h > bodyBottom + 0.5) {
             warnings.push(
               `panel[${pi}] 元素 "${type}"（${key}）高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
             );
@@ -479,70 +518,107 @@ export async function layoutTemplate(
       }
     }
 
-    pageCount = Math.max(pageCount, cursorPage + 1);
+    const basePageCount = Math.max(pageCount, cursorPage + 1);
 
-    for (let p = 0; p < pageCount; p++) {
-      const page = {
-        index: pages.length,
-        panelIndex: pi,
-        width,
-        height,
-        header,
-        footer: pt(footerAt(globalStart + p)),
-        pageNumber: p + 1,
-        totalPages: pageCount,
-        elements: [] as PlacedElement[],
-        warnings: [] as string[],
-        watermark: panelWatermark,
-        ...(panelFontFamily ? { fontFamily: panelFontFamily } : {}),
-      } satisfies LayoutPage;
+    /**
+     * 生成一个面板的页面列表。
+     * 补页（打印规则 / 尾页页尾）需要重算页数：先按基础页数生成一次拿到末页内容底边，
+     * 再按最终页数重建（补页只增加空白页，不影响已有页的布局）。
+     */
+    const buildPanelPages = (count: number): { list: LayoutPage[]; lastBottom: number } => {
+      const list: LayoutPage[] = [];
+      let lastPageBottom = 0;
+      for (let p = 0; p < count; p++) {
+        const page = {
+          index: pages.length + p,
+          panelIndex: pi,
+          width,
+          height,
+          header,
+          footer: pt(footerAt(globalStart + p)),
+          pageNumber: p + 1,
+          totalPages: count,
+          elements: [] as PlacedElement[],
+          warnings: [] as string[],
+          watermark: panelWatermark,
+          ...(panelFontFamily ? { fontFamily: panelFontFamily } : {}),
+          ...(pageOrient ? { orient: pageOrient } : {}),
+        } satisfies LayoutPage;
 
-      for (let ei = 0; ei < els.length; ei++) {
-        const el = els[ei]!;
-        const key = `${pi}:${ei}`;
-        const zone = zones[ei]!;
-        const segs = segments.get(key);
-        if (!segs?.length) continue;
+        let pageBottom = 0;
+        for (let ei = 0; ei < els.length; ei++) {
+          const el = els[ei]!;
+          const key = `${pi}:${ei}`;
+          const zone = zones[ei]!;
+          const segs = segments.get(key);
+          if (!segs?.length) continue;
 
-        let seg: ElementSegment | undefined;
-        let y = numOr(el.options.top, 0);
-        if (zone === 'body') {
-          // 正文流：第 idx 段落在 startPage + idx 页；续页从 paperHeader 开始
-          const idx = p - (startPageOf.get(key) ?? 0);
-          if (idx < 0 || idx >= segs.length) continue;
-          seg = segs[idx];
-          y = idx === 0 ? (firstYOf.get(key) ?? y) : (header as number);
-        } else {
-          // 页眉带 / 页脚带 / fixed：每页都在声明位置重复，只取首段
-          // 但「显示规则 / 隐藏规则」会按页把它们排掉
-          if (!visibleInPage(el.options, p, pageCount)) continue;
-          seg = segs[0];
+          let seg: ElementSegment | undefined;
+          let y = numOr(el.options.top, 0);
+          if (zone === 'body') {
+            // 正文流：第 idx 段落在 startPage + idx 页；续页从 paperHeader 开始
+            const idx = p - (startPageOf.get(key) ?? 0);
+            if (idx < 0 || idx >= segs.length) continue;
+            seg = segs[idx];
+            y = idx === 0 ? (firstYOf.get(key) ?? y) : (header as number);
+          } else {
+            // 页眉带 / 页脚带 / fixed：每页都在声明位置重复，只取首段
+            // 但「显示规则 / 隐藏规则」会按页把它们排掉
+            if (!visibleInPage(el.options, p, count)) continue;
+            seg = segs[0];
+          }
+          if (!seg) continue;
+
+          if (seg.warnings?.length) {
+            const elType = el.printElementType?.type ?? 'unknown';
+            page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
+          }
+
+          const rot = elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
+          page.elements.push({
+            key,
+            idx: ei,
+            type: el.printElementType?.type ?? 'unknown',
+            x: pt(numOr(el.options.left, 0) + offsetX),
+            y: pt(y + offsetY),
+            w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
+            h: seg.height,
+            html: seg.html,
+            ...(rot ? { rotate: rot } : {}),
+            ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
+          });
+          // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断
+          pageBottom = Math.max(pageBottom, y + (seg.height as number));
         }
-        if (!seg) continue;
 
-        if (seg.warnings?.length) {
-          const elType = el.printElementType?.type ?? 'unknown';
-          page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
+        if (pageless) {
+          // 连续纸：面板高度随内容增长
+          page.height = pt(Math.max(height as number, pageBottom));
         }
-
-        const rot = elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
-        page.elements.push({
-          key,
-          idx: ei,
-          type: el.printElementType?.type ?? 'unknown',
-          x: pt(numOr(el.options.left, 0) + offsetX),
-          y: pt(y + offsetY),
-          w: pt(widthOf.get(key) ?? numOr(el.options.width, 100)),
-          h: seg.height,
-          html: seg.html,
-          ...(rot ? { rotate: rot } : {}),
-          ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
-        });
+        lastPageBottom = pageBottom;
+        list.push(page);
       }
+      return { list, lastBottom: lastPageBottom };
+    };
 
-      if (page.warnings.length) warnings.push(...page.warnings.map((w) => `panel[${pi}] ${w}`));
-      pages.push(page);
+    const baseBuilt = buildPanelPages(basePageCount);
+    let finalPageCount = basePageCount;
+    // 尾页页尾：末页内容底边超过阈值则再加一页（参照 lastPaperFooter）
+    if (
+      lastPaperFooter !== undefined &&
+      Number.isFinite(Number(lastPaperFooter)) &&
+      baseBuilt.lastBottom > Number(lastPaperFooter)
+    ) {
+      finalPageCount += 1;
     }
+    // 打印规则：保持奇数 / 保持偶数页（参照 panelPaperRule）
+    if (panelPaperRule === 'odd' && finalPageCount % 2 === 0) finalPageCount += 1;
+    if (panelPaperRule === 'even' && finalPageCount % 2 === 1) finalPageCount += 1;
+    const built = finalPageCount === basePageCount ? baseBuilt : buildPanelPages(finalPageCount);
+    for (const pg of built.list) {
+      if (pg.warnings.length) warnings.push(...pg.warnings.map((w) => `panel[${pi}] ${w}`));
+    }
+    pages.push(...built.list);
   }
 
   // ---------- pass 3：页码 ----------
@@ -582,12 +658,17 @@ export async function layoutTemplate(
       paperNumberTop?: number;
       paperNumberDisabled?: boolean;
       paperNumberFormat?: string;
+      paperNumberToggleInEven?: boolean;
     };
     if (panel.paperNumberDisabled) continue;
     const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
     // 设计器与打印共用同一套定位/宽度计算，所见即所得。
     // 0 等于「未设置」：右下角、宽度贴合文本、右边缘距右 30pt，长格式向左延伸不溢出纸张。
-    const box = pageNumberBox(panel, text, pg.width as number, pg.height as number);
+    // 偶数页切换对应参照打印参数 paperNumberToggleInEven：页码为偶数的页改从右侧定位。
+    // 打印参数优先，未传时读取属性面板写入的面板字段。
+    const toggleInEven = opts.paperNumberToggleInEven ?? panel.paperNumberToggleInEven;
+    const mirror = Boolean(toggleInEven) && pg.pageNumber % 2 === 0;
+    const box = pageNumberBox(panel, text, pg.width as number, pg.height as number, mirror);
     pg.elements.push({
       key: `paperNumber:${pg.index}`,
       type: 'pageNumber',
@@ -599,7 +680,13 @@ export async function layoutTemplate(
     });
   }
 
-  return { pages, warnings, codeErrors };
+  const layoutOptions = opts.panelLayoutOptions ?? panels[0]?.panelLayoutOptions;
+  return {
+    pages,
+    warnings,
+    codeErrors,
+    ...(layoutOptions ? { layoutOptions } : {}),
+  };
 }
 
 /** 盒样式与换行模式（空值不写，避免污染 DOM）；设计器与打印共用同一套 */

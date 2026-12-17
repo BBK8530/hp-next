@@ -64,6 +64,28 @@ describe('水印', () => {
     expect(svg).toContain('2026-01-02');
     expect((svg.match(/<text/g) ?? []).length).toBe(2);
   });
+
+  it('密度小于水印外接尺寸时自动放大平铺单元，避免单字被裁切', () => {
+    // 40px 字号 + 9 个字，旋转 25° 后外接尺寸远超 100×100 的设定密度
+    const html = watermarkHtml(
+      { content: '版权所有 严禁复制', fontSize: '40px', width: 100, height: 100, rotate: 25 },
+      new Date(2026, 0, 2),
+    )!;
+    const w = Number(/background-size:(\d+)px/.exec(html)?.[1]);
+    const h = Number(/background-size:\d+px (\d+)px/.exec(html)?.[1]);
+    expect(w).toBeGreaterThan(100);
+    expect(h).toBeGreaterThan(100);
+    // SVG 视口与背景平铺单元保持一致（文字居中，完整落在视口内）
+    const svg = svgOf(html);
+    expect(svg).toContain(`width="${w}" height="${h}"`);
+    expect(svg).toContain(`translate(${w / 2},${h / 2})`);
+  });
+
+  it('密度足够大时按设定值平铺，不被撑大', () => {
+    const html = watermarkHtml({ content: '内部资料', fontSize: '14px', width: 300, height: 260, rotate: 0 })!;
+    expect(html).toContain('background-size:300px 260px');
+    expect(svgOf(html)).toContain('width="300" height="260"');
+  });
 });
 
 describe('面板级自动页码', () => {
@@ -123,6 +145,87 @@ describe('面板级自动页码', () => {
     const huge = '超长前缀ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-后置说明文字很长很长';
     const left = pageNumberBox({}, huge, 200, 842);
     expect(left.left).toBeGreaterThanOrEqual(-0.1);
+  });
+
+  it('pageNumberBox：mirror 镜像偶数页位置，未设置时贴左 30pt', () => {
+    const mirroredDefault = pageNumberBox({ paperNumberLeft: 0, paperNumberTop: 0 }, '1-1', 595, 842, true);
+    expect(mirroredDefault.left).toBeCloseTo(30, 1);
+    expect(mirroredDefault.top).toBeCloseTo(842 - 22, 1);
+
+    const mirroredExplicit = pageNumberBox({ paperNumberLeft: 100, paperNumberTop: 700 }, '1-1', 595, 842, true);
+    // 等价于参照的 right = paperNumberLeft：右边缘距右 100pt
+    expect(mirroredExplicit.left + mirroredExplicit.width).toBeCloseTo(595 - 100, 1);
+    expect(mirroredExplicit.top).toBe(700);
+  });
+
+  it('paperNumberToggleInEven：偶数页按 paperNumberLeft 从右侧定位，奇数页不变', async () => {
+    const tableEls = [
+      {
+        options: {
+          left: 30, top: 80, width: 200, height: 700, field: 'rows',
+          columns: [[{ title: '列', field: 'v', width: 100 }]],
+        },
+        printElementType: { type: 'table' },
+      },
+    ];
+    const data = { rows: Array.from({ length: 80 }, (_, i) => ({ v: `行${i + 1}` })) };
+    const panelExtra = { paperNumberLeft: 100, paperNumberTop: 700 };
+    const normal = await layoutTemplate(onePanel(tableEls, panelExtra), data);
+    const toggled = await layoutTemplate(onePanel(tableEls, panelExtra), data, { paperNumberToggleInEven: true });
+    expect(normal.pages.length).toBeGreaterThanOrEqual(2);
+    expect(toggled.pages.length).toBe(normal.pages.length);
+    const pick = (pages: typeof normal.pages) =>
+      pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!);
+    const [n1, n2] = pick(normal.pages);
+    const [t1, t2] = pick(toggled.pages);
+    const pageW = toggled.pages[0]!.width as number;
+
+    // 默认关闭：两页都在左侧 paperNumberLeft
+    expect(n1!.x).toBeCloseTo(100, 1);
+    expect(n2!.x).toBeCloseTo(100, 1);
+    // 开启：奇数页不变；偶数页右边缘距右 100pt（参照 right = paperNumberLeft）
+    expect(t1!.x).toBeCloseTo(100, 1);
+    expect((t2!.x as number) + (t2!.w as number)).toBeCloseTo(pageW - 100, 0);
+    expect(t2!.y).toBe(n2!.y);
+  });
+
+  it('paperNumberToggleInEven：多面板连续编号时按实际页码奇偶镜像', async () => {
+    const two = {
+      panels: [
+        { index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
+        { index: 1, width: 210, height: 297, paperHeader: 0, paperFooter: 780, printElements: els },
+      ],
+    } as Template;
+    const res = await layoutTemplate(two, {}, { paperNumberToggleInEven: true });
+    expect(res.pages).toHaveLength(2);
+    const pns = res.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!);
+    // 第 1 页右下角（右边缘距右 30pt）；第 2 页（页码 2-2）镜像到左侧距左 30pt
+    expect((pns[0]!.x as number) + (pns[0]!.w as number)).toBeCloseTo(595.28 - 30, 0);
+    expect(pns[1]!.x).toBeCloseTo(30, 1);
+  });
+
+  it('paperNumberToggleInEven：面板字段同样生效，且打印参数优先覆盖面板', async () => {
+    const tableEls = [
+      {
+        options: {
+          left: 30, top: 80, width: 200, height: 700, field: 'rows',
+          columns: [[{ title: '列', field: 'v', width: 100 }]],
+        },
+        printElementType: { type: 'table' },
+      },
+    ];
+    const data = { rows: Array.from({ length: 80 }, (_, i) => ({ v: `行${i + 1}` })) };
+    const panelExtra = { paperNumberLeft: 100, paperNumberTop: 700, paperNumberToggleInEven: true };
+    const fromPanel = await layoutTemplate(onePanel(tableEls, panelExtra), data);
+    const pageW = fromPanel.pages[0]!.width as number;
+    const pns = fromPanel.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!);
+    expect(fromPanel.pages.length).toBeGreaterThanOrEqual(2);
+    expect(pns[0]!.x).toBeCloseTo(100, 1);
+    expect((pns[1]!.x as number) + (pns[1]!.w as number)).toBeCloseTo(pageW - 100, 0);
+
+    const overridden = await layoutTemplate(onePanel(tableEls, panelExtra), data, { paperNumberToggleInEven: false });
+    const pns2 = overridden.pages.map((p) => p.elements.find((e) => e.key.startsWith('paperNumber'))!);
+    expect(pns2[1]!.x).toBeCloseTo(100, 1);
   });
 
   it('paperNumberDisabled 时不输出', async () => {

@@ -90,18 +90,24 @@ export interface PageNumberBox {
  *   顶距底 22pt。长格式向左延伸，不会溢出纸张右边。
  * - 任何来源的 X 都被钳在纸内：显式坐标（如拖过之后）再换成长格式时，
  *   右缘不能越出纸张；极端超长格式则从纸左缘起排。
+ * - `mirror=true`（对应参照打印参数 `paperNumberToggleInEven` 的偶数页）：
+ *   把正常页的页码盒水平镜像放置。显式 `paperNumberLeft` 时等价于参照的
+ *   `right: paperNumberLeft`（右边缘距右 `paperNumberLeft`）；未设置时贴在距左 30pt。
  */
 export function pageNumberBox(
   panel: { paperNumberLeft?: number; paperNumberTop?: number },
   text: string,
   pageW: number,
   pageH: number,
+  mirror = false,
 ): PageNumberBox {
   const width = Math.max(10, pageNumberTextWidth(text));
   const height = 12;
   const wanted = panel.paperNumberLeft || pageW - 30 - width;
   // 文本宽度会随格式变化；显式 X 不能让右缘跑出纸张，默认锚点也不能从左缘溢出
-  const left = Math.max(0, Math.min(wanted, pageW - width));
+  const normalLeft = Math.max(0, Math.min(wanted, pageW - width));
+  // 镜像后仍在 [0, pageW - width] 内，无需再次钳制，但保留 Math.max 防浮点误差
+  const left = mirror ? Math.max(0, pageW - normalLeft - width) : normalLeft;
   const top = panel.paperNumberTop || pageH - 22;
   return { left, top, width, height };
 }
@@ -134,15 +140,43 @@ const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
+ * 水印文字宽度估算（px，偏保守）：CJK/全角按 1em，空格 0.35em，其余 0.62em。
+ * 水印平铺单元是 SVG 视口，超出单元的文字会被裁掉；这里估算外接矩形，
+ * 用于保证单元至少放得下一整个水印。
+ */
+function estimateWatermarkTextWidth(text: string, fontSize: number): number {
+  let w = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0;
+    const fullWidth = c >= 0x1100 && (
+      c <= 0x115f || c === 0x2329 || c === 0x232a ||
+      (c >= 0x2e80 && c <= 0xa4cf && c !== 0x303f) ||
+      (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+      (c >= 0xfe10 && c <= 0xfe19) || (c >= 0xfe30 && c <= 0xfe6f) ||
+      (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6)
+    );
+    if (fullWidth) w += fontSize;
+    else if (ch === ' ') w += fontSize * 0.35;
+    else w += fontSize * 0.62;
+  }
+  return w;
+}
+
+/**
  * 水印图层。用 SVG 平铺背景，而不是 canvas：
  * 矢量、无 DOM 依赖、`print-color-adjust: exact` 保证打印不被浏览器丢掉背景色。
+ *
+ * 平铺单元（宽高）就是 SVG 视口，落在视口外的文字会被裁掉；水平/垂直密度
+ * 设得比水印本身还小时，单个水印就会缺半截。这里按旋转后的文字外接矩形
+ * 兜底：实际单元取 `max(设定密度, 外接矩形 + 余量)`，密度只会被放大而不会
+ * 小于完整水印，保证每个水印完整可见。
  */
 export function watermarkHtml(opts: WatermarkOptions | undefined, now: Date = new Date()): string | undefined {
   const content = (opts?.content ?? '').trim();
   if (!content) return undefined;
 
-  const w = Number(opts?.width) > 0 ? Number(opts!.width) : 200;
-  const h = Number(opts?.height) > 0 ? Number(opts!.height) : 200;
+  const wantedW = Number(opts?.width) > 0 ? Number(opts!.width) : 200;
+  const wantedH = Number(opts?.height) > 0 ? Number(opts!.height) : 200;
   const rotate = Number.isFinite(Number(opts?.rotate)) ? Number(opts!.rotate) : 25;
   const fontSize = opts?.fontSize ?? '14px';
   const fontFamily = opts?.fontFamily ?? 'Microsoft Yahei, sans-serif';
@@ -150,12 +184,26 @@ export function watermarkHtml(opts: WatermarkOptions | undefined, now: Date = ne
   const opacityAttr = opacity === undefined ? '' : ` fill-opacity="${opacity}"`;
   const fsNum = parseFloat(fontSize) || 14;
 
+  const stamp = opts?.timestamp ? timeFormat(now, opts.format || 'YYYY-MM-DD HH:mm') : '';
+  const textW = Math.max(
+    estimateWatermarkTextWidth(content, fsNum),
+    stamp ? estimateWatermarkTextWidth(stamp, fsNum) : 0,
+  );
+  // 文本行高（含两行时间时的偏移），按半高对称估算，偏保守
+  const halfH = stamp ? fsNum * 1.15 + 5 : fsNum * 0.65;
+  const rad = (rotate * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(rad));
+  const absSin = Math.abs(Math.sin(rad));
+  const needW = Math.ceil((textW * absCos + halfH * 2 * absSin) * 1.06 + 4);
+  const needH = Math.ceil((textW * absSin + halfH * 2 * absCos) * 1.06 + 4);
+  const w = Math.max(wantedW, needW);
+  const h = Math.max(wantedH, needH);
+
   const textY = opts?.timestamp ? -fsNum / 2 : 0;
   const lines = [
     `<text x="0" y="${textY}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(fontFamily)}" font-size="${escapeXml(fontSize)}" fill="${fill}"${opacityAttr}>${escapeXml(content)}</text>`,
   ];
-  if (opts?.timestamp) {
-    const stamp = timeFormat(now, opts.format || 'YYYY-MM-DD HH:mm');
+  if (stamp) {
     lines.push(
       `<text x="0" y="${fsNum / 2 + 5}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(fontFamily)}" font-size="${escapeXml(fontSize)}" fill="${fill}"${opacityAttr}>${escapeXml(stamp)}</text>`,
     );

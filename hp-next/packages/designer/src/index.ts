@@ -316,7 +316,12 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     zoom,
     fontFamily: options.fontFamily,
     measureHtml: htmlMeasurer
-      ? (html, width, fontSize) => htmlMeasurer.height(html, width, fontSize, options.fontFamily) as number | undefined
+      ? (html, width, fontSize) => {
+          // 页面设置里的面板字体优先，未设置时回退构造默认字体
+          const p = doc.panelAt(canvas.currentPanelIndex) as { fontFamily?: string } | undefined;
+          const own = typeof p?.fontFamily === 'string' ? p.fontFamily.trim() : '';
+          return htmlMeasurer.height(html, width, fontSize, own || options.fontFamily) as number | undefined;
+        }
       : undefined,
   });
 

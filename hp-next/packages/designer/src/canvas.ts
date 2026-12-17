@@ -305,6 +305,8 @@ export class DesignerCanvas {
   /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
   private showGrid = false;
   private showRuler = false;
+  /** 当前面板生效字体（面板 fontFamily 优先，回退画布构造时的默认字体） */
+  private activeFontFamily?: string;
 
   constructor(
     private doc: DesignerDocument,
@@ -773,10 +775,12 @@ export class DesignerCanvas {
     }
     const w = mmToPt(panel.width ?? 210);
     const h = mmToPt(panel.height ?? 297);
-    const font = this.opts.fontFamily ? `font-family:${this.opts.fontFamily}` : '';
+    // 页面设置里的字体优先于画布构造时的默认字体；元素未设字体时通过 inherit 继承
+    const panelFont = typeof panel.fontFamily === 'string' ? panel.fontFamily.trim() : '';
+    this.activeFontFamily = panelFont || this.opts.fontFamily;
     this.pageEl.style.width = `${w}pt`;
     this.pageEl.style.height = `${h}pt`;
-    this.pageEl.setAttribute('style', `${this.pageEl.getAttribute('style') ?? ''};${font}`);
+    this.pageEl.style.fontFamily = this.activeFontFamily ?? '';
     this.renderDecorations(panel, w as number, h as number);
 
     this.layerEl.innerHTML = (panel.printElements ?? [])
@@ -791,7 +795,7 @@ export class DesignerCanvas {
     const r = renderDesignElement(el, {
       registry: this.opts.registry,
       data: this.doc.data,
-      panelFontFamily: this.opts.fontFamily,
+      panelFontFamily: this.activeFontFamily ?? this.opts.fontFamily,
       measureHtml: this.opts.measureHtml,
     });
     // 对齐参照实现：barAutoWidth 撑开的宽度直接写回模板 options.width。
