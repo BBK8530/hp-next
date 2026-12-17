@@ -51,7 +51,7 @@
 
       <h2 id="overview"><span class="num">1</span>工程概述</h2>
       <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
-      <p>仓库采用 npm workspaces 单仓多包结构，根目录为 <code>hp-next/</code>。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
+      <p>仓库采用 npm workspaces 单仓多包结构，工程即位于仓库根目录。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
 
       <h3 id="structure">目录结构</h3>
       <table>
@@ -198,7 +198,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、锚点位置正确。</div>
 
       <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
-      <p>部署到 Vercel 时，Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与 <code>compare/legacy/</code> 原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>
+      <p>部署到 Vercel 时，Root Directory 保持仓库根目录，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与 <code>compare/legacy/</code> 原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>
 
       <h2 id="conventions"><span class="num">9</span>工程约定</h2>
       <ul>

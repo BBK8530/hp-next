@@ -5,9 +5,9 @@ dist-lib/
 .tmp-esm/
 
 # 派生产物：由 `npm run golden:snapshot` 生成，可重建
-hp-next/tools/golden/vendor/
-hp-next/fixtures/golden/**/*.png
-hp-next/fixtures/golden/_console.log
+tools/golden/vendor/
+fixtures/golden/**/*.png
+fixtures/golden/_console.log
 
 # 矢量 PDF 的可选中文字体子集：由 `npm run font:subset` 生成，可重建
 # 字体子集需入库：矢量 PDF 默认内嵌它，否则导出的是空白 PDF。
@@ -25,4 +25,4 @@ hiprint-src/
 npm-debug.log*
 
 # TypeScript 增量构建缓存
-hp-next/tsconfig.tsbuildinfo
+tsconfig.tsbuildinfo

@@ -47,7 +47,7 @@ packages/
   playground/          设计器宿主页启动脚本（designer-main.ts）
 api/
   status.js            手动测试用例状态接口（Vercel Serverless + Upstash Redis）
-docs/                  使用指南、开发指南、属性与测试用例等文档页
+docs/                  使用指南、开发指南、属性与测试用例等文档页，以及迁移分析 Markdown
 fixtures/templates/    示例模板与打印数据
 tests/                 单元测试（Vitest）
 tools/                 版面检查、属性矩阵、PDF 视觉校验与设计器 e2e 脚本
@@ -57,7 +57,6 @@ compare/               参照设计器与 legacy 基准资源（开发调试用�
 ## 快速开始
 
 ```bash
-cd hp-next
 npm install
 npm run dev        # http://localhost:5178/
 ```
@@ -89,6 +88,7 @@ npm run dev        # http://localhost:5178/
 | 设计器 | `/designer.html?fixture=<id>` | 模板编辑、预览、打印、PDF 导出 |
 | 参照设计器 | `/compare/legacy-designer.html?fixture=<id>` | 离线内置的行为基准实现 |
 | 使用指南 | `/docs/usage.html` | 面向使用者：渲染、打印、设计模板、导出 PDF |
+| 属性速查手册 | `/docs/property-handbook.html` | 面向模板配置：按中文描述、效果或元素查属性 |
 | 开发上手 | `/docs/development.html` | 面向开发者：架构、新增元素、验证、部署 |
 | 手动测试用例 | `/docs/manual-test-cases.html` | 按模块整理的测试清单，可标记通过 / 失败 |
 | 其他文档 | `/docs/replacement-checklist.html`<br>`/docs/property-compare.html`<br>`/docs/property-deps.html` | 能力清单、属性对照与属性依赖说明 |
@@ -117,6 +117,11 @@ npm run dev        # http://localhost:5178/
 - `docs/property-compare.html` — 属性对照
 - `docs/property-deps.html` — 属性依赖
 - `docs/code-values.md` — 条码 / 二维码码型与可用数据值对照
+- `docs/ANALYSIS.md` — 旧实现调研报告
+- `docs/ARCHITECTURE.md` — 自研架构设计
+- `docs/COMPAT.md` — 旧引擎属性核对表
+- `docs/DESIGNER-COMPARISON.md` — 设计器功能对照表
+- `docs/PLAN.md` — 改造计划表
 
 ## 技术栈
 

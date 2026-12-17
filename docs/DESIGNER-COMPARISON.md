@@ -10,7 +10,7 @@
 > - `hiprint-src/src/hiprint/css/print-lock.css` —— 设计态样式（手柄、辅助线、网格）
 > - `hiprint-src/src/hiprint/hiprint.config.js` —— 全局配置项
 >
-> 新实现证据：`hp-next/packages/designer/src/*`、`tools/designer-elements.mjs`。
+> 新实现证据：`packages/designer/src/*`、`tools/designer-elements.mjs`。
 >
 > 状态标记：**✅ 已做** / **🔶 部分** / **❌ 未做** / **⛔ 明确不做**（有意为之的架构决策）
 
