@@ -6,8 +6,6 @@
  * 放大后会发虚（本质是图片）。矢量 PDF 作为增强方案另行实现，届时
  * 元素契约需要新增 `drawToPdf` 能力。
  */
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { BASE_CSS } from './index.js';
 import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
 
@@ -234,6 +232,13 @@ export async function renderPdf(
   opts: PdfOptions = {},
 ): Promise<PdfResult> {
   if (typeof document === 'undefined') throw new Error('renderPdf 只能在浏览器里调用');
+
+  // 光栅 PDF 体积大（jspdf + html2canvas 约 1MB），只在真正导出 PDF 时按需加载，
+  // 不拖累设计器首屏与打印。
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    import('html2canvas'),
+    import('jspdf'),
+  ]);
 
   const quality = opts.quality ?? 0.92;
   const notes: string[] = [];

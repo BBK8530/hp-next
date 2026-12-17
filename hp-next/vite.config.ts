@@ -12,7 +12,18 @@ export default defineConfig({
     outDir: 'dist',
     // 浏览器兼容基线 Chrome 97：构建产物不得包含 97 无法解析的语法
     target: 'chrome97',
+    // bwip-js 自带全部条码/二维码编码器，单独拆块后约 960KB（gzip 263KB），
+    // 无法再拆细；其余业务与依赖块均低于 500KB。阈值只放到刚好容纳它，
+    // 其它块再膨胀仍会告警。
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
+      output: {
+        // bwip-js 自带全部 100+ 条码/二维码编码器，体积大但内容稳定：
+        // 单独成块后，改业务代码不会让浏览器缓存失效。
+        manualChunks(id: string) {
+          if (id.includes('/node_modules/bwip-js/')) return 'vendor-barcode';
+        },
+      },
       input: {
         nav: fromRoot('index.html'),
         designer: fromRoot('designer.html'),
