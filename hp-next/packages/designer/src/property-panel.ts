@@ -539,29 +539,53 @@ export class PropertyPanel {
         <option value="0"${value === 'false' || value === '0' ? ' selected' : ''}>否</option>
         <option value="1"${value === 'true' || value === '1' ? ' selected' : ''}>是</option>
       </select></div>`;
+    // 与参照设计器一致：标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
+    const showNumberRow = (value: string) => {
+      const hidden = value === 'true' || value === '1';
+      return `<div class="hp-designer-field"><label>显示页码</label><select data-panel-key="paperNumberDisabled">
+        <option value="0"${hidden ? '' : ' selected'}>显示</option>
+        <option value="1"${hidden ? ' selected' : ''}>隐藏</option>
+      </select></div>`;
+    };
+    // 与参照设计器一致：标签「页码续排」，选项「续排 / 重排」（写回仍是 paperNumberContinue 布尔值）
+    const contRow = (value: string) => {
+      const reset = value === 'false' || value === '0' || value === 'reset';
+      return `<div class="hp-designer-field"><label>页码续排</label><select data-panel-key="paperNumberContinue">
+        <option value="1"${reset ? '' : ' selected'}>续排</option>
+        <option value="0"${reset ? ' selected' : ''}>重排</option>
+      </select></div>`;
+    };
 
     this.el.innerHTML = `<div class="hp-designer-pane-title">页面设置（第 ${this.activePanelIndex + 1} 页）</div>
       <div class="hp-designer-props-empty" style="padding:8px">未选中元素，修改的是整页属性</div>
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 纸张</div>
-        ${numRow('width', '宽', val('width', 210), 'mm')}
-        ${numRow('height', '高', val('height', 297), 'mm')}
-        ${numRow('paperHeader', '页眉线', val('paperHeader'), 'pt')}
-        ${numRow('paperFooter', '页脚线', val('paperFooter'), 'pt')}
+        <div class="hp-designer-grid">
+          ${numRow('width', '宽', val('width', 210), 'mm')}
+          ${numRow('height', '高', val('height', 297), 'mm')}
+          ${numRow('paperHeader', '页眉线', val('paperHeader'), 'pt')}
+          ${numRow('paperFooter', '页脚线', val('paperFooter'), 'pt')}
+        </div>
       </div>
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 页码</div>
-        ${boolRow('paperNumberDisabled', '隐藏页码', val('paperNumberDisabled', false))}
-        ${boolRow('paperNumberContinue', '跨页连续', val('paperNumberContinue', true))}
-        ${textRow('paperNumberFormat', '格式', val('paperNumberFormat'), false, DEFAULT_PAGE_NUMBER_FORMAT)}
-        ${numRow('paperNumberLeft', 'X', val('paperNumberLeft'), 'pt')}
-        ${numRow('paperNumberTop', 'Y', val('paperNumberTop'), 'pt')}
+        <div class="hp-designer-grid">
+          ${showNumberRow(val('paperNumberDisabled', false))}
+          ${contRow(val('paperNumberContinue', true))}
+        </div>
+        ${textRow('paperNumberFormat', '页码格式', val('paperNumberFormat'), false, DEFAULT_PAGE_NUMBER_FORMAT)}
+        <div class="hp-designer-grid">
+          ${numRow('paperNumberLeft', '距左', val('paperNumberLeft'), 'pt')}
+          ${numRow('paperNumberTop', '距顶', val('paperNumberTop'), 'pt')}
+        </div>
       </div>
       <div class="hp-designer-field-group"><div class="hp-designer-field-group-title">▾ 水印</div>
         ${textRow('content', '内容', wmVal('content'), true)}
-        ${numRow('rotate', '角度', wmVal('rotate', 25), '°', true)}
-        ${numRow('width', '平铺宽', wmVal('width', 200), 'px', true)}
-        ${numRow('height', '平铺高', wmVal('height', 200), 'px', true)}
         ${textRow('fillStyle', '颜色', wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'), true)}
-        ${boolRow('timestamp', '时间戳', wmVal('timestamp', false), true)}
+        <div class="hp-designer-grid">
+          ${numRow('rotate', '角度', wmVal('rotate', 25), '°', true)}
+          ${numRow('width', '平铺宽', wmVal('width', 200), 'px', true)}
+          ${numRow('height', '平铺高', wmVal('height', 200), 'px', true)}
+          ${boolRow('timestamp', '时间戳', wmVal('timestamp', false), true)}
+        </div>
       </div>`;
 
     const parse = (input: HTMLInputElement | HTMLSelectElement): unknown => {
