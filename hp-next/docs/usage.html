@@ -180,7 +180,7 @@ document.querySelector(<span class="st">'#stage'</span>).innerHTML =
         <tbody>
           <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式</td></tr>
           <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code></td><td>基于 html2canvas 逐页截图；页数达到 50 时自动将倍率降至 1.5，以避免画布尺寸超限</td></tr>
-          <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 true）、<code>css</code>、<code>filename</code></td><td>内嵌中文字形子集，文字可选中、可搜索；不应关闭 <code>embedGlyphs</code></td></tr>
+          <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 false）、<code>css</code>、<code>filename</code></td><td>默认使用系统字体 + UniGB-UCS2-H 标准中文编码，不嵌字形，文字可选中、可搜索；传 <code>embedGlyphs: true</code> 时需自备 <code>fontSubset</code> 与 <code>glyphMap</code></td></tr>
         </tbody>
       </table>
       <p>需自行处理 Blob 上传时，使用 <code>renderPdf</code> / <code>renderVectorPdf</code>。其签名与 <code>download*</code> 系列一致，返回 <code>{ blob, pages, … }</code>。</p>
@@ -406,7 +406,7 @@ defineElement({
         <thead><tr><th>问题</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td>画布上绑定字段显示为空？</td><td>属正常现象。设计态仅读取 <code>testData</code>，未填写时显示为空；实际值仅在渲染或打印时写入</td></tr>
-          <tr><td>导出的 PDF 中文不显示 / 乱码？</td><td>矢量 PDF 须保持 <code>embedGlyphs: true</code>（默认值）。关闭后 Identity-H 下的 CID 无法映射系统字形，中文将无法显示</td></tr>
+          <tr><td>导出的 PDF 中文不显示 / 乱码？</td><td>矢量 PDF 默认不内嵌字形，用 <code>UniGB-UCS2-H</code> + 系统字体名（默认 <code>SimHei</code>）显示，依赖阅读端有中文字体（Windows 自带黑体/宋体，Chrome / Acrobat 均可正常显示）；阅读器缺少中文字体时会回退。需要跨环境一致字形时，可显式传 <code>embedGlyphs: true</code> 并自备覆盖所需字符的 <code>fontSubset / glyphMap</code></td></tr>
           <tr><td>光栅 PDF 很慢？</td><td>通过 <code>scale</code> 降低倍率；页数达到 50 时已自动降至 1.5 倍。可通过 <code>onProgress</code> 反馈进度</td></tr>
           <tr><td>模板里自定义 CSS 在 PDF 里丢了？</td><td>渲染时传 <code>extendCss</code>，出 PDF 时将 <code>result.css</code> 传给 <code>css</code> 选项</td></tr>
           <tr><td>颜色需要恢复默认？</td><td>单击颜色控件旁的「清空」按钮，写回 <code>undefined</code>：画布回落到默认色，保存的 JSON 不包含该键</td></tr>

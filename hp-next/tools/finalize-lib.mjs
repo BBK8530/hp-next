@@ -34,7 +34,6 @@ const publishPkg = {
     'hp-next.js',
     'hp-next.d.ts',
     'lib-entry.d.ts',
-    'font-subset.generated-*.js',
     'core',
     'elements',
     'render-html',

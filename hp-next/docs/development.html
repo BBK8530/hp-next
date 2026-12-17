@@ -49,7 +49,7 @@
       </header>
 
       <h2 id="overview"><span class="num">1</span>工程概述</h2>
-      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，默认内嵌中文字形子集、静默下载）。</p>
+      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
       <p>仓库采用 npm workspaces 单仓多包结构，根目录为 <code>hp-next/</code>。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
 
       <h3 id="structure">目录结构</h3>
@@ -95,7 +95,6 @@
           <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + 几何回归 + 属性校验，提交前执行</td></tr>
           <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
           <tr><td><code>npm run build:lib</code></td><td>构建发布用 ESM 包（dist-lib）</td></tr>
-          <tr><td><code>npm run font:subset</code></td><td>生成矢量 PDF 可选中的中文字体子集</td></tr>
           <tr><td><code>node tools/designer-*.mjs</code></td><td>设计器交互 e2e（布局、多页、属性等），需先启动 dev</td></tr>
           <tr><td><code>npm run compat:check</code></td><td>浏览器兼容性检查（页面入口、拖入撤销、预览、光栅/矢量 PDF）；可用 <code>COMPAT_BASE</code> 指向 4173 验证生产构建</td></tr>
         </tbody>
@@ -174,16 +173,16 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <thead><tr><th></th><th>光栅 PDF</th><th>矢量 PDF</th></tr></thead>
         <tbody>
           <tr><th>入口</th><td><code>downloadPdf</code></td><td><code>downloadVectorPdf</code></td></tr>
-          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>自研 PDF writer，文字为真实字形</td></tr>
-          <tr><th>文字可选中</th><td>否</td><td>是（Type0/CIDFontType2 + ToUnicode）</td></tr>
-          <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级）</td></tr>
+          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>自研 PDF writer，文字写入文本层，阅读器用本机中文字体显示</td></tr>
+          <tr><th>文字可选中</th><td>否</td><td>是（Type0 + UniGB-UCS2-H + ToUnicode）</td></tr>
+          <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级，不嵌字体字节）</td></tr>
         </tbody>
       </table>
       <ul>
         <li>两条链路均为静默下载，不弹出预览对话框。</li>
-        <li>中文字形子集由 <code>npm run font:subset</code> 生成并入库；矢量 PDF 默认内嵌，缺少字形时导出为空白。"不嵌入字形"为可选的轻量模式。</li>
+        <li>矢量 PDF 不内嵌字形：使用标准中文编码 <code>UniGB-UCS2-H</code> 与系统字体名（默认 <code>SimHei</code>），任意常见汉字都能显示，不依赖构建期字符集；显示效果依赖阅读端有中文字体（Windows 自带黑体/宋体）。需要内嵌字形时由调用方显式传 <code>embedGlyphs: true</code> 及自备的 <code>fontSubset / glyphMap</code>。</li>
         <li><code>object-fit</code>：html2canvas 不支持该属性，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载完成。矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
-        <li>矢量 writer 实现要点：字体 CID/GID 映射、字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
+        <li>矢量 writer 实现要点：UTF-16BE 文本编码与 ToUnicode、GB1 半/全角字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
       </ul>
 
       <h2 id="verification"><span class="num">7</span>验证体系</h2>
@@ -195,7 +194,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
         <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅与矢量 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
       </ul>
-      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本可提取、渲染非空、字形 GID 映射正确、锚点位置正确。</div>
+      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、锚点位置正确。</div>
 
       <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
       <p>部署到 Vercel 时，Root Directory 设为 <code>hp-next</code>，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与运行时静态资源原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>

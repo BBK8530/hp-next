@@ -11,9 +11,14 @@
  *   - 显示字形：靠 `/BaseFont` 指向的字体（阅读器在本机找，或内嵌 FontFile2）；
  *   - 选中/搜索：靠 `/ToUnicode` 把字符编码映射回 Unicode。
  *
- * 默认模式「系统字体 + ToUnicode，不嵌字形」：PDF 极小、中文可选中，前提是
- * 阅读机器有对应中文字体（内网 Windows 环境成立）。`embedGlyphs: true` 时
- * 内嵌子集化 TTF，跨机器显示一致（字体字节由 embed.ts 生成）。
+ * 字体策略：默认「系统字体 + UniGB-UCS2-H 编码」，不内嵌字形字节。PDF 只写
+ * 标准中文编码与字体名（BaseFont /SimHei，阅读器用本机中文字体替代显示），
+ * 任意汉字（GB1 覆盖约 2 万字）都能显示，不受构建期字符集限制；文字可选中/
+ * 可搜索。代价是显示字形取决于阅读端字体，未装中文字体的机器会缺字。
+ *
+ * 不再内置静态字符集子集：打印内容不可预知，静态子集必然存在未收录字符被
+ * 静默渲染成空白的风险（且不报错）。需要内嵌字形时由调用方显式传
+ * `embedGlyphs: true` 及自备的 `fontSubset / glyphMap`。
  *
  * 这里自己拼 PDF 对象与内容流 —— 只用到 PDF 基础操作符（BT/Tj、re、m/l、SVG path）。
  * 图元坐标全部来自浏览器排版后的 DOM。
@@ -32,28 +37,31 @@ export interface VectorPdfOptions {
   /** 页面样式（一般无需传，调用方传 renderTemplate 的 css） */
   css?: string;
   /**
-   * 是否内嵌字形子集（默认 true）。
-   * true（默认）：用随包携带的轻量子集中文字体，任何机器显示一致。
-   *   只有内嵌字形 + 正确 CID→GID 映射才能让中文真正显示；不传 fontSubset 时
-   *   会自动加载内置子集。
-   * false：只写 BaseFont + ToUnicode。注意：Identity-H 下随意分配的 CID
-   *   无法映射到系统字形，实测中文会**完全不显示**，仅文本可被提取。
-   *   除非你有自己的 BaseFont/CMap 方案，否则不要用。
+   * 是否内嵌字形子集（默认 false）。
+   * false（默认）：系统字体 + UniGB-UCS2-H 标准中文编码，不嵌字体字节。
+   *   任意常见汉字都能显示（阅读器用本机中文字体），PDF 极小、文字可选中。
+   * true：必须同时传 fontSubset 与 glyphMap（不再自动加载任何内置/静态字符集）。
+   *   字符集外的字符会写 .notdef（空白），因此不适用于不可预知的打印内容。
    */
   embedGlyphs?: boolean;
-  /** embedGlyphs 时的字体子集字节，由 embed.ts 生成 */
+  /** embedGlyphs 时的自定义字体子集字节（由调用方生成并提供） */
   fontSubset?: Uint8Array | ArrayBuffer | string;
   /** 子集字体 PostScript 名，默认 HpVectorFont */
   fontSubsetName?: string;
   /**
-   * 字符 → 子集字体真实 glyph id。embedGlyphs 时**必须**传，
-   * 由 tools/font-subset.mjs 与 FONT_SUBSET_BASE64 一起生成。
+   * 系统字体模式（embedGlyphs: false）下写入 PDF 的 BaseFont 名，默认 SimHei。
+   * 阅读器优先用它对应的本机字体（Chrome/PDFium 识别 SimHei、SimSun 等），
+   * 找不到时回退阅读器自带的中文字体。需为合法 PostScript 名。
+   */
+  systemFont?: string;
+  /**
+   * 字符 → 子集字体真实 glyph id。embedGlyphs 时**必须**传。
    * CIDFontType2 + /CIDToGIDMap /Identity 下 CID 就是 GID，按出现顺序编号会
    * 显示成随机符号；ToUnicode 仍然正确，所以文本提取检查发现不了。
    */
   glyphMap?: Record<string, number>;
   /**
-   * 字符 → 字形宽度（1000 单位制），与 glyphMap 配套。
+   * 字符 → 字形宽度（1000 单位制），与 glyphMap 配套（仅 embedGlyphs 用）。
    * 不传则 CIDFont 用默认 DW 1000，英文/数字会被当全角拉散。
    */
   glyphWidths?: Record<string, number>;
@@ -159,6 +167,8 @@ interface PdfFont {
   objNum: number;
   cids: Map<string, number>;
   baseFont: string;
+  /** 文本 → 内容流 <...> 内的十六进制串 */
+  encode(text: string): string;
 }
 
 /**
@@ -202,21 +212,61 @@ class FontBook {
     for (const ch of text) set.add(ch);
   }
 
-  materialize(doc: PdfDoc, embedGlyphs: boolean, fontSubset?: Uint8Array | ArrayBuffer | string): void {
+  materialize(
+    doc: PdfDoc,
+    embedGlyphs: boolean,
+    fontSubset?: Uint8Array | ArrayBuffer | string,
+    systemFont = 'SimHei',
+  ): void {
+    // 系统字体模式：所有分组共用同一个 Type0 字体对象（UniGB-UCS2-H 编码）。
+    // 字符码直接写 UTF-16BE，阅读器用内置 CMap 映射到 GB1 并用本机中文字体
+    // 显示；无需字符白名单，也不会出现「不在子集里就空白」的情况。
+    if (!(embedGlyphs && fontSubset)) {
+      const name = /^[\w-]+$/.test(systemFont) ? systemFont : 'SimHei';
+      // ToUnicode：UniGB-UCS2-H 的源编码就是 UTF-16BE，这里把每个码元映射回自身，
+      // 保证 pdfjs 等解析器复制/提取文本时拿到原始 Unicode（不依赖预定义 CMap 反查）。
+      const used = new Set<string>();
+      for (const chars of this.groups.values()) for (const ch of chars) for (let i = 0; i < ch.length; i++) used.add(ch[i]!);
+      const bfchar = cMapBfCharBlocks([...used].map((u) => {
+        const h = u.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase();
+        return `<${h}> <${h}>`;
+      }));
+      const cmap =
+        `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n` +
+        `/CIDSystemInfo <</Registry (Adobe)/Ordering (UCS)/Supplement 0>> def\n` +
+        `/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n` +
+        `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n` +
+        `${bfchar}\nendcmap\n` +
+        `CMapName currentdict /CMap defineresource pop\nend\nend`;
+      const cmapNum = doc.addStream(cmap);
+      const cidFontNum = doc.add(
+        `<< /Type /Font /Subtype /CIDFontType0 /BaseFont /${name} ` +
+        `/CIDSystemInfo <</Registry (Adobe)/Ordering (GB1)/Supplement 2>> ` +
+        // GB1 的 CID 1..95 对应 ASCII 0x20..0x7E，按半角 500 计宽；
+        // 其余（中文等全角字符）走默认 DW 1000。不写 /W 时英文数字会被拉成全角。
+        `/DW 1000 /W [1 95 500] >>`,
+      );
+      const objNum = doc.add(
+        `<< /Type /Font /Subtype /Type0 /BaseFont /${name} /Encoding /UniGB-UCS2-H ` +
+        `/DescendantFonts [${cidFontNum} 0 R] /ToUnicode ${cmapNum} 0 R >>`,
+      );
+      const shared: PdfFont = { objNum, cids: new Map(), baseFont: name, encode: utf16Hex };
+      for (const base of this.groups.keys()) this.fonts.set(base, shared);
+      return;
+    }
+
     for (const [base, chars] of this.groups) {
       const sorted = [...chars];
-      const cids = allocateCids(sorted, embedGlyphs && !!fontSubset, this.glyphMap);
+      const cids = allocateCids(sorted, true, this.glyphMap);
       // 查不到的字形不登记，hexOf 会写 0000（.notdef，空白），比乱显示符号好。
 
-      const bfchar = [...cids]
-        .map(([ch, cid]) => {
-          const c = cid.toString(16).padStart(4, '0').toUpperCase();
-          const uni = ch.codePointAt(0)!.toString(16).padStart(4, '0').toUpperCase();
-          return `<${c}> <${uni}>`;
-        })
-        .join('\n');
+      const bfchar = cMapBfCharBlocks([...cids].map(([ch, cid]) => {
+        const c = cid.toString(16).padStart(4, '0').toUpperCase();
+        const uni = ch.codePointAt(0)!.toString(16).padStart(4, '0').toUpperCase();
+        return `<${c}> <${uni}>`;
+      }));
       // /W：逐 CID 写真实字宽。缺失时退回 1000，但内嵌模式下 glyphWidths 一定有值。
-      const widthArray = embedGlyphs && fontSubset && this.glyphWidths
+      const widthArray = this.glyphWidths
         ? `/W [${[...cids].map(([ch, cid]) => `${cid} [${this.glyphWidths![ch] ?? 1000}]`).join(' ')}] `
         : '';
       const cmap =
@@ -227,41 +277,47 @@ class FontBook {
         // 未嵌字形时 pdfjs 提取会带前导 \\u0000，实测是它把 2 字节 CID 按单字节
         // 读的解析行为（嵌字形后同一份 CMap 提取就干净），与此处起点无关。
         `1 begincodespacerange\n<0001> <FFFF>\nendcodespacerange\n` +
-        `${cids.size} beginbfchar\n${bfchar}\nendbfchar\nendcmap\n` +
+        `${bfchar}\nendcmap\n` +
         `CMapName currentdict /CMap defineresource pop\nend\nend`;
       const cmapNum = doc.addStream(cmap);
 
-      let baseFont = base;
-      let cidFontDict: string;
-      if (embedGlyphs && fontSubset) {
-        const fontFileNum = doc.addStream(toBytes(fontSubset));
-        const descriptorNum = doc.add(
-          `<< /Type /FontDescriptor /FontName /${this.embedName} /Flags 4 ` +
-          `/FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 ` +
-          `/CapHeight 700 /StemV 80 /FontFile2 ${fontFileNum} 0 R >>`,
-        );
-        baseFont = this.embedName;
-        cidFontDict =
-          `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} ` +
-          `/CIDSystemInfo <</Registry (Adobe)/Ordering (Identity)/Supplement 0>> ` +
-          `/FontDescriptor ${descriptorNum} 0 R /CIDToGIDMap /Identity /DW 1000 ${widthArray}>>`;
-      } else {
-        cidFontDict =
-          `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} ` +
-          `/CIDSystemInfo <</Registry (Adobe)/Ordering (Identity)/Supplement 0>> ` +
-          `/CIDToGIDMap /Identity /DW 1000 ${widthArray}>>`;
-      }
+      const fontFileNum = doc.addStream(toBytes(fontSubset));
+      const descriptorNum = doc.add(
+        `<< /Type /FontDescriptor /FontName /${this.embedName} /Flags 4 ` +
+        `/FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 ` +
+        `/CapHeight 700 /StemV 80 /FontFile2 ${fontFileNum} 0 R >>`,
+      );
+      const baseFont = this.embedName;
+      const cidFontDict =
+        `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} ` +
+        `/CIDSystemInfo <</Registry (Adobe)/Ordering (Identity)/Supplement 0>> ` +
+        `/FontDescriptor ${descriptorNum} 0 R /CIDToGIDMap /Identity /DW 1000 ${widthArray}>>`;
       const cidFontNum = doc.add(cidFontDict);
       const objNum = doc.add(
         `<< /Type /Font /Subtype /Type0 /BaseFont /${baseFont} /Encoding /Identity-H ` +
         `/DescendantFonts [${cidFontNum} 0 R] /ToUnicode ${cmapNum} 0 R >>`,
       );
-      this.fonts.set(base, { objNum, cids, baseFont });
+      this.fonts.set(base, {
+        objNum,
+        cids,
+        baseFont,
+        encode: (text) => hexOf(text, cids),
+      });
     }
   }
 
   get(base: string): PdfFont | undefined { return this.fonts.get(base); }
-  keys(): string[] { return [...this.fonts.keys()]; }
+  /** 字体资源名：系统字体模式下多个 CSS 分组共享同一字体对象，按 objNum 去重 */
+  keys(): string[] {
+    const seen = new Set<number>();
+    const out: string[] = [];
+    for (const [base, font] of this.fonts) {
+      if (seen.has(font.objNum)) continue;
+      seen.add(font.objNum);
+      out.push(base);
+    }
+    return out;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -804,11 +860,31 @@ async function collectWatermark(pageEl: HTMLElement): Promise<ImagePrim[]> {
 // 内容流
 // ---------------------------------------------------------------------------
 
+
+/** ToUnicode 的 bfchar 区块规范要求每块最多 100 条，超出的分块写 */
+function cMapBfCharBlocks(entries: string[]): string {
+  const blocks: string[] = [];
+  for (let i = 0; i < entries.length; i += 100) {
+    const chunk = entries.slice(i, i + 100);
+    blocks.push(`${chunk.length} beginbfchar\n${chunk.join('\n')}\nendbfchar`);
+  }
+  return blocks.join('\n');
+}
+
 function hexOf(text: string, cids: Map<string, number>): string {
   let out = '';
   for (const ch of text) {
     const cid = cids.get(ch);
     out += cid === undefined ? '0000' : cid.toString(16).padStart(4, '0').toUpperCase();
+  }
+  return out;
+}
+
+/** 系统字体模式：UniGB-UCS2-H 的字符码就是 UCS-2（UTF-16BE），按 UTF-16 码元写 */
+function utf16Hex(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    out += text.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase();
   }
   return out;
 }
@@ -876,7 +952,7 @@ function contentStream(prims: PagePrims, book: FontBook, images: Array<{ num: nu
     let lastColor = '';
     for (const t of g.runs) {
       if (t.color !== lastColor) { parts.push(`${t.color} rg`); lastColor = t.color; }
-      parts.push(`/${font.objNum} ${t.fontSize.toFixed(2)} Tf 1 0 0 1 ${t.x.toFixed(2)} ${t.y.toFixed(2)} Tm <${hexOf(t.text, font.cids)}> Tj`);
+      parts.push(`/${font.objNum} ${t.fontSize.toFixed(2)} Tf 1 0 0 1 ${t.x.toFixed(2)} ${t.y.toFixed(2)} Tm <${font.encode(t.text)}> Tj`);
     }
     parts.push('ET');
     if (g.rot) parts.push('Q');
@@ -904,8 +980,9 @@ function ensureHost(): HTMLElement {
 
 /**
  * HTML（含 .hp-page）→ 矢量 PDF Blob。
- * 默认内嵌轻量中文子集：不嵌字形时 Identity-H 的 CID 无法映射到系统字体，
- * 中文会整片消失（ToUnicode 仍正确，只看文本提取发现不了）。
+ * 默认系统字体模式：UniGB-UCS2-H 标准中文编码 + BaseFont（默认 SimHei），
+ * 不嵌字体字节；任意常见汉字都由阅读端本机字体显示，文字可选中/可搜索。
+ * 显式传 embedGlyphs: true 时才按调用方提供的 fontSubset/glyphMap 内嵌字形。
  */
 export async function renderVectorPdf(
   html: string,
@@ -914,18 +991,14 @@ export async function renderVectorPdf(
 ): Promise<PdfResult> {
   if (typeof document === 'undefined') throw new Error('renderVectorPdf 只能在浏览器里调用');
 
-  const embedGlyphs = opts.embedGlyphs ?? true;
-  let fontSubset = opts.fontSubset;
-  let glyphMap = opts.glyphMap;
-  let glyphWidths = opts.glyphWidths;
+  const embedGlyphs = opts.embedGlyphs ?? false;
+  const fontSubset = opts.fontSubset;
+  const glyphMap = opts.glyphMap;
+  const glyphWidths = opts.glyphWidths;
   if (embedGlyphs && !fontSubset) {
-    // 默认自动带上构建期生成的轻量子集，调用方无需关心字体字节。
-    const builtin = await import('./font-subset.generated.js');
-    fontSubset = builtin.FONT_SUBSET_BASE64;
-    glyphMap = builtin.FONT_SUBSET_GLYPHS;
-    glyphWidths = builtin.FONT_SUBSET_WIDTHS;
+    throw new Error('embedGlyphs 需同时提供 fontSubset 与 glyphMap（不再内置静态字符集子集）');
   }
-  if (embedGlyphs && fontSubset && !glyphMap) {
+  if (embedGlyphs && !glyphMap) {
     throw new Error('embedGlyphs 必须同时提供 glyphMap（字符→子集字体 GID），否则中文会显示成随机符号');
   }
 
@@ -951,7 +1024,7 @@ export async function renderVectorPdf(
     for (const p of prims) for (const t of p.texts) book.mark(t.font, t.text);
 
     const doc = new PdfDoc();
-    book.materialize(doc, embedGlyphs, fontSubset);
+    book.materialize(doc, embedGlyphs, fontSubset, opts.systemFont ?? 'SimHei');
 
     // 图片 XObject（按 url 去重，记录像素宽高供 XObject 字典用）
     const seen = new Map<string, { w: number; h: number }>();
@@ -988,7 +1061,7 @@ export async function renderVectorPdf(
     doc.set(rootNum, `<< /Type /Catalog /Pages ${pagesNum} 0 R >>`);
 
     const notes = ['文字可选中/可搜索'];
-    if (!embedGlyphs) notes.push('未内嵌字形：Identity-H 下中文可能无法显示');
+    notes.push(embedGlyphs ? '内嵌自定义字形子集' : `系统字体显示（UniGB-UCS2-H + ${opts.systemFont ?? 'SimHei'}），不嵌字形`);
     return { blob: doc.build(rootNum), pages: prims.length, clampedPages: [], notes };
   } finally {
     host.innerHTML = '';

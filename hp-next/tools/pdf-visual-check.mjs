@@ -1,21 +1,22 @@
 /**
- * 矢量 PDF 视觉回归：不只验证「文字能提取」，还要验证「画面上真的有字」。
+ * 矢量 PDF 视觉回归：不只验证「文字写进了文本层」，还要验证「PDF 阅读器画面里真的有字」。
  *
- * 历史教训：早期版本 ToUnicode 正确，pdfjs 能提取「姓名：黄磊」，但画面上
- * 中文整片消失（不嵌字形）或变成随机符号（CID 当成 GID）。这些 bug 只验
- * getTextContent() 永远发现不了。本脚本把 PDF 逐页渲染成 PNG 再做断言。
+ * 现行字体策略：矢量 PDF 默认不嵌字形，使用系统字体 + UniGB-UCS2-H 编码。
+ * pdfjs（Node）没有系统字体，渲染不出中文；因此：
+ *   - 画面/墨迹：用真实 Chrome 内置 PDF 阅读器（PDFium）逐页截图分析；
+ *   - 文字层：直接解析未压缩内容流里的 Tm/Tj（UTF-16BE hex），核对锚点位置，
+ *     并确认字体字典带 UniGB-UCS2-H 与 ToUnicode、内容流里无 0000 缺字占位；
+ *   - 图形/图片：继续用 pdfjs 的 operatorList 做路径、f* 填充、图片比例检查。
  *
- * 前置：5188 端口的开发服务（npm run dev -- --port 5188，或用对比工作台）。
+ * 前置：开发服务（默认 http://127.0.0.1:5188，PDF_CHECK_BASE 可覆盖）。
  * 用法：npm run pdf:visual
  *       PDF_FIXTURE=biz-delivery-note npm run pdf:visual   # 指定模板
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createCanvas, Image } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import puppeteer from 'puppeteer-core';
-
-globalThis.Image = Image;
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE = process.env.PDF_CHECK_BASE ?? 'http://127.0.0.1:5188';
@@ -23,16 +24,81 @@ const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Applic
 const FIXTURE = process.env.PDF_FIXTURE ?? 'template1';
 const OUT = path.join(ROOT, '.tmp/pdf-visual', FIXTURE);
 
-class CanvasFactory {
-  create(width, height) {
-    const canvas = createCanvas(width, height);
-    return { canvas, context: canvas.getContext('2d') };
+/** 从 Chrome PDF 阅读器截图里找页面白底矩形并算墨迹占比（页面区非白像素 / 页面区面积） */
+async function pageInkRatio(pngBuffer) {
+  const img = await loadImage(pngBuffer);
+  const c = createCanvas(img.width, img.height);
+  const cx = c.getContext('2d');
+  cx.drawImage(img, 0, 0);
+  const { data, width, height } = cx.getImageData(0, 0, c.width, c.height);
+  const isWhite = (i) => data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245;
+  // 阅读器背景为深灰（行内无白像素），页面是白底（即使表格/文字密集的行也大量白像素）。
+  // 按白像素数量切出最靠上的一段连续页面行；滚动条等窄条白像素量远小于页面。
+  const whiteCount = new Array(height).fill(0);
+  for (let y = 0; y < height; y++) {
+    let n = 0;
+    for (let x = 0; x < width; x++) if (isWhite((y * width + x) * 4)) n++;
+    whiteCount[y] = n;
   }
-  reset(canvasAndContext, width, height) {
-    canvasAndContext.canvas.width = width;
-    canvasAndContext.canvas.height = height;
+  const pageRow = (y) => whiteCount[y] > width * 0.02;
+  let y0 = -1, y1 = -1, darkRun = 0;
+  for (let y = 0; y < height; y++) {
+    if (pageRow(y)) { if (y0 < 0) y0 = y; y1 = y; darkRun = 0; }
+    else if (y0 >= 0 && ++darkRun > 4) break; // 连续深灰行 = 页面间背景空隙
   }
-  destroy() {}
+  if (y0 < 0) return { ratio: 0, box: null };
+  // 用页底附近的一行（通常是页边白带）取左右边界，避免表格/通栏色块干扰
+  let rowPick = y1;
+  for (let y = y1; y >= y0; y--) {
+    if (whiteCount[y] > width * 0.5) { rowPick = y; break; }
+  }
+  let x0 = width, x1 = -1;
+  for (let x = 0; x < width; x++) {
+    if (isWhite((rowPick * width + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  }
+  let ink = 0, area = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const i = (y * width + x) * 4;
+      area++;
+      if (data[i] < 240 || data[i + 1] < 240 || data[i + 2] < 240) ink++;
+    }
+  }
+  return { ratio: area ? ink / area : 0, box: { x0, y0, x1, y1 } };
+}
+
+/** 解析未压缩内容流里的文字：1 0 0 1 x y Tm <hex> Tj（hex 为 UTF-16BE 码元）。
+ *  旋转元素的分组用 q / <a b c d e f> cm / Q 包裹，Tm 在局部坐标里；
+ *  这里跟踪 cm 矩阵把文字原点换算回页面坐标，锚点 Y 才能和 DOM 对上。 */
+function extractTextRuns(latin) {
+  const runs = [];
+  const ident = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  let ctm = ident;
+  const stack = [];
+  const apply = (m, x, y) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f });
+  const re = /1 0 0 1 (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) Tm <([0-9A-Fa-f]+)> Tj/;
+  for (const rawLine of latin.split('\n')) {
+    const line = rawLine.trim();
+    if (line === 'q') { stack.push(ctm); continue; }
+    if (line === 'Q') { ctm = stack.pop() ?? ident; continue; }
+    if (line.endsWith(' cm')) {
+      const nums = line.slice(0, -3).trim().split(/\s+/).map(Number);
+      if (nums.length === 6 && nums.every(Number.isFinite)) {
+        const [a, b, c, d, e, f] = nums;
+        // 当前坐标系再叠加本次 cm（顶层 q/cm 不嵌套，等价于直接替换）
+        ctm = { a, b, c, d, e, f };
+      }
+      continue;
+    }
+    const m = re.exec(line);
+    if (!m) continue;
+    const hex = m[3];
+    let text = '';
+    for (let i = 0; i + 3 < hex.length; i += 4) text += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+    const p = apply(ctm, Number(m[1]), Number(m[2]));
+    runs.push({ x: p.x, y: p.y, text, hex });
+  }
+  return runs;
 }
 
 await fs.mkdir(OUT, { recursive: true });
@@ -41,6 +107,7 @@ let pdfBytes;
 let pageCountExpected;
 let expectedAnchors;
 let expectedGraphics;
+let viewerShots = [];
 try {
   const page = await browser.newPage();
   await page.goto(`${BASE}/designer.html`, { waitUntil: 'networkidle0' });
@@ -131,13 +198,35 @@ try {
     }, { css: res.css });
     const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
     let bin = ''; for (const x of bytes) bin += String.fromCharCode(x);
-    return { b64: btoa(bin), pages: pdf.pages, anchors, graphicStats, html: res.html, css: res.css };
+    return { b64: btoa(bin), pages: pdf.pages, anchors, graphicStats, html: res.html, css: res.css, pageW: pan.width * 72 / 25.4, pageH: pan.height * 72 / 25.4 };
   }, fx);
   pdfBytes = new Uint8Array(Buffer.from(out.b64, 'base64'));
   pageCountExpected = out.pages;
   expectedAnchors = out.anchors;
   expectedGraphics = out.graphicStats;
-  await fs.writeFile(path.join(OUT, 'default.pdf'), pdfBytes);
+  const pdfPath = path.join(OUT, 'default.pdf');
+  await fs.writeFile(pdfPath, pdfBytes);
+
+  // 画面验证：用真实 Chrome 内置 PDF 阅读器（PDFium）逐页打开 system-font PDF 截图。
+  // 默认矢量 PDF 不嵌字形，pdfjs(Node) 没有系统字体会渲染成空白，不能代表阅读器效果。
+  viewerShots = [];
+  for (let i = 1; i <= out.pages; i++) {
+    const vp = await browser.newPage();
+    try {
+      await vp.setViewport({
+        width: Math.ceil((out.pageW * 96) / 72) + 100,
+        height: Math.ceil((out.pageH * 96) / 72) + 100,
+      });
+      const url = 'file:///' + pdfPath.replace(/\\/g, '/') + `#page=${i}&zoom=100&toolbar=0`;
+      await vp.goto(url, { waitUntil: 'networkidle0' }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1800));
+      const shot = await vp.screenshot({ type: 'png' });
+      await fs.writeFile(path.join(OUT, `page-${i}.png`), shot);
+      viewerShots.push({ index: i, shot });
+    } finally {
+      await vp.close();
+    }
+  }
 
   // 同模板的 HTML 对照截图：与 page-1.png 并排看，能直接发现图片被拉伸、
   // 图形变形等「PDF 与页面不一致」的问题（光看 PDF 截图容易把 bug 当成设计）。
@@ -166,51 +255,21 @@ try {
 // pdfjs.getDocument 会 transfer/detach pdfBytes 的底层 buffer，后续字节级检查要用副本。
 const rawBytes = pdfBytes.slice();
 
-const doc = await pdfjs.getDocument({
-  data: pdfBytes, canvasFactory: new CanvasFactory(), useSystemFonts: true,
-}).promise;
+// pdfjs 仅用于 operatorList（图形路径 / 图片比例），不用于渲染文字或提取文本
+// （默认系统字体模式无嵌入字形，pdfjs(Node) 无法渲染中文，提取文本也不可靠）。
+const doc = await pdfjs.getDocument({ data: pdfBytes }).promise;
 
 const problems = [];
-const glyphWarnings = [];
-const imageWarnings = [];
-const origWarn = console.warn;
-console.warn = (...args) => {
-  const s = args.map(String).join(' ');
-  if (s.includes('getPathGenerator') && s.includes('ignoring character')) glyphWarnings.push(s);
-  // 图片解码失败（如把 SVG/PNG 当 JPEG 塞进 DCTDecode）会让图片整块丢失，
-  // 但文字/锚点/墨迹仍可能过关，必须单独抓 warning。
-  else if (/Unable to decode image|SOI not found|Dependent image/i.test(s)) imageWarnings.push(s);
-  else origWarn(...args);
-};
 
 if (doc.numPages !== pageCountExpected) {
   problems.push(`页数不一致：渲染器 ${pageCountExpected} / PDF ${doc.numPages}`);
 }
-for (let i = 1; i <= doc.numPages; i++) {
-  const page = await doc.getPage(i);
-  const viewport = page.getViewport({ scale: 1 });
-  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-  await page.render({
-    canvasContext: canvas.getContext('2d'), viewport, canvasFactory: new CanvasFactory(),
-  }).promise;
-  const png = path.join(OUT, `page-${i}.png`);
-  await fs.writeFile(png, await canvas.encode('png'));
-
-  const { data, width, height } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-  let ink = 0;
-  for (let p = 0; p < data.length; p += 4) {
-    if (data[p] < 200 || data[p + 1] < 200 || data[p + 2] < 200) ink++;
-  }
-  const ratio = ink / (width * height);
-  // 阈值只抓「整片空白」（如 template1 文字消失时）。尾部签字页本就稀疏（~0.4%），
-  // 属正常；位置/字形由锚点和 glyphWarnings 单独校验。
-  if (ratio < 0.002) problems.push(`第 ${i} 页墨迹占比 ${(ratio * 100).toFixed(2)}%，疑似整页空白`);
-  console.log(`第 ${i} 页：墨迹 ${(ratio * 100).toFixed(2)}% → ${png}`);
-}
-console.warn = origWarn;
-
-if (imageWarnings.length) {
-  problems.push(`有 ${imageWarnings.length} 个图片解码失败（图片会整块丢失）: ${imageWarnings[0]}`);
+for (const { index, shot } of viewerShots) {
+  const { ratio } = await pageInkRatio(shot);
+  // 阈值只抓「整片空白」（如中文整页消失）。尾部签字页本就稀疏（~0.4%），属正常；
+  // 布局上下颠倒与否由后面的内容流锚点 Y 核对。
+  if (ratio < 0.002) problems.push(`第 ${index} 页墨迹占比 ${(ratio * 100).toFixed(2)}%，疑似整页空白`);
+  console.log(`第 ${index} 页（Chrome 阅读器）：墨迹 ${(ratio * 100).toFixed(2)}% → ${path.join(OUT, `page-${index}.png`)}`);
 }
 
 // PDF 里的 DCTDecode 图片流必须以 JPEG SOI(FFD8) 开头。若把 data:image/svg+xml / png
@@ -233,10 +292,6 @@ if (expectedGraphics?.images > 0) {
       }
     }
   }
-}
-
-if (glyphWarnings.length) {
-  problems.push(`有 ${glyphWarnings.length} 个字形解析失败（画面会缺字）: ${glyphWarnings[0]}`);
 }
 
 // SVG 路径健康度：DOM 里有 SVG 图形，PDF 的路径点必须有足够的 y 跨度。
@@ -312,32 +367,41 @@ if (expectedGraphics?.imageFits?.length) {
   }
 }
 
-// 位置核对：PDF 里锚点文字的 y 必须接近离屏 DOM 里的真实 y。
-// 直接抓「Y 多翻转一次 → 整页上下颠倒」——那种情况下文本提取、墨迹占比都正常。
-const page1 = await doc.getPage(1);
-const tc = await page1.getTextContent();
-const pdfItems = tc.items.filter((it) => it.str?.trim());
+// 位置核对：直接解析内容流里的 Tm/Tj（UTF-16BE hex），y 必须接近离屏 DOM 的真实 y。
+// 直接抓「Y 多翻转一次 → 整页上下颠倒」——那种情况下墨迹占比正常，只有位置核对能抓到。
+const latinBytes = Buffer.from(rawBytes).toString('latin1');
+const runs = extractTextRuns(latinBytes);
+if (!runs.length) problems.push('PDF 内容流里没有任何文字 run（Tm/Tj）');
+if (runs.some((r) => r.text.includes('\u0000'))) {
+  problems.push('PDF 文本层出现 NUL 占位（0000）：有字符未编码，阅读器里会是空白');
+}
+if (!/\/Encoding \/UniGB-UCS2-H/.test(latinBytes)) problems.push('字体缺少 UniGB-UCS2-H 编码（中文无法按标准方式显示）');
+if (!/\/ToUnicode/.test(latinBytes)) problems.push('字体缺少 ToUnicode（文本不可复制 / 搜索）');
+if (/\/FontFile2/.test(latinBytes)) problems.push('默认矢量 PDF 不应内嵌字体子集（FontFile2）');
 
-// 从 DOM 锚点里取最靠上和最靠下的各 2 个（通用，不写死文字）
+// 从 DOM 锚点里取最靠上和最靠下的各 2 个（通用，不写死文字）。
+// 优先取 ≥8 字的独特文本；全是短单元格的模板（如 template7）退而取 ≥4 字。
 const sorted = [...expectedAnchors].sort((a, b) => b.y - a.y);
-// 只取最靠上 2 个 + 最靠下 2 个；跳过太短的（容易误匹配）
-const edge = [sorted[0], sorted[1], sorted[sorted.length - 2], sorted[sorted.length - 1]]
+let edge = [sorted[0], sorted[1], sorted[sorted.length - 2], sorted[sorted.length - 1]]
   .filter((a) => a && a.text.length >= 8);
+if (!edge.length) {
+  edge = [sorted[0], sorted[1], sorted[sorted.length - 2], sorted[sorted.length - 1]]
+    .filter((a) => a && a.text.length >= 4);
+}
 let checked = 0;
 for (const pick of edge) {
   const needle = pick.text.slice(0, 12);
-  // 先精确前缀匹配；不成再用更短的前 6 字包含匹配（应对 PDF 里被拆开的文本）
-  let match = pdfItems.find((it) => it.str.trim().startsWith(needle));
+  let match = runs.find((r) => r.text.trim().startsWith(needle));
   if (!match && pick.text.length >= 6) {
     const short = pick.text.slice(0, 6);
-    match = pdfItems.find((it) => it.str.includes(short));
+    match = runs.find((r) => r.text.includes(short));
   }
   if (!match) {
-    console.log(`  锚点「${pick.text.slice(0, 16)}」在 PDF 文本里未匹配（跳过）`);
+    console.log(`  锚点「${pick.text.slice(0, 16)}」在内容流文本里未匹配（跳过）`);
     continue;
   }
   checked++;
-  const actual = match.transform[5]; // PDF y，原点左下
+  const actual = match.y; // PDF y，原点左下
   const diff = Math.abs(actual - pick.y);
   if (diff > 15) {
     problems.push(`锚点「${pick.text.slice(0, 16)}」Y 偏差 ${diff.toFixed(1)}pt（DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标错位`);
@@ -345,9 +409,9 @@ for (const pick of edge) {
     console.log(`锚点「${pick.text.slice(0, 16)}」Y 对齐：DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
   }
 }
-if (checked === 0) problems.push('没有任何锚点能在 PDF 文本里匹配，无法核对位置');
+if (checked === 0) problems.push('没有任何锚点能在内容流文本里匹配，无法核对位置');
 if (problems.length) {
   console.error('PDF 视觉检查失败：\n- ' + problems.join('\n- '));
   process.exit(1);
 }
-console.log('PDF 视觉检查通过：文字已实际绘制（不只是可提取）');
+console.log('PDF 视觉检查通过：Chrome 阅读器画面非空白，文本层完整且位置正确');

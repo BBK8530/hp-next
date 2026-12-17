@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { create as createFont } from 'fontkit';
 import { allocateCids, blendFillOnWhite, clipHorizontalLines, estimateTextWidth, fitImageIntoBox, imageDrawRect, objectPositionOf, pdfMatrixCm, pdfRotateMatrix, rotateInScreen, svgFillRuleToPdfOp, toPdfBaseFont, unrotateAround } from '@hp/render-html';
-import { FONT_SUBSET_BASE64, FONT_SUBSET_GLYPHS } from '../packages/render-html/src/font-subset.generated.js';
 
 describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
   it('模板里实际用到的字体都能映射到标准 PDF 名', () => {
@@ -82,24 +80,6 @@ describe('矢量 PDF：SVG fill-rule → PDF 填充操作符', () => {
     expect(svgFillRuleToPdfOp('nonzero')).toBe('f');
     expect(svgFillRuleToPdfOp(undefined)).toBe('f');
     expect(svgFillRuleToPdfOp(null)).toBe('f');
-  });
-});
-
-describe('矢量 PDF：内置字体子集与 GID 映射表', () => {
-  const ttf = Buffer.from(FONT_SUBSET_BASE64, 'base64');
-  const font = createFont(ttf);
-
-  it('覆盖模板与运行时常见字符（含省略号、中文引号）', () => {
-    for (const ch of '姓名黄磊…—“”‘’第页共年月日0123456789') {
-      expect(FONT_SUBSET_GLYPHS[ch], `缺字形: ${ch}`).toBeGreaterThan(0);
-    }
-  });
-
-  it('映射表与子集字体 cmap 完全一致', () => {
-    // 回归：映射表若与字体字节不匹配，PDF 画面会乱而文本提取仍正确。
-    for (const [ch, gid] of Object.entries(FONT_SUBSET_GLYPHS)) {
-      expect(font.glyphsForString(ch)[0]?.id, `GID 不匹配: ${ch}`).toBe(gid);
-    }
   });
 });
 
