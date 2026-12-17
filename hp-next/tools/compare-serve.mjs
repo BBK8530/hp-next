@@ -1,11 +1,11 @@
 /**
- * 一键启动设计器对比工作台。
+ * 一键启动参照设计器（离线内置的基准实现页面）。
  *
  * 做三件事：
  *   1. 刷新测试数据索引（fixtures/templates/_all.json）；
  *   2. 用 Vite dev server 服务整个项目根：hp-next 设计器（TS/ESM，需 Vite 编译）
- *      与参照设计器（纯静态 HTML + UMD 脚本）都挂在同一个源下，iframe 同源；
- *   3. 打印对比页地址并尝试用系统默认浏览器打开。
+ *      与参照设计器（纯静态 HTML + UMD 脚本）都挂在同一个源下；
+ *   3. 打印参照设计器地址并尝试用系统默认浏览器打开。
  *
  * 用法：npm run compare
  *   PORT=xxxx npm run compare   自定义端口
@@ -40,13 +40,12 @@ const server = await createServer({
 await server.listen();
 
 const base = `http://127.0.0.1:${server.httpServer.address().port}`;
-const url = `${base}/compare/index.html`;
+const url = `${base}/compare/legacy-designer.html`;
 
-console.log('\n  设计器对比工作台已启动');
-console.log(`  对比页   ${url}`);
+console.log('\n  参照设计器已启动');
+console.log(`  参照设计器 ${url}`);
 console.log(`  设计器     ${base}/designer.html`);
-console.log(`  参照设计器 ${base}/compare/legacy-designer.html`);
-console.log('  测试数据   fixtures/templates/*.json（顶部下拉同步切换）\n');
+console.log('  测试数据   fixtures/templates/*.json（顶部下拉切换）\n');
 console.log('  按 Ctrl+C 停止\n');
 
 // 3) 自动打开浏览器（失败也不影响服务）

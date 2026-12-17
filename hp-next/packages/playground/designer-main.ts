@@ -18,8 +18,8 @@ const list = Object.entries(fixtures)
   .map(([p, m]) => ({ path: p, ...m.default }))
   .sort((a, b) => a.id.localeCompare(b.id));
 
-// 对比工作台通过 ?fixture=<id> 指定要加载的模板；无参数时回退到第一项。
-// 整页用同一份 fixture 参数即可让新旧设计器同步加载，避免 importTemplate 不带 printData/extendCss 的半切换问题。
+// 通过 ?fixture=<id> 指定要加载的模板；无参数时回退到第一项。
+// 整页刷新加载同一份 fixture，避免 importTemplate 不带 printData/extendCss 的半切换问题。
 const requestedId = new URLSearchParams(location.search).get('fixture');
 let current = (requestedId ? list.find((f) => f.id === requestedId) : undefined) ?? list[0]!;
 const container = document.getElementById('designer-root')!;
@@ -209,12 +209,7 @@ g.__designer = designer;
 // 设计画布是「设计态」（条码只画占位框、不真出码），属性矩阵要判的是最终渲染，
 // 所以这里把预览渲染也暴露出来，让自动化拿到的就是打印/导出的那一份 HTML。
 g.__renderPreview = () => renderPreview();
-// 对比工作台共享入口
+// 顶部 fixture 下拉列表所需数据
 g.__fixtures = list.map((f) => ({ id: f.id, name: f.name }));
 g.__fixtureId = current.id;
 g.__ready = true;
-
-// 通知对比工作台（同源 iframe）；单独打开时 parent === window，无副作用
-try {
-  window.parent?.postMessage({ source: 'hp-designer', which: 'new', event: 'ready' }, '*');
-} catch { /* 忽略跨源限制 */ }

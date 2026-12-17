@@ -16,7 +16,6 @@ export default defineConfig({
       input: {
         nav: fromRoot('index.html'),
         designer: fromRoot('designer.html'),
-        compare: fromRoot('compare/index.html'),
         legacyDesigner: fromRoot('compare/legacy-designer.html'),
         docsUsage: fromRoot('docs/usage.html'),
         docsDevelopment: fromRoot('docs/development.html'),
@@ -29,9 +28,9 @@ export default defineConfig({
   },
   plugins: [
     {
-      // 对比页在运行时直接 fetch('/fixtures/templates/*.json')，参照设计器还引用
-      // /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，Vite 不会自动打包，
-      // 需要在构建结束后原样拷进 dist，保持线上路径和开发时一致。
+      // 参照设计器与部分校验脚本在运行时直接 fetch('/fixtures/templates/*.json')，
+      // 参照设计器还引用 /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，
+      // Vite 不会自动打包，需要在构建结束后原样拷进 dist，保持线上路径和开发时一致。
       name: 'copy-compare-static-assets',
       closeBundle() {
         fs.cpSync(fromRoot('fixtures/templates'), fromRoot('dist/fixtures/templates'), { recursive: true });

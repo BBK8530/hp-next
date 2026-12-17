@@ -3,7 +3,7 @@
  *
  * vite 只负责产出 JS 与 .d.ts；发布元数据单独生成，原因有三：
  *   1. 根 package.json 是 private 的 workspace 根，不能作为发布清单；
- *   2. 根依赖里含对比工作台用的参照实现，库产物不应带上它；
+ *   2. 根依赖里含 golden 校验用的参照实现，库产物不应带上它；
  *   3. 发布名、版本、exports、files 需要与站点构建解耦。
  */
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ const publishPkg = {
   ],
   sideEffects: false,
   // 渲染实际依赖的外部库：库产物不内联它们，由使用者安装时一并带入。
-  // 对比工作台用的参照实现不进入库产物。
+  // golden 校验用的参照实现不进入库产物。
   dependencies: {
     'bwip-js': rootPkg.dependencies?.['bwip-js'] ?? '^4.11.4',
     nzh: '^1.0.14',
@@ -70,7 +70,7 @@ fs.writeFileSync(
   'utf-8',
 );
 
-// 自检：入口 JS 与类型声明必须存在，发布清单不能带对比工作台依赖。
+// 自检：入口 JS 与类型声明必须存在，发布清单不能带参照实现依赖。
 const required = ['hp-next.js', 'hp-next.d.ts', 'lib-entry.d.ts', 'package.json', 'README.md'];
 const missing = required.filter((f) => !fs.existsSync(path.join(OUT, f)));
 if (missing.length) {
@@ -78,7 +78,7 @@ if (missing.length) {
   process.exit(1);
 }
 if ('vue-plugin-hiprint' in (publishPkg.dependencies || {})) {
-  console.error('发布清单不应包含对比工作台依赖 vue-plugin-hiprint');
+  console.error('发布清单不应包含参照实现依赖 vue-plugin-hiprint');
   process.exit(1);
 }
 
