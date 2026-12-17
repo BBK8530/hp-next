@@ -76,6 +76,7 @@
         <li>在仓库根目录执行 <code>npm install</code>，workspaces 会一次装齐所有包。</li>
         <li>执行 <code>npm run dev</code>，打开 <code>http://localhost:5178/</code> 导航页。</li>
         <li>回归脚本依赖 Chrome。设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时 <code>tools/chrome-path.mjs</code> 会按平台探测常见安装路径，Windows / macOS / Linux 均可自动识别。</li>
+        <li>浏览器兼容基线为 <strong>Chrome 97</strong>：站点与库构建目标均设为 <code>chrome97</code>，脚本中使用了 <code>inset</code>、Flex <code>gap</code>、<code>queueMicrotask</code> 等 Chrome 97 已支持的 API，不引入更高版本才有的语法 / CSS 特性。用 <code>CHROME_PATH</code> 指向 Chrome 97 执行 <code>npm run compat:check</code> 可做下限回归。</li>
       </ol>
 
       <h3 id="commands">命令速查</h3>
@@ -96,6 +97,7 @@
           <tr><td><code>npm run build:lib</code></td><td>构建发布用 ESM 包（dist-lib）</td></tr>
           <tr><td><code>npm run font:subset</code></td><td>生成矢量 PDF 可选中的中文字体子集</td></tr>
           <tr><td><code>node tools/designer-*.mjs</code></td><td>设计器交互 e2e（布局、多页、属性等），需先启动 dev</td></tr>
+          <tr><td><code>npm run compat:check</code></td><td>浏览器兼容性检查（页面入口、拖入撤销、预览、光栅/矢量 PDF）；可用 <code>COMPAT_BASE</code> 指向 4173 验证生产构建</td></tr>
         </tbody>
       </table>
 
@@ -191,6 +193,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li><strong>几何回归 golden</strong>：对固定样本计算元素坐标与页数，与基线比对；坐标误差必须为 0、页数必须一致。基线资源缺失时先执行 <code>npm run golden:bundle</code>。<code>fixtures/golden/</code> 下的 <code>full.html</code> 为缓存，不是判据；<code>--from-snapshot</code> 仅在无 Chrome 环境下兜底。</li>
         <li><strong>属性矩阵 props</strong>：对每个元素的每项可改属性做扰动，比对 DOM、计算样式与截图，用于发现"面板可改但渲染未读取"的失效属性。</li>
         <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
+        <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅与矢量 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
       </ul>
       <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本可提取、渲染非空、字形 GID 映射正确、锚点位置正确。</div>
 

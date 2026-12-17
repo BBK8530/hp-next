@@ -30,7 +30,8 @@
     "deco:check": "node tools/deco-pdf-check.mjs",
     "code-example:check": "node tools/designer-code-example.mjs",
     "code-types:check": "node tools/designer-code-types.mjs",
-    "zoom:check": "node tools/zoom-render-print-check.mjs"
+    "zoom:check": "node tools/zoom-render-print-check.mjs",
+    "compat:check": "node tools/compat-check.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^0.1.100",

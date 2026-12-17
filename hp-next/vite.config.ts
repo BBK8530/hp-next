@@ -10,7 +10,8 @@ export default defineConfig({
   server: { port: 5178, open: false },
   build: {
     outDir: 'dist',
-    target: 'es2022',
+    // 浏览器兼容基线 Chrome 97：构建产物不得包含 97 无法解析的语法
+    target: 'chrome97',
     rollupOptions: {
       input: {
         nav: fromRoot('index.html'),

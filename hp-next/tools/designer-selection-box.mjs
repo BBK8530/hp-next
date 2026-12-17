@@ -89,9 +89,17 @@ await clickEl('文本甲');
 let s = await read();
 check('选中文本：overlay 1 框 + 元素带 is-selected', s.frames.length === 1 && s.marked.includes(kA),
   `frames=${s.frames.length} marked=${s.marked.join(',')}`);
+// outline 声明为 1pt：现代 Chrome 计算值取整成 1px，Chrome 97 保留 1.32812px（1pt@96dpi），
+// 两种都算通过，只校验线型、蓝色与宽度在 1pt 量级。
+const isBlueOutline = (outline) => {
+  const [style, width, color] = String(outline || '').split('/');
+  const w = parseFloat(width);
+  const seg = (r, g, b) => new RegExp(`^rgba?\\(${r},\\s*${g},\\s*${b}(?:,|\\s*\\))`).test(color || '');
+  return style === 'solid' && w >= 0.9 && w <= 1.4 && seg(31, 111, 235);
+};
 check('选中文本：元素描边为 1px 蓝线',
-  s.outlines.find((o) => o.key === kA).outline === 'solid/1px/rgb(31, 111, 235)',
-  s.outlines.find((o) => o.key === kA).outline);
+  isBlueOutline(s.outlines.find((o) => o.key === kA)?.outline),
+  s.outlines.find((o) => o.key === kA)?.outline);
 
 // 标一个探针属性：DOM 被重建后探针会丢，用来证明「设边框确实重建了元素节点」
 await page.evaluate((k) => {

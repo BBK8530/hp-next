@@ -30,7 +30,8 @@ export default defineConfig({
   build: {
     outDir: 'dist-lib',
     emptyOutDir: true,
-    target: 'es2022',
+    // 与站点构建一致，发布产物最低支持 Chrome 97
+    target: 'chrome97',
     lib: {
       entry: fromRoot('packages/lib-entry.ts'),
       formats: ['es'],
