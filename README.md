@@ -149,3 +149,11 @@ npm run dev        # http://localhost:5178/
 ## 技术栈
 
 TypeScript、Vite、Vitest、puppeteer-core（端到端脚本）、bwip-js（条形码 / 二维码）、pdfjs-dist + @napi-rs/canvas（PDF 视觉校验）。
+
+## 发布 npm 包
+
+`npm run build:lib` 产出可发布库到 `dist-lib/`，发布名 `hp-next-print`，版本取根 `package.json` 的 `version`。发布元数据、包说明与许可文件由 `tools/finalize-lib.mjs` 生成和拷贝；确认无误后在 `dist-lib/` 内执行 `npm publish`。
+
+## 许可
+
+MIT，见 [LICENSE](./LICENSE)。仓库中 `compare/legacy/` 下的参照实现及第三方构建产物按各自原始许可使用，不适用本工程的 MIT 许可。
