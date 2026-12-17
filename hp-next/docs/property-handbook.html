@@ -21,6 +21,8 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
 .tabs button:hover{color:#fff;background:rgba(255,255,255,.08)}
 .tabs button.on{color:#fff;background:var(--brand)}
 .topstat{margin-left:auto;color:#8fa3c4;font-size:12px;white-space:nowrap}
+.topbar .back{margin-left:6px;color:#aab6c8;font-size:12px;white-space:nowrap;text-decoration:none}
+.topbar .back:hover{color:#fff}
 .searchbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 2px 8px rgba(31,35,41,.04)}
 body[data-view]:not([data-view="search"]) .searchbar{display:none}
 body[data-view="element"] .elist{top:16px}
@@ -107,7 +109,7 @@ td.n{width:17%;color:var(--ink)}td.v{width:18%;color:#374151}td.e{width:47%}
 footer{color:var(--mute);font-size:12px;text-align:center;padding:6px 0 20px}
 .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#151b26;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:.18s;z-index:50}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-width:800px){.res{grid-template-columns:1fr}.res .left{border-right:0;border-bottom:1px solid var(--line)}.elayout{grid-template-columns:1fr}.elist{position:static}.topstat{display:none}.filters .hint{display:none}td.k{white-space:normal}}
+@media(max-width:800px){.res{grid-template-columns:1fr}.res .left{border-right:0;border-bottom:1px solid var(--line)}.elayout{grid-template-columns:1fr}.elist{position:static}.topstat{display:none}.topbar .back{margin-left:auto}.filters .hint{display:none}td.k{white-space:normal}}
 </style>
 </head>
 <body>
@@ -120,6 +122,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:6px 0 20px}
     <button data-view="guide">说明与易错点</button>
   </div>
   <div class="topstat" id="topstat"></div>
+  <a class="back" href="/">← 返回入口导航</a>
 </div></div>
 
 <div class="searchbar"><div class="in">
