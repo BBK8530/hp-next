@@ -55,6 +55,7 @@ try {
   report('组件项提示只写拖入，不再提双击', sealTip.includes('拖入') && !sealTip.includes('双击'), sealTip);
 
   // 拖入组件库「电子印章」新增
+  const keysBeforeAdd = await page.$$eval('.hp-designer-layer .hp-el', (els) => els.map((e) => e.dataset.key));
   await dropPalette('seal');
   const afterAdd = await count();
   report('拖入组件库新增元素', afterAdd === before + 1, `${before} -> ${afterAdd}`);
@@ -75,6 +76,20 @@ try {
   report('重做恢复新增元素', afterRedo === afterAdd, `${afterUndo} -> ${afterRedo}`);
 
   // 删除按钮：删掉选中的印章
+  // 重做只恢复元素、不恢复选中（撤销/重做会清掉悬空选中），先点选恢复出来的新元素
+  const newKey = await page.evaluate((beforeKeys) => {
+    const old = new Set(beforeKeys);
+    return [...document.querySelectorAll('.hp-designer-layer .hp-el')].find((n) => !old.has(n.dataset.key))?.dataset.key ?? null;
+  }, keysBeforeAdd);
+  if (newKey) {
+    const pt = await page.$eval(`.hp-designer-layer .hp-el[data-key="${newKey}"]`, (n) => {
+      const r = n.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.click(pt.x, pt.y);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  report('重做后点选可恢复选中', (await page.$eval('.hp-designer-props-type', (e) => e.textContent)).includes('电子印章'));
   const delBtn = await page.$('.hp-designer-props-delete');
   if (delBtn) {
     await delBtn.click();

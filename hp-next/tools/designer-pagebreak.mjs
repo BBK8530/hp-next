@@ -99,10 +99,17 @@ const setPreview = async (tpl, data) => {
     window.__designer.importTemplate(tpl);
     const el = document.querySelector(dataSel) || [...document.querySelectorAll('textarea')][0];
     if (el) { el.value = data; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    // 记录旧渲染内容供等待判断；预览面板是覆盖右侧的浮层，会盖住顶部「预览/打印」按钮，再次预览前先关闭它
+    window.__compatPrevStageHtml = document.querySelector('[data-p="stage"]')?.innerHTML ?? '';
+    document.querySelector('[data-p="close"]')?.click();
   }, tpl, data, dataSel);
   await new Promise((r) => setTimeout(r, 250));
   await page.click('[data-act="preview"]');
-  await new Promise((r) => setTimeout(r, 900));
+  await page.waitForFunction(() => {
+    const stage = document.querySelector('[data-p="stage"]');
+    const s = document.querySelector('[data-p="status"]')?.textContent ?? '';
+    return !!stage && stage.innerHTML !== window.__compatPrevStageHtml && /\d+\s*页/.test(s);
+  }, { timeout: 10000 }).catch(() => {});
   return page.evaluate(() => ({
     pages: document.querySelectorAll('[data-p="stage"] .hp-page').length,
     status: document.querySelector('[data-p="status"]')?.textContent ?? '',
