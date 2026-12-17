@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>设计器</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f6f8; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; }
+    .bar strong { font-weight: 600; font-size: 13px; }
+    .bar .back { font-size: 12px; color: #57606a; text-decoration: none; padding: 3px 7px; border-radius: 5px; }
+    .bar .back:hover { color: #1f6feb; background: #eaf1fe; }
+    .bar .badge { font-size: 11px; color: #fff; background: #1f6feb; padding: 2px 7px; border-radius: 10px; }
+    .bar select { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid #d5d9de; border-radius: 5px; background: #fff; cursor: pointer; }
+    .bar-actions { margin-left: auto; display: flex; align-items: center; }
+    #designer-root { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <a class="back" href="/">← 返回入口导航</a>
+    <strong>设计器</strong>
+    <span class="badge">hp-next · ESM</span>
+    <select id="fixture" title="切换测试数据"></select>
+    <div class="bar-actions" id="designer-actions"></div>
+  </div>
+  <div id="designer-root"></div>
+  <script type="module" src="/packages/playground/designer-main.ts"></script>
+  <script>
+    (function () {
+      var sel = document.getElementById('fixture');
+      var tries = 0;
+      function fill() {
+        var list = window.__fixtures || [];
+        var id = window.__fixtureId || new URLSearchParams(location.search).get('fixture') || '';
+        if (!list.length) { if (++tries < 100) setTimeout(fill, 60); return; } // 等 ESM 入口填好
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          html += '<option value="' + list[i].id + '"' + (list[i].id === id ? ' selected' : '') + '>'
+            + list[i].id + (list[i].name ? ' · ' + list[i].name : '') + '</option>';
+        }
+        sel.innerHTML = html;
+      }
+      sel.addEventListener('change', function () {
+        location.href = location.pathname + '?fixture=' + encodeURIComponent(sel.value);
+      });
+      fill();
+    })();
+  </script>
+</body>
+</html>

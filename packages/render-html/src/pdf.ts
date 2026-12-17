@@ -1,0 +1,343 @@
+/**
+ * PDF 输出（默认实现：光栅）。
+ *
+ * 把每页 HTML 光栅化成图，再塞进 PDF。
+ * 优点是实现简单、渲染与屏幕完全一致；代价是 **PDF 里的文字不可选中/不可搜索**，
+ * 放大后会发虚（本质是图片）。矢量 PDF 作为增强方案另行实现，届时
+ * 元素契约需要新增 `drawToPdf` 能力。
+ */
+import { BASE_CSS } from './index.js';
+import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
+
+export interface PdfPageSize {
+  /** 页宽，pt */
+  widthPt: number;
+  /** 页高，pt */
+  heightPt: number;
+}
+
+/**
+ * 浏览器 Canvas 上限：单边 16384px、总面积约 2.68 亿像素。
+ * 超过后静默输出空白画布，因此逐页光栅化并加自适应缩放，确保单页不超限。
+ */
+const MAX_CANVAS_SIDE = 16384;
+const MAX_CANVAS_AREA = 268_435_456;
+
+export interface PdfOptions {
+  /** 光栅倍率：2 ≈ 192dpi，3 ≈ 288dpi（默认 2） */
+  scale?: number;
+  /** JPEG 质量 0–1，默认 0.92 */
+  quality?: number;
+  /** 输出文件名（downloadPdf 用） */
+  filename?: string;
+  /** 每页留白，pt */
+  margin?: number;
+  /** 逐页进度回调，便于大数据量时给用户反馈 */
+  onProgress?: (page: number, total: number) => void;
+  /**
+   * 大文档自动降采样（默认开）：页数 ≥ 50 时把基础倍率压到 1.5。
+   * 理由：html2canvas 是逐节点渲染，耗时和画布像素成正比；
+   * 百页文档按 scale 2 要 4~5 分钟，压到 1.5 约省 45% 时间，打印观感差别很小。
+   */
+  autoScale?: boolean;
+  /**
+   * 页面样式，默认 `BASE_CSS`。
+   *
+   * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
+   * （`.products{display:flex}` 失效，卡片直接塌成一行行文字）。
+   */
+  css?: string;
+}
+
+/** 大文档阈值与降采样目标倍率 */
+const LARGE_DOC_PAGES = 50;
+const LARGE_DOC_SCALE = 1.5;
+
+export interface PdfResult {
+  blob: Blob;
+  pages: number;
+  /** 因超出画布上限而被自动降采样的页码（1-based） */
+  clampedPages: number[];
+  /** 其它提示（如大文档自动降倍率），用于回显给用户 */
+  notes: string[];
+}
+
+/** 离屏容器 id，避免与宿主样式互相污染 */
+const HOST_ID = '__hp_pdf_host__';
+
+function ensureHost(): HTMLElement {
+  const existing = document.getElementById(HOST_ID);
+  if (existing) return existing;
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  host.setAttribute('aria-hidden', 'true');
+  // 必须在文档流里 html2canvas 才能量到尺寸，所以用「移出视口」而不是 display:none
+  host.style.cssText =
+    'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;pointer-events:none;';
+  document.body.appendChild(host);
+  return host;
+}
+
+/**
+ * HTML 里 `border-collapse:collapse` 会把相邻单元格共用的边合并成一条；
+ * html2canvas 却按每个单元格各画一次，于是内部边线在 PDF 里接近双倍粗。
+ * 同时 html2canvas 还会把 `<tr>` 的横线画穿 rowspan 合并区域。
+ *
+ * 这里统一改 PDF 离屏 DOM：
+ *  1. 每行只保留「左边 + 上边」两个方向的边框（内部线只画一次）；
+ *  2. 表格最右列补右边、最后一行补下边，外框不丢；
+ *  3. 行线不再放在 `<tr>` 上，避免穿透合并单元格文字。
+ * 只改 PDF 输出用的 DOM，不改 renderHTML 的 HTML，避免影响 golden/浏览器打印。
+ */
+function normalizeTableBordersForPdf(root: HTMLElement): void {
+  for (const table of root.querySelectorAll<HTMLTableElement>('table')) {
+    // 用 table.rows 而不是 querySelectorAll('tr')：避免把单元格里嵌套表的行算进来。
+    const rows = Array.from(table.rows);
+    if (!rows.length) continue;
+
+    const colgroupCols = table.querySelectorAll(':scope > colgroup > col').length;
+    const rowCols = rows.map((tr) =>
+      Array.from(tr.children).reduce(
+        (n, el) => n + (el instanceof HTMLTableCellElement ? Math.max(1, el.colSpan || 1) : 0),
+        0,
+      ),
+    );
+    const colCount = Math.max(colgroupCols, ...rowCols, 1);
+    const grid: Array<Array<HTMLTableCellElement | null>> = rows.map(() => Array(colCount).fill(null));
+
+    interface PlacedCell {
+      cell: HTMLTableCellElement;
+      row: number;
+      col: number;
+      rowSpan: number;
+      colSpan: number;
+      left: string;
+      right: string;
+      top: string;
+      bottom: string;
+    }
+    const placed: PlacedCell[] = [];
+
+    rows.forEach((tr, r) => {
+      const trStyle = tr.style;
+      const trEdge = trStyle.border || '';
+      let c = 0;
+      for (const child of Array.from(tr.children)) {
+        if (!(child instanceof HTMLTableCellElement)) continue;
+        while (c < colCount && grid[r]![c]) c++;
+        const rowSpan = Math.max(1, child.rowSpan || 1);
+        const colSpan = Math.max(1, child.colSpan || 1);
+        placed.push({
+          cell: child,
+          row: r,
+          col: c,
+          rowSpan,
+          colSpan,
+          // 边框可能写在单元格上，也可能写在 tr 上（rowBorder），简写也要取到。
+          left: child.style.borderLeft || trStyle.borderLeft || trEdge,
+          right: child.style.borderRight || trStyle.borderRight || trEdge,
+          top: child.style.borderTop || trStyle.borderTop || trEdge,
+          bottom: child.style.borderBottom || trStyle.borderBottom || trEdge,
+        });
+        for (let rr = r; rr < Math.min(r + rowSpan, rows.length); rr++) {
+          for (let cc = c; cc < Math.min(c + colSpan, colCount); cc++) grid[rr]![cc] = child;
+        }
+        c += colSpan;
+      }
+      // tr 上的四边全部清掉：横线交给单元格后才不会穿 rowspan，竖线也不会重复画。
+      trStyle.border = '';
+      trStyle.borderLeft = '';
+      trStyle.borderRight = '';
+      trStyle.borderTop = '';
+      trStyle.borderBottom = '';
+    });
+
+    for (const p of placed) {
+      const s = p.cell.style;
+      s.border = '';
+      s.borderLeft = '';
+      s.borderRight = '';
+      s.borderTop = '';
+      s.borderBottom = '';
+      // 内部线统一由「左/上」两条边承担，避免 collapse 在 html2canvas 下画两遍。
+      if (p.left) s.borderLeft = p.left;
+      if (p.top) s.borderTop = p.top;
+      if (p.col + p.colSpan === colCount && p.right) s.borderRight = p.right;
+      if (Math.min(p.row + p.rowSpan, rows.length) === rows.length && p.bottom) s.borderBottom = p.bottom;
+    }
+  }
+}
+
+/**
+ * html2canvas 不实现 object-fit：四种值全部按拉伸填满处理（2:1 图塞进
+ * 1:1 盒子比例恒为 1）。
+ *
+ * 做法：光栅化前把每张图按 computed object-fit / object-position 预渲染成
+ * 「盒子像素尺寸、内容已 fit 好」的位图，替换 src 并把 object-fit 改成 fill。
+ * 这样 html2canvas 只做原样搬运，不需要理解 object-fit。
+ *
+ * 只改 PDF 离屏 DOM，不影响浏览器打印；跨域图 drawImage 会污染画布，
+ * toDataURL 抛错时保留原图。
+ */
+async function normalizeImageFitForRasterPdf(root: HTMLElement, rasterScale: number): Promise<void> {
+  // 替换 src 后必须等新 dataURL 解码完成，否则 html2canvas 会画到未解码的内容。
+  const pending: Promise<void>[] = [];
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img'))) {
+    const natW = img.naturalWidth, natH = img.naturalHeight;
+    if (!natW || !natH) continue;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+
+    const cs = getComputedStyle(img);
+    const fit = cs.objectFit || 'fill';
+    const [posX, posY] = objectPositionOf(cs.objectPosition || undefined, rect.width, rect.height);
+    // 预渲染分辨率跟光栅倍率一致，避免二次放大发虚；上限 3 防止大图爆画布。
+    const factor = Math.max(1, Math.min(3, rasterScale));
+    const r = fitImageIntoBox(natW, natH, rect.width, rect.height, fit, posX, posY);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(rect.width * factor));
+    canvas.height = Math.max(1, Math.round(rect.height * factor));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    try {
+      // 白底与 html2canvas 的 backgroundColor:'#ffffff' 一致；contain 留白处为白。
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // 超出盒子的部分（cover / none 大图）被画布边界自然裁掉，等效 PDF 裁剪路径。
+      ctx.drawImage(img, r.x * factor, r.y * factor, r.width * factor, r.height * factor);
+      const dataUrl = canvas.toDataURL('image/png');
+      img.style.objectFit = 'fill';
+      // 先挂 onload 再改 src，避免同步 dataURL 加载漏掉事件。
+      pending.push(new Promise<void>((resolve) => {
+        img.onload = img.onerror = () => resolve();
+        img.src = dataUrl;
+        if (img.complete && img.naturalWidth) resolve();
+      }));
+    } catch {
+      // 跨域图片污染画布：保留原 src，退回拉伸（至少图片还在）
+    }
+  }
+  await Promise.all(pending);
+}
+
+/**
+ * 把渲染好的 HTML 转成 PDF Blob。
+ * @param html renderHTML() 的输出（内含 .hp-page）
+ * @param pageSize 单页尺寸（pt），来自 layout 结果
+ */
+export async function renderPdf(
+  html: string,
+  pageSize: PdfPageSize,
+  opts: PdfOptions = {},
+): Promise<PdfResult> {
+  if (typeof document === 'undefined') throw new Error('renderPdf 只能在浏览器里调用');
+
+  // 光栅 PDF 体积大（jspdf + html2canvas 约 1MB），只在真正导出 PDF 时按需加载，
+  // 不拖累设计器首屏与打印。
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    import('html2canvas'),
+    import('jspdf'),
+  ]);
+
+  const quality = opts.quality ?? 0.92;
+  const notes: string[] = [];
+  const host = ensureHost();
+  host.innerHTML = `<style>${opts.css ?? BASE_CSS}</style>${html}`;
+  normalizeTableBordersForPdf(host);
+
+  try {
+    // 字体与图片就绪后再光栅化，否则首屏可能是空白
+    if (document.fonts) await document.fonts.ready;
+    await Promise.all(
+      Array.from(host.querySelectorAll('img')).map((img) =>
+        img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = r; }),
+      ),
+    );
+
+    const pages = Array.from(host.querySelectorAll<HTMLElement>('.hp-page'));
+    if (!pages.length) throw new Error('renderPdf: 没有可输出的页面');
+
+    const pdf = new jsPDF({
+      unit: 'pt',
+      format: [pageSize.widthPt, pageSize.heightPt],
+      orientation: pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait',
+      compress: true,
+    });
+
+    // 大文档先把基础倍率压下来，再逐页做上限保护
+    const autoScale = opts.autoScale !== false;
+    let scale = opts.scale ?? 2;
+    if (autoScale && !opts.scale && pages.length >= LARGE_DOC_PAGES && scale > LARGE_DOC_SCALE) {
+      scale = LARGE_DOC_SCALE;
+      notes.push(`${pages.length} 页大文档，已自动把光栅倍率降到 ${LARGE_DOC_SCALE}（可传 scale 覆盖）`);
+    }
+
+    // html2canvas 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
+    await normalizeImageFitForRasterPdf(host, scale);
+
+    const clampedPages: number[] = [];
+
+    for (let i = 0; i < pages.length; i++) {
+      const el = pages[i]!;
+      // 自适应倍率：保证 w*scale 与 h*scale 都不超限
+      const cw = el.offsetWidth || 1;
+      const ch = el.offsetHeight || 1;
+      const byArea = Math.sqrt(MAX_CANVAS_AREA / (cw * ch));
+      const bySide = Math.min(MAX_CANVAS_SIDE / cw, MAX_CANVAS_SIDE / ch);
+      const effective = Math.max(0.5, Math.min(scale, byArea, bySide));
+      if (effective < scale - 1e-6) clampedPages.push(i + 1);
+
+      const canvas = await html2canvas(el, {
+        scale: effective,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+        // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
+        width: cw,
+        height: ch,
+      });
+
+      if (i > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait');
+      pdf.addImage(
+        canvas.toDataURL('image/jpeg', quality),
+        'JPEG',
+        0,
+        0,
+        pageSize.widthPt,
+        pageSize.heightPt,
+        undefined,
+        'FAST',
+      );
+
+      // 及时释放画布：百页级文档不释放会累积成几百 MB
+      canvas.width = 0;
+      canvas.height = 0;
+      // 已处理完的页面清空 DOM，进一步压低峰值内存
+      if (pages.length > 20) el.innerHTML = '';
+      opts.onProgress?.(i + 1, pages.length);
+    }
+
+    return { blob: pdf.output('blob'), pages: pages.length, clampedPages, notes };
+  } finally {
+    host.innerHTML = '';
+  }
+}
+
+/** 生成并触发下载 */
+export async function downloadPdf(
+  html: string,
+  pageSize: PdfPageSize,
+  opts: PdfOptions = {},
+): Promise<{ bytes: number; pages: number; clampedPages: number[]; notes: string[] }> {
+  const { blob, pages, clampedPages, notes } = await renderPdf(html, pageSize, opts);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = opts.filename ?? 'print.pdf';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return { bytes: blob.size, pages, clampedPages, notes };
+}

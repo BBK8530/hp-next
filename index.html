@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>hp-next · 入口导航</title>
+  <style>
+    :root { --bd: #e3e6ea; --brand: #1f6feb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #f4f6f8; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 52px 20px 64px; }
+    header { margin-bottom: 30px; }
+    h1 { margin: 0 0 8px; font-size: 25px; font-weight: 600; letter-spacing: -.3px; }
+    .sub { color: #6b7280; font-size: 13px; }
+    .sub code { font-size: 12px; background: #eaeef2; padding: 1px 5px; border-radius: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+    a.card { display: block; padding: 20px 22px; background: #fff; border: 1px solid var(--bd); border-radius: 10px;
+             text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s, transform .15s; }
+    a.card:hover { border-color: var(--brand); box-shadow: 0 5px 18px rgba(31,111,235,.12); transform: translateY(-2px); }
+    .top { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+    .tag { flex: 0 0 auto; font-size: 11px; color: #fff; background: var(--brand); padding: 2px 8px; border-radius: 10px; }
+    .tag.gray { background: #6b7280; }
+    .tag.green { background: #2da44e; }
+    .tag.orange { background: #bf8700; }
+    .tag.purple { background: #8250df; }
+    .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    .card p { margin: 0 0 14px; color: #57606a; font-size: 13px; min-height: 42px; }
+    .card code { display: block; font-size: 12px; color: var(--brand); background: #f6f8fa;
+                 padding: 7px 9px; border-radius: 5px; overflow-wrap: anywhere; }
+    .hint { margin-top: 30px; padding: 14px 16px; background: #fff; border: 1px dashed var(--bd);
+            border-radius: 8px; color: #6b7280; font-size: 12px; }
+    .hint strong { color: #1f2328; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>hp-next 入口导航</h1>
+      <div class="sub">渲染引擎与设计器的统一入口。设计器类页面支持 <code>?fixture=&lt;id&gt;</code> 切换测试数据。</div>
+    </header>
+
+    <div class="grid">
+      <a class="card" href="/designer.html">
+        <div class="top"><span class="tag green">设计器</span><h2>设计器</h2></div>
+        <p>编辑模板、切 fixture、渲染与打印、导出光栅 / 矢量 PDF。属性面板、右键菜单与字段绑定完整可用。</p>
+        <code>/designer.html?fixture=&lt;id&gt;</code>
+      </a>
+
+      <a class="card" href="/compare/legacy-designer.html">
+        <div class="top"><span class="tag gray">基准</span><h2>参照设计器</h2></div>
+        <p>离线内置的行为基准实现，独立宿主页，供逐项对比使用。</p>
+        <code>/compare/legacy-designer.html?fixture=&lt;id&gt;</code>
+      </a>
+    </div>
+
+    <h2 style="margin:38px 0 14px;font-size:16px;font-weight:600">文档</h2>
+    <div class="grid">
+      <a class="card" href="/docs/usage.html">
+        <div class="top"><span class="tag green">使用</span><h2>使用指南</h2></div>
+        <p>面向使用者：渲染、打印、设计模板、表格列、图片、导出 PDF，跟着做即可上手。</p>
+        <code>/docs/usage.html</code>
+      </a>
+
+      <a class="card" href="/docs/property-handbook.html">
+        <div class="top"><span class="tag orange">速查</span><h2>属性速查手册</h2></div>
+        <p>面向模板配置：按中文描述、设计效果或元素查找全部属性的取值、默认值与用法。</p>
+        <code>/docs/property-handbook.html</code>
+      </a>
+
+      <a class="card" href="/docs/development.html">
+        <div class="top"><span class="tag purple">开发</span><h2>开发上手</h2></div>
+        <p>面向开发者：目录结构、核心架构、新增元素、验证体系、部署与约定。</p>
+        <code>/docs/development.html</code>
+      </a>
+    </div>
+
+    <div class="hint">
+      <strong>本地开发：</strong><code>npm run dev</code> 起 Vite（5178），<code>npm run compare</code> 起对比服务（5188）。<br />
+      <strong>生产部署：</strong><code>npm run build</code> 生成 <code>dist/</code>，<code>npm run preview</code> 本地验证（4173）。<br />
+      <strong>文档：</strong><a href="/docs/usage.html">使用指南</a> · <a href="/docs/property-handbook.html">属性速查手册</a> · <a href="/docs/development.html">开发上手</a>
+    </div>
+  </div>
+</body>
+</html>

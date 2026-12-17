@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>开发上手 · hp-next 文档</title>
+  <link rel="stylesheet" href="./docs.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">hp-<span>next</span> 文档</div>
+    <nav>
+      <a href="development.html" class="active">开发上手</a>
+      <a href="usage.html">使用指南</a>
+      <a href="replacement-checklist.html">能力差距清单</a>
+      <a href="property-compare.html">属性对照清单</a>
+      <a href="property-handbook.html">属性速查手册</a>
+      <a href="property-deps.html">属性依赖清单</a>
+      <a href="manual-test-cases.html">手动测试用例</a>
+      <a href="/designer.html">设计器</a>
+    </nav>
+    <div class="spacer"></div>
+    <a class="back" href="/">← 返回入口导航</a>
+  </div>
+
+  <div class="layout">
+    <aside class="toc">
+      <div class="toc-title">目录</div>
+      <a href="#overview">1. 工程概述</a>
+      <a href="#structure" class="sub">目录结构</a>
+      <a href="#setup">2. 环境准备</a>
+      <a href="#commands" class="sub">命令速查</a>
+      <a href="#architecture">3. 核心架构</a>
+      <a href="#define-element" class="sub">元素契约</a>
+      <a href="#dataflow" class="sub">渲染数据流</a>
+      <a href="#design-data" class="sub">设计态与打印态</a>
+      <a href="#new-element">4. 新增元素</a>
+      <a href="#designer-dev">5. 设计器扩展</a>
+      <a href="#pdf">6. PDF 输出</a>
+      <a href="#verification">7. 验证体系</a>
+      <a href="#deploy">8. 构建与部署</a>
+      <a href="#conventions">9. 工程约定</a>
+    </aside>
+
+    <main>
+      <header>
+        <h1><span class="kicker">DEV</span>开发上手</h1>
+        <p class="lead">面向基于本仓库源码进行改进或扩展的开发者。文档说明工程结构、元素与排版契约、扩展方式，以及验证与发布流程。</p>
+      </header>
+
+      <h2 id="overview"><span class="num">1</span>工程概述</h2>
+      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
+      <p>仓库采用 npm workspaces 单仓多包结构，工程即位于仓库根目录。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
+
+      <h3 id="structure">目录结构</h3>
+      <table>
+        <thead><tr><th>路径</th><th>职责</th></tr></thead>
+        <tbody>
+          <tr><td><code>packages/core/</code></td><td>单位换算、模板模型、<code>defineElement</code>、CodeRunner、测量器、分页与布局内核</td></tr>
+          <tr><td><code>packages/elements/</code></td><td>内置元素插件：text / longText / table / seal / barcode / qrcode / image / hline / vline / rect / oval / html（页码为面板级配置，无独立元素）</td></tr>
+          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 处理</td></tr>
+          <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
+          <tr><td><code>packages/playground/</code></td><td>设计器宿主页启动脚本 <code>designer-main.ts</code></td></tr>
+          <tr><td><code>fixtures/templates/</code></td><td>模板样本，每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
+          <tr><td><code>fixtures/golden/</code></td><td>回归基线数据（缓存，不作为判据）</td></tr>
+          <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层回归工具</td></tr>
+          <tr><td><code>tools/props/</code></td><td>逐属性扰动与计算样式 / 截图校验</td></tr>
+          <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值与视觉回归</td></tr>
+          <tr><td><code>index.html</code> / <code>designer.html</code></td><td>根路径导航页与设计器入口</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="setup"><span class="num">2</span>环境准备</h2>
+      <ol class="steps">
+        <li>安装 Node（仓库使用 Node 22 验证，Node 18+ 可用）与 npm。</li>
+        <li>在仓库根目录执行 <code>npm install</code>，workspaces 会一次装齐所有包。</li>
+        <li>执行 <code>npm run dev</code>，打开 <code>http://localhost:5178/</code> 导航页。</li>
+        <li>回归脚本依赖 Chrome。设置环境变量 <code>CHROME_PATH</code> 指向可执行文件；未设置时 <code>tools/chrome-path.mjs</code> 会按平台探测常见安装路径，Windows / macOS / Linux 均可自动识别。</li>
+        <li>浏览器兼容基线为 <strong>Chrome 97</strong>：站点与库构建目标均设为 <code>chrome97</code>，脚本中使用了 <code>inset</code>、Flex <code>gap</code>、<code>queueMicrotask</code> 等 Chrome 97 已支持的 API，不引入更高版本才有的语法 / CSS 特性。用 <code>CHROME_PATH</code> 指向 Chrome 97 执行 <code>npm run compat:check</code> 可做下限回归。</li>
+      </ol>
+
+      <h3 id="commands">命令速查</h3>
+      <table>
+        <thead><tr><th>命令</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>npm run dev</code></td><td>启动 Vite（5178），提供导航页与各入口</td></tr>
+          <tr><td><code>npm run fixtures</code></td><td>重新抽取模板样本到 <code>fixtures/templates/</code></td></tr>
+          <tr><td><code>npm run typecheck</code></td><td>全量 TypeScript 构建检查</td></tr>
+          <tr><td><code>npm test</code></td><td>单测（固定串行，避免并行写缓存失败导致静默漏跑）</td></tr>
+          <tr><td><code>npm run golden:bundle</code></td><td>准备几何回归所需的基线资源，产物缺失时按需执行</td></tr>
+          <tr><td><code>npm run golden:diff</code></td><td>几何 + 分页 + 渲染层回归比对</td></tr>
+          <tr><td><code>npm run golden:check</code></td><td>硬闸门：坐标误差为 0、页数一致，否则退出码 1</td></tr>
+          <tr><td><code>npm run props:check</code></td><td>逐属性 DOM / 计算样式 / 截图校验（严格模式）</td></tr>
+          <tr><td><code>npm run pdf:visual</code></td><td>矢量 PDF 数值与渲染回归</td></tr>
+          <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + 几何回归 + 属性校验，提交前执行</td></tr>
+          <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
+          <tr><td><code>npm run build:lib</code></td><td>构建发布用 ESM 包（dist-lib）</td></tr>
+          <tr><td><code>node tools/designer-*.mjs</code></td><td>设计器交互 e2e（布局、多页、属性等），需先启动 dev</td></tr>
+          <tr><td><code>npm run compat:check</code></td><td>浏览器兼容性检查（页面入口、拖入撤销、预览、光栅/矢量 PDF）；可用 <code>COMPAT_BASE</code> 指向 4173 验证生产构建</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="architecture"><span class="num">3</span>核心架构</h2>
+
+      <h3 id="define-element">元素契约</h3>
+      <p>元素由普通对象定义，核心是一个纯渲染函数。注册后自动接入组件库、画布、属性面板、命令栈与打印链路；扩展元素无需修改设计器代码。定义包含四部分：类型与名称、默认属性与尺寸、属性面板 schema、渲染函数。需要跨页的元素另实现 <code>paginate</code>。</p>
+      <pre><code><span class="kw">import</span> { defineElement } <span class="kw">from</span> <span class="st">'@hp/core'</span>;
+
+defineElement({
+  type: <span class="st">'myText'</span>,
+  name: <span class="st">'我的文本'</span>,
+  defaultOptions: { fontSize: 12 },
+  defaultSize: { width: 100, height: 20 },
+  schema: [{ kind: <span class="st">'field'</span>, key: <span class="st">'field'</span>, label: <span class="st">'字段名'</span>, control: { type: <span class="st">'field-picker'</span> } }],
+  <span class="cm">// render 返回 HTML 字符串，不操作 DOM，可在 Node 中运行、可比对、可直接交给打印端</span>
+  render(ctx) {
+    <span class="kw">return</span> { html: <span class="st">`&lt;div&gt;${ctx.value ?? ''}&lt;/div&gt;`</span>, height: 20 };
+  },
+});</code></pre>
+      <p><code>RenderContext</code> 提供 <code>value</code>（按 field 解析并格式化后的值）、<code>data</code>（完整打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的统一入口）。需要测量高度时使用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，元素不直接访问 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
+
+      <h3 id="dataflow">渲染数据流</h3>
+      <pre><code>模板 JSON (Template)
+  → layoutTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss })   <span class="cm">// 分页 + 测量</span>
+  → LayoutResult { pages, warnings, codeErrors, css }
+  → renderHTML(pages) → HTML 字符串
+  → renderTemplate(...) 一站式返回上述结果
+
+打印：printViaBrowser({ html, css, widthPt, heightPt, title })
+PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
+      downloadVectorPdf(...)     <span class="cm">// 矢量 · 文字可选中 · 静默下载</span></code></pre>
+      <p>单位约定：模板中 <code>panel.width/height</code> 为 <strong>mm</strong>，元素坐标与尺寸、<code>paperHeader/Footer</code> 为 <strong>pt</strong>。表格等元素的行高由 DOM 实测获得，因此测量环节在浏览器环境执行；几何回归也把内核置于同一无头浏览器中运行，使字体、px→pt 换算与排版引擎一致，比对结果只反映代码差异。</p>
+
+      <h3 id="design-data">设计态与打印态</h3>
+      <div class="callout warn"><span class="t">两类数据严格分离</span>设计画布使用设计态数据：元素有 <code>testData</code> 时取该值，没有则为空串（表格为 <code>[{}]</code>），不读取真实打印数据。打印链路始终使用 <code>printData</code>。修改数据相关逻辑时，须明确改动作用于设计态还是打印态。</div>
+      <p>设计态取值实现位于 <code>packages/designer/src/render.ts</code> 的 <code>designDataOf()</code>；表格另有独立的数据来源分支。两条链路共用同一套 <code>render</code> 函数，仅输入数据不同。</p>
+
+      <h2 id="new-element"><span class="num">4</span>新增元素</h2>
+      <ol class="steps">
+        <li>在 <code>packages/elements/src/</code> 新建文件，通过 <code>defineElement({...})</code> 注册 type / name / defaultSize / schema / render。</li>
+        <li>在 <code>packages/elements/src/index.ts</code> 中导入该文件，保证打包时执行一次注册。</li>
+        <li>需要跨页分页时实现 <code>paginate(ctx, { usableHeight, continuationHeight, continuationHeightAt })</code>，返回每页一个 <code>ElementSegment</code>。</li>
+        <li>属性面板由 schema 描述；可用控件见 <code>Control</code>（text / number / select / color / switch / font / field-picker / code / columns-editor / column-props 等）。</li>
+        <li>补充单测（<code>tests/*.test.ts</code>），执行 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
+        <li>将元素加入模板样本后，按需执行 <code>npm run golden:check</code> 与 <code>npm run props:check</code> 校验几何与属性。</li>
+      </ol>
+      <p>注册一个新元素即可获得完整能力：出现在组件库、可拖入画布、可编辑属性、可撤销重做、可保存并打印。<code>designer-main.ts</code> 中不包含针对单个元素的专用代码。</p>
+
+      <h2 id="designer-dev"><span class="num">5</span>设计器扩展</h2>
+      <p>设计器是渲染内核与元素注册表的使用方：画布复用 <code>def.render</code>，面板复用 <code>schema</code>，组件库复用 <code>registry.list()</code>。入口 <code>createDesigner(options)</code> 常用选项：</p>
+      <table>
+        <thead><tr><th>选项</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code>registry</code></td><td>覆盖全局注册表，用于隔离测试或限定元素集合</td></tr>
+          <tr><td><code>data</code></td><td>打印数据，用于预览；不参与字段名候选</td></tr>
+          <tr><td><code>fields</code></td><td>字段字典 <code>{ field, text }[]</code>：下拉显示 <code>text</code>，写回 <code>field</code></td></tr>
+          <tr><td><code>schemaOverrides</code></td><td>运行时改写指定类型的属性面板 schema</td></tr>
+          <tr><td><code>fontList</code></td><td>字体控件下拉候选</td></tr>
+          <tr><td><code>onImageChoose</code></td><td>图片选择外部回填回调（见下）</td></tr>
+        </tbody>
+      </table>
+      <p><strong>字段名控件的两种形态</strong>：声明字段字典时显示下拉，否则显示带「请输入字段名」占位的输入框。字典结构为 <code>{ field, text }</code>，下拉显示 <code>text</code>、写回 <code>field</code>。打印数据中的 key 不参与候选，仅传 <code>data</code> 时字段名仍为输入框。运行中替换字典时调用 <code>designer.setFields(fields)</code> 刷新候选。</p>
+      <pre><code>createDesigner({
+  container, template,
+  data: { name: '张三', orderNo: 'SO-001' },
+  <span class="cm">// 下拉显示「姓名 / 订单号」，模板中存储 name / orderNo</span>
+  fields: [{ field: 'name', text: '姓名' }, { field: 'orderNo', text: '订单号' }],
+});</code></pre>
+      <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，适用于异步上传）时使用返回值；调用 <code>ctx.setUrl(url)</code> 时使用该值（可在异步回调中多次调用）；两者均未提供则视为取消，不修改 <code>src</code>。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，可用于"先本地压缩预览、再异步上传"。未传回调时走默认流程：选择文件 → 压缩 → 写入 base64。演示开关为 <code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
+
+      <h2 id="pdf"><span class="num">6</span>PDF 输出</h2>
+      <table>
+        <thead><tr><th></th><th>光栅 PDF</th><th>矢量 PDF</th></tr></thead>
+        <tbody>
+          <tr><th>入口</th><td><code>downloadPdf</code></td><td><code>downloadVectorPdf</code></td></tr>
+          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>自研 PDF writer，文字写入文本层，阅读器用本机中文字体显示</td></tr>
+          <tr><th>文字可选中</th><td>否</td><td>是（Type0 + UniGB-UCS2-H + ToUnicode）</td></tr>
+          <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级，不嵌字体字节）</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>两条链路均为静默下载，不弹出预览对话框。</li>
+        <li>矢量 PDF 不内嵌字形：使用标准中文编码 <code>UniGB-UCS2-H</code> 与系统字体名（默认 <code>SimHei</code>），任意常见汉字都能显示，不依赖构建期字符集；显示效果依赖阅读端有中文字体（Windows 自带黑体/宋体）。需要内嵌字形时由调用方显式传 <code>embedGlyphs: true</code> 及自备的 <code>fontSubset / glyphMap</code>。</li>
+        <li><code>object-fit</code>：html2canvas 不支持该属性，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载完成。矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
+        <li>矢量 writer 实现要点：UTF-16BE 文本编码与 ToUnicode、GB1 半/全角字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
+      </ul>
+
+      <h2 id="verification"><span class="num">7</span>验证体系</h2>
+      <p>验证分为四层，约束强度依次提升。<code>npm run verify</code> 串起前三层，PDF 另执行 <code>npm run pdf:visual</code>。</p>
+      <ul>
+        <li><strong>单测</strong>：纯 Node 环境，覆盖元素渲染、分页、属性映射、把手收敛等。固定串行执行。</li>
+        <li><strong>几何回归 golden</strong>：对固定样本计算元素坐标与页数，与基线比对；坐标误差必须为 0、页数必须一致。基线资源缺失时先执行 <code>npm run golden:bundle</code>。<code>fixtures/golden/</code> 下的 <code>full.html</code> 为缓存，不是判据；<code>--from-snapshot</code> 仅在无 Chrome 环境下兜底。</li>
+        <li><strong>属性矩阵 props</strong>：对每个元素的每项可改属性做扰动，比对 DOM、计算样式与截图，用于发现"面板可改但渲染未读取"的失效属性。</li>
+        <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
+        <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅与矢量 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
+      </ul>
+      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 锚点 y 与 PDF 锚点 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、锚点位置正确。</div>
+
+      <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
+      <p>部署到 Vercel 时，Root Directory 保持仓库根目录，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与 <code>compare/legacy/</code> 原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>
+
+      <h2 id="conventions"><span class="num">9</span>工程约定</h2>
+      <ul>
+        <li>线元素把手收敛：<code>hline</code> 仅有 <code>e/r</code>，<code>vline</code> 仅有 <code>s/r</code>（<code>handlesForType</code>）；resize 只吸附被拖边、对边固定（<code>snapResizeRect</code>），避免位置漂移。</li>
+        <li>页面管理器默认收起（<code>pagesCollapsed = true</code>）。</li>
+        <li>异步图片回填需校验序号，避免过期回调覆盖新结果。</li>
+        <li>模板修改直接写回运行时模型，保存即 <code>JSON.stringify(template)</code>；不存在中间转换层。</li>
+        <li>颜色属性清空写回 <code>undefined</code>，渲染侧回落到默认色，保存的 JSON 不包含该键。</li>
+      </ul>
+
+      <a class="back-top" href="#top">↑ 返回顶部</a>
+    </main>
+  </div>
+</body>
+</html>
