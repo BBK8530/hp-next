@@ -1561,12 +1561,18 @@ export class DesignerCanvas {
     });
 
     // 自动页码：拖动改位置；单击进页面设置，双击切换显示/隐藏。
-    // mousedown 必须 stopPropagation，否则会穿透到 pageEl 触发框选/取消选中。
+    // mousedown 必须 stopPropagation，否则会穿透到 pageEl 触发框选/取消选中；
+    // 但也因此不会走空白点击的 select(null)，必须在这里主动取消元素选中：
+    // 否则属性面板虽切到页面设置，canvas.selection 仍留着旧元素，拖动页码落盘后
+    // 重新 syncProps 会把面板顶回旧元素属性，后续 Ctrl/⌘ 框选也会把旧元素带进多选。
     this.pageNumberEl.addEventListener('mousedown', (e) => {
       const panel = this.doc.panelAt(this.panelIndex);
       if (!panel || e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
+      this.finishHeaderEdit();
+      this.releaseExternalFocus();
+      this.select(null);
       const w = mmToPt(panel.width ?? 210) as number;
       const h = mmToPt(panel.height ?? 297) as number;
       const text = formatPageNumber(panel.paperNumberFormat, 1, 1);
