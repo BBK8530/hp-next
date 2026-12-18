@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ApproxMeasurer,
   distributeHeights,
@@ -687,5 +687,67 @@ describe('模板自带 extendCss', () => {
   it('stripStyleTag 只剥最外层', async () => {
     expect(stripStyleTag('<style media="print">.a{}</style>')).toBe('.a{}');
     expect(stripStyleTag('.a{}')).toBe('.a{}');
+  });
+});
+
+describe('renderTemplate 把渲染告警输出到控制台（不画进页面）', () => {
+  // 未注册的元素类型会稳定产生一条告警
+  const warnTpl = {
+    panels: [
+      {
+        index: 0,
+        width: 210,
+        height: 297,
+        paperHeader: 0,
+        paperFooter: 780,
+        printElements: [
+          { options: { left: 20, top: 40, width: 500, height: 20, field: 'v' }, printElementType: { type: 'text' } },
+          { options: { left: 20, top: 80, width: 100, height: 20, field: 'v' }, printElementType: { type: 'bogus' } },
+        ],
+      },
+    ],
+  } as Template;
+
+  const okTpl = {
+    panels: [
+      {
+        index: 0,
+        width: 210,
+        height: 297,
+        paperHeader: 0,
+        paperFooter: 780,
+        printElements: [
+          { options: { left: 20, top: 40, width: 500, height: 20, field: 'v' }, printElementType: { type: 'text' } },
+        ],
+      },
+    ],
+  } as Template;
+
+  it('有告警时：console.warn 输出条数和原文，返回的 warnings 仍保留', async () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await renderTemplate(warnTpl, { v: 'x' });
+      expect(res.warnings.length).toBe(1);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+      expect(logged).toContain(`渲染告警（${res.warnings.length} 条）`);
+      expect(logged).toContain('未注册的元素类型');
+      expect(logged).toContain(res.warnings[0]!);
+      // 告警不画进 HTML
+      expect(res.html).not.toContain('hp-warning');
+      expect(res.html).not.toContain('渲染告警');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('无告警时：不输出 console.warn', async () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await renderTemplate(okTpl, { v: 'x' });
+      expect(res.warnings).toEqual([]);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

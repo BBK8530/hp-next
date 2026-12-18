@@ -74,6 +74,10 @@ export async function renderTemplate(
 ): Promise<RenderTemplateResult> {
   const { extendCss, ...layoutOpts } = opts;
   const res = await layoutTemplate(template, data, layoutOpts);
+  // 告警只留在返回值与控制台，不画进页面：调用方（预览/打印/PDF）可直接在控制台看到
+  if (res.warnings.length) {
+    console.warn(`[hp] 渲染告警（${res.warnings.length} 条）：\n${res.warnings.map((w) => `- ${w}`).join('\n')}`);
+  }
   // extendCss 整段是 `<style>…</style>`，剥掉外层标签才能拼进 <style>
   const extra = extendCss ? stripStyleTag(extendCss) : '';
   return { ...res, html: renderHTML(res.pages, res.layoutOptions), css: extra ? `${BASE_CSS}\n${extra}` : BASE_CSS };

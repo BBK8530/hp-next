@@ -9,9 +9,10 @@
  * 页面页码统一由面板自动页码承担，模板里不再有独立的页码元素。
  */
 import { mmToPt, pt, type Pt } from './units.js';
-import { getField, type Panel, type PanelLayoutOptions, type Template, type PrintData } from './model.js';
+import { getField, type Panel, type PanelLayoutOptions, type PrintElement, type Template, type PrintData } from './model.js';
 import {
   defaultRegistry,
+  type ElementDefinition,
   type ElementRegistry,
   type ElementSegment,
   type RenderContext,
@@ -117,6 +118,18 @@ interface CallSite {
   prop: 'formatter' | 'styler';
   src: string;
   args: unknown[];
+}
+
+/**
+ * 告警里指代元素：与元素标题同口径 —— `options.title` → `printElementType.title` → 注册类型中文名，
+ * 有字段名时以 `（field）` 补充（如「表格（items）」）。
+ */
+function warningElementLabel(el: PrintElement, def: ElementDefinition | undefined): string {
+  const own = typeof el.options.title === 'string' ? el.options.title.trim() : '';
+  const typeTitle = typeof el.printElementType?.title === 'string' ? el.printElementType.title.trim() : '';
+  const base = own || typeTitle || def?.name || el.printElementType?.type || 'unknown';
+  const field = typeof el.options.field === 'string' ? el.options.field.trim() : '';
+  return field ? `${base}（${field}）` : base;
 }
 
 export async function layoutTemplate(
@@ -414,7 +427,7 @@ export async function layoutTemplate(
         firstYOf.set(key, y);
         if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
         prevBox = { top: declaredTop, height: declaredH };
-        warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已降级为占位块`);
         continue;
       }
 
@@ -475,7 +488,7 @@ export async function layoutTemplate(
           y = declaredTop + delta;
           if (!pageless && y + h > bodyBottom + 0.5) {
             warnings.push(
-              `panel[${pi}] 元素 "${type}"（${key}）高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
+              `${warningElementLabel(el as PrintElement, def)}高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
             );
           }
           segments.set(key, [{ html: res.html, height: pt(h) }]);
@@ -485,7 +498,7 @@ export async function layoutTemplate(
           prevBox = { top: declaredTop, height: declaredH };
         }
       } catch (e) {
-        warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
+        warnings.push(`${warningElementLabel(el as PrintElement, def)}渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, declaredTop + delta);
@@ -506,7 +519,7 @@ export async function layoutTemplate(
       const def = registry.get(type);
       if (!def) {
         segments.set(key, [{ html: placeholderHtml(type), height: pt(Math.max(numOr(el.options.height, 1), 1)) }]);
-        warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已降级为占位块`);
         continue;
       }
       const ctx = buildCtx(el, key, def, env);
@@ -515,7 +528,7 @@ export async function layoutTemplate(
         if (res.width && res.width > ctx.width + 0.01) widthOf.set(key, res.width);
         segments.set(key, [{ html: res.html, height: res.height ?? ctx.height }]);
       } catch (e) {
-        warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
+        warnings.push(`${warningElementLabel(el as PrintElement, def)}渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
       }
     }
@@ -616,8 +629,9 @@ export async function layoutTemplate(
           const y = pageless && inFooterBand ? placedY + shift : placedY;
 
           if (seg.warnings?.length) {
-            const elType = el.printElementType?.type ?? 'unknown';
-            page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
+            const elDef = registry.get(el.printElementType?.type ?? 'unknown');
+            const label = warningElementLabel(el as PrintElement, elDef);
+            page.warnings.push(...seg.warnings.map((w) => `${label}：${w}`));
           }
 
           const rot = elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
@@ -663,7 +677,7 @@ export async function layoutTemplate(
     if (panelPaperRule === 'even' && finalPageCount % 2 === 1) finalPageCount += 1;
     const built = finalPageCount === basePageCount ? baseBuilt : buildPanelPages(finalPageCount);
     for (const pg of built.list) {
-      if (pg.warnings.length) warnings.push(...pg.warnings.map((w) => `panel[${pi}] ${w}`));
+      if (pg.warnings.length) warnings.push(...pg.warnings);
     }
     for (const [idx, d] of built.shifts) pageShifts.set(idx, d);
     pages.push(...built.list);

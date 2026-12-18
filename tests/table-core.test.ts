@@ -439,6 +439,10 @@ describe('超高行的处理策略', () => {
     // 面向非技术用户：不出现内部术语与 pt 单位
     expect(res.warnings[0]).not.toMatch(/renderFormatter|pt|溢出/);
     expect(res.warnings[0]).toMatch(/厘米|毫米/);
+    // 用元素标题口径指代元素（类型中文名 + 字段名），不暴露 panel[0] / 0:5 这类内部 key
+    expect(res.warnings[0]).toMatch(/^表格（rows）：/);
+    expect(res.warnings[0]).not.toContain('panel[');
+    expect(res.warnings[0]).not.toContain('0:3');
   });
 
   it('含 renderFormatter 的超高行：auto 档同样不拆并给出不分页建议', async () => {
