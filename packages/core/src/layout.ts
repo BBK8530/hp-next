@@ -200,6 +200,8 @@ export async function layoutTemplate(
 
   // ---------- pass 1 / 2：分段 -> 拼页 ----------
   const pages: LayoutPage[] = [];
+  /** 不分页模式下每页因正文增长而下移页脚带/页码的距离（按全局页 index） */
+  const pageShifts = new Map<number, number>();
 
   for (let pi = 0; pi < panels.length; pi++) {
     const panel = panels[pi]!;
@@ -525,8 +527,11 @@ export async function layoutTemplate(
      * 补页（打印规则 / 尾页页尾）需要重算页数：先按基础页数生成一次拿到末页内容底边，
      * 再按最终页数重建（补页只增加空白页，不影响已有页的布局）。
      */
-    const buildPanelPages = (count: number): { list: LayoutPage[]; lastBottom: number } => {
+    const buildPanelPages = (
+      count: number,
+    ): { list: LayoutPage[]; lastBottom: number; shifts: Map<number, number> } => {
       const list: LayoutPage[] = [];
+      const shifts = new Map<number, number>();
       let lastPageBottom = 0;
       for (let p = 0; p < count; p++) {
         const page = {
@@ -545,13 +550,25 @@ export async function layoutTemplate(
           ...(pageOrient ? { orient: pageOrient } : {}),
         } satisfies LayoutPage;
 
-        let pageBottom = 0;
+        // 第一遍：算出本页每个可见元素的分段与 y，正文底边用来决定不分页时的增长量
+        const placed: Array<{ ei: number; y: number; seg: ElementSegment }> = [];
+        let bodyBottomOnPage = 0;
         for (let ei = 0; ei < els.length; ei++) {
           const el = els[ei]!;
           const key = `${pi}:${ei}`;
           const zone = zones[ei]!;
           const segs = segments.get(key);
           if (!segs?.length) continue;
+
+          /**
+           * 正文流元素的「显示规则」只有 `none`（始终隐藏）生效。
+           *
+           * 对齐原版 hiprint：它在 `getHtml()` **之后**才判
+           * `"none" != options.showInPage`，所以隐藏元素不追加 DOM，但仍已参与
+           * 分页、delta 位移与后续元素定位。`first/odd/even/last` 对正文流无效
+           * —— 正文流元素只在自己的落点页出现一次，不像 fixed/页眉/页脚那样每页重复。
+           */
+          if (zone === 'body' && String(el.options.showInPage ?? '') === 'none') continue;
 
           let seg: ElementSegment | undefined;
           let y = numOr(el.options.top, 0);
@@ -568,6 +585,35 @@ export async function layoutTemplate(
             seg = segs[0];
           }
           if (!seg) continue;
+          placed.push({ ei, y, seg });
+          if (zone === 'body') {
+            bodyBottomOnPage = Math.max(bodyBottomOnPage, y + (seg.height as number));
+          }
+        }
+
+        /**
+         * 不分页（连续纸）：正文不受页脚边界限制，页高随内容增长。
+         *
+         * 正文越过页脚边界后，页脚带元素和自动页码整体跟着下移同样的距离，
+         * 原纸张底部的留白（height - paperFooter）保持不变，避免正文和页脚/页码重叠。
+         * 参照实现只拉高纸张，页脚和页码仍留在原坐标，会被正文盖住。
+         */
+        const shift =
+          pageless && bodyBottomOnPage > (footer as number)
+            ? bodyBottomOnPage - (footer as number)
+            : 0;
+        shifts.set(page.index, shift);
+
+        let pageBottom = 0;
+        for (const { ei, y: placedY, seg } of placed) {
+          const el = els[ei]!;
+          const key = `${pi}:${ei}`;
+          const zone = zones[ei]!;
+          // 页脚带元素（含放在页脚区且勾了位置固定的）随纸张增长一起下移
+          const inFooterBand =
+            zone === 'footer' ||
+            (zone === 'fixed' && numOr(el.options.top, 0) >= (footer as number) - 0.5);
+          const y = pageless && inFooterBand ? placedY + shift : placedY;
 
           if (seg.warnings?.length) {
             const elType = el.printElementType?.type ?? 'unknown';
@@ -592,13 +638,14 @@ export async function layoutTemplate(
         }
 
         if (pageless) {
-          // 连续纸：面板高度随内容增长
-          page.height = pt(Math.max(height as number, pageBottom));
+          // 连续纸：面板高度随内容增长，页脚带下移后留白与原始纸张一致
+          page.height = pt(Math.max(height as number + shift, pageBottom));
+          if (shift > 0) page.footer = pt(footerAt(globalStart + p) + shift);
         }
         lastPageBottom = pageBottom;
         list.push(page);
       }
-      return { list, lastBottom: lastPageBottom };
+      return { list, lastBottom: lastPageBottom, shifts };
     };
 
     const baseBuilt = buildPanelPages(basePageCount);
@@ -618,6 +665,7 @@ export async function layoutTemplate(
     for (const pg of built.list) {
       if (pg.warnings.length) warnings.push(...pg.warnings.map((w) => `panel[${pi}] ${w}`));
     }
+    for (const [idx, d] of built.shifts) pageShifts.set(idx, d);
     pages.push(...built.list);
   }
 
@@ -669,6 +717,10 @@ export async function layoutTemplate(
     const toggleInEven = opts.paperNumberToggleInEven ?? panel.paperNumberToggleInEven;
     const mirror = Boolean(toggleInEven) && pg.pageNumber % 2 === 0;
     const box = pageNumberBox(panel, text, pg.width as number, pg.height as number, mirror);
+    // 不分页且页高增长时：显式 paperNumberTop 原本相对原纸张定位，跟着纸张一起下移；
+    // 未设置时 pageNumberBox 已按新页高取底边，无需再加。
+    const pageShift = pageShifts.get(pg.index) ?? 0;
+    if (pageShift > 0 && panel.paperNumberTop) box.top += pageShift;
     pg.elements.push({
       key: `paperNumber:${pg.index}`,
       type: 'pageNumber',

@@ -566,6 +566,86 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
   });
 });
 
+describe('显示规则（showInPage / unShowInPage）', () => {
+  /**
+   * 原版 hiprint 的两套语义：
+   *   - fixed / 页眉 / 页脚：每页重复，支持 first / odd / even / last / none + 隐藏规则；
+   *   - 正文流：只在自己的落点页出现一次，只有 `none` 生效（getHtml 之后不 append），
+   *     first / odd / even / last 被忽略 —— 正文流没有「每页重复」的概念。
+   */
+  const BODY_TYPES = ['text', 'longText', 'image', 'barcode', 'qrcode', 'hline', 'vline', 'rect', 'oval', 'html'];
+  const one = async (type: string, options: Record<string, unknown>) => {
+    const t = panel([
+      {
+        options: { left: 20, top: 20, width: 200, height: 20, field: 'v', testData: 'MARK', ...options },
+        printElementType: { type },
+      },
+    ]);
+    return layoutTemplate(t, { v: 'MARK' });
+  };
+  const bodyEls = (res: Awaited<ReturnType<typeof layoutTemplate>>) =>
+    res.pages.flatMap((p) => p.elements).filter((e) => e.type !== 'pageNumber');
+
+  it.each(BODY_TYPES)('%s 正文流元素 showInPage=none 时不输出', async (type) => {
+    const res = await one(type, { showInPage: 'none' });
+    expect(bodyEls(res)).toHaveLength(0);
+  });
+
+  it.each(BODY_TYPES)('%s 正文流元素按原版语义忽略 first/odd/even/last', async (type) => {
+    for (const show of ['first', 'odd', 'even', 'last']) {
+      const res = await one(type, { showInPage: show });
+      expect(bodyEls(res)).toHaveLength(1);
+    }
+  });
+
+  it('正文流隐藏元素仍参与分页与后续元素定位', async () => {
+    const txt = Array.from({ length: 120 }, (_, i) => `第${i}行`).join('\n');
+    const make = (showInPage: string) =>
+      panel([
+        {
+          options: { left: 20, top: 20, width: 200, height: 20, field: 'txt', fontSize: 9, lineHeight: 13, showInPage },
+          printElementType: { type: 'longText' },
+        },
+        {
+          options: { left: 20, top: 300, width: 200, height: 20, title: 'AFTER' },
+          printElementType: { type: 'text' },
+        },
+      ]);
+    const hidden = await layoutTemplate(make('none'), { txt });
+    const shown = await layoutTemplate(make(''), { txt });
+    expect(hidden.pages.length).toBe(shown.pages.length);
+    const afterY = (res: Awaited<ReturnType<typeof layoutTemplate>>) =>
+      res.pages.flatMap((p) => p.elements).filter((e) => e.html.includes('AFTER')).map((e) => e.y);
+    expect(afterY(hidden)).toEqual(afterY(shown));
+    expect(bodyEls(hidden).some((e) => e.html.includes('第0行'))).toBe(false);
+  });
+
+  it('fixed 元素 showInPage=odd 只出现在奇数页（0-based 偶数下标）', async () => {
+    const txt = Array.from({ length: 200 }, (_, i) => `第${i}行`).join('\n');
+    const t = panel([
+      { options: { left: 20, top: 20, width: 100, height: 20, title: 'MARK', fixed: true, showInPage: 'odd' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 60, width: 400, field: 'txt', fontSize: 9, lineHeight: 13 }, printElementType: { type: 'longText' } },
+    ]);
+    const res = await layoutTemplate(t, { txt });
+    expect(res.pages.length).toBeGreaterThan(2);
+    res.pages.forEach((p, i) => {
+      expect(p.elements.some((e) => e.html.includes('MARK'))).toBe(i % 2 === 0);
+    });
+  });
+
+  it('fixed 元素 unShowInPage=first 排除首页', async () => {
+    const txt = Array.from({ length: 200 }, (_, i) => `第${i}行`).join('\n');
+    const t = panel([
+      { options: { left: 20, top: 20, width: 100, height: 20, title: 'MARK', fixed: true, unShowInPage: 'first' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 60, width: 400, field: 'txt', fontSize: 9, lineHeight: 13 }, printElementType: { type: 'longText' } },
+    ]);
+    const res = await layoutTemplate(t, { txt });
+    expect(res.pages.length).toBeGreaterThan(1);
+    expect(res.pages[0]!.elements.some((e) => e.html.includes('MARK'))).toBe(false);
+    expect(res.pages[1]!.elements.some((e) => e.html.includes('MARK'))).toBe(true);
+  });
+});
+
 describe('模板自带 extendCss', () => {
   /**
    * 旧引擎**不在核心里处理** extendCss：demo 层把它挂到 `link[media=print]`，
