@@ -2529,8 +2529,9 @@ export class DesignerCanvas {
   }
 
   /**
-   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时钳到纸边。
-   * 同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
+   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时钳到纸内。
+   * 旋转元素按旋转后外接矩形约束（与拖动/微调同一口径），否则对齐/分散/等距后
+   * 旋转角会让四角伸出纸外。同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
    */
   private settlePoints(
     points: Array<{ left: number; top: number }>,
@@ -2539,13 +2540,15 @@ export class DesignerCanvas {
   ): Rect[] {
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) return rects;
+    const allowOutOfBounds = this.doc.willOutOfBounds;
     return points.map((p, i) => {
       const from = rects[i]!;
-      if (!isDraggable(handles[i]!.element.options)) return from;
-      return settleRect({
+      const handle = handles[i]!;
+      if (!isDraggable(handle.element.options)) return from;
+      return settleRotatedMove({
         left: snapHalf(p.left), top: snapHalf(p.top),
         width: from.width, height: from.height,
-      }, from, this.doc.willOutOfBounds, panel);
+      }, elementRotate(handle.element), allowOutOfBounds, panel);
     });
   }
 
