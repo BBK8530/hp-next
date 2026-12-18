@@ -112,8 +112,9 @@ const LINE_COMPAT: Compat = COMMON;
 const TABLE_COMPAT: Compat = { ...COMMON, style: [], advanced: [axis, draggable] };
 
 const BY_TYPE: Record<string, Compat> = {
-  // text 的四个 Tab 已在 text.ts 里逐项声明（含边框分组）；旋转入口放到样式 Tab。
-  text: { basic: [coordinate, widthHeight], style: [dataType, rotate], border: [optionsGroup] },
+  // text 的四个 Tab 已在 text.ts 里逐项声明（含边框分组）；旋转入口放到样式 Tab，
+  // 「允许拖动」放高级 Tab 末尾（text.ts 未声明，由这里补注入）。
+  text: { basic: [coordinate, widthHeight], style: [dataType, rotate], advanced: [draggable], border: [optionsGroup] },
   longText: { ...COMMON, advanced: [axis, draggable], border: [optionsGroup, ...wrapperFields] },
   table: TABLE_COMPAT,
   image: COMMON,

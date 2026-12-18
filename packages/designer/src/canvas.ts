@@ -646,6 +646,17 @@ export class DesignerCanvas {
     const handle = this.selected;
     if (!handle || !Number.isFinite(value)) return;
     if (key === 'rotate') {
+      if (!this.doc.willOutOfBounds) {
+        // 面板输入过程中的旋转预览也受越界约束，避免 mid-typing 时画面先闪出纸外
+        const panel = this.doc.panelAt(this.panelIndex);
+        if (panel) {
+          const o = handle.element.options;
+          value = clampRotationToPaper({
+            left: num(o.left, 0), top: num(o.top, 0),
+            width: num(o.width, 100), height: num(o.height, 20),
+          }, value, elementRotate(handle.element), panel);
+        }
+      }
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${value}deg)`;
       this.onLiveGeometry?.({ rotate: value });

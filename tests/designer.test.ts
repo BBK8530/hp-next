@@ -2197,3 +2197,30 @@ describe('旋转手柄：禁止越界时按旋转后外接框限角', () => {
     expect(clampRotationToPaper(rect, 60, 45, panel)).toBe(45);
   });
 });
+
+describe('属性面板：允许拖动覆盖全部内置元素', () => {
+  const TYPES = [
+    'text', 'seal', 'longText', 'table',
+    'barcode', 'qrcode', 'image', 'hline', 'vline', 'rect', 'oval', 'html',
+  ];
+  it('每个元素都有「允许拖动」开关；text 放在高级 Tab 末尾', () => {
+    for (const type of TYPES) {
+      const schema = defaultRegistry.get(type)!.schema ?? [];
+      const found: Array<{ label: string; tab: string }> = [];
+      for (const root of schema) {
+        if (root.kind !== 'tabs') continue;
+        for (const tab of root.children) {
+          for (const n of tab.children) {
+            if (n.kind === 'field' && n.key === 'draggable') found.push({ label: n.label ?? '', tab: tab.title });
+          }
+        }
+      }
+      expect(found, `${type} 缺少允许拖动`).toEqual([{ label: '允许拖动', tab: type === 'text' ? '高级' : found[0]?.tab ?? '' }]);
+    }
+    const textTabs = (defaultRegistry.get('text')!.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const advanced = textTabs.children.find((t) => t.title === '高级')!.children;
+    expect(advanced[advanced.length - 1] && (advanced[advanced.length - 1] as { key?: string }).key).toBe('draggable');
+  });
+});

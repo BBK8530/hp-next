@@ -227,6 +227,55 @@ box = await aabb();
 check('允许越界·旋转手柄：可正常转到 25° 附近', near(m.rotate, 25, 1.5) && box.left < -1,
   `rotate=${m.rotate} AABB left=${box.left.toFixed(2)}`);
 
+// ——— 9. 属性面板输入旋转角度同样受越界约束（含输入过程实时预览） ———
+const setPanelRotate = async (value) => {
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.hp-designer-props .hp-designer-tab')]
+      .find((t) => t.textContent.trim() === '样式')?.click();
+  });
+  await sleep(160);
+  const preview = await page.evaluate((value) => {
+    const input = document.querySelector('.hp-designer-props [data-key="rotate"] input');
+    input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }, value);
+  await sleep(130);
+  const live = await page.evaluate(() => {
+    const el = document.querySelector('.hp-designer-layer .hp-designer-el');
+    const tf = getComputedStyle(el).transform;
+    const hit = /matrix\(([^)]+)\)/.exec(tf);
+    const a = hit ? Math.round((Math.atan2(Number(hit[1].split(',')[1]), Number(hit[1].split(',')[0])) * 180) / Math.PI * 100) / 100 : 0;
+    return { angle: a, inputValue: document.querySelector('.hp-designer-props [data-key="rotate"] input').value };
+  });
+  const boxLive = await aabb();
+  await page.evaluate(() => {
+    document.querySelector('.hp-designer-props [data-key="rotate"] input')
+      ?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await sleep(220);
+  const after = await model();
+  const inputValue = await page.$eval('.hp-designer-props [data-key="rotate"] input', (n) => n.value);
+  const boxFinal = await aabb();
+  return { preview, live, boxLive, after, inputValue, boxFinal };
+};
+
+await load({ left: 2, top: 200, width: 160, height: 60, title: '旋转元素' }, false);
+const pr = await setPanelRotate(25);
+check('禁止越界·面板输入：实时预览即被夹住（0 < 角度 < 25）', pr.live.angle > 0.4 && pr.live.angle < 25,
+  `previewAngle=${pr.live.angle}`);
+check('禁止越界·面板输入：预览中外接框仍在纸内', pr.boxLive.left >= -0.8 && pr.boxLive.top >= -0.8,
+  `AABB left=${pr.boxLive.left.toFixed(2)}`);
+check('禁止越界·面板输入：写回角度为夹后的值且输入框回显', pr.after.rotate > 0.4 && pr.after.rotate < 25
+  && pr.inputValue === String(pr.after.rotate), `rotate=${pr.after.rotate} input=${pr.inputValue}`);
+check('禁止越界·面板输入：落盘后外接框仍在纸内', pr.boxFinal.left >= -0.8 && pr.boxFinal.top >= -0.8
+  && pr.boxFinal.right <= pr.boxFinal.pageW + 0.8, `AABB left=${pr.boxFinal.left.toFixed(2)}`);
+
+await load({ left: 2, top: 200, width: 160, height: 60, title: '旋转元素' }, true);
+const pa = await setPanelRotate(25);
+check('允许越界·面板输入：直接写回 25° 且允许出界', pa.after.rotate === 25 && pa.inputValue === '25' && pa.boxFinal.left < -1,
+  `rotate=${pa.after.rotate} input=${pa.inputValue} AABB left=${pa.boxFinal.left.toFixed(2)}`);
+
 check('无页面异常', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();

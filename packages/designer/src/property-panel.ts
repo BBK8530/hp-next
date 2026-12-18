@@ -21,6 +21,7 @@ import {
   type OptionTarget,
 } from './commands.js';
 import { applySchemaOverride, type SchemaOverrides } from './config.js';
+import { clampRotationToPaper } from './constraints.js';
 import { COLUMN_PROPS_SCHEMA } from './column-props.js';
 import { compressImageFile, type ImageCompressOptions } from './image-compress.js';
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
@@ -1191,7 +1192,7 @@ export class PropertyPanel {
           wrap.appendChild(s);
         }
         input.addEventListener('change', () => {
-          const n = Number(input.value);
+          let n = Number(input.value);
           if (input.value === '') {
             // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（参照 getValue 空返回 undefined）
             if (live) this.opts.onCancelPreview?.();
@@ -1201,6 +1202,22 @@ export class PropertyPanel {
           if (!Number.isFinite(n)) {
             if (live) this.opts.onCancelPreview?.();
             return;
+          }
+          // 面板直接输入旋转角同样受「不允许越界」约束：按当前元素外接框夹到纸内，
+          // 输入框回显实际生效角度（起始已越界时保持原角度）。
+          if (key === 'rotate' && !batch && !this.doc.willOutOfBounds) {
+            const o = handle.element.options as Record<string, unknown>;
+            const numOf = (k: string, d: number): number => {
+              const raw = o[k];
+              const x = typeof raw === 'string' ? parseFloat(raw) : (raw as number);
+              return Number.isFinite(x) ? x : d;
+            };
+            const prev = elementRotateOf(handle.element.options, String(handle.element.printElementType?.type ?? ''));
+            n = clampRotationToPaper({
+              left: numOf('left', 0), top: numOf('top', 0),
+              width: numOf('width', 100), height: numOf('height', 20),
+            }, n, prev, handle.panel);
+            input.value = String(n);
           }
           commit(n);
         });
