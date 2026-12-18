@@ -431,3 +431,28 @@ export function clampRotationToPaper(
   const snapped = dir > 0 ? Math.floor(boundary * 2) / 2 : Math.ceil(boundary * 2) / 2;
   return fits(snapped) ? snapped : Math.round(boundary * 1000) / 1000;
 }
+
+/** 8 向缩放手柄的局部方向角（度，屏幕坐标：0° 向右，顺时针为正） */
+const HANDLE_LOCAL_DEG: Record<ResizeDir, number> = {
+  e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315,
+};
+
+/** 旋转后手柄显示的原生 resize cursor（仅 4 个轴向，双向箭头） */
+export type RotatedResizeCursor = 'ew-resize' | 'nwse-resize' | 'ns-resize' | 'nesw-resize';
+const CURSOR_BY_OCTANT: RotatedResizeCursor[] = [
+  'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize',
+  'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize',
+];
+
+/**
+ * 旋转后缩放手柄的 cursor：手柄局部方向角 + 元素旋转角 = 世界方向角，
+ * 按 45° 扇区就近吸附到 4 个原生 resize cursor（双向箭头，180° 翻转等价）。
+ *
+ * 未旋转时与 CSS 静态规则完全一致（e/w→ew、n/s→ns、nw/se→nwse、ne/sw→nesw）；
+ * 非 45° 倍数按最近方向显示（最多 22.5° 近似，例如 30° 的 e 显示 nwse）。
+ */
+export function rotatedHandleCursor(dir: ResizeDir, rotation: number): RotatedResizeCursor {
+  const world = HANDLE_LOCAL_DEG[dir] + (Number.isFinite(rotation) ? rotation : 0);
+  const octant = ((Math.round(world / 45) % 8) + 8) % 8;
+  return CURSOR_BY_OCTANT[octant]!;
+}

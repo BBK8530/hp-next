@@ -43,6 +43,7 @@ import {
   settleRotatedResize,
   rotationFitsPaper,
   clampRotationToPaper,
+  rotatedHandleCursor,
   dragAxisOf,
   constrainDelta,
   SetColumnOptionCommand,
@@ -2222,5 +2223,60 @@ describe('属性面板：允许拖动覆盖全部内置元素', () => {
     };
     const advanced = textTabs.children.find((t) => t.title === '高级')!.children;
     expect(advanced[advanced.length - 1] && (advanced[advanced.length - 1] as { key?: string }).key).toBe('draggable');
+  });
+});
+
+describe('旋转手柄 cursor：世界方向角就近吸附到原生 resize cursor', () => {
+  const DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'] as const;
+
+  it('未旋转时与 CSS 静态规则一致', () => {
+    expect(DIRS.map((d) => rotatedHandleCursor(d, 0))).toEqual([
+      'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize',
+      'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize',
+    ]);
+  });
+
+  it('旋转 90°：横纵互换，对角方向互换', () => {
+    expect(rotatedHandleCursor('e', 90)).toBe('ns-resize');
+    expect(rotatedHandleCursor('w', 90)).toBe('ns-resize');
+    expect(rotatedHandleCursor('s', 90)).toBe('ew-resize');
+    expect(rotatedHandleCursor('n', 90)).toBe('ew-resize');
+    expect(rotatedHandleCursor('se', 90)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('nw', 90)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('sw', 90)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('ne', 90)).toBe('nwse-resize');
+  });
+
+  it('旋转 180° 与 0° 等价（双向箭头对称）', () => {
+    for (const d of DIRS) {
+      expect(rotatedHandleCursor(d, 180)).toBe(rotatedHandleCursor(d, 0));
+      expect(rotatedHandleCursor(d, 360)).toBe(rotatedHandleCursor(d, 0));
+    }
+  });
+
+  it('旋转 45°：直边手柄落到对角光标', () => {
+    expect(rotatedHandleCursor('e', 45)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('s', 45)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('w', 45)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('n', 45)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('se', 45)).toBe('ns-resize');
+    expect(rotatedHandleCursor('ne', 45)).toBe('ew-resize');
+  });
+
+  it('非 45° 倍数按最近方向吸附；负角/大于一圈归一化', () => {
+    expect(rotatedHandleCursor('e', 22)).toBe('ew-resize');
+    expect(rotatedHandleCursor('e', 23)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('e', 30)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('e', 60)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('e', 70)).toBe('ns-resize');
+    expect(rotatedHandleCursor('e', 84)).toBe('ns-resize');
+    expect(rotatedHandleCursor('e', 96)).toBe('ns-resize');
+    expect(rotatedHandleCursor('e', 115)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('e', -90)).toBe('ns-resize');
+    expect(rotatedHandleCursor('e', -45)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('e', -405)).toBe('nesw-resize');
+    expect(rotatedHandleCursor('e', 720 + 45)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('se', -22)).toBe('nwse-resize');
+    expect(rotatedHandleCursor('s', Number.NaN)).toBe('ns-resize');
   });
 });

@@ -38,7 +38,7 @@ import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } fr
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
 import {
   clampGroupDelta, clampLineTop, clampRotationToPaper, constrainDelta, dragAxisOf, isDraggable,
-  quantizeRotatedResize, resizeRotatedRect, settleRect, settleRotatedMove, settleRotatedResize,
+  quantizeRotatedResize, resizeRotatedRect, rotatedHandleCursor, settleRect, settleRotatedMove, settleRotatedResize,
 } from './constraints.js';
 import {
   adjacentCells,
@@ -659,6 +659,7 @@ export class DesignerCanvas {
       }
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${value}deg)`;
+      this.syncRotatePreview(value);
       this.onLiveGeometry?.({ rotate: value });
       return;
     }
@@ -1527,13 +1528,18 @@ export class DesignerCanvas {
       const cls = isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary';
       // 按元素类型决定把手（线元素只给必要把手）
       const dirs = handlesForType(h.element.printElementType?.type);
-      const handles = isPrimary
-        ? dirs.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
-        : '';
       // 选中框与手柄必须跟元素一起旋转：元素外壳绕自身中心 transform:rotate，
       // overlay 框用同样的角度与中心，手柄（框的子节点）就落到旋转后的真实边角上。
       // 旋转角为 0 时不写 transform，保持未旋转元素的既有 DOM 与断言不变。
       const rot = elementRotate(h.element);
+      const handles = isPrimary
+        ? dirs.map((d) => {
+            // 旋转后手柄位置/命中区跟着框转，但浏览器不会旋转系统 cursor：
+            // 按 世界方向角（局部方向 + 旋转角）就近吸附到原生 resize cursor。
+            const cursor = rot && d !== 'r' ? ` style="cursor:${rotatedHandleCursor(d, rot)}"` : '';
+            return `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"${cursor}></i>`;
+          }).join('')
+        : '';
       const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
       return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${handles}</div>`;
     });
@@ -2369,9 +2375,25 @@ export class DesignerCanvas {
     if (handle) {
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${angle}deg)`;
+      this.syncRotatePreview(angle);
     }
     this.onLiveGeometry?.({ rotate: angle });
     this.statusHint = `旋转 ${Math.round(angle)}°`;
+  }
+
+  /**
+   * 旋转实时同步：主选中框跟着转、手柄 cursor 按当前角度即时切换。
+   * 拖旋转手柄（previewRotate）与属性面板输入角度（previewField）共用，落盘后由 drawOverlay 重建。
+   */
+  private syncRotatePreview(angle: number): void {
+    const frame = this.overlayEl.querySelector<HTMLElement>('.hp-designer-sel.is-primary');
+    if (!frame) return;
+    frame.style.transformOrigin = 'center';
+    frame.style.transform = angle ? `rotate(${angle}deg)` : '';
+    for (const h of frame.querySelectorAll<HTMLElement>('.hp-designer-h[data-h]')) {
+      const dir = h.dataset.h as HandleDir;
+      if (dir !== 'r') h.style.cursor = rotatedHandleCursor(dir, angle);
+    }
   }
 
   /** 多选拖动预览 */
