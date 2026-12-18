@@ -35,8 +35,8 @@ let previewHtml = '';
 
 // 预览面板（复用现有渲染链路），挂在页面底部
 const previewBox = document.createElement('div');
-previewBox.style.cssText = 'position:fixed;right:0;top:0;width:520px;height:100vh;overflow:auto;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12);display:none;padding:12px';
-previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+previewBox.style.cssText = 'position:fixed;right:0;top:0;width:min(860px,92vw);height:100vh;display:none;flex-direction:column;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12)';
+previewBox.innerHTML = `<div style="flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-bottom:1px solid #e3e6ea;flex-wrap:wrap">
   <strong style="font-weight:600">预览</strong>
   <button data-p="close">关闭</button>
   <button data-p="print">打印</button>
@@ -44,12 +44,14 @@ previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;marg
   <button data-p="pdf-vector">PDF(矢量)</button>
   <span data-p="status" style="font-size:12px;color:#6b7280"></span>
 </div>
-<div style="margin-bottom:10px">
-  <label style="display:block;font-size:12px;color:#57606a;margin-bottom:4px">打印数据 JSON（留空则用当前模板的默认数据）</label>
-  <textarea data-p="data" rows="6" spellcheck="false" placeholder='{"字段": "值"}' style="width:100%;font:12px/1.5 ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #d5d9de;border-radius:5px;resize:vertical;box-sizing:border-box"></textarea>
-  <div style="margin-top:6px"><button data-p="apply">应用数据并渲染</button></div>
-</div>
-<div data-p="stage"></div>`;
+<div style="flex:1 1 auto;min-height:0;overflow:auto;padding:12px">
+  <div style="margin-bottom:10px">
+    <label style="display:block;font-size:12px;color:#57606a;margin-bottom:4px">打印数据 JSON（留空则用当前模板的默认数据）</label>
+    <textarea data-p="data" rows="6" spellcheck="false" placeholder='{"字段": "值"}' style="width:100%;font:12px/1.5 ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #d5d9de;border-radius:5px;resize:vertical;box-sizing:border-box"></textarea>
+    <div style="margin-top:6px"><button data-p="apply">应用数据并渲染</button></div>
+  </div>
+  <div data-p="stage"></div>
+</div>`;
 document.body.appendChild(previewBox);
 
 // 图片回填演示：?imageDemo=return 用 async return 回填；?imageDemo=seturl 用 ctx.setUrl 回填。
@@ -146,7 +148,7 @@ async function renderPreview(): Promise<boolean> {
 }
 
 designer.onPreview = () => {
-  previewBox.style.display = 'block';
+  previewBox.style.display = 'flex';
   void renderPreview();
 };
 
