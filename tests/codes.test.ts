@@ -261,6 +261,81 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
     });
     expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
   });
+
+  it('二维码列的单元格高度读取 tableColumnHeight（参照缺省 20pt）', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const def = await layoutTemplate(panel([tableEl({ tableTextType: 'qrcode' })]), {
+      rows: [{ code: 'https://example.com/a' }],
+    });
+    const defHtml = def.pages[0]!.elements[0]!.html;
+    // 边长 20 + 上下 margin 2pt×2
+    expect(rowHeight(defHtml)).toBeCloseTo(24, 2);
+    expect(defHtml).toContain('width:20.00pt;height:20.00pt');
+
+    const tall = await layoutTemplate(panel([tableEl({ tableTextType: 'qrcode', tableColumnHeight: 80 })]), {
+      rows: [{ code: 'https://example.com/a' }],
+    });
+    const tallHtml = tall.pages[0]!.elements[0]!.html;
+    expect(rowHeight(tallHtml)).toBeCloseTo(84, 2);
+    expect(tallHtml).toContain('width:80.00pt;height:80.00pt');
+  });
+
+  it('二维码列显示码值文字时文字另占一行，不压缩二维码', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const res = await layoutTemplate(
+      panel([tableEl({ tableTextType: 'qrcode', showCodeTitle: true })]),
+      { rows: [{ code: 'https://example.com/a' }] },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('width:20.00pt;height:20.00pt');
+    expect(html).toContain('hp-code-text');
+    // 20 + 2pt×2 + 一行文字 8×(9.75/9)
+    expect(rowHeight(html)).toBeCloseTo(20 + 4 + 8 * (9.75 / 9), 2);
+  });
+
+  it('二维码列边长不超过列宽', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const twoCol = {
+      options: {
+        left: 20,
+        top: 20,
+        width: 400,
+        field: 'rows',
+        fontSize: 8,
+        columns: [[
+          {
+            title: '码',
+            field: 'code',
+            width: 30,
+            checked: true,
+            tableTextType: 'qrcode',
+            tableColumnHeight: 100,
+          },
+          { title: '名称', field: 'name', width: 370, checked: true },
+        ]],
+      },
+      printElementType: { type: 'table' },
+    };
+    const res = await layoutTemplate(panel([twoCol]), {
+      rows: [{ code: 'https://example.com/a', name: 'x' }],
+    });
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('width:30.00pt;height:30.00pt');
+    expect(rowHeight(html)).toBeCloseTo(34, 2);
+  });
+
+  it('图片列的单元格高度读取 tableColumnHeight（参照缺省 50pt）', async () => {
+    const rowHeight = (html: string) => html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1];
+    const def = await layoutTemplate(panel([tableEl({ tableTextType: 'image' })]), {
+      rows: [{ code: 'https://example.com/a.png' }],
+    });
+    expect(rowHeight(def.pages[0]!.elements[0]!.html)).toBe('50');
+    expect(def.pages[0]!.elements[0]!.html).toContain('<img');
+    const tall = await layoutTemplate(panel([tableEl({ tableTextType: 'image', tableColumnHeight: 80 })]), {
+      rows: [{ code: 'https://example.com/a.png' }],
+    });
+    expect(rowHeight(tall.pages[0]!.elements[0]!.html)).toBe('80');
+  });
 });
 
 describe('独立 barcode / qrcode 控件', () => {

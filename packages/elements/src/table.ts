@@ -379,9 +379,14 @@ function paintCell(
   }
   if (slot.textType === 'image') {
     const src = String(rawValue ?? '');
+    /**
+     * 图片列高度：参照把 `<img height="tableColumnHeight || 50pt">` 写进单元格，
+     * 缺省 50pt；行高仍不小于文字行高。
+     */
+    const imgH = Math.max(m.lineHeight + m.cellExtra, num(slot.def?.tableColumnHeight, 50));
     return {
       html: src ? `<img src="${escapeHtml(src)}" style="max-width:100%;max-height:100%"/>` : '',
-      height: m.lineHeight + m.cellExtra,
+      height: imgH,
       lines: [],
       splittable: false,
       style,
@@ -390,39 +395,51 @@ function paintCell(
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const d = slot.def;
+    const isQr = slot.textType === 'qrcode';
+    const showPlain = !!d?.showCodeTitle;
     /**
-     * 条码列的尺寸由 `.hibarcode_imgcode` 决定：
+     * 条码列（参照 `.hibarcode_imgcode`）：
      *   `height = tableColumnHeight`（默认 30）、`margin: 5pt 10pt`、
      *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
+     * 所以**行高 = 30 + 5×2 = 40pt**，不是 30pt；margin 计入行高。
      *
-     * 也就是说**行高 = 30 + 5×2 = 40pt**，不是 30pt；margin 计入行高。
+     * 二维码列（参照 `.hiqrcode_imgcode`）：
+     *   边长取 `min(tableColumnHeight || 20, 列宽 || 20)`，`margin: 2pt 0pt`，
+     *   显示码值时文字在图形下方另占一行，不压缩二维码本身。
+     *   所以行高 = 边长 + 2×2（有码值文字再加一行文字高）。
      */
-    const codeH = Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
+    const codeH = isQr
+      ? Math.max(1, Math.min(num(d?.tableColumnHeight, 20), slot.width))
+      : Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
+    const titleLine = showPlain ? m.lineHeight : 0;
+    const rowHeight = isQr ? codeH + titleLine + 4 : codeH + 10;
     const view = renderCodeView({
       text,
-      kind: slot.textType === 'qrcode' ? 'qrcode' : 'barcode',
+      kind: isQr ? 'qrcode' : 'barcode',
       symbology: String(
         d?.tableBarcodeMode ??
           d?.barcodeType ??
           d?.qrcodeType ??
           // 表格条码列的默认码制是 CODE128A（不是 CODE128）
-          (slot.textType === 'qrcode' ? 'qrcode' : 'code128a'),
+          (isQr ? 'qrcode' : 'code128a'),
       ),
       scale: num(d?.barWidth, 1),
       barcolor: d?.barColor === undefined ? undefined : String(d.barColor),
       level: d?.tableQRCodeLevel,
       // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
-      hideTitle: !d?.showCodeTitle,
+      hideTitle: !showPlain,
       autoWidth: false,
-      // 左右各 10pt 是 margin，宽度必须跟着减，不然图案被拉伸
-      width: Math.max(1, slot.width - padX * 2 - 20),
-      height: codeH,
+      // 条码左右各 10pt 是 margin，宽度必须跟着减，不然图案被拉伸；
+      // 二维码直接按算好的边长给，文字行不占用二维码的边长
+      width: isQr ? codeH : Math.max(1, slot.width - padX * 2 - 20),
+      height: isQr ? codeH + titleLine : codeH,
+      ...(isQr ? { lineHeight: m.lineHeight } : {}),
       fontSize,
       textAlign: 'center',
     });
     return {
       html: view.html,
-      height: codeH + 10,
+      height: rowHeight,
       lines: [],
       splittable: false,
       style,
