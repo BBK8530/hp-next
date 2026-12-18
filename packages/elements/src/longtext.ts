@@ -142,6 +142,7 @@ export const longTextElement = defineElement({
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
             { kind: 'field', key: 'longTextIndent', label: '每行缩进', control: { type: 'select', options: longTextIndentOptions } },
             {
               kind: 'field', key: 'leftSpaceRemoved', label: '移除段落左侧空白',

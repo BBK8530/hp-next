@@ -640,6 +640,18 @@ describe('内置元素的设计器元数据契约', () => {
     expect(keys.indexOf('barTextMode')).toBe(keys.indexOf('hideTitle') + 1);
   });
 
+  it('长文本「背景颜色」在样式 Tab 紧跟「字体颜色」，不在边框 Tab', () => {
+    const tabs = (defaultRegistry.get('longText')!.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const keysOf = (tab: { children: import('@hp/core').SchemaNode[] }) =>
+      tab.children.map((n) => (n as { key?: string }).key);
+    const style = tabs.children.find((t) => t.title === '样式')!;
+    expect(keysOf(style).indexOf('backgroundColor')).toBe(keysOf(style).indexOf('color') + 1);
+    const border = tabs.children.find((t) => t.title === '边框')!;
+    expect(keysOf(border)).not.toContain('backgroundColor');
+  });
+
   it('其余元素与 text 同构：数据字段在前，位置坐标/宽高大小紧随其后', () => {
     const basicOf = (type: string) => {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
