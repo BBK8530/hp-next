@@ -13,8 +13,8 @@ export type SchemaNode =
   | { kind: 'group'; title: string; children: SchemaNode[]; row?: boolean }
   /** Tab 分页（基础/样式/列/高级）；children 为每个 Tab 的内容 */
   | { kind: 'tabs'; children: Array<{ title: string; children: SchemaNode[] }> }
-  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean; row?: boolean }
-  | { kind: 'custom'; key: string; label?: string; component: unknown; row?: boolean };
+  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean; row?: boolean; hint?: string }
+  | { kind: 'custom'; key: string; label?: string; component: unknown; row?: boolean; hint?: string };
 
 export type Control =
   | { type: 'text'; placeholder?: string; maxLength?: number }

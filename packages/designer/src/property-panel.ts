@@ -211,6 +211,286 @@ const MOTION_NODES: SchemaNode[] = [
   { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
 ];
 
+type HintText = string | ((ctx: HintContext) => string | undefined);
+type HintMap = Readonly<Record<string, HintText>>;
+
+/** 提示按当前取值切换时需要的最小上下文 */
+export interface HintContext {
+  /** 元素面板：options 与 printElementType 合并后的属性，用于判断打印类型等条件 */
+  options?: Record<string, unknown>;
+  /** 列属性面板：当前正在编辑的列定义 */
+  column?: Record<string, unknown>;
+}
+
+const COLUMN_TYPE_LABEL: Readonly<Record<string, string>> = {
+  sequence: '序号',
+  barcode: '条形码',
+  qrcode: '二维码',
+  image: '图片',
+};
+
+/** 文本元素的打印类型：默认（空）按普通文本处理 */
+function textModeOf(ctx: HintContext): string {
+  const t = String(ctx.options?.textType ?? '');
+  return t === '' || t === 'text' ? 'text' : t;
+}
+function isCodeText(ctx: HintContext): boolean {
+  const t = textModeOf(ctx);
+  return t === 'barcode' || t === 'qrcode';
+}
+/** 表格列的字段类型：默认（空）按文本列处理 */
+function columnTypeOf(ctx: HintContext): string {
+  const t = String(ctx.column?.tableTextType ?? '');
+  return t === '' || t === 'text' ? 'text' : t;
+}
+
+const CODE_LINE_HINT = '显示码值文字时才有用；留空时按「字体大小」的 1.5 倍计算。';
+const CODE_TEST_DATA_HINT =
+  '用文本画条形码或二维码时，优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。';
+const CODE_FORMATTER_HINT =
+  '用来改写「字段名」取到的码值；没填「字段名」时，函数返回的内容也能作为码值。';
+const QR_VERTICAL_ALIGN_HINT =
+  '「高」比二维码图案连同下方文字的高度大时，才看得出「垂直居中」或「底部」的效果；差不多高时，三种选项看起来一样。';
+const CODE_HIDE_TITLE_HINT =
+  '「打印类型」为条形码或二维码时，控制图案下方的码值文字显不显示，不需要先填「字段名」。';
+const LINE_BORDER_HINT = '线条的粗细、虚实和颜色用「线宽」「样式」「颜色」设置，没填的项用默认值。';
+const SHAPE_BORDER_HINT = '矩形和椭圆的边框用「边框大小」「边框样式」「边框颜色」设置，没填的项用默认值。';
+
+/**
+ * 属性中文名旁的悬浮提示。优先取 schema 自带的 `hint`，没写时按 key 补内置文案。
+ *
+ * 只收录「本属性的生效取决于另一个属性取值」的情况 —— 改了没反应，
+ * 是因为依赖的那个属性没配对。纯行为说明（如 rotate 不改变布局）不收，
+ * 那是在解释属性本身，不是属性之间的关联。
+ *
+ * 这里只放各元素类型行为一致的通用文案；因元素类型而异的在 TYPE_HINTS 覆盖，
+ * 表格列的文案统一放在 COLUMN_HINTS（按当前列的字段类型等条件切换）。
+ */
+const KEY_HINTS: HintMap = {
+  // 与「位置固定」「显示规则」相关
+  showInPage: '选「始终隐藏」时所有元素都会隐藏；选首页、奇数页、偶数页、尾页时，只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素只在自己的那一页出现，这些选项不起作用。同时设置了「隐藏规则」时，只有选「首页」会让隐藏规则失效，选其他页时仍按隐藏规则去掉首页或尾页。',
+  unShowInPage: '只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素不起作用；只有「首页」「尾页」两个选项有效，且「显示规则」选「首页」时隐藏规则会失效，选其他页时仍按它去掉首页或尾页。',
+  pageBreak: '只对没有开启「位置固定」、也不在页眉和页脚里的元素有效：让元素从下一页顶部开始；如果它本来就已经换到下一页，前面会再多出一个空页。把面板「分页规则」设为「不分页」后不生效。',
+
+  // 与字号、高度相关（普通文本 / 长文本 / 表格；码型元素由 TYPE_HINTS 覆盖）
+  lineHeight: '留空时按「字体大小」的 1.083 倍左右计算，改了字号行高也会跟着变。',
+  textContentVerticalAlign: '「高」比文字实际占用的高度大时，才看得出「垂直居中」或「底部」的效果；差不多高时，三种选项看起来一样。',
+
+  // 与字段绑定相关
+  title: '填了「字段名」后，它作为内容前面的标题（显示成“标题：内容”）；没填「字段名」时，这里填的文字就是实际显示的内容。',
+  testData: '填了「字段名」后，画布上用它代替真实数据来预览，打印时优先用真实数据。',
+  formatter: '用来改写「字段名」取到的内容。',
+  styler: '这里返回的样式会盖过同一元素上「颜色」「字体大小」等面板里的设置。',
+  hideTitle: '要先填「字段名」才有用：此时「标题」是内容前面的前缀，隐藏的只是这段前缀；没填「字段名」时，「标题」本身就是显示的内容，这个开关不起作用。',
+
+  // 条码 / 二维码（条码与二维码行为相同的部分）
+  barWidth: '按所选倍数调整条形码的宽窄；「条码自动增宽」是另一项设置，只在条形码原来的宽度超出元素时把元素加宽。',
+  barAutoWidth: '条形码原来的宽度超出元素宽度时，会把元素加宽到刚好放下；「条码宽度」也会改变条形码的宽度。',
+  barColor: '条形码或二维码图案的颜色；下方文字的颜色由「字体颜色」控制。',
+
+  // 表格元素级
+  tableFooterRepeat: '有列设置了「底部聚合类型」或「底部聚合格式化函数」，或者设置了「表格脚函数」时，表格底部才会出现表尾；三者都没有时这一项不起作用。',
+  rowOverflow: '有列设置了「单元格渲染函数」时，这一行没法按高度拆到下一页，即使选「拆到多页」也会整行保留并给出提示。',
+  autoCompletion: '按每页剩余的高度补空行，补到这一页填满为止；补多少行受「每页最大行数」限制，没有数据时也会补。',
+  maxRows: '每页最多放多少行，补出来的空行也算在内；不填或填 0 表示不限制。',
+  gridColumns: '表格里有合并单元格时，会退回成一组并给出提示，这时选成「一行二列」或更多列也看不出效果。',
+
+  // 图片
+  src: '填了「字段名」后，字段里的图片地址会代替这里填的地址；字段没有值时显示「无图片」占位框，不会退回用这里填的地址。',
+  fit: '没有可显示的图片、只出现「无图片」占位框时，这个缩放方式看不出效果。',
+  borderRadius: '没有可显示的图片、只出现「无图片」占位框时，圆角看不出效果。',
+};
+
+/**
+ * 按元素类型（printElementType.type）覆盖 KEY_HINTS。
+ * 空串表示此类型下该属性明确无提示，不回退到通用文案；
+ * 函数返回 undefined 表示「当前条件下沿用 KEY_HINTS」，返回空串表示当前条件下不显示提示。
+ */
+const TYPE_HINTS: Readonly<Record<string, HintMap>> = {
+  // 文本元素：部分属性的行为取决于「打印类型」（普通文本 / 条形码 / 二维码）
+  text: {
+    lineHeight: (ctx) => (isCodeText(ctx) ? CODE_LINE_HINT : undefined),
+    textContentVerticalAlign: (ctx) => {
+      if (!isCodeText(ctx)) return undefined;
+      return textModeOf(ctx) === 'qrcode' ? QR_VERTICAL_ALIGN_HINT : '';
+    },
+    testData: (ctx) => (isCodeText(ctx) ? CODE_TEST_DATA_HINT : undefined),
+    formatter: (ctx) => (isCodeText(ctx) ? CODE_FORMATTER_HINT : undefined),
+    hideTitle: (ctx) => (isCodeText(ctx) ? CODE_HIDE_TITLE_HINT : undefined),
+    upperCase: (ctx) =>
+      isCodeText(ctx)
+        ? '「打印类型」选为条形码或二维码时不会转换内容。'
+        : '把「格式化函数」处理后的内容转成中文大写或金额写法，不是数字就原样显示。',
+    barcodeMode: '只有「打印类型」选为条形码时才有效；选文本或二维码时不使用这一项。',
+    barWidth:
+      '只有「打印类型」选为条形码时才有效；按所选倍数调整条形码的宽窄；「条码自动增宽」是另一项设置，只在原来的宽度超出元素时把元素加宽。',
+    barAutoWidth:
+      '只有「打印类型」选为条形码时才有效；原来的宽度超出元素宽度时，会把元素加宽到刚好放下；「条码宽度」也会改变条形码的宽度。',
+    barTextMode:
+      '只有「打印类型」选为条形码时才有用；显示码值时，决定文字是另起一行还是画进图案里；「标题显示隐藏」设为「隐藏」时码值文字不显示，这一项也看不出效果。',
+    qrCodeLevel: '只有「打印类型」选为二维码时才有效；选文本或条形码时不使用这一项。',
+  },
+  // 表格元素：testData 是 JSON 行数据，和单值文本不同
+  table: {
+    title: '',
+    testData: '填了「字段名」后，画布上用它代替真实数据来预览表格内容，需要填 JSON 数组；打印时使用真实数据。',
+  },
+  // 条码/二维码的「标题显示隐藏」独立控制明文显隐，不依赖面板上任何可见属性。
+  // 渲染层的 includeText 只是旧模板 JSON 的兼容别名，面板没有对应控件、用户无从操作，
+  // 在提示里点明它只会让人困惑。空串表示此类型下该属性明确无提示，不回退到通用文案。
+  barcode: {
+    hideTitle: '',
+    title: '不会显示在内容前面；「字段名」对应的字段值和「测试数据」都没有内容时，用这里填的文字生成条形码。',
+    testData: '生成条形码时优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。',
+    lineHeight: CODE_LINE_HINT,
+    // 条形码符号始终撑满元素高度，上下对齐不会产生可见变化
+    textContentVerticalAlign: '',
+    barTextMode: '把「标题显示隐藏」设为「隐藏」后这一项会消失；显示码值时，决定码值文字是另起一行还是画进图案里。',
+    formatter: CODE_FORMATTER_HINT,
+  },
+  qrcode: {
+    hideTitle: '',
+    title: '显示下方文字时，它作为“标题:”加在内容前面；「字段名」对应的字段值和「测试数据」都没有内容时，也用它生成二维码。',
+    testData: '生成二维码时优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。',
+    lineHeight: CODE_LINE_HINT,
+    textContentVerticalAlign: QR_VERTICAL_ALIGN_HINT,
+    qrCodeLevel: '所选的「二维码类型」支持容错率时才有效，Aztec、汉信码等类型不支持。',
+    formatter: CODE_FORMATTER_HINT,
+  },
+  image: {
+    formatter: '填了「字段名」时改写字段值；没填「字段名」时改写的是「图片地址」。',
+  },
+  html: {
+    formatter: '填了「字段名」时改写字段值；没填「字段名」时，函数返回的内容就是显示内容。',
+  },
+  // 线条与矩形/椭圆的边框控件名称不同
+  hline: { borderStyle: LINE_BORDER_HINT },
+  vline: { borderStyle: LINE_BORDER_HINT },
+  rect: { borderStyle: SHAPE_BORDER_HINT },
+  oval: { borderStyle: SHAPE_BORDER_HINT },
+};
+
+/**
+ * 表格列属性（列属性面板传入 column 上下文）。
+ * 同一条提示里不再混写多种列类型的分支：按当前列的「字段类型」等条件只给相关说明。
+ */
+const COLUMN_HINTS: HintMap = {
+  // 列标题是表头文字，不依赖字段绑定，没有条件生效关系
+  title: '',
+  tableBarcodeMode: '不选时先用模板里已存的条码格式，都没有就用 CODE128A。',
+  tableQRCodeLevel: '所选的二维码格式不支持容错率时（如 Aztec、汉信码），选了也不起作用。',
+  tableColumnHeight: (ctx) => {
+    switch (columnTypeOf(ctx)) {
+      case 'barcode':
+        return '条形码列不填时按 30 算，图案上下还各留 5pt；整行高度至少和文字行高一样。';
+      case 'qrcode':
+        return '二维码列不填时按 20 算，显示大小不会超过列宽，图案上下还各留 2pt；整行高度至少和文字行高一样。';
+      case 'image':
+        return '图片列不填时按 50 算；整行高度至少和文字行高一样。';
+      default:
+        return '用来设定单元格里图案或图片的高度。';
+    }
+  },
+  showCodeTitle: '控制图案下方的码值文字显不显示；和元素上的「标题显示隐藏」没有关系。',
+  tableSummaryText: '「底部聚合类型」选为「文本」时，这里填的内容就是该列在汇总行里显示的文字。',
+  tableSummaryTitle: '「底部聚合类型」选计数、求和、平均、最小、最大时，决定结果前的“计数:”这类标题显不显示；选「文本」时不起作用。如果「底部聚合格式化函数」返回了内容，整个单元格以函数返回的内容为准。',
+  tableSummaryColspan: '有列设置了「底部聚合类型」或「底部聚合格式化函数」时，表格底部才会出现汇总行，这一项也才用得上；填小于 1 的数按 1 算。',
+  tableSummaryAlign: '有列设置了「底部聚合类型」或「底部聚合格式化函数」时，表格底部才会出现汇总行，这一项也才用得上。',
+  tableSummaryNumFormat: '只对「底部聚合类型」自带的计数、求和、平均、最小、最大结果有效；「底部聚合格式化函数」返回了内容时不起作用。',
+  tableSummaryFormatter: '这里填了函数后，即使「底部聚合类型」没选，表格底部也会出现汇总行；函数没有返回内容时，按「底部聚合类型」自带的结果显示。',
+  halign: '选「默认」时跟随「单元格左右对齐」；两处都选「默认」时居中。',
+  formatter2: (ctx) => {
+    const t = columnTypeOf(ctx);
+    if (t === 'text') {
+      return '只对文本单元格生效；在「单元格渲染函数」之前执行，处理后的内容会再交给渲染函数。';
+    }
+    const label = COLUMN_TYPE_LABEL[t];
+    return label ? `「字段类型」为${label}时不执行这个函数。` : undefined;
+  },
+  styler2: '给单元格加样式，各种类型的列都生效；函数里的第一个参数是「字段名」对应的原始内容，不是行号。',
+  upperCase: '只对「底部聚合类型」选计数、求和、平均、最小、最大算出的数字生效；标题、文本和自定义格式化函数的结果都不转换。',
+};
+
+/** 取字段的悬浮提示文案；没有则返回 undefined（不渲染提示图标） */
+export function hintOf(node: SchemaNode, type?: string, ctx: HintContext = {}): string | undefined {
+  if (node.kind !== 'field' && node.kind !== 'custom') return undefined;
+  const own = node.hint?.trim();
+  if (own) return own;
+
+  /**
+   * 用 hasOwnProperty 而非真值判断：
+   *   - 空串是「此类型明确无提示」的标记，不能回退到通用文案；
+   *   - 函数返回 undefined 表示当前条件下不覆盖，继续走通用兜底。
+   */
+  const pick = (map: HintMap | undefined): { hit: boolean; value?: string } => {
+    if (!map || !Object.prototype.hasOwnProperty.call(map, node.key)) return { hit: false };
+    const entry = map[node.key];
+    const raw = typeof entry === 'function' ? entry(ctx) : entry;
+    if (raw === undefined) return { hit: false };
+    return { hit: true, value: raw || undefined };
+  };
+
+  // 列属性面板只看 COLUMN_HINTS：同一 key（如 title / upperCase）在元素和列上的含义不同
+  if (ctx.column) {
+    const col = pick(COLUMN_HINTS);
+    if (col.hit) return col.value;
+  } else if (type) {
+    const typed = pick(TYPE_HINTS[type]);
+    if (typed.hit) return typed.value;
+  }
+  return pick(KEY_HINTS).value;
+}
+
+/**
+ * 悬浮提示层挂在 body 上而非面板内 —— 面板只有 260px 宽且 `overflow:auto`，
+ * 用绝对定位的气泡会被裁掉。固定定位后按图标位置居中，并夹在视口内。
+ */
+let hintTip: HTMLDivElement | undefined;
+function showHintTip(anchor: HTMLElement, text: string): void {
+  if (!hintTip) {
+    hintTip = document.createElement('div');
+    hintTip.className = 'hp-designer-hint-tip';
+    document.body.appendChild(hintTip);
+  }
+  hintTip.textContent = text;
+  hintTip.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = hintTip.offsetWidth;
+  const h = hintTip.offsetHeight;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+  // 优先显示在图标上方；上方空间不够时才回退到下方
+  const above = r.top - h - 6;
+  const below = r.bottom + 6;
+  const placeAbove = above >= 8;
+  const top = placeAbove
+    ? above
+    : (below + h <= window.innerHeight - 8 ? below : Math.max(8, window.innerHeight - h - 8));
+  hintTip.dataset.placement = placeAbove ? 'top' : 'bottom';
+  hintTip.style.left = `${left}px`;
+  hintTip.style.top = `${top}px`;
+}
+function hideHintTip(): void {
+  if (hintTip) hintTip.hidden = true;
+}
+
+/** 生成属性名旁的 `?` 提示图标；没有提示文案时返回 undefined */
+function hintBadge(node: SchemaNode, type?: string, ctx?: HintContext): HTMLSpanElement | undefined {
+  const hint = hintOf(node, type, ctx);
+  if (!hint) return undefined;
+  const badge = document.createElement('span');
+  badge.className = 'hp-designer-hint';
+  badge.dataset.hint = hint;
+  badge.setAttribute('role', 'note');
+  badge.setAttribute('tabindex', '0');
+  badge.setAttribute('aria-label', hint);
+  badge.textContent = '?';
+  badge.addEventListener('mouseenter', () => showHintTip(badge, hint));
+  badge.addEventListener('mouseleave', hideHintTip);
+  badge.addEventListener('focus', () => showHintTip(badge, hint));
+  badge.addEventListener('blur', hideHintTip);
+  return badge;
+}
+
 /** 平铺 schema 里的全部 key（含分组、Tab 内），用于判断元素自己声明了哪些字段 */
 function declaredKeys(nodes: SchemaNode[]): Set<string> {
   const out = new Set<string>();
@@ -845,6 +1125,9 @@ export class PropertyPanel {
       // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
+      const hintOpts = { ...handle.element.options, ...(handle.element.printElementType ?? {}), ...bag };
+      const badge = hintBadge(node, String(handle.element.printElementType?.type ?? ''), { options: hintOpts });
+      if (badge) lab.appendChild(badge);
       row.appendChild(lab);
     }
     row.appendChild(this.controlOf(node.key, node.control, value, bag, handle));
@@ -1611,6 +1894,8 @@ export class PropertyPanel {
       this.decorateRow(row, node);
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
+      const badge = hintBadge(node, 'table', { column: col });
+      if (badge) lab.appendChild(badge);
       row.appendChild(lab);
 
       const commit = (v: unknown) => {
@@ -1881,6 +2166,23 @@ export const PROPS_CSS = `
   cursor: pointer; font-size: 12px; line-height: 1; text-align: center; }
 .hp-designer-code { font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 11px !important; }
 .hp-designer-code-tip { color: #9aa4b2; font-size: 11px; }
+/* 属性名旁的提示图标：hover / 键盘聚焦都展开，文案放在 data-hint 上 */
+.hp-designer-hint { position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; margin-left: 5px; border: 1px solid #c9ced6; border-radius: 50%;
+  background: #f6f7f9; color: #6b7280; font-size: 10px; font-weight: 600; line-height: 1;
+  cursor: help; vertical-align: 1px; }
+.hp-designer-hint:hover, .hp-designer-hint:focus-visible { border-color: #1f6feb; color: #1f6feb; outline: none; }
+/* 提示层挂在 body 上：面板 overflow:auto 会裁掉面板内的气泡 */
+.hp-designer-hint-tip { position: fixed; z-index: 10000; width: max-content; max-width: 260px;
+  padding: 7px 9px; border-radius: 5px; background: #1f2937; color: #fff;
+  font: 400 11px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: left; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
+/* 气泡默认在图标上方，尾针朝下；空间不足回退到下方时尾针朝上 */
+.hp-designer-hint-tip::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent; }
+.hp-designer-hint-tip[data-placement='top']::after { top: 100%; border-top-color: #1f2937; }
+.hp-designer-hint-tip[data-placement='bottom']::after { bottom: 100%; border-bottom-color: #1f2937; }
+.hp-designer-hint-tip[hidden] { display: none; }
 .hp-designer-switch input { width: 16px; height: 16px; }
 .hp-designer-props-delete { width: 100%; margin-top: 16px; padding: 7px; border: 1px solid #e5484d; color: #e5484d;
   background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }

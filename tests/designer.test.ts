@@ -56,6 +56,7 @@ import {
   deleteTableColumn,
   countLeafColumns,
   isFullRowNode,
+  hintOf,
   COLUMN_PROPS_SCHEMA,
   boundsOf,
   alignRects,
@@ -2360,5 +2361,166 @@ describe('旋转手柄 cursor：世界方向角就近吸附到原生 resize curs
     expect(rotatedHandleCursor('e', 720 + 45)).toBe('nwse-resize');
     expect(rotatedHandleCursor('se', -22)).toBe('nwse-resize');
     expect(rotatedHandleCursor('s', Number.NaN)).toBe('ns-resize');
+  });
+});
+
+describe('属性面板：属性名旁的悬浮提示', () => {
+  const field = (key: string, label: string, hint?: string) =>
+    ({ kind: 'field', key, label, control: { type: 'select', options: [] }, ...(hint ? { hint } : {}) }) as any;
+  /** 列属性面板上下文：按当前列字段类型等条件给提示 */
+  const col = (key: string, column: Record<string, unknown> = {}) =>
+    hintOf(field(key, key), 'table', { column });
+  /** 文本元素上下文：按当前打印类型给提示 */
+  const text = (key: string, textType?: string) =>
+    hintOf(field(key, key), 'text', { options: textType === undefined ? {} : { textType } });
+
+  it('显示规则/隐藏规则带内置提示，点明依赖位置固定', () => {
+    const show = hintOf(field('showInPage', '显示规则'));
+    expect(show).toContain('位置固定');
+    const hide = hintOf(field('unShowInPage', '隐藏规则'));
+    expect(hide).toContain('显示规则');
+    expect(hide).toContain('位置固定');
+  });
+
+  it('普通属性没有提示；schema 自带 hint 时优先用它', () => {
+    expect(hintOf(field('fontSize', '字号'))).toBeUndefined();
+    expect(hintOf(field('showInPage', '显示规则', '自定义提示'))).toBe('自定义提示');
+  });
+
+  it('属性联动才给提示，文案点明依赖的属性', () => {
+    const cases: Array<[string, string, string?, Parameters<typeof hintOf>[2]?]> = [
+      ['showInPage', '位置固定'],
+      ['unShowInPage', '显示规则'],
+      ['pageBreak', '分页规则'],
+      ['lineHeight', '字体大小'],
+      ['title', '字段名'],
+      ['testData', '字段名'],
+      ['barcodeMode', '打印类型', 'text'],
+      ['barAutoWidth', '宽度'],
+      ['barTextMode', '标题显示隐藏', 'barcode'],
+      ['tableFooterRepeat', '底部聚合'],
+      ['rowOverflow', '单元格渲染函数'],
+      ['autoCompletion', '每页最大行数'],
+      ['tableBarcodeMode', 'CODE128A', 'table', { column: { tableTextType: 'barcode' } }],
+      ['halign', '左右对齐', 'table', { column: {} }],
+      ['src', '字段名'],
+      ['fit', '无图片'],
+      ['borderStyle', '线宽', 'hline'],
+      ['borderStyle', '边框大小', 'rect'],
+    ];
+    for (const [key, word, type, ctx] of cases) {
+      expect(hintOf(field(key, key), type, ctx), `${key} 应有提示`).toContain(word);
+    }
+  });
+
+  it('测试数据提示点明只绑字段时才在画布生效、打印不输出', () => {
+    const hint = hintOf(field('testData', '测试数据'))!;
+    expect(hint).toContain('字段名');
+    expect(hint).toContain('画布');
+    expect(hint).toContain('打印');
+    // 表格的测试数据是 JSON 行数组，不再套用码型元素的兜底说明。
+    const tableHint = hintOf(field('testData', '测试数据'), 'table')!;
+    expect(tableHint).toContain('JSON');
+    expect(tableHint).not.toContain('条形码');
+  });
+
+  it('纯行为说明的属性不给提示（不解释属性本身）', () => {
+    const noHint = [
+      'fixed', 'zIndex', 'rotate', 'draggable', 'axis', 'textContentWrap',
+      'fontFamily', 'textAlign', 'lHeight', 'leftSpaceRemoved', 'letterSpacing',
+      'tableHeaderRepeat', 'tableHeaderFontSize', 'renderFormatter',
+      'bottomText', 'borderWidth', 'barcodeType', 'qrcodeType',
+    ];
+    for (const key of noHint) {
+      expect(hintOf(field(key, key)), `${key} 不应有提示`).toBeUndefined();
+    }
+  });
+
+  it('同一 key 依赖对象因元素而异时按类型细分', () => {
+    const hide = field('hideTitle', '标题显示隐藏');
+    expect(hintOf(hide)).toContain('字段名');
+    expect(hintOf(hide, 'text')).toContain('字段名');
+    expect(hintOf(hide, 'longText')).toContain('字段名');
+    // 码元素的 hideTitle 独立控制明文，不依赖面板可见属性，不给提示；
+    // 也不能回退到通用的「依赖字段名」文案（对码元素是错的）。
+    expect(hintOf(hide, 'barcode')).toBeUndefined();
+    expect(hintOf(hide, 'qrcode')).toBeUndefined();
+
+    // 码元素按「字段值 → 测试数据 → 标题」兜底，标题不显示为前缀；
+    // 行高留空是 1.5 倍（文本元素才是 1.083 倍）。
+    expect(hintOf(field('title', '标题'), 'barcode')).toContain('条形码');
+    expect(hintOf(field('title', '标题'), 'qrcode')).toContain('二维码');
+    expect(hintOf(field('testData', '测试数据'), 'barcode')).toContain('字段名');
+    expect(hintOf(field('lineHeight', '字体行高'), 'barcode')).toContain('1.5');
+    expect(hintOf(field('lineHeight', '字体行高'), 'text')).toContain('1.083');
+    // 表格列的「标题」是表头文字，不能套用元素的字段标题文案。
+    expect(col('title')).toBeUndefined();
+  });
+
+  it('文本元素按打印类型切换提示', () => {
+    expect(text('lineHeight')).toContain('1.083');
+    expect(text('lineHeight', 'qrcode')).toContain('1.5');
+    expect(text('hideTitle')).toContain('字段名');
+    expect(text('hideTitle', 'barcode')).toContain('打印类型');
+    expect(text('testData')).toContain('画布');
+    expect(text('testData', 'barcode')).toContain('条形码');
+    expect(text('barcodeMode', 'barcode')).toContain('打印类型');
+    expect(text('qrCodeLevel', 'text')).toContain('打印类型');
+    expect(text('barWidth', 'qrcode')).toContain('打印类型');
+    expect(text('upperCase')).toContain('大写');
+    expect(text('upperCase', 'qrcode')).toContain('不会转换');
+    // 二维码可按高度留白对齐，条形码始终撑满，不显示这条提示。
+    expect(text('textContentVerticalAlign', 'qrcode')).toContain('二维码');
+    expect(text('textContentVerticalAlign', 'barcode')).toBeUndefined();
+    expect(hintOf(field('textContentVerticalAlign', '上下对齐'), 'barcode')).toBeUndefined();
+    expect(hintOf(field('textContentVerticalAlign', '上下对齐'), 'qrcode')).toContain('二维码');
+  });
+
+  it('表格列按字段类型与列用途切换提示', () => {
+    // 序号、条形码、二维码、图片列不执行 formatter2。
+    expect(col('formatter2')).toContain('文本');
+    expect(col('formatter2')).toContain('单元格渲染函数');
+    expect(col('formatter2', { tableTextType: 'sequence' })).toContain('序号');
+    expect(col('formatter2', { tableTextType: 'barcode' })).toContain('条形码');
+    expect(col('formatter2', { tableTextType: 'qrcode' })).toContain('二维码');
+    expect(col('formatter2', { tableTextType: 'image' })).toContain('图片');
+    // 单元格高度按当前列类型只给对应默认值。
+    const barcodeH = col('tableColumnHeight', { tableTextType: 'barcode' })!;
+    expect(barcodeH).toContain('30');
+    expect(barcodeH).not.toContain('20');
+    expect(barcodeH).not.toContain('50');
+    const qrcodeH = col('tableColumnHeight', { tableTextType: 'qrcode' })!;
+    expect(qrcodeH).toContain('20');
+    expect(qrcodeH).toContain('列宽');
+    expect(qrcodeH).not.toContain('30');
+    const imageH = col('tableColumnHeight', { tableTextType: 'image' })!;
+    expect(imageH).toContain('50');
+    expect(imageH).not.toContain('30');
+    // 同一 key 在文本元素和表格列上含义不同。
+    expect(col('upperCase')).toContain('底部聚合');
+    expect(col('upperCase')).not.toContain('大写');
+    expect(col('styler2')).not.toContain('行号，不是字段值');
+  });
+
+  it('提示与源码一致：显示规则、表格列与描边的实际条件', () => {
+    // 只有「显示规则=首页」忽略隐藏规则；偶数页仍受隐藏尾页影响。
+    expect(hintOf(field('showInPage', '显示规则'))).not.toContain('偶数页时');
+    expect(hintOf(field('showInPage', '显示规则'))).toContain('隐藏规则');
+    // 描边三项按元素类型使用面板上的真实中文名。
+    expect(hintOf(field('borderStyle', '样式'), 'vline')).toContain('线宽');
+    expect(hintOf(field('borderStyle', '样式'), 'vline')).not.toContain('边框大小');
+    expect(hintOf(field('borderStyle', '样式'), 'oval')).toContain('边框大小');
+    expect(hintOf(field('borderStyle', '样式'), 'oval')).not.toContain('线宽');
+    // 图片/HTML 的格式化目标不同。
+    expect(hintOf(field('formatter', '格式化函数'), 'image')).toContain('图片地址');
+    expect(hintOf(field('formatter', '格式化函数'), 'html')).toContain('显示内容');
+    expect(hintOf(field('formatter', '格式化函数'))).not.toContain('图片地址');
+  });
+
+  it('表格列属性面板的属性也带提示', () => {
+    expect(col('tableQRCodeLevel', { tableTextType: 'qrcode' })).toContain('容错率');
+    expect(col('showCodeTitle', { tableTextType: 'barcode' })).toContain('码值');
+    expect(col('showCodeTitle', { tableTextType: 'qrcode' })).toContain('码值');
+    expect(col('tableSummaryText', { tableSummary: 'text' })).toContain('底部聚合');
   });
 });
