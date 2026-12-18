@@ -231,17 +231,29 @@ export const barcodeElement = defineElement({
         {
           title: '样式',
           children: [
+            // 按相关性分组：条码本身 → 明文文字 → 颜色 → 对齐 → 层级与旋转
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {
@@ -380,17 +392,29 @@ export const qrcodeElement = defineElement({
         {
           title: '样式',
           children: [
+            // 按相关性分组：二维码本身 → 明文文字 → 颜色 → 对齐 → 层级与旋转
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {

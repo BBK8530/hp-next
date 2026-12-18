@@ -652,6 +652,19 @@ describe('内置元素的设计器元数据契约', () => {
     expect(keysOf(border)).not.toContain('backgroundColor');
   });
 
+  it('条码/二维码样式 Tab 按相关性排列：码颜色 → 文字 → 颜色 → 对齐 → 层级与旋转', () => {
+    for (const type of ['barcode', 'qrcode']) {
+      const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
+        children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+      };
+      const style = tabs.children.find((t) => t.title === '样式')!;
+      expect(style.children.map((n) => (n as { label?: string }).label), type).toEqual([
+        '条码颜色', '字体', '字体大小', '字体粗细', '字间距', '字体行高',
+        '字体颜色', '背景颜色', '左右对齐', '上下对齐', '元素层级', '旋转',
+      ]);
+    }
+  });
+
   it('其余元素与 text 同构：数据字段在前，位置坐标/宽高大小紧随其后', () => {
     const basicOf = (type: string) => {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
