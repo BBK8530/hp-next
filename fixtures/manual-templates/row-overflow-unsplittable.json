@@ -1,0 +1,194 @@
+{
+  "id": "row-overflow-unsplittable",
+  "name": "超高行·无法拆分",
+  "desc": "超高行测试：规格列带 renderFormatter（自定义 HTML，不能按行拆分），第 2 行超过整页高度时只能整行放在单独一页；渲染不叠加提示，告警只在 res.warnings 返回值里（控制台可见）",
+  "extendCss": "",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "width": 210,
+        "height": 297,
+        "paperHeader": 54,
+        "paperFooter": 786,
+        "paperNumberLeft": 559,
+        "paperNumberTop": 802,
+        "printElements": [
+          {
+            "options": {
+              "left": 20,
+              "top": 12,
+              "width": 320,
+              "height": 20,
+              "title": "采购入库单",
+              "fontSize": 14,
+              "fontWeight": "bold",
+              "textAlign": "left",
+              "color": "#111"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 300,
+              "top": 16,
+              "width": 275,
+              "height": 14,
+              "title": "页眉区（0–54pt）· 每页重复",
+              "fontSize": 8,
+              "textAlign": "right",
+              "color": "#666"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 42,
+              "width": 555,
+              "height": 4,
+              "borderStyle": "solid",
+              "borderWidth": 1,
+              "borderColor": "#000"
+            },
+            "printElementType": {
+              "type": "hline"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 792,
+              "width": 555,
+              "height": 4,
+              "borderStyle": "solid",
+              "borderWidth": 1,
+              "borderColor": "#000"
+            },
+            "printElementType": {
+              "type": "hline"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 802,
+              "width": 380,
+              "height": 14,
+              "title": "页脚区（786–842pt）· 每页重复",
+              "fontSize": 8,
+              "textAlign": "left",
+              "color": "#666"
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 62,
+              "width": 555,
+              "field": "items",
+              "fontSize": 9,
+              "columns": [
+                [
+                  {
+                    "title": "序号",
+                    "field": "no",
+                    "width": 40,
+                    "checked": true,
+                    "align": "center"
+                  },
+                  {
+                    "title": "商品名称",
+                    "field": "name",
+                    "width": 110,
+                    "checked": true,
+                    "align": "left"
+                  },
+                  {
+                    "title": "规格型号",
+                    "field": "spec",
+                    "width": 150,
+                    "checked": true,
+                    "align": "left",
+                    "renderFormatter": "function(v){ return \"<div>\" + v + \"</div>\" }"
+                  },
+                  {
+                    "title": "数量",
+                    "field": "qty",
+                    "width": 45,
+                    "checked": true,
+                    "align": "center"
+                  },
+                  {
+                    "title": "单价",
+                    "field": "price",
+                    "width": 55,
+                    "checked": true,
+                    "align": "right"
+                  },
+                  {
+                    "title": "金额",
+                    "field": "amount",
+                    "width": 60,
+                    "checked": true,
+                    "align": "right",
+                    "tableSummary": "sum",
+                    "tableSummaryTitle": true
+                  },
+                  {
+                    "title": "备注",
+                    "field": "note",
+                    "width": 95,
+                    "checked": true,
+                    "align": "left"
+                  }
+                ]
+              ]
+            },
+            "printElementType": {
+              "type": "table"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "printData": {
+    "items": [
+      {
+        "no": 1,
+        "name": "无线蓝牙耳机",
+        "spec": "TWS-200 白色",
+        "qty": 2,
+        "price": 59,
+        "amount": 118,
+        "note": "普通行"
+      },
+      {
+        "no": 2,
+        "name": "机械键盘",
+        "spec": "这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。这是很长的规格说明，用来撑高这一行的高度。",
+        "qty": 1,
+        "price": 35,
+        "amount": 35,
+        "note": "超高行"
+      },
+      {
+        "no": 3,
+        "name": "USB-C 数据线",
+        "spec": "1.5m 编织线",
+        "qty": 5,
+        "price": 10,
+        "amount": 50,
+        "note": "普通行"
+      }
+    ]
+  }
+}
