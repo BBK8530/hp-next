@@ -2433,7 +2433,7 @@ describe('属性面板：属性名旁的悬浮提示', () => {
       ['barAutoWidth', '宽度'],
       ['barTextMode', '标题显示隐藏', 'barcode'],
       ['tableFooterRepeat', '底部聚合'],
-      ['rowOverflow', '单元格渲染函数'],
+      ['rowOverflow', '整页优先'],
       ['autoCompletion', '每页最大行数'],
       ['tableBarcodeMode', 'CODE128A', 'table', { column: { tableTextType: 'barcode' } }],
       ['halign', '左右对齐', 'table', { column: {} }],
@@ -2456,6 +2456,21 @@ describe('属性面板：属性名旁的悬浮提示', () => {
     const tableHint = hintOf(field('testData', '测试数据'), 'table')!;
     expect(tableHint).toContain('JSON');
     expect(tableHint).not.toContain('条形码');
+  });
+
+  it('表格「超高行」属性：默认 avoid，面板两档为整页优先/填满页面', () => {
+    const def = defaultRegistry.get('table')!;
+    expect((def.defaultOptions as Record<string, unknown> | undefined)?.rowOverflow).toBe('avoid');
+    const tabs = (def.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: Array<Record<string, any>> }>;
+    };
+    const style = tabs.children.find((t) => t.title === '样式')!;
+    const field = style.children.find((n) => n.key === 'rowOverflow')!;
+    expect(field.label).toBe('超高行');
+    expect(field.control.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
+      ['avoid', '整页优先'],
+      ['auto', '填满页面'],
+    ]);
   });
 
   it('纯行为说明的属性不给提示（不解释属性本身）', () => {

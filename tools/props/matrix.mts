@@ -169,10 +169,25 @@ const SCENES: Record<string, Scene> = {
       tableFooterRepeat: { options: { height: 700, columns: COLS_SUM }, printData: { ...DATA, table: MULTI } },
       maxRows: { options: { height: 700 }, printData: { ...DATA, table: MULTI } },
       rowOverflow: {
-        // 单行必须高过整页：split 把这行拆到两页，warn 整行独占一页并告警。
-        // 页容量交给 paperFooter（120 → 可用约 100pt），1200 字 ≈ 34 行 ≈ 330pt，稳超。
-        paperFooter: 120,
-        printData: { ...DATA, table: [{ name: '超长名称'.repeat(300) }, ...DATA.table.slice(0, 2)] },
+        // 要看出 avoid 与 auto 的差别，第二行必须「首页剩余放不下、但一整页放得下」：
+        // paperFooter 200 → 首页可用 180pt、续页 200pt；该行约 184pt（rep 140）。
+        // avoid 整行换页（首页只剩第一行），auto 在首页立即拆开填满。
+        paperFooter: 200,
+        options: {
+          columns: [[
+            { title: '名称', field: 'name', width: 180, checked: true },
+            { title: '数量', field: 'qty', width: 70, checked: true },
+            { title: '单价', field: 'price', width: 70, checked: true },
+          ]],
+        },
+        printData: {
+          ...DATA,
+          table: [
+            { name: '短', qty: '1', price: '1' },
+            { name: '中等'.repeat(140), qty: '2', price: '2' },
+            { name: '短2', qty: '3', price: '3' },
+          ],
+        },
       },
       // 跨页续接的序号：必须真有「序号列」才看得出跨组续不续
       groupSequenceContinue: {
@@ -606,7 +621,7 @@ interface Fingerprint {
   /** 该元素在纸面上渲染成几段（跨页表格会有多段） */
   segments: number;
   per: Segment[];
-  /** 引擎告警。溢出一类的属性（rowOverflow）只有这里有痕迹 */
+  /** 引擎告警。无法按行拆的超高行（含 renderFormatter / 合并单元格）只有这里有痕迹 */
   warnings?: string[];
 }
 
@@ -691,7 +706,7 @@ async function main() {
     if (!r.ok) return { ok: false, error: String(r.error).split('\n')[0] };
     await page.evaluate((h: string, c: string) => (window as any).__hp.mount(h, c), r.html, r.css);
     const fp = (await page.evaluate(FINGERPRINT, targetIdx)) as any;
-    // 告警算指纹的一部分：`rowOverflow: 'warn'` 的可见差异只体现在这里
+    // 告警算指纹的一部分：确实拆不了的行溢出时，可见差异只体现在这里
     fp.warnings = r.warnings ?? [];
     /**
      * 元素整个不见了也是**合法结果**：`showInPage: 'none'` 的语义就是「始终隐藏」。

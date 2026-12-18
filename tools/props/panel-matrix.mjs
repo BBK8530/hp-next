@@ -173,8 +173,22 @@ const SETUP = {
     tableFooterRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },
     maxRows: { paperFooter: 200, data: { table: MULTI } },
     rowOverflow: {
-      paperFooter: 120,
-      data: { table: [{ name: '超长名称'.repeat(300) }, ...MULTI.slice(0, 2)] },
+      // 第二行要「首页剩余放不下、整页放得下」才看得出 avoid 与 auto 的差异
+      paperFooter: 200,
+      options: {
+        columns: [[
+          { title: '名称', field: 'name', width: 180, checked: true },
+          { title: '数量', field: 'qty', width: 70, checked: true },
+          { title: '单价', field: 'price', width: 70, checked: true },
+        ]],
+      },
+      data: {
+        table: [
+          { name: '短', qty: '1', price: '1' },
+          { name: '中等'.repeat(140), qty: '2', price: '2' },
+          { name: '短2', qty: '3', price: '3' },
+        ],
+      },
     },
     // 表尾边框要有表尾：列上带 tableSummary 才会生成表尾
     tableFooterBorder: { options: { columns: COLS_SUM } },

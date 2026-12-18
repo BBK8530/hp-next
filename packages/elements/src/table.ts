@@ -1289,7 +1289,7 @@ function build(ctx: RenderContext) {
   if (wantGrid > 1) {
     const probe = computeSpans(rows, slots, mergeFn, ctx.data);
     if (probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
-      gridWarnings.push(`gridColumns=${wantGrid} 与合并单元格不能同时生效，已退化为单组`);
+      gridWarnings.push('表格设置了「一行多组」，但同时含有合并单元格，两者不能一起使用，已按普通单组表格显示');
     } else {
       gridN = wantGrid;
       slots = slotsOf(headerRows, (ctx.width as number) / gridN, textAlign);
@@ -1551,10 +1551,13 @@ function build(ctx: RenderContext) {
 /**
  * 表格：两阶段分页（先测量、再切分）。
  *
- * 超高行的策略（`rowOverflow`）：
- *   - `split`（默认）：按单元格文本行拆到多页，内容一点不丢，不加续接标记。
- *   - `warn`：保持整行不拆，独占一页并溢出，同时告警。
- * 含 `renderFormatter` 的格无法按行切，自动退化为 `warn`。
+ * 超高行（`rowOverflow`）：
+ *   - `avoid`（默认）：整行优先。当前页放不下、但一整页放得下时整行换页；只有整行
+ *     高于一整页可用高度才按单元格文本行拆到多页，拆时首页剩余空间尽量填上。
+ *   - `auto`：放不下就拆。当前页剩余空间放不下时立即按剩余高度拆开接着排，尽量
+ *     填满当前页，余下内容到下一页继续。
+ * 两种模式拆段都不加标记、内容不丢；表尾合计等拆开的行显示完再出。
+ * 含 `renderFormatter`、合并单元格或图片/条码等非文字格的行无法按行拆，只能整行保留。
  */
 export const tableElement = defineElement({
   type: 'table',
@@ -1570,7 +1573,8 @@ export const tableElement = defineElement({
     borderColor: '#000000',
     // 参照新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 兜底为每页显示），
     // 写 'true' 会落在档位之外导致面板显示「true（自定义）」
-    rowOverflow: 'split',
+    // 超高行默认整行优先（对应 CSS break-inside: avoid），只有超过一整页才拆
+    rowOverflow: 'avoid',
     // 新增表格自带 3 个示例列，否则列面板一片空白没法编辑
     columns: [
       { title: '列1', field: 'col1', width: 120, checked: true },
@@ -1656,8 +1660,8 @@ export const tableElement = defineElement({
               control: {
                 type: 'select',
                 options: [
-                  { label: '拆到多页（不丢内容）', value: 'split' },
-                  { label: '整行保留并告警', value: 'warn' },
+                  { label: '整页优先', value: 'avoid' },
+                  { label: '填满页面', value: 'auto' },
                 ],
               },
             },
@@ -1856,12 +1860,12 @@ export const tableElement = defineElement({
       return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
     };
     const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve);
-    const policy = String(ctx.options.rowOverflow ?? 'split');
+    /** 超高行策略：`avoid` 整行优先（默认）；`auto` 当前页放不下就拆 */
+    const rowOverflow = String(ctx.options.rowOverflow ?? 'avoid') === 'auto' ? 'auto' : 'avoid';
     /** 每页最大行数（maxRows）：既是分页上限，也是自动补行的上限 */
     const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
     /** 自动补全（autoCompletion）：补空行撑满可用高度 */
     const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
-    const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
     /**
      * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 语义，
@@ -1870,10 +1874,19 @@ export const tableElement = defineElement({
     let gridN = gridColumnsOf(ctx.options);
     // 注意别叫 warnings：下面每页的告警也叫 warnings，会遮蔽掉这一条（踩过）
     const gridWarnings: string[] = [];
-    if (gridN > 1 && vrows.some((v) => v.spans.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
-      gridWarnings.push(`gridColumns=${gridN} 与合并单元格不能同时生效，已退化为单组`);
+    const baseVRows = buildVRows(b, undefined, b.groups);
+    if (gridN > 1 && baseVRows.some((v) => v.spans.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
+      gridWarnings.push('表格设置了「一行多组」，但同时含有合并单元格，两者不能一起使用，已按普通单组表格显示');
       gridN = 1;
     }
+
+    /**
+     * 超高行拆分（单组）：不按「续页整页容量」预先切好固定段（那样首页放不下
+     * 一整段时会被整段推到下一页，首页留下大片空白），而是在分页循环里按当前页
+     * 剩余高度动态切段：首页先尽量填满，余下的行在续页继续。多组仍走旧的预切逻辑。
+     */
+    const dynamicSplit = gridN <= 1;
+    const vrows = dynamicSplit ? baseVRows : buildVRows(b, splitCap, b.groups);
 
     if (!vrows.length) {
       /**
@@ -1919,6 +1932,42 @@ export const tableElement = defineElement({
     }
 
     const blocks = rowBlocks(vrows);
+
+    /** 这一行能否按文字行拆分：不含跨行/跨列合并、且每个单元格都是可折行的文字 */
+    const canSplitRow = (vi: number): boolean => {
+      const vr = vrows[vi];
+      if (!vr || vr.groupHtml) return false;
+      if (vr.spans.some((sp) => sp.hidden || sp.rowSpan > 1 || sp.colSpan > 1)) return false;
+      return vr.cells.length > 0 && vr.cells.every((c) => c.splittable && Array.isArray(c.lines));
+    };
+    const linesHtml = (lines: string[]): string => lines.map((l) => escapeHtml(l)).join('<br/>');
+    /** 取超高行的一段：从每个单元格的第 cursor 行起取 take 行 */
+    const makeRowChunk = (
+      vr: VRow,
+      cursor: number,
+      take: number,
+    ): VRow => {
+      let maxLinesN = 1;
+      const cells: CellPaint[] = vr.cells.map((cell) => {
+        const outLines = cell.lines.slice(cursor, cursor + take);
+        maxLinesN = Math.max(maxLinesN, outLines.length);
+        return {
+          html: linesHtml(outLines),
+          height: outLines.length * b.m.lineHeight + b.m.cellExtra,
+          lines: outLines,
+          splittable: true,
+          style: cell.style,
+        };
+      });
+      return {
+        src: vr.src,
+        rowIndex: vr.rowIndex,
+        spans: b.slots.map(() => ({ rowSpan: 1, colSpan: 1, hidden: false })),
+        cells,
+        height: Math.max(b.m.lineHeight + b.m.cellExtra, maxLinesN * b.m.lineHeight + b.m.cellExtra),
+        chunk: { index: 1, total: 1 },
+      };
+    };
 
     /**
      * 一行多组的填充方向（`gridColumnsDirection`）：
@@ -1984,6 +2033,68 @@ export const tableElement = defineElement({
     };
 
     for (const block of blocks) {
+      if (dynamicSplit && block.length === 1 && canSplitRow(block[0]!)) {
+        const vi = block[0]!;
+        const vr = vrows[vi]!;
+        if (maxRows && cur.length >= maxRows) flush();
+        const fitsHere = colUsed[0]! + vr.height <= capAt(pageIdx) + 1e-6;
+        if (fitsHere) {
+          put([vi], vr.height);
+          continue;
+        }
+        // 整行优先（avoid）：当前页放不下、但整行能放进下一张空白页 → 整行换页，不拆。
+        // 放不下就拆（auto）：不走这条捷径，直接按当前页剩余高度切段。
+        if (rowOverflow === 'avoid' && cur.length && vr.height <= capAt(pageIdx + 1) + 1e-6) {
+          flush();
+          put([vi], vr.height);
+          continue;
+        }
+        // 整行比一页还高（或 auto 下当前页剩余放不下）：按当前页剩余高度动态切段
+        const maxLinesAll = Math.max(1, ...vr.cells.map((c) => c.lines.length));
+        const chunks: VRow[] = [];
+        let cursor = 0;
+        let guard = 0;
+        while (cursor < maxLinesAll && guard++ < 5000) {
+          if (maxRows && cur.length >= maxRows) flush();
+          const minRowH = b.m.lineHeight + b.m.cellExtra;
+          let avail = capAt(pageIdx) - colUsed[0]!;
+          if (avail < minRowH - 1e-6) {
+            if (cur.length) {
+              flush();
+              continue;
+            }
+            avail = minRowH;
+          }
+          let take = Math.max(
+            1,
+            Math.min(maxLinesAll - cursor, Math.floor((avail - b.m.cellExtra) / b.m.lineHeight + 1e-9)),
+          );
+          let chunk = makeRowChunk(vr, cursor, take);
+          while (chunk.height > avail + 1e-6 && take > 1) {
+            take--;
+            chunk = makeRowChunk(vr, cursor, take);
+          }
+          if (chunk.height > avail + 1e-6 && cur.length) {
+            flush();
+            continue;
+          }
+          const newVi = vrows.length;
+          vrows.push(chunk);
+          chunks.push(chunk);
+          put([newVi], chunk.height);
+          cursor += take;
+          if (cursor < maxLinesAll) {
+            // 本段已填满当前页，余下内容从下一页继续
+            flush();
+          }
+        }
+        const total = Math.max(1, chunks.length);
+        chunks.forEach((c, i) => {
+          c.chunk = { index: i + 1, total };
+        });
+        continue;
+      }
+
       const blockH = block.reduce((sum, vi) => sum + vrows[vi]!.height, 0);
       const tooTall = blockH > capAt(pageIdx) + 1e-6;
 
@@ -2030,16 +2141,50 @@ export const tableElement = defineElement({
 
     const groups = pages.length ? pages : [[]];
 
-    return groups.map((rowIndexes, gi) => {
+    let pendingSummaryRows: Record<string, unknown>[] = [];
+    const rendered: ElementSegment[] = [];
+    for (let gi = 0; gi < groups.length; gi++) {
+      const rowIndexes = groups[gi]!;
       const bodyH = rowIndexes.reduce((s, vi) => s + vrows[vi]!.height, 0);
       const withHeader = showHeaderAtAll && (gi === 0 || repeatHeader);
       const isLast = gi === groups.length - 1;
-      const withFooter = hasFooter && (footerEveryPage || isLast);
+      // 本页是否还有没显示完的超高行续段：有则「合计」要等超高行显示完再出
+      const hasUnfinished = rowIndexes.some((vi) => {
+        const ch = vrows[vi]?.chunk;
+        return !!ch && ch.index < ch.total;
+      });
+      const withFooter = hasFooter && (footerEveryPage || isLast) && !hasUnfinished;
       // 本页出现的源数据行（同一行被拆成多段时只计一次；分组头/组尾行的 src 是 -1）
       const srcRows = [...new Set(rowIndexes.map((vi) => vrows[vi]!.src))]
         .filter((ri) => ri >= 0)
         .map((ri) => b.rows[ri]!);
-      const sumRows = footerMode === 'last' ? b.rows : srcRows;
+      // 超高行只在「首段」计入所属页，续段不重复计；默认每页小计且本页有未显示完的
+      // 超高行时不出合计，累积到超高行显示完的那一页再一次性结算。
+      const startedRows = [
+        ...new Set(
+          rowIndexes
+            .filter((vi) => {
+              const v = vrows[vi];
+              if (!v || v.src < 0) return false;
+              return !v.chunk || v.chunk.index === 1;
+            })
+            .map((vi) => vrows[vi]!.src),
+        ),
+      ].map((ri) => b.rows[ri]!);
+      let sumRows: Record<string, unknown>[];
+      if (footerMode === 'last') {
+        sumRows = withFooter ? b.rows : srcRows;
+      } else if (footerEveryPage) {
+        if (withFooter) {
+          sumRows = [...pendingSummaryRows, ...startedRows];
+          pendingSummaryRows = [];
+        } else {
+          pendingSummaryRows.push(...startedRows);
+          sumRows = [];
+        }
+      } else {
+        sumRows = withFooter ? srcRows : [];
+      }
       const pageSummary = withFooter && b.hasSummary ? b.summaryFor(sumRows) : null;
       const footerExtra = withFooter ? footerHtmlOf(b, ctx, sumRows, footerMode === 'last' && !isLast ? undefined : gi) : '';
       const withFooterH = withFooter
@@ -2070,10 +2215,24 @@ export const tableElement = defineElement({
         const worst = rowIndexes.reduce((a, b2) => (vrows[b2]!.height > vrows[a]!.height ? b2 : a), rowIndexes[0]!);
         const vr = vrows[worst]!;
         const where = vr.src >= 0 ? `第 ${vr.src + 1} 行` : vr.kind === 'groupHeader' ? '分组头' : '分组尾';
+        const overflow = tallest - cap;
+        const overflowText =
+          overflow >= 28.35
+            ? `${(overflow / 28.3465).toFixed(1)} 厘米`
+            : `${Math.max(1, Math.round(overflow * 0.3528))} 毫米`;
+        const hasMerged = vr.spans.some((sp) => sp.hidden || sp.rowSpan > 1 || sp.colSpan > 1);
+        const hasUnsplitCell = vr.cells.some((c) => !c.splittable);
+        const reason =
+          hasMerged && hasUnsplitCell
+            ? '这一行含有合并单元格或不能自动拆分的内容'
+            : hasMerged
+              ? '这一行有合并单元格'
+              : hasUnsplitCell
+                ? '这一行里的图片、条码或自定义显示内容不能自动拆分'
+                : '';
         warnings.push(
-          `${where}高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
-            `已独占一页并溢出 ${(tallest - cap).toFixed(1)}pt` +
-            (vr.cells.some((c) => !c.splittable) ? '（含 renderFormatter 单元格，无法按行拆分）' : ''),
+          `${where}超过一整页${reason ? `，${reason}` : ''}，只能整行放在单独一页，底部约 ${overflowText}的内容会被纸张裁掉。` +
+            '可以精简这一行的内容，或把页面「分页规则」改为「不分页」，让纸张随内容变长。',
         );
       }
 
@@ -2127,11 +2286,12 @@ export const tableElement = defineElement({
         ? `<div style="width:100%;height:100%;${ctx.style}">${inner}</div>`
         : inner;
 
-      return {
+      rendered.push({
         html,
         height: pt(height),
         warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
-      };
-    });
+      });
+    }
+    return rendered;
   },
 });
