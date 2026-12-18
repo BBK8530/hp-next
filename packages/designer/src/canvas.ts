@@ -14,6 +14,7 @@ import {
   type ElementRegistry,
   type Panel,
   type PrintElement,
+  type TextMeasurer,
 } from '@hp/core';
 import { BASE_CSS } from '@hp/render-html';
 import {
@@ -185,6 +186,8 @@ export interface CanvasOptions {
   panelIndex: number;
   zoom: number;
   fontFamily?: string;
+  /** 文本测量器：与打印/预览共用同一套量宽口径（浏览器下 CanvasMeasurer） */
+  measurer?: TextMeasurer;
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
 }
 
@@ -209,6 +212,8 @@ interface DragState {
   rotateFrom?: number;
   /** 表格缩放预览基线：按下时各列宽（pt），拖动中按宽度比例实时缩放列宽 */
   tableCols?: Array<{ el: HTMLElement; width: number }>;
+  /** 长文本缩放预览：上一次按「宽 x 高」重排的键，几何不变时跳过重复重排 */
+  reflowKey?: string;
   /** 吸附滞回状态（上一帧吸附住的线）；新拖动时重置 */
   snapState?: SnapSession;
   /** 速度门控：测速锚点与最近一次估算速度（CSS px/ms） */
@@ -798,7 +803,11 @@ export class DesignerCanvas {
     const h = mmToPt(panel.height ?? 297);
     // 页面设置里的字体优先于画布构造时的默认字体；元素未设字体时通过 inherit 继承
     const panelFont = typeof panel.fontFamily === 'string' ? panel.fontFamily.trim() : '';
-    this.activeFontFamily = panelFont || this.opts.fontFamily;
+    // 面板没设字体时，元素写的是 font-family:inherit，实际生效的是宿主 CSS 字体栈。
+    // 量宽必须拿到这座字体栈，否则 Canvas 用 sans-serif 量、DOM 用 CSS 栈排，
+    // 标点/拉丁字符宽度对不上，折出的行会在真实排版里被再折一次（文字重叠）。
+    const inherited = typeof getComputedStyle === 'function' ? getComputedStyle(this.pageEl).fontFamily : '';
+    this.activeFontFamily = panelFont || this.opts.fontFamily || inherited || undefined;
     this.pageEl.style.width = `${w}pt`;
     this.pageEl.style.height = `${h}pt`;
     this.pageEl.style.fontFamily = this.activeFontFamily ?? '';
@@ -816,6 +825,7 @@ export class DesignerCanvas {
     const r = renderDesignElement(el, {
       registry: this.opts.registry,
       data: this.doc.data,
+      measurer: this.opts.measurer,
       panelFontFamily: this.activeFontFamily ?? this.opts.fontFamily,
       measureHtml: this.opts.measureHtml,
     });
@@ -2464,6 +2474,7 @@ export class DesignerCanvas {
         node.style.width = `${rect.width}pt`;
         node.style.height = `${rect.height}pt`;
         this.previewTableCols(rect);
+        this.previewReflow(rect, node);
       }
     }
     this.drawGuides(guides);
@@ -2486,6 +2497,37 @@ export class DesignerCanvas {
     const ratio = rect.width / drag.from.width;
     if (!Number.isFinite(ratio) || ratio <= 0) return;
     for (const c of drag.tableCols) c.el.style.width = `${c.width * ratio}pt`;
+  }
+
+  /**
+   * 长文本缩放中的实时重排。
+   *
+   * 长文本内部是「一行一个固定高度 div」：折行结果与可见行数在渲染时就按宽/高算好了。
+   * 缩放时如果只改外层盒子的 width/height，旧的行内容会在更窄的盒子里被浏览器二次折行，
+   * 而每行高度仍写死为 lineHeight，于是文字上下重叠；拉高也不会多出新的行。
+   * 这里按新的 width/height 重新走一遍元素的 render（只改 DOM，不写文档），
+   * 折行与可见行数都和松手后的正式渲染一致。
+   */
+  private previewReflow(rect: Rect, node: HTMLElement): void {
+    const drag = this.drag;
+    if (!drag || drag.mode === 'move' || drag.mode === 'r') return;
+    const el = drag.handle.element;
+    if (el.printElementType?.type !== 'longText') return;
+    const key = `${rect.width.toFixed(2)}x${rect.height.toFixed(2)}`;
+    if (drag.reflowKey === key) return;
+    drag.reflowKey = key;
+    const patched = {
+      ...el,
+      options: { ...el.options, width: rect.width, height: rect.height },
+    } as PrintElement;
+    const r = renderDesignElement(patched, {
+      registry: this.opts.registry,
+      data: this.doc.data,
+      measurer: this.opts.measurer,
+      panelFontFamily: this.activeFontFamily ?? this.opts.fontFamily,
+      measureHtml: this.opts.measureHtml,
+    });
+    node.innerHTML = r.html;
   }
 
   private drawGuides(guides: GuideLine[]): void {

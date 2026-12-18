@@ -148,9 +148,9 @@ describe('长文本跨页', () => {
     ]);
     const res = await layoutTemplate(t, { txt: text });
     expect(res.pages.length).toBeGreaterThan(1);
-    // 每个渲染行是 <div style="height:13pt;line-height:13pt">，据此统计总行数
+    // 每个渲染行是 <div style="height:13pt;line-height:13pt;white-space:nowrap">，据此统计总行数
     const rendered = res.pages.reduce(
-      (n, p) => n + (p.elements[0]!.html.match(/<div style="height:[\d.]+pt;line-height:[\d.]+pt">/g) ?? []).length,
+      (n, p) => n + (p.elements[0]!.html.match(/<div style="height:[\d.]+pt;line-height:[\d.]+pt;white-space:nowrap/g) ?? []).length,
       0,
     );
     expect(rendered).toBeGreaterThanOrEqual(200);

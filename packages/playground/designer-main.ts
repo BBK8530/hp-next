@@ -103,6 +103,7 @@ const designer = createDesigner({
   fields: demoFields,
   extendCss: current.extendCss,
   fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
+  measurer,
   ...imageDemoOptions,
 });
 

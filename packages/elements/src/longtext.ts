@@ -69,7 +69,10 @@ function wrapLongLines(
 
 function linesHtml(lines: LongTextLine[], st: ReturnType<typeof styleOf>, indent = 0): string {
   // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效。
-  const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt`;
+  // white-space:nowrap：折行已经由 wrapLines 算好，每行必须原样排在一行里。
+  // 浏览器不允许再二次折行——测量与 DOM 字宽哪怕差零点几 pt，折行都会撑出
+  // 固定的行高、压到下一行上，表现为文字重叠。
+  const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt;white-space:nowrap`;
   // 折行是按「含字间距」的宽度算的（measure.ts 已经把 letterSpacing 计入），
   // 输出也必须写出来，否则算得宽、排得窄，右侧会空出一块。
   const ls = st.letterSpacing && st.letterSpacing > 0 ? `;letter-spacing:${st.letterSpacing}pt` : '';

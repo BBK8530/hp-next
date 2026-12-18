@@ -11,11 +11,13 @@
  * 表格单元格右键提供「向左/向右插入列、删除列」菜单。
  */
 import {
+  CanvasMeasurer,
   defaultRegistry,
   DomHtmlMeasurer,
   type ElementRegistry,
   type Panel,
   type Template,
+  type TextMeasurer,
 } from '@hp/core';
 import {
   CommandStack,
@@ -129,6 +131,11 @@ export interface CreateDesignerOptions extends DesignerConfig {
   /** 覆盖全局注册表（隔离测试 / 自定义元素集） */
   registry?: ElementRegistry;
   zoom?: number;
+  /**
+   * 文本测量器：设计态折行（长文本）用它量宽，应与打印/预览保持同一口径。
+   * 不传时浏览器环境用 CanvasMeasurer，无 DOM 环境回退 ApproxMeasurer。
+   */
+  measurer?: TextMeasurer;
   /** 字体候选，font 控件下拉候选 */
   fontList?: string[];
   /**
@@ -322,6 +329,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     panelIndex: 0,
     zoom,
     fontFamily: options.fontFamily,
+    measurer: options.measurer ?? new CanvasMeasurer(),
     measureHtml: htmlMeasurer
       ? (html, width, fontSize) => {
           // 页面设置里的面板字体优先，未设置时回退构造默认字体
