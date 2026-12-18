@@ -125,14 +125,16 @@ export const textElement = defineElement({
         {
           title: '样式',
           children: [
-            // 数据类型在参照里是「样式」Tab 的第一项，格式随之切换
+            // 按相关性分组：数据类型 → 字体组 → 颜色组 → 对齐组 → 排版（修饰/换行）→ 层级与旋转
             { kind: 'custom', key: 'dataType', label: '数据类型', component: { kind: 'dataType' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
+            {
+              kind: 'field', key: 'lineHeight', label: '字体行高',
+              control: { type: 'select', options: lineHeightOptions },
+            },
             {
               kind: 'field', key: 'textDecoration', label: '文本修饰',
               control: {
@@ -144,6 +146,8 @@ export const textElement = defineElement({
                 ],
               },
             },
+            { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             {
               kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
@@ -166,11 +170,9 @@ export const textElement = defineElement({
                 ],
               },
             },
-            {
-              kind: 'field', key: 'lineHeight', label: '字体行高',
-              control: { type: 'select', options: lineHeightOptions },
-            },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            // 显式声明旋转，避免 compat 注入顺序变化影响面板排列
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {

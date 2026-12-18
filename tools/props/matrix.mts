@@ -155,6 +155,10 @@ const SCENES: Record<string, Scene> = {
     options: { left: 20, top: 20, width: 160, height: 90, field: 'longText', fontSize: 9 },
     printData: DATA,
     note: '多行长文本，换行/缩进/行高才有得看',
+    byKey: {
+      // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
+      textContentVerticalAlign: { options: { lHeight: 160 } },
+    },
   },
   table: {
     options: {

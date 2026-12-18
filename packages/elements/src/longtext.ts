@@ -83,7 +83,16 @@ function shell(
   minHeight = 0,
 ): string {
   const h = minHeight > 0 ? `min-height:${minHeight}pt;` : '';
-  return `<div style="width:100%;height:100%;${h}overflow:hidden;font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
+  // 上下对齐：与文本元素同口径（默认/空 顶部对齐，middle 居中，bottom 底部）。
+  // 盒高大于内容高度（如设了「最低高度」）时才看得出效果；用纵向 flex 排版，
+  // 默认不加，保持与之前完全一致的输出。
+  const vAlign = String(ctx.options.textContentVerticalAlign ?? '');
+  const vertical = vAlign === 'middle'
+    ? 'display:flex;flex-direction:column;justify-content:center;'
+    : vAlign === 'bottom'
+      ? 'display:flex;flex-direction:column;justify-content:flex-end;'
+      : '';
+  return `<div style="width:100%;height:100%;${h}overflow:hidden;${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
 }
 
 /**
@@ -135,15 +144,26 @@ export const longTextElement = defineElement({
         {
           title: '样式',
           children: [
+            // 与文本 / 码元素一致：字体组 → 颜色组 → 对齐组 → 长文本特有项 → 层级与旋转
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
-            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            { kind: 'field', key: 'longTextIndent', label: '每行缩进', control: { type: 'select', options: longTextIndentOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'longTextIndent', label: '每行缩进', control: { type: 'select', options: longTextIndentOptions } },
+            { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
             {
               kind: 'field', key: 'leftSpaceRemoved', label: '移除段落左侧空白',
               control: {
@@ -156,6 +176,8 @@ export const longTextElement = defineElement({
             },
             { kind: 'field', key: 'lHeight', label: '最低高度', control: { type: 'number', suffix: 'pt', min: 0, max: 2000, step: 1 } },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            // 显式声明旋转，避免 compat 注入顺序变化影响面板排列
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {

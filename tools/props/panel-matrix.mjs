@@ -168,6 +168,10 @@ const PAGE_SETUP = {
 };
 
 const SETUP = {
+  // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
+  longText: {
+    textContentVerticalAlign: { options: { lHeight: 200 } },
+  },
   table: {
     tableHeaderRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },
     tableFooterRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },

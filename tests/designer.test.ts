@@ -665,6 +665,35 @@ describe('内置元素的设计器元数据契约', () => {
     }
   });
 
+  it('文本 / 长文本样式 Tab 按相关性排列，长文本补上上下对齐', () => {
+    const styleLabelsOf = (type: string) => {
+      const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
+        children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+      };
+      return tabs.children.find((t) => t.title === '样式')!.children.map((n) => (n as { label?: string }).label);
+    };
+    expect(styleLabelsOf('text')).toEqual([
+      '数据类型', '字体', '字体大小', '字体粗细', '字间距', '字体行高', '文本修饰',
+      '字体颜色', '背景颜色', '左右对齐', '上下对齐', '文本换行', '元素层级', '旋转',
+    ]);
+    expect(styleLabelsOf('longText')).toEqual([
+      '字体', '字体大小', '字体粗细', '字间距', '字体行高', '每行缩进',
+      '字体颜色', '背景颜色', '左右对齐', '上下对齐',
+      '移除段落左侧空白', '最低高度', '元素层级', '旋转',
+    ]);
+
+    // 长文本也有完整的「上下对齐」三档，选项与文本元素一致
+    const tabs = (defaultRegistry.get('longText')!.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: Array<Record<string, any>> }>;
+    };
+    const style = tabs.children.find((t) => t.title === '样式')!;
+    const v = style.children.find((n) => n.key === 'textContentVerticalAlign')!;
+    expect(v.label).toBe('上下对齐');
+    expect(v.control.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
+      ['', '默认'], ['middle', '垂直居中'], ['bottom', '底部'],
+    ]);
+  });
+
   it('其余元素与 text 同构：数据字段在前，位置坐标/宽高大小紧随其后', () => {
     const basicOf = (type: string) => {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
