@@ -1,7 +1,28 @@
 import fs from 'node:fs';
-import { resolve } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type ViteDevServer } from 'vite';
+
+const LEGACY_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), 'compare/legacy');
+
+/** 参照设计器 legacy 目录下的静态资源 MIME（浏览器直接加载，不经 Vite 转换） */
+const LEGACY_MIME: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.eot': 'application/vnd.ms-fontobject',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 const fromRoot = (p: string) => resolve(rootDir, p);
@@ -44,6 +65,34 @@ export default defineConfig({
       // 参照设计器还引用 /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，
       // Vite 不会自动打包，需要在构建结束后原样拷进 dist，保持线上路径和开发时一致。
       name: 'copy-compare-static-assets',
+      // 参照设计器的第三方 legacy 资源（UMD 脚本、bootstrap 等）在 dev 下也原样直出：
+      // 它们不需要 Vite 转换，且部分文件尾部带 sourceMappingURL 但仓库不带对应 .map，
+      // 走 Vite 转换会在终端反复输出「Failed to load source map」报错。
+      configureServer(server: ViteDevServer) {
+        server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+          if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+          const raw = req.url ?? '';
+          const pathname = raw.split('?')[0] ?? '';
+          if (!pathname.startsWith('/compare/legacy/')) return next();
+          let decoded = pathname;
+          try {
+            decoded = decodeURIComponent(pathname);
+          } catch {
+            return next();
+          }
+          const file = resolve(LEGACY_DIR, decoded.slice('/compare/legacy/'.length));
+          if (!file.startsWith(LEGACY_DIR + sep)) return next();
+          if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
+          res.statusCode = 200;
+          res.setHeader('Content-Type', LEGACY_MIME[extname(file).toLowerCase()] ?? 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-cache');
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          res.end(fs.readFileSync(file));
+        });
+      },
       closeBundle() {
         fs.cpSync(fromRoot('fixtures/templates'), fromRoot('dist/fixtures/templates'), { recursive: true });
         fs.cpSync(fromRoot('compare/legacy'), fromRoot('dist/compare/legacy'), { recursive: true });
