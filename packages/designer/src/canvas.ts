@@ -2806,10 +2806,12 @@ export const DESIGNER_CSS = `
 .hp-designer-layer th.is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
 .hp-designer-header-editor {
   display: block; width: 100%; box-sizing: border-box;
-  font: inherit; color: inherit; text-align: inherit;
+  font: inherit; color: #111; text-align: inherit;
   border: 0; outline: 0; padding: 0; margin: 0; background: #fffbeb;
   pointer-events: auto;
 }
+/* 表头单元格可能处于蓝底白字状态，编辑器固定用深色字，避免下拉选项白字配浅底看不清 */
+.hp-designer-header-editor option { color: #111; background: #fff; }
 .hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
 .hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; }
