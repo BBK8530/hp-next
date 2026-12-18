@@ -10,6 +10,7 @@ import {
   defineElement,
   layoutTemplate,
   type Template,
+  type PrintElement,
 } from '@hp/core';
 import '@hp/elements';
 import {
@@ -32,6 +33,7 @@ import {
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
   isDraggable,
+  elementsInMarquee,
   withinPaper,
   settleRect,
   clampGroupDelta,
@@ -76,6 +78,7 @@ import {
 } from '@hp/designer';
 import { tableElement } from '@hp/elements';
 import type { Rect } from '@hp/designer';
+import { marqueeLockedMarkup } from '../packages/designer/src/canvas.js';
 
 const emptyTpl = (): Template => ({
   panels: [{ width: 210, height: 297, printElements: [] }],
@@ -1562,6 +1565,40 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(isDraggable({ draggable: undefined })).toBe(true);
     expect(isDraggable({ draggable: false })).toBe(false);
     expect(isDraggable({ draggable: 'false' })).toBe(false);
+  });
+
+  it('框选只看矩形相交：锁定元素也能入选，只是拖不动', () => {
+    const locked = { options: { left: 10, top: 10, width: 50, height: 20, draggable: false } };
+    const normal = { options: { left: 70, top: 10, width: 50, height: 20 } };
+    const outside = { options: { left: 200, top: 10, width: 50, height: 20 } };
+    const box = { left: 0, top: 0, right: 100, bottom: 50 };
+    expect(elementsInMarquee([locked, normal, outside], box)).toEqual([locked, normal]);
+    expect(isDraggable(locked.options)).toBe(false); // 选中资格不等于位置可变资格
+    // 仅贴边（left === right）不算相交，沿用原来的严格不等式
+    expect(elementsInMarquee([locked], { ...box, right: 10 })).toEqual([]);
+    // 兼容字符串数字
+    const strNum = { options: { left: '20', top: '5', width: '30', height: '15' } };
+    expect(elementsInMarquee([strNum], box)).toEqual([strNum]);
+  });
+
+  it('框选标记：只有锁定元素画琥珀色框，旋转元素标记跟着转', () => {
+    const locked = {
+      options: { left: 10, top: 20, width: 50, height: 30, draggable: false },
+      printElementType: { type: 'text' },
+    } as PrintElement;
+    const normal = {
+      options: { left: 70, top: 20, width: 50, height: 30 },
+      printElementType: { type: 'text' },
+    } as PrintElement;
+    const rotated = {
+      ...locked,
+      options: { ...locked.options, rotate: 30 },
+    } as PrintElement;
+    const html = marqueeLockedMarkup([normal, locked, rotated]);
+    expect(html.match(/hp-designer-marquee-locked/g)).toHaveLength(2);
+    expect(html).toContain('left:10pt;top:20pt;width:50pt;height:30pt');
+    expect(html).toContain('transform:rotate(30deg)');
+    expect(marqueeLockedMarkup([normal])).toBe('');
   });
 
   it('withinPaper 按原版四条边界检查（左/上/右/下）', () => {

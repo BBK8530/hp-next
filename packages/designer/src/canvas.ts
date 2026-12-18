@@ -37,7 +37,7 @@ import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
 import {
-  clampGroupDelta, clampLineTop, clampRotationToPaper, constrainDelta, dragAxisOf, isDraggable,
+  clampGroupDelta, clampLineTop, clampRotationToPaper, constrainDelta, dragAxisOf, elementsInMarquee, isDraggable,
   quantizeRotatedResize, resizeRotatedRect, rotatedHandleCursor, settleRect, settleRotatedMove, settleRotatedResize,
 } from './constraints.js';
 import {
@@ -1512,9 +1512,12 @@ export class DesignerCanvas {
       this.overlayEl.innerHTML = guides.map((g) => this.guideHtml(g)).join('');
       return;
     }
-    // 框选选中：只保留整体选框，不渲染默认选中态的细框与手柄（单元素框选同样按框选算）
+    // 框选选中：只保留整体选框，不渲染默认选中态的细框与手柄（单元素框选同样按框选算）。
+    // 锁定元素另画琥珀色标记：它进了选区但不会随整组移动，颜色要和蓝色选框区分开。
     if (this.marqueeMode) {
-      this.overlayEl.innerHTML = this.groupBoxHtml() + guides.map((g) => this.guideHtml(g)).join('');
+      this.overlayEl.innerHTML = this.groupBoxHtml()
+        + marqueeLockedMarkup(this.selection.map((h) => h.element))
+        + guides.map((g) => this.guideHtml(g)).join('');
       return;
     }
     const primary = this.selection[this.selection.length - 1]!;
@@ -2241,14 +2244,10 @@ export class DesignerCanvas {
       this.overlayEl.querySelectorAll('.hp-designer-marquee').forEach((n) => n.remove());
       const panel = this.doc.panelAt(this.panelIndex);
       if (panel && (box.right - box.left > 2 || box.bottom - box.top > 2)) {
-        const hits = (panel.printElements ?? []).filter((el) => {
-          // 锁定元素（允许拖动=否）不参与框选：框选是整组拖动语义，
-          // 把锁定的元素圈进选区后它既拖不动又会被选框盖住，容易被误解为「锁了还能拖」。
-          if (!isDraggable(el.options)) return false;
-          const l = num(el.options.left, 0), t = num(el.options.top, 0);
-          const w = num(el.options.width, 100), h = num(el.options.height, 20);
-          return l < box.right && l + w > box.left && t < box.bottom && t + h > box.top;
-        }).map((el) => this.doc.handleOf(el)!).filter(Boolean);
+        // 框选只看矩形是否相交；「允许拖动=否」只锁位置，不剥夺选中资格。
+        // 整组拖动 / 对齐 / 分布各自按 isDraggable 过滤，锁定元素会保持原位。
+        const hits = elementsInMarquee(panel.printElements ?? [], box)
+          .map((el) => this.doc.handleOf(el)!).filter(Boolean);
         if (additive) {
           const extra = hits.filter((h) => !this.selection.some((s) => s.element === h.element));
           this.selection = [...this.selection, ...extra];
@@ -2626,6 +2625,19 @@ function rectOf(el: PrintElement): Rect {
 }
 
 /**
+ * 框选态里给锁定元素画的专属标记（纯视觉、不参与命中）。
+ * 琥珀色虚线框区别于蓝色整组选框，提示「选中了，但整组拖动时它留在原位」。
+ */
+export function marqueeLockedMarkup(elements: PrintElement[]): string {
+  return elements.filter((el) => !isDraggable(el.options)).map((el) => {
+    const r = rectOf(el);
+    const rot = elementRotate(el);
+    const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
+    return `<div class="hp-designer-marquee-locked" style="left:${r.left}pt;top:${r.top}pt;width:${r.width}pt;height:${r.height}pt${tf}"></div>`;
+  }).join('');
+}
+
+/**
  * 缩放后把「没被拖的边」钉回起始值。
  * 取整/吸附只作用于被拖的那条边，对边必须一动不动；
  * 否则 left=10.25 的元素拖右下角时，左上角会被抬成 10.5，看起来像整体挪了一下。
@@ -2814,6 +2826,9 @@ export const DESIGNER_CSS = `
 /* 多选选框：框选后保留、盖在选中元素上方，拖动它整组移动（不会误点元素打回单选） */
 .hp-designer-group { position: absolute; box-sizing: border-box; border: 1px dashed #1f6feb;
   background: rgba(31,111,235,.08); pointer-events: auto; cursor: move; }
+/* 框选里的锁定元素：琥珀色虚线，和蓝色整组选框区分；不接管指针事件，整组拖动仍由选框处理 */
+.hp-designer-marquee-locked { position: absolute; box-sizing: border-box; border: 2px dashed #d97706;
+  background: rgba(217,119,6,.10); pointer-events: none; }
 .hp-designer-page.hp-designer-grid { background-image: linear-gradient(rgba(31,111,235,.12) 1px, transparent 1px),
   linear-gradient(90deg, rgba(31,111,235,.12) 1px, transparent 1px); background-size: 10pt 10pt; }
 /* 标尺：独立的 grid 单元格，位于页面外部，不遮挡画布内容 */

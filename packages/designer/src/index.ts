@@ -106,11 +106,11 @@ export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
 export {
-  isDraggable, withinPaper, settleRect, clampGroupDelta, clampLineTop,
+  isDraggable, elementsInMarquee, withinPaper, settleRect, clampGroupDelta, clampLineTop,
   dragAxisOf, constrainDelta,
   resizeRotatedRect, quantizeRotatedResize, clampRotatedRectToPaper,
   settleRotatedMove, settleRotatedResize, rotationFitsPaper, clampRotationToPaper, rotatedHandleCursor,
-  type ResizeDir, type DragAxis, type RotatedResizeCursor,
+  type ResizeDir, type DragAxis, type RotatedResizeCursor, type MarqueeBox,
 } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';

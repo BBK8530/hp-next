@@ -2,7 +2,8 @@
  * 拖动与越界两个开关的判定逻辑（抽成纯函数便于单测）。
  *
  * 1) element.options.draggable === false  → 元素禁止拖动（默认 true）。
- *    拖动入口与多选平移都做 `false === options.draggable` 判断。
+ *    拖动入口与多选平移都做 `false === options.draggable` 判断；
+ *    选择（含框选）不受影响，锁定元素照样能进选区、改属性，只是整组移动时留在原位。
  *
  * 2) template.willOutOfBounds（默认 true）→ 允许元素超出纸张。
  *    =false 时由 settleRect 把落点**钳到纸边**：元素停在边界上、可沿边滑动，
@@ -18,6 +19,35 @@ import type { Rect } from './commands.js';
 export function isDraggable(options: ElementOptions | Record<string, unknown>): boolean {
   const v = (options as Record<string, unknown>).draggable;
   return v !== false && v !== 'false';
+}
+
+/** 框选矩形：页面坐标下的左上 / 右下边界 */
+export interface MarqueeBox { left: number; top: number; right: number; bottom: number }
+
+function optionNumber(options: Record<string, unknown>, key: string, fallback: number): number {
+  const v = options[key];
+  const n = typeof v === 'string' ? parseFloat(v) : (v as number);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * 框选命中：元素矩形与选框相交即入选。
+ *
+ * draggable 不参与命中判定 —— 它只约束「位置变化」，不约束「被选中」。
+ * 锁定元素因此可以框选、批量改属性；整组拖动/对齐时由各自的 isDraggable 过滤保持原位。
+ */
+export function elementsInMarquee<T extends { options: ElementOptions }>(
+  elements: T[],
+  box: MarqueeBox,
+): T[] {
+  return elements.filter((el) => {
+    const o = el.options as Record<string, unknown>;
+    const l = optionNumber(o, 'left', 0);
+    const t = optionNumber(o, 'top', 0);
+    const w = optionNumber(o, 'width', 100);
+    const h = optionNumber(o, 'height', 20);
+    return l < box.right && l + w > box.left && t < box.bottom && t + h > box.top;
+  });
 }
 
 /** 拖动方向：'h' 仅横向、'v' 仅竖向，其余（空/未设/非法值）不限 */
