@@ -32,6 +32,8 @@ import {
   RemovePanelCommand,
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
+  SetZoomCommand,
+  SetGuidesCommand,
   isDraggable,
   elementsInMarquee,
   withinPaper,
@@ -1694,6 +1696,49 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(doc.willOutOfBounds).toBe(true);
     stack.redo();
     expect(doc.willOutOfBounds).toBe(false);
+  });
+
+  it('缩放/网格/标尺进同一撤销栈，但不触发文档变更', () => {
+    const { doc, stack } = makeDoc();
+    let emits = 0;
+    doc.onChange(() => { emits += 1; });
+    const appliedZoom: number[] = [];
+    const appliedGuides: { grid: boolean; ruler: boolean }[] = [];
+    const setZoom = (z: number): void => { appliedZoom.push(z); };
+    const setGuides = (g: { grid: boolean; ruler: boolean }): void => { appliedGuides.push({ ...g }); };
+
+    stack.execute(new SetZoomCommand(setZoom, 1, 1.1));
+    stack.execute(new SetGuidesCommand(setGuides, { grid: false, ruler: false }, { grid: true, ruler: false }));
+    expect(appliedZoom).toEqual([1.1]);
+    expect(appliedGuides).toEqual([{ grid: true, ruler: false }]);
+    expect(stack.canUndo).toBe(true);
+    expect(emits).toBe(0); // silent 命令不标记「已修改」
+
+    stack.undo(); // 撤销网格
+    expect(appliedGuides.at(-1)).toEqual({ grid: false, ruler: false });
+    stack.undo(); // 撤销缩放
+    expect(appliedZoom.at(-1)).toBe(1);
+    expect(stack.canUndo).toBe(false);
+    expect(stack.canRedo).toBe(true);
+
+    stack.redo();
+    expect(appliedZoom.at(-1)).toBe(1.1);
+    stack.redo();
+    expect(appliedGuides.at(-1)).toEqual({ grid: true, ruler: false });
+    expect(emits).toBe(0);
+  });
+
+  it('连续缩放合并为一条历史，撤销回到起点', () => {
+    const { doc, stack } = makeDoc();
+    const applied: number[] = [];
+    const setZoom = (z: number): void => { applied.push(z); };
+    stack.execute(new SetZoomCommand(setZoom, 1, 1.1));
+    stack.execute(new SetZoomCommand(setZoom, 1.1, 1.2));
+    stack.execute(new SetZoomCommand(setZoom, 1.2, 1.3));
+    expect(applied).toEqual([1.1, 1.2, 1.3]);
+    stack.undo();
+    expect(applied.at(-1)).toBe(1);
+    expect(stack.canUndo).toBe(false);
   });
 
   it('构造参数 willOutOfBounds=false 生效', () => {

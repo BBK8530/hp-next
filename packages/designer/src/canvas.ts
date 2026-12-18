@@ -391,6 +391,11 @@ export class DesignerCanvas {
     this.setPanel(Math.max(0, next));
   }
 
+  /** 当前网格 / 标尺状态（撤销恢复视图时回显工具栏用） */
+  get guides(): { grid: boolean; ruler: boolean } {
+    return { grid: this.showGrid, ruler: this.showRuler };
+  }
+
   /** 网格 / 标尺开关：改的是页面 class，纯 overlay */
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void {
     if (opts.grid !== undefined) this.showGrid = opts.grid;

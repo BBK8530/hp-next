@@ -5,8 +5,9 @@
  * 画布复用 def.render + elementBoxTag（与打印同源），属性面板复用元素的 schema，
  * 组件库复用 registry.list()。新增元素依然只写一个 defineElement(...)。
  *
- * 第一版垂直切片：拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 /
- * 删除 / 撤销重做 / 保存预览。不做多选、对齐分布、标尺。
+ * 拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 / 多选对齐 / 纸张 /
+ * 删除 / 撤销重做 / 保存预览。缩放、网格、标尺等视图状态也进同一撤销栈，
+ * 但不写模板 JSON（silent 命令不触发文档变更）。
  * 表格单元格右键提供「向左/向右插入列、删除列」菜单。
  */
 import {
@@ -27,8 +28,11 @@ import {
   RemovePanelCommand,
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
+  SetZoomCommand,
+  SetGuidesCommand,
   SetColumnsCommand,
   type Command,
+  type GuidesState,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
@@ -100,7 +104,7 @@ export {
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
-  SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
+  SetWillOutOfBoundsCommand, SetZoomCommand, SetGuidesCommand, SetColumnOptionCommand, SetColumnsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
@@ -117,7 +121,7 @@ export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement, writeBackAutoWidth } from './render.js';
 export { handlesForType } from './canvas.js';
 export type { HandleDir, TableHeaderCell } from './canvas.js';
-export type { Command, OptionTarget, Rect } from './commands.js';
+export type { Command, GuidesState, OptionTarget, Rect } from './commands.js';
 export type { AlignMode, Axis, Bounds } from './align.js';
 export type { ElementHandle } from './document.js';
 
@@ -356,8 +360,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     if (index >= 0 && index !== canvas.currentPanelIndex) canvas.setPanel(index);
   }
 
-  const undoOnce = (): void => focusHistoryPage(stack.undo(), 'undo');
-  const redoOnce = (): void => focusHistoryPage(stack.redo(), 'redo');
+  const undoOnce = (): void => { focusHistoryPage(stack.undo(), 'undo'); afterHistory(); };
+  const redoOnce = (): void => { focusHistoryPage(stack.redo(), 'redo'); afterHistory(); };
 
   /**
    * 工具栏纸张下拉回显当前面板的实际尺寸。
@@ -402,6 +406,32 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     if (oob) oob.checked = doc.willOutOfBounds;
     refreshActionButtons();
     syncPaperSelect();
+  }
+
+  /** 视图状态回显：缩放百分比 + 网格/标尺勾选（撤销/重做后也要跟上） */
+  function syncViewControls(): void {
+    scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
+    const guides = canvas.guides;
+    const grid = root.querySelector<HTMLInputElement>('[data-act="grid"]');
+    const ruler = root.querySelector<HTMLInputElement>('[data-act="ruler"]');
+    if (grid) grid.checked = guides.grid;
+    if (ruler) ruler.checked = guides.ruler;
+  }
+
+  /** 缩放命令的写入口：只改画布与状态变量，不动文档 */
+  function applyZoom(z: number): void {
+    currentZoom = z;
+    canvas.setZoom(currentZoom);
+    syncViewControls();
+  }
+
+  /**
+   * 每条历史（含 silent 视图命令）执行后的收尾。
+   * silent 命令不触发 doc.emit()，所以按钮态和视图控件要在这里统一刷新。
+   */
+  function afterHistory(): void {
+    syncViewControls();
+    refreshButtons();
   }
 
   /**
@@ -579,9 +609,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     canUndo: () => stack.canUndo,
     canRedo: () => stack.canRedo,
     setZoom: (z) => {
-      currentZoom = Math.max(0.25, Math.min(3, z));
-      canvas.setZoom(currentZoom);
-      scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
+      const to = Math.max(0.25, Math.min(3, z));
+      if (to === currentZoom) return;
+      stack.execute(new SetZoomCommand(applyZoom, currentZoom, to));
+      afterHistory();
     },
     setPanel: (index) => canvas.setPanel(index),
     addPanel: () => canvas.addPanel(),
@@ -613,7 +644,16 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       if (!panel) return;
       stack.execute(new RotatePaperCommand(doc, panel));
     },
-    setGuides: (opts) => canvas.setGuides(opts),
+    setGuides: (opts) => {
+      const from = canvas.guides as GuidesState;
+      const to: GuidesState = {
+        grid: opts.grid ?? from.grid,
+        ruler: opts.ruler ?? from.ruler,
+      };
+      if (to.grid === from.grid && to.ruler === from.ruler) return;
+      stack.execute(new SetGuidesCommand((state) => canvas.setGuides(state), from, to));
+      afterHistory();
+    },
     setWillOutOfBounds: (value) => {
       if (doc.willOutOfBounds !== value) {
         stack.execute(new SetWillOutOfBoundsCommand(doc, value));
@@ -891,6 +931,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   canvas.setZoom(currentZoom);
   canvas.render();
   syncProps();
+  syncViewControls();
   refreshButtons();
 
   return designer;

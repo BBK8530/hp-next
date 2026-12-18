@@ -14,6 +14,11 @@ export interface Command {
   /** 返回 true 表示当前命令已被合并进 this，调用方不必再压栈 */
   merge?(next: Command): boolean;
   /**
+   * 纯视图状态命令（缩放 / 网格 / 标尺）：进撤销栈，但不写模板。
+   * CommandStack 因此不触发 doc.emit()，避免误报「已修改」和多余的画布重绘。
+   */
+  readonly silent?: boolean;
+  /**
    * 本命令作用的页面（撤销/重做后用于把画布切到受影响页）。
    * 模板级命令（如 willOutOfBounds）返回空数组；页面已被移除时仍返回原引用，
    * 由调用方按当前文档是否存在决定是否切页。
@@ -238,6 +243,48 @@ export class SetWillOutOfBoundsCommand implements Command {
 
   /** 模板级设置，不属于任何页面，撤销/重做不切页 */
   affectedPanels(): Panel[] { return []; }
+}
+
+/**
+ * 视图缩放：进撤销栈，但只改画布 transform 与工具栏回显，不写模板。
+ * 连续点 +/− 在合并窗口内算一步（与拖动/输入的合并语义一致）。
+ */
+export class SetZoomCommand implements Command {
+  readonly label = '缩放';
+  readonly silent = true;
+  constructor(
+    private applyZoom: (zoom: number) => void,
+    private from: number,
+    public to: number,
+  ) {}
+
+  do(): void { this.applyZoom(this.to); }
+  undo(): void { this.applyZoom(this.from); }
+
+  merge(next: Command): boolean {
+    if (!(next instanceof SetZoomCommand)) return false;
+    this.to = next.to;
+    return true;
+  }
+}
+
+export interface GuidesState { grid: boolean; ruler: boolean }
+
+/**
+ * 网格 / 标尺开关：同样是视图状态，可撤销，但不写模板、不触发文档变更。
+ * 每次勾选各占一步（与「允许越界」等开关一致，不做时间窗合并）。
+ */
+export class SetGuidesCommand implements Command {
+  readonly label = '网格/标尺';
+  readonly silent = true;
+  constructor(
+    private applyGuides: (state: GuidesState) => void,
+    private from: GuidesState,
+    private to: GuidesState,
+  ) {}
+
+  do(): void { this.applyGuides(this.to); }
+  undo(): void { this.applyGuides(this.from); }
 }
 
 /**
@@ -723,7 +770,7 @@ export class CommandStack {
     }
     this.redoStack = [];
     this.lastAt = now;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit();
   }
 
   /** 撤销一步；返回被撤销的命令（调用方据此把画布切到受影响页） */
@@ -733,7 +780,7 @@ export class CommandStack {
     cmd.undo();
     this.redoStack.push(cmd);
     this.lastAt = 0;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit();
     return cmd;
   }
 
@@ -744,7 +791,7 @@ export class CommandStack {
     cmd.do();
     this.undoStack.push(cmd);
     this.lastAt = 0;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit();
     return cmd;
   }
 
