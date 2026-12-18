@@ -76,14 +76,21 @@ export class CanvasMeasurer implements TextMeasurer {
 /**
  * 贪心换行：CJK 逐字断，拉丁按词断（超长单词退化为逐字断）。
  * 返回每行文本，不含换行符。
+ *
+ * firstLineIndent：每个段落第一行的缩进（pt）。第一行可用宽度扣除缩进，
+ * 段落内折出的续行不缩进、按完整 maxWidth 排版 —— 对齐参照的 text-indent 语义，
+ * 而不是给每一行都加左边距。
  */
 export function wrapLines(
   text: string,
   style: TextStyle,
   maxWidth: number,
   measurer: TextMeasurer,
+  firstLineIndent = 0,
 ): string[] {
   if (!text) return [];
+  const indent = Math.max(0, firstLineIndent);
+  const firstLimit = Math.max(1, maxWidth - indent);
   const lines: string[] = [];
   for (const paragraph of String(text).split(/\r?\n/)) {
     if (paragraph === '') {
@@ -92,16 +99,26 @@ export function wrapLines(
     }
     let line = '';
     let width = 0;
+    let first = true;
+    const limitOf = () => (first ? firstLimit : maxWidth);
+    const push = () => {
+      lines.push(line);
+      line = '';
+      width = 0;
+      first = false;
+    };
     const tokens = tokenize(paragraph);
     for (const token of tokens) {
       const tw = measurer.width(token, style);
-      if (width + tw <= maxWidth || line === '') {
+      const lim = limitOf();
+      if (width + tw <= lim || line === '') {
         // 单 token 本身就超宽：逐字硬切
-        if (tw > maxWidth && line === '') {
+        if (tw > lim && line === '') {
           for (const ch of token) {
             const cw = measurer.width(ch, style);
-            if (width + cw > maxWidth && line !== '') {
-              lines.push(line);
+            const cut = limitOf();
+            if (width + cw > cut && line !== '') {
+              push();
               line = ch;
               width = cw;
             } else {
@@ -114,7 +131,7 @@ export function wrapLines(
         line += token;
         width += tw;
       } else {
-        lines.push(line);
+        push();
         line = token.trimStart() === token ? token : token.trimStart();
         width = measurer.width(line, style);
       }

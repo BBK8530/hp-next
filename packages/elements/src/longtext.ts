@@ -38,14 +38,47 @@ function styleOf(ctx: RenderContext): TextStyle & {
   };
 }
 
-function linesHtml(lines: string[], st: ReturnType<typeof styleOf>, indent = 0): string {
-  // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效
+/** 排版后的一行：text 是该行内容，indent 表示它是某个段落的第一行（缩进只加在这里） */
+interface LongTextLine {
+  text: string;
+  indent: boolean;
+}
+
+/**
+ * 按参照的 text-indent 语义折行：每个段落第一行缩进（第一行可用宽度扣掉缩进），
+ * 段落内折出的续行不缩进、按完整宽度排版。
+ */
+function wrapLongLines(
+  text: string,
+  st: ReturnType<typeof styleOf>,
+  width: number,
+  indent: number,
+  measurer: RenderContext['measurer'],
+): LongTextLine[] {
+  const out: LongTextLine[] = [];
+  for (const paragraph of String(text).split(/\r?\n/)) {
+    if (paragraph === '') {
+      out.push({ text: '', indent: false });
+      continue;
+    }
+    const wrapped = wrapLines(paragraph, { ...st, fontFamily: st.measureFont }, width, measurer, indent);
+    wrapped.forEach((t, i) => out.push({ text: t, indent: indent > 0 && i === 0 }));
+  }
+  return out;
+}
+
+function linesHtml(lines: LongTextLine[], st: ReturnType<typeof styleOf>, indent = 0): string {
+  // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效。
   const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt`;
   // 折行是按「含字间距」的宽度算的（measure.ts 已经把 letterSpacing 计入），
   // 输出也必须写出来，否则算得宽、排得窄，右侧会空出一块。
   const ls = st.letterSpacing && st.letterSpacing > 0 ? `;letter-spacing:${st.letterSpacing}pt` : '';
-  const style = indent > 0 ? `${base};padding-left:${indent}pt${ls}` : `${base}${ls}`;
-  return lines.map((l) => `<div style="${style}">${escapeHtml(l) || '&nbsp;'}</div>`).join('');
+  return lines
+    .map((l) => {
+      const pad = indent > 0 && l.indent ? `;padding-left:${indent}pt` : '';
+      return `<div style="${base}${pad}${ls}">${escapeHtml(l.text) || '&nbsp;'}</div>`;
+    })
+    .join('');
 }
 
 /**
@@ -234,8 +267,8 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    // 缩进占宽度：按「宽度 − 缩进」折行，保证不溢出
-    const lines = wrapLines(text, { ...st, fontFamily: st.measureFont }, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
+    // 按完整宽度折行，缩进只作用于每个段落的第一行（见 wrapLongLines）
+    const lines = wrapLongLines(text, st, Math.max(1, ctx.width as number), indent, ctx.measurer);
     const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
     const shown = lines.slice(0, maxLines);
     const contentH = shown.length * st.lineHeight;
@@ -251,7 +284,7 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    const lines = wrapLines(text, { ...st, fontFamily: st.measureFont }, Math.max(1, (ctx.width as number) - indent), ctx.measurer);
+    const lines = wrapLongLines(text, st, Math.max(1, ctx.width as number), indent, ctx.measurer);
 
     // 首页和续页的可用高度不同：续页从 paperHeader 开始，能多排几行。
     const perPage = (h: number) => Math.max(1, Math.floor(h / st.lineHeight + 1e-6));
@@ -260,7 +293,7 @@ export const longTextElement = defineElement({
 
     if (!lines.length) return [{ html: shell(ctx, st, linesHtml([], st)), height: pt(0) }];
 
-    const pages: string[][] = [];
+    const pages: LongTextLine[][] = [];
     let i = 0;
     while (i < lines.length) {
       // 续页容量可能逐页不同（面板配了 first/odd/evenPaperFooter）

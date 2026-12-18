@@ -146,11 +146,36 @@ describe('长文本缩进与左侧空白', () => {
       one([{ options: { left: 0, top: 0, width: 200, height: 200, field: 'txt', fontSize: 9, lineHeight: 13, ...options }, printElementType: { type: 'longText' } }]),
       { txt: value },
     );
+  const hardLongText = async (options: Record<string, unknown>, value: string) => {
+    const res = await longText(options, value);
+    return res.pages[0]!.elements[0]!;
+  };
 
-  it('longTextIndent 给每行加左内边距', async () => {
-    const res = await longText({ longTextIndent: 6 }, '第一行\n第二行');
+  it('longTextIndent 像 text-indent：只缩进每个段落第一行，折出的续行不缩进', async () => {
+    // 宽 200pt / 字号 9pt → 每字 9pt：无缩进 22 字/行，首行缩进 6pt 后 (200-6)/9=21 字
+    const res = await longText({ longTextIndent: 6 }, '一'.repeat(50) + '\n' + '甲'.repeat(3));
     const html = res.pages[0]!.elements[0]!.html;
-    expect(html).toContain('padding-left:6pt');
+    const rows = [...html.matchAll(/<div style="([^"]*)">([^<]*)<\/div>/g)].map((m) => ({
+      style: m[1]!,
+      text: m[2]!,
+      padded: /padding-left:6pt/.test(m[1]!),
+    }));
+    // 段落 1：首行 21 字（缩进），续行 22 字 / 7 字（不缩进）；段落 2：单独一行（缩进）
+    expect(rows.map((r) => r.text.length)).toEqual([21, 22, 7, 3]);
+    expect(rows.map((r) => r.padded)).toEqual([true, false, false, true]);
+  });
+
+  it('缩进较大时只有首行可用宽度变窄，续行仍按完整宽度折行', async () => {
+    const res = await hardLongText({ width: 120, longTextIndent: 36 }, '字'.repeat(30));
+    const rows = [...res.html.matchAll(/<div style="([^"]*)">([^<]*)<\/div>/g)].map((m) => ({
+      style: m[1]!,
+      text: m[2]!,
+    }));
+    // 首行 (120-36)/9=9 字；续行 120/9=13 字
+    expect(rows.map((r) => r.text.length)).toEqual([9, 13, 8]);
+    expect(rows[0]!.style).toContain('padding-left:36pt');
+    expect(rows[1]!.style).not.toContain('padding-left');
+    expect(rows[2]!.style).not.toContain('padding-left');
   });
 
   it('默认移除每段左侧空白；leftSpaceRemoved: false 时保留', async () => {
