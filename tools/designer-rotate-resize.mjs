@@ -185,6 +185,48 @@ box = await aabb();
 check('禁止越界·移动：旋转元素外接框左上不越界', box.left >= -0.8 && box.top >= -0.8,
   `AABB left=${box.left.toFixed(2)} top=${box.top.toFixed(2)}`);
 
+// ——— 8. 禁止越界：拖旋转手柄按旋转后外接框限角 ———
+const dragRotate = async (deltaDeg, steps = 10) => {
+  const p = await page.evaluate(() => {
+    const h = document.querySelector('.hp-designer-sel.is-primary [data-h="r"]').getBoundingClientRect();
+    const el = document.querySelector('.hp-designer-layer .hp-designer-el').getBoundingClientRect();
+    return {
+      hx: h.left + h.width / 2, hy: h.top + h.height / 2,
+      cx: el.left + el.width / 2, cy: el.top + el.height / 2,
+    };
+  });
+  const radius = Math.hypot(p.hx - p.cx, p.hy - p.cy);
+  const a0 = Math.atan2(p.hy - p.cy, p.hx - p.cx);
+  const a1 = a0 + rad(deltaDeg);
+  const tx = p.cx + radius * Math.cos(a1);
+  const ty = p.cy + radius * Math.sin(a1);
+  await page.mouse.move(p.hx, p.hy);
+  await page.mouse.down();
+  await page.mouse.move(tx, ty, { steps });
+  await page.mouse.up();
+  await sleep(220);
+};
+
+// 元素贴近左边：0° 在纸内，顺时针转 25° 时外接框最宽，左侧两个角会越出纸外
+// （放左边而不是上边：旋转手柄在元素上方 -22px，贴顶时会被页面 overflow 裁掉点不到）
+await load({ left: 2, top: 200, width: 160, height: 60, title: '旋转元素' }, false);
+await dragRotate(25);
+m = await model();
+box = await aabb();
+check('禁止越界·旋转手柄：角度被限在贴边范围内（0 < 角度 < 25）',
+  m.rotate > 0.4 && m.rotate < 25, `rotate=${m.rotate}`);
+check('禁止越界·旋转手柄：旋转后外接框仍在纸内', box.top >= -0.8 && box.left >= -0.8
+  && box.right <= box.pageW + 0.8 && box.bottom <= box.pageH + 0.8,
+  `AABB left=${box.left.toFixed(2)} top=${box.top.toFixed(2)} right=${box.right.toFixed(2)}`);
+
+// 允许越界时同样的拖动应正常转到约 25°（默认行为不变）
+await load({ left: 2, top: 200, width: 160, height: 60, title: '旋转元素' }, true);
+await dragRotate(25);
+m = await model();
+box = await aabb();
+check('允许越界·旋转手柄：可正常转到 25° 附近', near(m.rotate, 25, 1.5) && box.left < -1,
+  `rotate=${m.rotate} AABB left=${box.left.toFixed(2)}`);
+
 check('无页面异常', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();

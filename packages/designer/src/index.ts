@@ -109,8 +109,8 @@ export {
   isDraggable, withinPaper, settleRect, clampGroupDelta, clampLineTop,
   dragAxisOf, constrainDelta,
   resizeRotatedRect, quantizeRotatedResize, clampRotatedRectToPaper,
-  settleRotatedMove, settleRotatedResize, type ResizeDir,
-  type DragAxis,
+  settleRotatedMove, settleRotatedResize, rotationFitsPaper, clampRotationToPaper,
+  type ResizeDir, type DragAxis,
 } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';

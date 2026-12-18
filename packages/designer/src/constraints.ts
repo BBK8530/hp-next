@@ -377,3 +377,57 @@ export function settleRotatedResize(
   lambda = Math.max(0, Math.min(1, lambda));
   return rectFromAnchor(anchor, from.width + dw * lambda, from.height + dh * lambda, dir, rotation);
 }
+
+/** 当前矩形以中心旋转到 deg 后，外接矩形是否完全在纸张内 */
+export function rotationFitsPaper(rect: Rect, rotation: number, panel: Panel): boolean {
+  const pw = mmToPt(panel.width ?? 210);
+  const ph = mmToPt(panel.height ?? 297);
+  const { ex, ey } = rotatedHalfExtents(rect.width, rect.height, rotation);
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const EPS = 1e-6;
+  return cx - ex >= -EPS && cx + ex <= pw + EPS && cy - ey >= -EPS && cy + ey <= ph + EPS;
+}
+
+/**
+ * 旋转手柄的角度越界约束（willOutOfBounds=false）。
+ *
+ * 旋转绕元素中心进行，位置不变；角度变化让外接矩形四边变化。候选角度可放行时原样返回；
+ * 若候选越界，则从上一个合法角度沿旋转方向逐步逼近，二分找到刚好贴边的最大合法角度
+ * （0.5° 取整并保证不越界）。上一个角度本身已越界时保持不动，避免继续恶化。
+ */
+export function clampRotationToPaper(
+  rect: Rect,
+  candidate: number,
+  previous: number,
+  panel: Panel,
+): number {
+  const fits = (deg: number): boolean => rotationFitsPaper(rect, deg, panel);
+  if (fits(candidate)) return candidate;
+  if (!fits(previous)) return previous;
+  const dir = candidate >= previous ? 1 : -1;
+  const total = Math.abs(candidate - previous);
+  if (total < 1e-9) return previous;
+  const STEP = 1;
+  let lastValid = previous;
+  let firstInvalid = candidate;
+  for (let i = 1; i <= Math.ceil(total / STEP); i++) {
+    const a = previous + dir * Math.min(total, i * STEP);
+    if (!fits(a)) {
+      firstInvalid = a;
+      break;
+    }
+    lastValid = a;
+  }
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    const a = lastValid + (firstInvalid - lastValid) * mid;
+    if (fits(a)) lo = mid;
+    else hi = mid;
+  }
+  const boundary = lastValid + (firstInvalid - lastValid) * lo;
+  const snapped = dir > 0 ? Math.floor(boundary * 2) / 2 : Math.ceil(boundary * 2) / 2;
+  return fits(snapped) ? snapped : Math.round(boundary * 1000) / 1000;
+}

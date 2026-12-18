@@ -37,7 +37,7 @@ import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
 import {
-  clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable,
+  clampGroupDelta, clampLineTop, clampRotationToPaper, constrainDelta, dragAxisOf, isDraggable,
   quantizeRotatedResize, resizeRotatedRect, settleRect, settleRotatedMove, settleRotatedResize,
 } from './constraints.js';
 import {
@@ -2006,7 +2006,18 @@ export class DesignerCanvas {
       const nowAngle = Math.atan2(cur.y - cy, cur.x - cx);
       const delta = (nowAngle - startAngle) * 180 / Math.PI;
       this.drag.current = { ...f }; // 几何不变，只转角度
-      this.previewRotate(snapHalf(this.drag.rotateFrom! + delta));
+      let angle = snapHalf(this.drag.rotateFrom! + delta);
+      if (!this.doc.willOutOfBounds) {
+        // 旋转绕中心进行、位置不变：禁止越界时把角度夹在旋转后外接框不越界的最大范围
+        const panelForRot = this.doc.panelAt(this.panelIndex);
+        if (panelForRot) {
+          const r = {
+            left: f.left, top: f.top, width: f.width, height: f.height,
+          };
+          angle = clampRotationToPaper(r, angle, this.pendingRotateAngle ?? this.drag.rotateFrom!, panelForRot);
+        }
+      }
+      this.previewRotate(angle);
       return;
     }
 

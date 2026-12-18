@@ -41,6 +41,8 @@ import {
   clampRotatedRectToPaper,
   settleRotatedMove,
   settleRotatedResize,
+  rotationFitsPaper,
+  clampRotationToPaper,
   dragAxisOf,
   constrainDelta,
   SetColumnOptionCommand,
@@ -2154,5 +2156,44 @@ describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () =
     // AABB 比纸还大时居中，不发生 NaN
     const huge = clampRotatedRectToPaper({ left: 0, top: 0, width: 2000, height: 2000 }, rotation, panel);
     expect(Number.isFinite(huge.left) && Number.isFinite(huge.top)).toBe(true);
+  });
+});
+
+describe('旋转手柄：禁止越界时按旋转后外接框限角', () => {
+  const panel = { width: 210, height: 297 };
+  const rect = { left: 200, top: 10, width: 160, height: 60 }; // 中心 (280,40)，上方空间仅 40pt
+
+  it('rotationFitsPaper：0° 在纸内；大角度旋转后外接框超出上边界', () => {
+    expect(rotationFitsPaper(rect, 0, panel)).toBe(true);
+    expect(rotationFitsPaper(rect, 45, panel)).toBe(false);
+    expect(rotationFitsPaper(rect, 90, panel)).toBe(false);
+  });
+
+  it('clampRotationToPaper：候选可放行时原样返回（允许越界语义不受影响）', () => {
+    const inside = { left: 250, top: 350, width: 100, height: 50 };
+    expect(clampRotationToPaper(inside, 45, 0, panel)).toBe(45);
+    expect(clampRotationToPaper(inside, 137, 120, panel)).toBe(137);
+  });
+
+  it('clampRotationToPaper：从 0° 拖到 40° 被夹到贴边角度，旋转后 AABB 仍在纸内', () => {
+    const clamped = clampRotationToPaper(rect, 40, 0, panel);
+    expect(clamped).toBeGreaterThan(0);
+    expect(clamped).toBeLessThan(40);
+    expect(rotationFitsPaper(rect, clamped, panel)).toBe(true);
+    // 0.5° 档位
+    expect(Math.abs(clamped * 2 - Math.round(clamped * 2))).toBeLessThan(1e-6);
+    // 刚好贴边附近：再多 0.5° 即越界
+    expect(rotationFitsPaper(rect, clamped + 0.5, panel)).toBe(false);
+  });
+
+  it('clampRotationToPaper：反方向（0 → -40）同样夹到负向贴边角度', () => {
+    const clamped = clampRotationToPaper(rect, -40, 0, panel);
+    expect(clamped).toBeLessThan(0);
+    expect(clamped).toBeGreaterThan(-40);
+    expect(rotationFitsPaper(rect, clamped, panel)).toBe(true);
+  });
+
+  it('clampRotationToPaper：起始角度本身已越界时保持不动，避免继续恶化', () => {
+    expect(clampRotationToPaper(rect, 60, 45, panel)).toBe(45);
   });
 });
