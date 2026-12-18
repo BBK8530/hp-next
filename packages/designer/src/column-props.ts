@@ -141,12 +141,6 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
       ],
     },
   },
-  {
-    kind: 'field', key: 'tableSummaryText',
-    label: '底部聚合文本',
-    control: { type: 'text', placeholder: 'tableSummary=text 时显示的文本' },
-    when: (o) => o.tableSummary === 'text',
-  },
   { kind: 'field', key: 'tableSummaryColspan', label: '底部聚合合并列数', control: { type: 'number', min: 1, max: 20, step: 1 } },
   {
     kind: 'field', key: 'tableSummary', label: '底部聚合类型',
@@ -161,6 +155,12 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
         { label: '文本', value: 'text' },
       ],
     },
+  },
+  {
+    kind: 'field', key: 'tableSummaryText',
+    label: '底部聚合文本',
+    control: { type: 'text', placeholder: '底部聚合类型选「文本」时显示的文字' },
+    when: (o) => o.tableSummary === 'text',
   },
   {
     kind: 'field', key: 'tableSummaryAlign', label: '底部聚合类型左右对齐',

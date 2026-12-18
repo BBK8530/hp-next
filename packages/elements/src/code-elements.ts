@@ -204,7 +204,6 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
@@ -215,6 +214,8 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
+            // 明文模式只在明文显示时才有意义，紧跟在「标题显示隐藏」下面
+            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {

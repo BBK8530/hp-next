@@ -631,6 +631,15 @@ describe('内置元素的设计器元数据契约', () => {
     }
   });
 
+  it('条码「条码文本模式」条件显示项紧跟在「标题显示隐藏」下方', () => {
+    const tabs = (defaultRegistry.get('barcode')!.schema ?? []).find((n) => n.kind === 'tabs') as {
+      children: Array<{ title: string; children: import('@hp/core').SchemaNode[] }>;
+    };
+    const basic = tabs.children.find((t) => t.title === '基础')!;
+    const keys = basic.children.map((n) => (n as { key?: string }).key);
+    expect(keys.indexOf('barTextMode')).toBe(keys.indexOf('hideTitle') + 1);
+  });
+
   it('其余元素与 text 同构：数据字段在前，位置坐标/宽高大小紧随其后', () => {
     const basicOf = (type: string) => {
       const tabs = (defaultRegistry.get(type)!.schema ?? []).find((n) => n.kind === 'tabs') as {
@@ -1356,9 +1365,9 @@ describe('表格 schema Tab 结构（对齐旧设计器 4 Tab）', () => {
       ['paddingLeft', '左内边距'],
       ['paddingRight', '右内边距'],
       ['tableSummaryTitle', '底部聚合标题'],
-      ['tableSummaryText', '底部聚合文本'],
       ['tableSummaryColspan', '底部聚合合并列数'],
       ['tableSummary', '底部聚合类型'],
+      ['tableSummaryText', '底部聚合文本'],
       ['tableSummaryAlign', '底部聚合类型左右对齐'],
       ['tableSummaryNumFormat', '底部聚合小数'],
       ['tableSummaryFormatter', '底部聚合格式化函数'],
