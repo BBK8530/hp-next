@@ -140,6 +140,55 @@ export class DeleteElementCommand implements Command {
   affectedPanels(): Panel[] { return [this.panel]; }
 }
 
+/**
+ * 批量删除：多选后一次删除全部元素，一条命令、一次撤销全部恢复。
+ *
+ * 构造时记录每个元素在各自面板数组里的原始下标；undo 按原始下标升序插回，
+ * 恰好恢复删除前的顺序（同面板多个元素也不会倒序或错位）。
+ */
+export class DeleteElementsCommand implements Command {
+  readonly label = '删除元素';
+  private entries: Array<{ panel: Panel; element: PrintElement; index: number }> = [];
+
+  constructor(
+    private doc: DesignerDocument,
+    items: Array<{ panel: Panel; element: PrintElement }>,
+  ) {
+    for (const item of items) {
+      const arr = doc.elementsOf(item.panel);
+      const index = arr.indexOf(item.element);
+      this.entries.push({ panel: item.panel, element: item.element, index });
+    }
+  }
+
+  do(): void {
+    for (const entry of this.entries) {
+      const arr = this.doc.elementsOf(entry.panel);
+      const at = arr.indexOf(entry.element);
+      if (at >= 0) arr.splice(at, 1);
+    }
+  }
+
+  undo(): void {
+    // 删除时按 entries 顺序移除；恢复时同面板按原始下标从小到大插入即可还原原顺序
+    const ordered = this.entries
+      .filter((e) => e.index >= 0)
+      .sort((a, b) => a.index - b.index);
+    for (const entry of ordered) {
+      const arr = this.doc.elementsOf(entry.panel);
+      arr.splice(Math.min(entry.index, arr.length), 0, entry.element);
+    }
+  }
+
+  affectedPanels(): Panel[] {
+    const out: Panel[] = [];
+    for (const entry of this.entries) {
+      if (!out.includes(entry.panel)) out.push(entry.panel);
+    }
+    return out;
+  }
+}
+
 /** 面板级属性（页码/水印/页眉页脚线）批量写入，撤销还原 */
 export class SetPanelOptionsCommand implements Command {
   readonly label = '修改页面设置';

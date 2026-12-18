@@ -16,6 +16,7 @@ import {
   AddElementCommand,
   CommandStack,
   DeleteElementCommand,
+  DeleteElementsCommand,
   DesignerDocument,
   MoveCommand,
   SetOptionCommand,
@@ -35,6 +36,11 @@ import {
   settleRect,
   clampGroupDelta,
   clampLineTop,
+  resizeRotatedRect,
+  quantizeRotatedResize,
+  clampRotatedRectToPaper,
+  settleRotatedMove,
+  settleRotatedResize,
   dragAxisOf,
   constrainDelta,
   SetColumnOptionCommand,
@@ -109,6 +115,50 @@ describe('设计器文档与命令栈', () => {
     expect(panel.printElements).toEqual([a, b, c]);
     stack.redo();
     expect(panel.printElements).toEqual([a, c]);
+  });
+
+  it('批量删除 DeleteElementsCommand：一条命令删除多个元素，一次撤销按原顺序全部恢复', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    const [a, b, c, d] = [0, 1, 2, 3].map((i) => ({
+      options: { left: i * 20 },
+      printElementType: { type: 'text' },
+    }));
+    panel.printElements = [a!, b!, c!, d!];
+    stack.execute(new DeleteElementsCommand(doc, [
+      { panel, element: b! },
+      { panel, element: d! },
+    ]));
+    expect(panel.printElements).toEqual([a, c]);
+    // 只撤一次：全部恢复且保持原数组顺序，不是逐个恢复
+    stack.undo();
+    expect(panel.printElements).toEqual([a, b, c, d]);
+    stack.redo();
+    expect(panel.printElements).toEqual([a, c]);
+    stack.undo();
+    expect(panel.printElements).toEqual([a, b, c, d]);
+  });
+
+  it('批量删除跨面板：undo 各自插回原下标', () => {
+    const { doc, stack } = makeDoc({
+      panels: [
+        { width: 210, height: 297, printElements: [{ options: { title: 'p0a' }, printElementType: { type: 'text' } }, { options: { title: 'p0b' }, printElementType: { type: 'text' } }] },
+        { width: 210, height: 297, printElements: [{ options: { title: 'p1a' }, printElementType: { type: 'text' } }, { options: { title: 'p1b' }, printElementType: { type: 'text' } }] },
+      ],
+    });
+    const p0 = doc.panelAt(0)!;
+    const p1 = doc.panelAt(1)!;
+    const [p0a, p0b] = p0.printElements!;
+    const [p1a, p1b] = p1.printElements!;
+    stack.execute(new DeleteElementsCommand(doc, [
+      { panel: p0, element: p0a! },
+      { panel: p1, element: p1b! },
+    ]));
+    expect(p0.printElements).toEqual([p0b]);
+    expect(p1.printElements).toEqual([p1a]);
+    stack.undo();
+    expect(p0.printElements).toEqual([p0a, p0b]);
+    expect(p1.printElements).toEqual([p1a, p1b]);
   });
 
   it('连续移动合并成一条命令：一次撤销回到起点', () => {
@@ -1985,5 +2035,124 @@ describe('表尾三态在设计态与打印态一致', () => {
       const res = await layoutTemplate(tpl, { rows: [{ name: '甲', amount: 10 }] });
       expect(res.pages[0]!.elements[0]!.html.includes('<tfoot')).toBe(want);
     }
+  });
+});
+
+describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () => {
+  const from = { left: 100, top: 100, width: 160, height: 60 };
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  /** 世界坐标中，把局部向量 (lx,ly) 旋转 rotation 度 */
+  const worldVec = (lx: number, ly: number, rotation: number) => ({
+    x: lx * Math.cos(rad(rotation)) - ly * Math.sin(rad(rotation)),
+    y: lx * Math.sin(rad(rotation)) + ly * Math.cos(rad(rotation)),
+  });
+  const centerOf = (r: Rect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  const worldPoint = (r: Rect, lx: number, ly: number, rotation: number) => {
+    const c = centerOf(r);
+    const v = worldVec(lx, ly, rotation);
+    return { x: c.x + v.x, y: c.y + v.y };
+  };
+
+  it('拖单边 e：只改局部宽度，高度不变，对边（西侧中点）世界坐标保持不动', () => {
+    const rotation = 30;
+    const dv = worldVec(30, 0, rotation); // 沿元素局部 +x 拖 30pt（世界方向随旋转倾斜）
+    const next = resizeRotatedRect(from, 'e', dv.x, dv.y, rotation);
+    expect(next.width).toBeCloseTo(190, 5);
+    expect(next.height).toBeCloseTo(60, 5);
+    const anchor0 = worldPoint(from, -from.width / 2, 0, rotation);
+    const anchor1 = worldPoint(next, -next.width / 2, 0, rotation);
+    expect(anchor1.x).toBeCloseTo(anchor0.x, 5);
+    expect(anchor1.y).toBeCloseTo(anchor0.y, 5);
+  });
+
+  it('拖单边 e：沿垂直局部 x 方向拖不会改变宽高（不再被世界 dx/dy 误导）', () => {
+    const rotation = 45;
+    const dv = worldVec(0, 25, rotation); // 局部 +y 方向
+    const next = resizeRotatedRect(from, 'e', dv.x, dv.y, rotation);
+    expect(next.width).toBeCloseTo(from.width, 5);
+    expect(next.height).toBeCloseTo(from.height, 5);
+    expect(next.left).toBeCloseTo(from.left, 5);
+    expect(next.top).toBeCloseTo(from.top, 5);
+  });
+
+  it('拖单边 s：只改局部高度，宽度不变，对边（北侧中点）保持不动', () => {
+    const rotation = 30;
+    const dv = worldVec(0, 25, rotation);
+    const next = resizeRotatedRect(from, 's', dv.x, dv.y, rotation);
+    expect(next.width).toBeCloseTo(160, 5);
+    expect(next.height).toBeCloseTo(85, 5);
+    const a0 = worldPoint(from, 0, -from.height / 2, rotation);
+    const a1 = worldPoint(next, 0, -next.height / 2, rotation);
+    expect(a1.x).toBeCloseTo(a0.x, 5);
+    expect(a1.y).toBeCloseTo(a0.y, 5);
+  });
+
+  it('拖角 se：局部 dx/dy 同时生效，对角（西北角）世界坐标保持不动', () => {
+    const rotation = 30;
+    const dv = worldVec(20, 10, rotation);
+    const next = resizeRotatedRect(from, 'se', dv.x, dv.y, rotation);
+    expect(next.width).toBeCloseTo(180, 5);
+    expect(next.height).toBeCloseTo(70, 5);
+    const a0 = worldPoint(from, -from.width / 2, -from.height / 2, rotation);
+    const a1 = worldPoint(next, -next.width / 2, -next.height / 2, rotation);
+    expect(a1.x).toBeCloseTo(a0.x, 5);
+    expect(a1.y).toBeCloseTo(a0.y, 5);
+  });
+
+  it('quantizeRotatedResize：被拖尺寸取 0.5pt，对边锚点仍保持不动', () => {
+    const rotation = 30;
+    const desired = resizeRotatedRect(from, 'e', worldVec(30.3, 0, rotation).x, worldVec(30.3, 0, rotation).y, rotation);
+    const q = quantizeRotatedResize(desired, from, 'e', rotation);
+    expect(q.width).toBeCloseTo(190.5, 5);
+    expect(q.height).toBe(from.height);
+    const a0 = worldPoint(from, -from.width / 2, 0, rotation);
+    const a1 = worldPoint(q, -q.width / 2, 0, rotation);
+    expect(a1.x).toBeCloseTo(a0.x, 3);
+    expect(a1.y).toBeCloseTo(a0.y, 3);
+  });
+
+  it('settleRotatedResize：禁止越界时按旋转后 AABB 收敛尺寸，四边都不出纸', () => {
+    const panel = { width: 210, height: 297 };
+    const ptW = (210 * 72) / 25.4;
+    const ptH = (297 * 72) / 25.4;
+    const rotation = 30;
+    // 起始盒外接矩形在纸内，右侧贴近纸边
+    const start = { left: 430, top: 300, width: 120, height: 60 };
+    const dv = worldVec(400, 0, rotation); // 向右外拖很远
+    const wanted = resizeRotatedRect(start, 'e', dv.x, dv.y, rotation);
+    const settled = settleRotatedResize(wanted, start, 'e', rotation, false, panel);
+    const ex = (settled.width * Math.cos(rad(rotation)) + settled.height * Math.sin(rad(rotation))) / 2;
+    const ey = (settled.width * Math.sin(rad(rotation)) + settled.height * Math.cos(rad(rotation))) / 2;
+    const cx = settled.left + settled.width / 2;
+    const cy = settled.top + settled.height / 2;
+    expect(cx + ex).toBeLessThanOrEqual(ptW + 1e-6);
+    expect(cx - ex).toBeGreaterThanOrEqual(-1e-6);
+    expect(cy - ey).toBeGreaterThanOrEqual(-1e-6);
+    expect(cy + ey).toBeLessThanOrEqual(ptH + 1e-6);
+    expect(settled.width).toBeLessThan(wanted.width);
+    expect(settled.width).toBeGreaterThan(start.width);
+    // 允许越界时原样返回
+    expect(settleRotatedResize(wanted, start, 'e', rotation, true, panel)).toBe(wanted);
+  });
+
+  it('settleRotatedMove / clampRotatedRectToPaper：旋转元素移动被外接框钳在纸内', () => {
+    const panel = { width: 210, height: 297 };
+    const rotation = 30;
+    const rect = { left: -80, top: -80, width: 160, height: 60 };
+    const moved = settleRotatedMove(rect, rotation, false, panel);
+    const ex = (rect.width * Math.cos(rad(rotation)) + rect.height * Math.sin(rad(rotation))) / 2;
+    const ey = (rect.width * Math.sin(rad(rotation)) + rect.height * Math.cos(rad(rotation))) / 2;
+    const cx = moved.left + rect.width / 2;
+    const cy = moved.top + rect.height / 2;
+    expect(cx - ex).toBeGreaterThanOrEqual(-1e-6);
+    expect(cy - ey).toBeGreaterThanOrEqual(-1e-6);
+    // 允许越界原样返回
+    expect(settleRotatedMove(rect, rotation, true, panel)).toBe(rect);
+    // 未旋转沿用四边钳制
+    expect(settleRotatedMove({ left: -10, top: 100, width: 50, height: 30 }, 0, false, panel))
+      .toEqual({ left: 0, top: 100, width: 50, height: 30 });
+    // AABB 比纸还大时居中，不发生 NaN
+    const huge = clampRotatedRectToPaper({ left: 0, top: 0, width: 2000, height: 2000 }, rotation, panel);
+    expect(Number.isFinite(huge.left) && Number.isFinite(huge.top)).toBe(true);
   });
 });

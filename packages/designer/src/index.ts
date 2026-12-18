@@ -96,7 +96,7 @@ export function orientedPaper(
 
 export { DesignerDocument } from './document.js';
 export {
-  CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
+  CommandStack, AddElementCommand, DeleteElementCommand, DeleteElementsCommand, MoveCommand, ResizeCommand,
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
@@ -107,7 +107,10 @@ export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, 
 export type { FieldOption } from './property-panel.js';
 export {
   isDraggable, withinPaper, settleRect, clampGroupDelta, clampLineTop,
-  dragAxisOf, constrainDelta, type DragAxis,
+  dragAxisOf, constrainDelta,
+  resizeRotatedRect, quantizeRotatedResize, clampRotatedRectToPaper,
+  settleRotatedMove, settleRotatedResize, type ResizeDir,
+  type DragAxis,
 } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';

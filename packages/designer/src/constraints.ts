@@ -125,6 +125,7 @@ export function clampGroupDelta(
   dy: number,
   rects: Rect[],
   panel: Panel,
+  rotations?: number[],
 ): { dx: number; dy: number } {
   if (!rects.length) return { dx, dy };
   const pw = mmToPt(panel.width ?? 210);
@@ -133,11 +134,24 @@ export function clampGroupDelta(
   let minTop = Infinity;
   let maxRight = -Infinity;
   let maxBottom = -Infinity;
-  for (const r of rects) {
-    if (r.left < minLeft) minLeft = r.left;
-    if (r.top < minTop) minTop = r.top;
-    if (r.left + r.width > maxRight) maxRight = r.left + r.width;
-    if (r.top + r.height > maxBottom) maxBottom = r.top + r.height;
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i]!;
+    const rot = rotations?.[i] ?? 0;
+    if (!rot) {
+      if (r.left < minLeft) minLeft = r.left;
+      if (r.top < minTop) minTop = r.top;
+      if (r.left + r.width > maxRight) maxRight = r.left + r.width;
+      if (r.top + r.height > maxBottom) maxBottom = r.top + r.height;
+      continue;
+    }
+    // 旋转元素按外接矩形计入整组包围盒，整组碰边时旋转后的角也不会伸出纸
+    const { ex, ey } = rotatedHalfExtents(r.width, r.height, rot);
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (cx - ex < minLeft) minLeft = cx - ex;
+    if (cy - ey < minTop) minTop = cy - ey;
+    if (cx + ex > maxRight) maxRight = cx + ex;
+    if (cy + ey > maxBottom) maxBottom = cy + ey;
   }
   const clamp = (v: number, lo: number, hi: number): number =>
     lo > hi ? lo : Math.min(Math.max(v, lo), hi);
@@ -166,4 +180,200 @@ export function clampLineTop(
     return n >= 0 ? n : 0;
   }
   return value <= header ? header + 10 : value;
+}
+
+// ---------------------------------------------------------------------------
+// 旋转元素的几何与越界约束
+// ---------------------------------------------------------------------------
+
+/** 缩放拖动方向：手柄 data-h 里除了旋转 r 之外的 8 向 */
+export type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const RESIZE_MIN = 8;
+
+/** 向量绕原点旋转（屏幕坐标：x 右、y 下，正值顺时针） */
+function rotateVec(x: number, y: number, deg: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return { x: x * c - y * s, y: x * s + y * c };
+}
+
+/** 旋转后外接矩形的半宽 / 半高 */
+function rotatedHalfExtents(w: number, h: number, deg: number): { ex: number; ey: number } {
+  const rad = (deg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  return { ex: (w * c + h * s) / 2, ey: (w * s + h * c) / 2 };
+}
+
+/**
+ * 缩放时保持不动的「对边 / 对角」在元素局部坐标系里的符号：
+ *   sx = ±1 表示对边在局部 x 的哪一侧（拖 e → 锚在西侧 -1；拖 w → 锚在东侧 +1）
+ *   sy 同理（拖 s → 锚在北侧 -1；拖 n → 锚在南侧 +1）；不含该方向时为 0。
+ */
+function resizeAnchorSigns(dir: string): { sx: number; sy: number } {
+  return {
+    sx: dir.includes('w') ? 1 : dir.includes('e') ? -1 : 0,
+    sy: dir.includes('n') ? 1 : dir.includes('s') ? -1 : 0,
+  };
+}
+
+/** 缩放前 from 盒的锚点（旋转后的页面坐标） */
+function resizeAnchorPoint(from: Rect, dir: string, deg: number): { x: number; y: number } {
+  const { sx, sy } = resizeAnchorSigns(dir);
+  const off = rotateVec((sx * from.width) / 2, (sy * from.height) / 2, deg);
+  return { x: from.left + from.width / 2 + off.x, y: from.top + from.height / 2 + off.y };
+}
+
+/** 已知固定锚点与世界尺寸 w/h，反算旋转盒的轴对齐 left/top */
+function rectFromAnchor(
+  anchor: { x: number; y: number },
+  w: number,
+  h: number,
+  dir: string,
+  deg: number,
+): Rect {
+  const { sx, sy } = resizeAnchorSigns(dir);
+  const off = rotateVec((sx * w) / 2, (sy * h) / 2, deg);
+  const cx = anchor.x - off.x;
+  const cy = anchor.y - off.y;
+  return { left: cx - w / 2, top: cy - h / 2, width: w, height: h };
+}
+
+/**
+ * 旋转元素的缩放几何：
+ *   1. 指针位移是世界坐标，先投影到元素局部坐标（逆旋转），单边手柄只改对应局部尺寸；
+ *   2. 被拖边改尺寸后，保持「对边 / 对角」在世界坐标里不动，反算新的 left/top。
+ * 未旋转时与 resizeRect + pinResizeEdges 等价。
+ */
+export function resizeRotatedRect(
+  from: Rect,
+  dir: ResizeDir | string,
+  dx: number,
+  dy: number,
+  rotation: number,
+): Rect {
+  const rad = (rotation * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  // 世界位移 → 局部位移（旋转的逆变换）
+  const dlx = dx * c + dy * s;
+  const dly = -dx * s + dy * c;
+  let w = from.width;
+  let h = from.height;
+  if (dir.includes('e')) w = Math.max(RESIZE_MIN, from.width + dlx);
+  else if (dir.includes('w')) w = Math.max(RESIZE_MIN, from.width - dlx);
+  if (dir.includes('s')) h = Math.max(RESIZE_MIN, from.height + dly);
+  else if (dir.includes('n')) h = Math.max(RESIZE_MIN, from.height - dly);
+  return rectFromAnchor(resizeAnchorPoint(from, dir, rotation), w, h, dir, rotation);
+}
+
+/** 旋转元素落盘量化：被拖方向取 0.5pt，对边锚点保持不动，再裁掉浮点尾巴 */
+export function quantizeRotatedResize(
+  rect: Rect,
+  from: Rect,
+  dir: ResizeDir | string,
+  rotation: number,
+): Rect {
+  const roundHalf = (v: number): number => Math.round(v * 2) / 2;
+  const dragW = dir.includes('e') || dir.includes('w');
+  const dragH = dir.includes('n') || dir.includes('s');
+  const w = dragW ? Math.max(RESIZE_MIN, roundHalf(rect.width)) : from.width;
+  const h = dragH ? Math.max(RESIZE_MIN, roundHalf(rect.height)) : from.height;
+  const r = rectFromAnchor(resizeAnchorPoint(from, dir, rotation), w, h, dir, rotation);
+  return {
+    left: Math.round(r.left * 1000) / 1000,
+    top: Math.round(r.top * 1000) / 1000,
+    width: Math.round(r.width * 1000) / 1000,
+    height: Math.round(r.height * 1000) / 1000,
+  };
+}
+
+/** 把旋转盒整体平移进纸张（AABB 贴边；AABB 比纸大时居中放置） */
+export function clampRotatedRectToPaper(rect: Rect, rotation: number, panel: Panel): Rect {
+  const pw = mmToPt(panel.width ?? 210);
+  const ph = mmToPt(panel.height ?? 297);
+  const { ex, ey } = rotatedHalfExtents(rect.width, rect.height, rotation);
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const aabbW = ex * 2;
+  const aabbH = ey * 2;
+  let dx = 0;
+  let dy = 0;
+  if (aabbW <= pw + 1e-6) {
+    const l = cx - ex;
+    const r = cx + ex;
+    if (l < 0) dx = -l;
+    else if (r > pw) dx = pw - r;
+  } else {
+    dx = pw / 2 - cx;
+  }
+  if (aabbH <= ph + 1e-6) {
+    const t = cy - ey;
+    const b = cy + ey;
+    if (t < 0) dy = -t;
+    else if (b > ph) dy = ph - b;
+  } else {
+    dy = ph / 2 - cy;
+  }
+  if (dx === 0 && dy === 0) return rect;
+  return { ...rect, left: rect.left + dx, top: rect.top + dy };
+}
+
+/** 单元素移动越界约束（旋转元素用外接矩形判定；未旋转语义与 settleRect 相同） */
+export function settleRotatedMove(
+  rect: Rect,
+  rotation: number,
+  allowOutOfBounds: boolean,
+  panel: Panel,
+): Rect {
+  if (allowOutOfBounds) return rect;
+  if (!rotation) return settleRect(rect, rect, false, panel);
+  return clampRotatedRectToPaper(rect, rotation, panel);
+}
+
+/**
+ * 旋转元素的缩放越界约束（willOutOfBounds=false）：
+ * 对边锚点不动、只把尺寸从 from 向目标值收敛，直到旋转后的 AABB 四边都在纸内。
+ * 四条边界关于宽高都是线性的，因此沿 from→目标 的比例 λ 可直接解析求出。
+ */
+export function settleRotatedResize(
+  rect: Rect,
+  from: Rect,
+  dir: ResizeDir | string,
+  rotation: number,
+  allowOutOfBounds: boolean,
+  panel: Panel,
+): Rect {
+  if (allowOutOfBounds) return rect;
+  const pw = mmToPt(panel.width ?? 210);
+  const ph = mmToPt(panel.height ?? 297);
+  const anchor = resizeAnchorPoint(from, dir, rotation);
+  const slackAt = (w: number, h: number): number[] => {
+    const r = rectFromAnchor(anchor, w, h, dir, rotation);
+    const { ex, ey } = rotatedHalfExtents(w, h, rotation);
+    const cx = r.left + w / 2;
+    const cy = r.top + h / 2;
+    return [cx - ex, pw - (cx + ex), cy - ey, ph - (cy + ey)];
+  };
+  const fromSlack = slackAt(from.width, from.height);
+  // 起始盒本身已经越界（如旋转后才关闭越界开关）：保持目标尺寸整体平移进纸
+  if (fromSlack.some((v) => v < -1e-4)) return clampRotatedRectToPaper(rect, rotation, panel);
+  const want = slackAt(rect.width, rect.height);
+  if (want.every((v) => v >= -1e-6)) return rect;
+
+  const dw = rect.width - from.width;
+  const dh = rect.height - from.height;
+  let lambda = 1;
+  for (let i = 0; i < 4; i++) {
+    const v0 = Math.max(0, fromSlack[i]!);
+    const v1 = want[i]!;
+    if (v1 < 0) {
+      const bound = v0 / Math.max(1e-9, v0 - v1);
+      if (bound < lambda) lambda = bound;
+    }
+  }
+  lambda = Math.max(0, Math.min(1, lambda));
+  return rectFromAnchor(anchor, from.width + dw * lambda, from.height + dh * lambda, dir, rotation);
 }

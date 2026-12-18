@@ -19,6 +19,7 @@ import { BASE_CSS } from '@hp/render-html';
 import {
   AddElementCommand,
   DeleteElementCommand,
+  DeleteElementsCommand,
   MoveCommand,
   ResizeCommand,
   MultiMoveCommand,
@@ -35,7 +36,10 @@ import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
-import { clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
+import {
+  clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable,
+  quantizeRotatedResize, resizeRotatedRect, settleRect, settleRotatedMove, settleRotatedResize,
+} from './constraints.js';
 import {
   adjacentCells,
   buildHeaderGrid,
@@ -2025,6 +2029,8 @@ export class DesignerCanvas {
     // =false：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
+    // 旋转元素：手柄方向与页面轴不再一致，缩放走局部坐标投影 + 对边锚定 + AABB 越界约束
+    const rot = elementRotate(this.drag.handle.element);
     // 拖动方向限制只作用于 move：'h' 抹掉纵向位移、'v' 抹掉横向位移。
     // 面板设了 axis 就按面板；没设时按修饰键临时约束（Shift 横拖、Shift+Alt 竖拖）。
     // resize 不受影响 —— 面板语义是「拖动时限制方向」，参照的 hidraggable 同样只管 drag。
@@ -2037,12 +2043,20 @@ export class DesignerCanvas {
     if (mode === 'move') {
       // 预览用原始浮点坐标，不逐帧取整：取整会造成高倍缩放下的台阶感，
       // 0.5pt 量化统一放到松手落盘时（见 quantizeMoveRect）
-      rect = settleRect({
+      const moved = {
         left: f.left + d.dx,
         top: f.top + d.dy,
         width: f.width,
         height: f.height,
-      }, f, allowOutOfBounds, panel);
+      };
+      rect = rot
+        ? settleRotatedMove(moved, rot, allowOutOfBounds, panel)
+        : settleRect(moved, f, allowOutOfBounds, panel);
+    } else if (rot) {
+      // 缩放：先把页面位移投影到元素局部轴（单边手柄只改一个局部尺寸），
+      // 对边/对角在世界坐标固定；禁止越界时再按旋转后的外接矩形收敛尺寸
+      rect = resizeRotatedRect(f, mode, dx, dy, rot);
+      if (!allowOutOfBounds) rect = settleRotatedResize(rect, f, mode, rot, false, panel);
     } else {
       // 缩放传手把方向：只钳被拖动的边，对边保持不动
       rect = settleRect(resizeRect(f, mode, dx, dy), f, allowOutOfBounds, panel, mode);
@@ -2060,7 +2074,10 @@ export class DesignerCanvas {
     let guides: GuideLine[];
     const snapEnter = pxToPt(slowMove ? SNAP_SLOW_ENTER_PX : SNAP_ENTER_PX, this.opts.zoom);
     const snapRelease = pxToPt(slowMove ? SNAP_SLOW_RELEASE_PX : SNAP_RELEASE_PX, this.opts.zoom);
-    if (fastMove) {
+    if (mode !== 'move' && rot) {
+      // 旋转元素的边不平行页面轴，轴对齐吸附会把几何拉回未旋转盒：跳过吸附与固定边
+      guides = [];
+    } else if (fastMove) {
       // 快速甩动：本帧完全绕过吸附并清掉滞回状态，元素严格跟随指针；慢下来后可重新进入吸附
       this.drag.snapState = undefined;
       guides = [];
@@ -2069,7 +2086,9 @@ export class DesignerCanvas {
         else if (axis === 'v') rect = { ...rect, left: f.left };
         if (d.dx === 0) rect = { ...rect, left: f.left };
         if (d.dy === 0) rect = { ...rect, top: f.top };
-        if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
+        if (!allowOutOfBounds) {
+          rect = rot ? settleRotatedMove(rect, rot, false, panel) : settleRect(rect, f, false, panel);
+        }
       } else {
         rect = pinResizeEdges(rect, f, mode);
       }
@@ -2089,14 +2108,16 @@ export class DesignerCanvas {
       if (d.dy === 0) rect = { ...rect, top: f.top };
       // 吸附可能把元素拉出纸外（吸附阈值范围内）；越界关闭时再钳一次，
       // 保证「停在纸边」是精确的，而不是差一点点。
-      if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
+      if (!allowOutOfBounds) {
+        rect = rot ? settleRotatedMove(rect, rot, false, panel) : settleRect(rect, f, false, panel);
+      }
       guides = snapped.guides.filter((g) => {
         if (axis === 'h') return g.axis !== 'y';
         if (axis === 'v') return g.axis !== 'x';
         return true;
       });
     } else {
-      // 旋转(mode='r')已在上方提前 return；这里只剩 resize 方向
+      // 旋转缩放已在上方跳过；这里只剩未旋转元素的缩放吸附
       const snapState = (this.drag.snapState ??= {});
       const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, snapEnter, {
         releaseThreshold: snapRelease,
@@ -2120,7 +2141,10 @@ export class DesignerCanvas {
       let mdx = rect.left - f.left;
       let mdy = rect.top - f.top;
       if (!allowOutOfBounds) {
-        const clamped = clampGroupDelta(mdx, mdy, this.drag.multiFrom, panel);
+        const clamped = clampGroupDelta(
+          mdx, mdy, this.drag.multiFrom, panel,
+          movable.map((h) => elementRotate(h.element)),
+        );
         mdx = clamped.dx;
         mdy = clamped.dy;
       }
@@ -2281,7 +2305,16 @@ export class DesignerCanvas {
         }));
       }
     } else {
-      commitRect = quantizeResizeRect(current, from, mode, snappedX, snappedY);
+      const rot = elementRotate(handle.element);
+      if (rot) {
+        commitRect = quantizeRotatedResize(current, from, mode, rot);
+        // 量化到 0.5pt 可能把尺寸抬出纸边 0.25pt：落盘前再按旋转 AABB 收敛一次
+        if (!this.doc.willOutOfBounds) {
+          commitRect = settleRotatedResize(commitRect, from, mode, rot, false, handle.panel);
+        }
+      } else {
+        commitRect = quantizeResizeRect(current, from, mode, snappedX, snappedY);
+      }
     }
 
     // 真正落盘：一条命令，进入 Undo 栈
@@ -2440,9 +2473,14 @@ export class DesignerCanvas {
     this.selection = [];
     this.marqueeMode = false;
     this.onSelectionChange?.(null);
-    // 每个元素一条命令：撤销时按逆序逐个恢复，位置稳定
-    for (const h of handles) {
-      this.opts.stack.execute(new DeleteElementCommand(this.doc, h.panel, h.element));
+    // 单个元素沿用单条命令；多选合并成一条批量命令，一次撤销恢复全部选中元素
+    if (handles.length === 1) {
+      this.opts.stack.execute(new DeleteElementCommand(this.doc, handles[0]!.panel, handles[0]!.element));
+    } else {
+      this.opts.stack.execute(new DeleteElementsCommand(
+        this.doc,
+        handles.map((h) => ({ panel: h.panel, element: h.element })),
+      ));
     }
   }
 
