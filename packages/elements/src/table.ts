@@ -861,7 +861,13 @@ function buildSummary(
   if (!withSummary) return null;
 
   const cells: SummaryCell[] = [];
-  for (const slot of slots) {
+  const totalColumns = slots.length;
+  // 已被前一个聚合单元格跨列覆盖到的位置（不含），对应列不再单独输出单元格，
+  // 与表体的 colspan 语义一致；否则跨列会让表尾总列数超出表格列数，后面的单元格溢到表格外。
+  let coveredUntil = 0;
+  for (let si = 0; si < totalColumns; si++) {
+    if (si < coveredUntil) continue;
+    const slot = slots[si]!;
     const def = slot.def;
     if (!def) {
       cells.push({ html: '', colspan: 1, align: 'center' });
@@ -923,11 +929,17 @@ function buildSummary(
       html = defaultSummary();
     }
 
+    // 合并列数不超过剩余列数：末列跨列超出表格列数时按剩余列数封顶
+    const span = Math.min(
+      Math.max(1, Math.round(num(def.tableSummaryColspan, 1))),
+      totalColumns - si,
+    );
     cells.push({
       html,
-      colspan: Math.max(1, Math.round(num(def.tableSummaryColspan, 1))),
+      colspan: span,
       align: String(def.tableSummaryAlign ?? 'center'),
     });
+    coveredUntil = si + span;
   }
 
   return { cells, height: m.lineHeight + m.cellExtra };

@@ -469,6 +469,61 @@ describe('表格汇总行（tfoot）', () => {
     expect(res.pages[0]!.elements[0]!.html).toContain('合计:550.00');
   });
 
+  it('底部聚合合并列数跨列时不超出表格列数，被覆盖的列不再单独输出单元格', async () => {
+    const res = await mk([
+      { title: '名', field: 'name', width: 100, checked: true },
+      { title: '空', field: 'empty', width: 100, checked: true },
+      { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryColspan: 2 },
+      { title: '末', field: 'num', width: 100, checked: true, tableSummary: 'sum' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect((html.match(/<col style=/g) ?? []).length).toBe(4);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(html)![0];
+    const spans = [...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(spans).toEqual([1, 1, 2]);
+    expect(spans.reduce((a, b) => a + b, 0)).toBe(4);
+  });
+
+  it('末列底部聚合合并列数超出时按剩余列数封顶', async () => {
+    const res = await mk([
+      { title: '名', field: 'name', width: 100, checked: true },
+      { title: '末', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryColspan: 2 },
+    ]);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(res.pages[0]!.elements[0]!.html)![0];
+    expect([...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([1, 1]);
+  });
+
+  it('两行合并表头下倒数第二列聚合跨 3 列时按剩余 2 列封顶（送货单金额列）', async () => {
+    const cols = [
+      [
+        { title: '商品信息', field: '', width: 240, checked: true, rowspan: 1, colspan: 3 },
+        { title: '数量', field: 'qty', width: 70, checked: true, rowspan: 2, colspan: 1 },
+        { title: '单价', field: 'price', width: 80, checked: true, rowspan: 2, colspan: 1 },
+        {
+          title: '金额', field: 'amount', width: 95, checked: true, rowspan: 2, colspan: 1,
+          tableSummary: 'sum', tableSummaryNumFormat: '2', tableSummaryAlign: 'right', tableSummaryColspan: 3,
+        },
+        { title: '备注', field: '', width: 70, checked: true, rowspan: 2, colspan: 1 },
+      ],
+      [
+        { title: '商品名称', field: 'name', width: 277.5, checked: true, rowspan: 1, colspan: 1 },
+        { title: '规格型号', field: 'spec', width: 161.875, checked: true, rowspan: 1, colspan: 1 },
+        { title: '单位', field: 'unit', width: 115.625, checked: true, rowspan: 1, colspan: 1 },
+      ],
+    ];
+    const r = await layoutTemplate(
+      panel([tableEl({ columns: cols })]),
+      { rows: [{ name: 'A', spec: 'S1', unit: '个', qty: 2, price: 10, amount: 20 }, { name: 'B', spec: 'S2', unit: '件', qty: 1, price: 30, amount: 30 }] },
+    );
+    const html = r.pages[0]!.elements[0]!.html;
+    expect((html.match(/<col style=/g) ?? []).length).toBe(7);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(html)![0];
+    const spans = [...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(spans).toEqual([1, 1, 1, 1, 1, 2]);
+    expect(spans.reduce((a, b) => a + b, 0)).toBe(7);
+    expect(tfoot).toContain('合计:50.00');
+  });
+
   it('tableSummaryTitle: false 隐藏标题', async () => {
     const res = await mk([
       { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryTitle: false },
