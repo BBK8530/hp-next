@@ -107,6 +107,7 @@ export {
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand, SetZoomCommand, SetGuidesCommand, SetColumnOptionCommand, SetColumnsCommand,
+  SetGroupFieldsCommand,
 } from './commands.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, hintOf, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';

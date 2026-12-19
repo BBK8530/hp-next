@@ -1751,16 +1751,36 @@ export const tableElement = defineElement({
               },
             },
             {
+              kind: 'field', key: 'groupFields', label: '分组字段（多选）',
+              control: { type: 'field-multi-select', source: 'columns', labelMode: 'both', placeholder: '选择分组字段' },
+              hint: '下拉多选，显示「列标题（字段名）」；与「分组字段函数」互斥，选了字段会清空函数',
+              when: (o) => !o.groupFieldsFormatter,
+            },
+            {
               kind: 'field', key: 'groupFieldsFormatter', label: '分组字段函数',
-              control: { type: 'code', lang: 'js', signature: '(options, data) => string[]' },
+              control: { type: 'code', lang: 'js', signature: '(rows, options, printData) => string[]' },
+              hint: (o) => {
+                // 从当前表格列取真实字段名做示例（嵌套表头取最后一行叶子列）
+                const cols = o.columns;
+                const rows = Array.isArray(cols)
+                  ? (Array.isArray(cols[0]) ? (cols as unknown[][]) : [cols as unknown[]])
+                  : [];
+                const leaves = (rows[rows.length - 1] ?? []) as Array<Record<string, unknown>>;
+                const fields = leaves
+                  .map((c) => c?.field)
+                  .filter((f): f is string => typeof f === 'string' && !!f)
+                  .filter((f, i, arr) => arr.indexOf(f) === i);
+                const sample = fields.length ? fields.slice(0, 2).map((f) => `"${f}"`).join(',') : '"dept","team"';
+                return `function(rows, options, printData){ return [字段名, ...] }：动态返回按哪些字段分组，返回字段名数组（如 [${sample}]）；与「分组字段（多选）」互斥，写了函数会隐藏多选。`;
+              },
             },
             {
               kind: 'field', key: 'groupFormatter', label: '分组头格式化函数',
-              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+              control: { type: 'code', lang: 'js', signature: '(colTotal, tableData, printData, groupData, options) => HTML' },
             },
             {
               kind: 'field', key: 'groupFooterFormatter', label: '分组脚格式化函数',
-              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+              control: { type: 'code', lang: 'js', signature: '(colTotal, tableData, printData, groupData, options) => HTML' },
             },
             {
               kind: 'field', key: 'footerFormatter', label: '表格脚函数',

@@ -21,6 +21,7 @@ import {
   DesignerDocument,
   MoveCommand,
   SetOptionCommand,
+  SetGroupFieldsCommand,
   MultiMoveCommand,
   MultiSetOptionCommand,
   CopyElementsCommand,
@@ -522,6 +523,16 @@ describe('内置元素的设计器元数据契约', () => {
     const c = controlOf(type, key);
     return c && c.type === 'select' ? c.options.map((o) => String(o.value)) : [];
   };
+
+  it('groupFields 是通用下拉多选：source=columns、labelMode=both、带占位文案', () => {
+    const c = controlOf('table', 'groupFields');
+    expect(c?.type).toBe('field-multi-select');
+    if (c?.type === 'field-multi-select') {
+      expect(c.source).toBe('columns');
+      expect(c.labelMode).toBe('both');
+      expect(c.placeholder).toBeTruthy();
+    }
+  });
 
   it('长文本档位与参照对齐：每行缩进 6~36（41 档）、左右对齐含默认与两端', () => {
     const indents = selectValues('longText', 'longTextIndent');
@@ -1241,6 +1252,65 @@ describe('表格列属性命令', () => {
     stack.undo();
     expect((el.options.columns as unknown[])[0]).toBe(from[0]);
     expect((el.options.columns as unknown[])).toHaveLength(2);
+  });
+
+  it('列 field 改名/删除后 groupFields 同步剔除失效字段，且可撤销', () => {
+    const { doc, stack } = makeDoc();
+    const el = {
+      options: {
+        left: 0, top: 0, width: 200, height: 100,
+        columns: [
+          { title: '部门', field: 'dept', checked: true },
+          { title: '小组', field: 'team', checked: true },
+          { title: '姓名', field: 'name', checked: true },
+        ],
+      },
+      // groupFields 在 printElementType（参照/设计器新建的约定）
+      printElementType: { type: 'table', groupFields: ['dept', 'team'] },
+    };
+    doc.panelAt(0)!.printElements = [el];
+    const from = el.options.columns as unknown;
+    // 把 team 列改名成 group，删掉 name 列
+    const to = [
+      { title: '部门', field: 'dept', checked: true },
+      { title: '分组', field: 'group', checked: true },
+    ];
+    stack.execute(new SetColumnsCommand(doc, el, from, to));
+    expect(el.printElementType.groupFields).toEqual(['dept']);
+    stack.undo();
+    expect(el.printElementType.groupFields).toEqual(['dept', 'team']);
+    expect(el.options.columns).toBe(from);
+  });
+
+  it('groupFields 在 options 上时同样同步失效字段', () => {
+    const { doc, stack } = makeDoc();
+    const el = {
+      options: {
+        left: 0, top: 0, width: 200, height: 100,
+        columns: [{ title: '部门', field: 'dept' }, { title: '小组', field: 'team' }],
+        groupFields: ['dept', 'team'],
+      },
+      printElementType: { type: 'table' },
+    };
+    doc.panelAt(0)!.printElements = [el];
+    stack.execute(new SetColumnsCommand(doc, el, el.options.columns, [{ title: '部门', field: 'dept' }]));
+    expect(el.options.groupFields).toEqual(['dept']);
+  });
+
+  it('SetGroupFieldsCommand 写字段并清互斥的分组字段函数，可整体撤销', () => {
+    const { doc, stack } = makeDoc();
+    const el = {
+      options: { left: 0, top: 0, width: 200, height: 100, groupFieldsFormatter: 'function(){ return ["dept"] }' },
+      printElementType: { type: 'table' },
+    };
+    doc.panelAt(0)!.printElements = [el];
+    // groupFields 写 typeOptions，formatter 在 options
+    stack.execute(new SetGroupFieldsCommand(doc, el, undefined, ['dept', 'team'], 'typeOptions', 'options'));
+    expect(el.printElementType.groupFields).toEqual(['dept', 'team']);
+    expect(el.options.groupFieldsFormatter).toBeUndefined();
+    stack.undo();
+    expect(el.printElementType.groupFields).toBeUndefined();
+    expect(el.options.groupFieldsFormatter).toBe('function(){ return ["dept"] }');
   });
 
   it('SetColumnsCommand 支持嵌套表头（ColDef[][]）的叶子列替换', () => {
@@ -2477,6 +2547,39 @@ describe('属性面板：属性名旁的悬浮提示', () => {
   it('普通属性没有提示；schema 自带 hint 时优先用它', () => {
     expect(hintOf(field('fontSize', '字号'))).toBeUndefined();
     expect(hintOf(field('showInPage', '显示规则', '自定义提示'))).toBe('自定义提示');
+  });
+
+  it('schema 的 hint 支持函数：按当前属性上下文动态生成，返回 undefined 时回退通用提示', () => {
+    const fn = ({ columns }: Record<string, unknown>) =>
+      Array.isArray(columns) ? `字段数=${columns.length}` : undefined;
+    const node = { kind: 'field', key: 'k', label: 'k', control: { type: 'text' }, hint: fn } as any;
+    expect(hintOf(node, 'text', { options: { columns: [1, 2] } })).toBe('字段数=2');
+    // 无 columns 时函数返回 undefined → 回退到通用提示（这里 key 无通用提示，故 undefined）
+    expect(hintOf(node, 'text', { options: {} })).toBeUndefined();
+    // 函数形式对列面板也生效，ctx 为当前列
+    expect(hintOf(node, 'table', { column: { field: 'a' } })).toBeUndefined();
+  });
+
+  it('分组字段函数提示的示例随表格列字段变化（不写死）', () => {
+    // 从 schema 取该字段的 hint 函数，用不同列上下文调用
+    const nodes: import('@hp/core').SchemaNode[] = defaultRegistry.get('table')!.schema ?? [];
+    let hintFn: ((o: Record<string, unknown>) => string | undefined) | undefined;
+    const walk = (list: typeof nodes) => {
+      for (const n of list) {
+        if (n.kind === 'field' && n.key === 'groupFieldsFormatter' && typeof n.hint === 'function') hintFn = n.hint;
+        else if (n.kind === 'group') walk(n.children);
+        else if (n.kind === 'tabs') for (const t of n.children) walk(t.children);
+      }
+    };
+    walk(nodes);
+    expect(hintFn).toBeDefined();
+    const cols = (fields: string[]) => [[...fields.map((f) => ({ title: f, field: f }))]];
+    expect(hintFn!({ columns: cols(['dept', 'team', 'name']) })).toContain('["dept","team"]');
+    expect(hintFn!({ columns: cols(['region', 'sales']) })).toContain('["region","sales"]');
+    // 嵌套表头取最后一行叶子列
+    expect(hintFn!({ columns: [ [{ title: '组' }, { title: '组2' }], [{ field: 'a' }, { field: 'b' }] ] })).toContain('["a","b"]');
+    // 没有绑定字段的列 → 退回通用示例
+    expect(hintFn!({ columns: [[{ title: '序号' }]] })).toContain('"dept","team"');
   });
 
   it('属性联动才给提示，文案点明依赖的属性', () => {

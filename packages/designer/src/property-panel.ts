@@ -16,6 +16,7 @@ import {
 import {
   SetOptionCommand,
   SetColumnsCommand,
+  SetGroupFieldsCommand,
   SetPanelOptionsCommand,
   type CommandStack,
   type OptionTarget,
@@ -140,7 +141,7 @@ function applyCodeExample(ta: HTMLTextAreaElement, key: string, signature: strin
  * 判据是控件本身能不能压缩到半个面板宽 —— 多行、长文本、复合输入都不行。
  */
 const ROW_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  'textarea', 'field-picker', 'code', 'columns-editor', 'column-props',
+  'textarea', 'field-picker', 'field-multi-select', 'code', 'columns-editor', 'column-props',
   'table', 'seal', 'image', 'html', 'barcode', 'qrcode', 'rect', 'oval', 'hline', 'vline',
 ]);
 
@@ -418,7 +419,13 @@ const COLUMN_HINTS: HintMap = {
 /** 取字段的悬浮提示文案；没有则返回 undefined（不渲染提示图标） */
 export function hintOf(node: SchemaNode, type?: string, ctx: HintContext = {}): string | undefined {
   if (node.kind !== 'field' && node.kind !== 'custom') return undefined;
-  const own = node.hint?.trim();
+  // schema 自带的 hint 优先：静态字符串直接用；函数则按当前属性上下文动态生成，
+  // 传进去的 Record 与 `when` 同源（元素面板是 options/type/bag 合并，列面板是 column）。
+  const ownCtx: Record<string, unknown> = ctx.column
+    ? { ...ctx.column }
+    : { ...(ctx.options ?? {}) };
+  const raw = typeof node.hint === 'function' ? node.hint(ownCtx) : node.hint;
+  const own = raw?.trim();
   if (own) return own;
 
   /**
@@ -475,6 +482,147 @@ function showHintTip(anchor: HTMLElement, text: string): void {
 }
 function hideHintTip(): void {
   if (hintTip) hintTip.hidden = true;
+}
+
+/**
+ * 通用下拉多选浮层。面板只有 260px 宽且 `overflow:auto`，浮层若放在面板内会被裁掉，
+ * 因此和 hint 一样挂到 body 上用 fixed 定位（见 .hp-designer-multi-pop）。
+ * 模块级单例：同一时刻只开一个，切 Tab / 重绘 / 点外部 / Esc 都会关闭。
+ */
+interface MultiCheckOption { value: string; label?: string }
+let multiPop: HTMLDivElement | undefined;
+let multiPopClose: (() => void) | undefined;
+function closeMultiPop(): void {
+  multiPopClose?.();
+}
+function multiOptionText(o: MultiCheckOption, mode: 'key' | 'label' | 'both'): string {
+  const label = o.label?.trim() || o.value;
+  if (!label || label === o.value) return o.value;
+  if (mode === 'key') return o.value;
+  if (mode === 'label') return label;
+  return `${label}（${o.value}）`;
+}
+
+/**
+ * 通用下拉多选控件。
+ * - options：候选项（value 写回 string[]；label 仅显示；缺 label 时显示 value）
+ * - selected：当前已选 value
+ * - labelMode：key / label / both
+ * - commit：勾选变化后写回（由调用方决定命令与互斥）
+ * - emptyText：候选项为空时的占位文案
+ * 返回触发器按钮；浮层按需挂到 body，不随面板 innerHTML 重建而残留。
+ */
+function dropdownMultiSelectOf(
+  options: MultiCheckOption[],
+  selected: string[],
+  labelMode: 'key' | 'label' | 'both',
+  commit: (next: string[]) => void,
+  emptyText: string,
+  placeholder = '请选择',
+): HTMLElement {
+  const selectedSet = new Set(selected);
+  // 多选交互：勾选期间只改浮层内的选中态，不立即 commit —— commit 会触发面板
+  // render() 重建 DOM，浮层随之被关掉，点一下就收起，没法连续勾多个。
+  // 关闭浮层时若选择有变化再一次性提交（一次撤销记录对应一次完整多选）。
+  let dirty = false;
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'hp-designer-multi-trigger';
+
+  const refreshTrigger = () => {
+    const chosen = options.filter((o) => selectedSet.has(o.value));
+    const text = chosen.length
+      ? chosen.map((o) => multiOptionText(o, labelMode)).join('、')
+      : placeholder;
+    trigger.textContent = text;
+    trigger.title = text;
+    trigger.classList.toggle('is-empty', chosen.length === 0);
+  };
+  refreshTrigger();
+
+  const teardown = () => {
+    // 先摘监听、清引用，再提交：提交会触发 render()→closeMultiPop()，
+    // 此时 multiPopClose 已清空，不会递归进入 teardown。
+    document.removeEventListener('mousedown', onDocDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('scroll', onViewportChange, true);
+    window.removeEventListener('resize', onViewportChange);
+    multiPop?.remove();
+    multiPop = undefined;
+    multiPopClose = undefined;
+    trigger.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (dirty) {
+      dirty = false;
+      commit([...selectedSet]);
+    }
+  };
+  const place = () => {
+    if (!multiPop) return;
+    const r = trigger.getBoundingClientRect();
+    const w = Math.max(r.width, 180);
+    multiPop.style.width = `${w}px`;
+    const ph = multiPop.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const below = r.bottom + 4;
+    const top = below + ph <= window.innerHeight - 8
+      ? below
+      : Math.max(8, r.top - ph - 4);
+    multiPop.style.left = `${left}px`;
+    multiPop.style.top = `${top}px`;
+  };
+  const onDocDown = (e: MouseEvent) => {
+    if (multiPop && !multiPop.contains(e.target as Node) && !trigger.contains(e.target as Node)) {
+      teardown();
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') teardown();
+  };
+  const onViewportChange = () => place();
+
+  trigger.addEventListener('click', () => {
+    if (multiPop) { teardown(); return; }
+    closeMultiPop();
+    const pop = document.createElement('div');
+    pop.className = 'hp-designer-multi-pop';
+    if (!options.length) {
+      const tip = document.createElement('div');
+      tip.className = 'hp-designer-field-multi-empty';
+      tip.textContent = emptyText;
+      pop.appendChild(tip);
+    }
+    for (const o of options) {
+      const label = document.createElement('label');
+      label.className = 'hp-designer-field-multi-item hp-designer-multi-pop-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = o.value;
+      cb.checked = selectedSet.has(o.value);
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedSet.add(o.value); else selectedSet.delete(o.value);
+        dirty = true;
+        refreshTrigger();
+        // 不 commit、不 teardown：保持浮层打开，允许连续勾选多个
+      });
+      label.appendChild(cb);
+      const text = document.createElement('span');
+      text.textContent = multiOptionText(o, labelMode);
+      label.appendChild(text);
+      pop.appendChild(label);
+    }
+    document.body.appendChild(pop);
+    multiPop = pop;
+    multiPopClose = teardown;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
+  });
+  return trigger;
 }
 
 /** 生成属性名旁的 `?` 提示图标；没有提示文案时返回 undefined */
@@ -707,6 +855,8 @@ export class PropertyPanel {
   }
 
   render(): void {
+    // 面板重绘会重建 DOM，浮层挂在 body 上不会自动消失，先关掉避免悬空
+    closeMultiPop();
     const handle = this.current;
     if (this.currentAll.length > 1) {
       this.renderMulti();
@@ -1595,6 +1745,8 @@ export class PropertyPanel {
       }
       case 'field-picker':
         return this.fieldPickerOf(value, commit);
+      case 'field-multi-select':
+        return this.fieldMultiSelectOf(key, value, commit, handle, control);
       case 'columns-editor': {
         // columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
         return this.columnsEditorOf(handle, value);
@@ -1635,6 +1787,57 @@ export class PropertyPanel {
     input.value = cur;
     input.addEventListener('change', () => commit(input.value));
     return input;
+  }
+
+  /**
+   * 通用下拉多选：候选项来自静态 options 或当前表格列（columns[].field + title）。
+   * 写回 string[]；groupFields 走 SetGroupFieldsCommand 以清掉互斥的 groupFieldsFormatter，
+   * 其它 key 走通用 commit。模板里已选但候选外的字段会补一项，避免被静默清空。
+   */
+  private fieldMultiSelectOf(
+    key: string,
+    value: unknown,
+    commit: (v: unknown) => void,
+    handle: ElementHandle,
+    control: Extract<Control, { type: 'field-multi-select' }>,
+  ): HTMLElement {
+    const opts: MultiCheckOption[] = [];
+    const seen = new Set<string>();
+    const add = (v: string, label?: string) => {
+      if (!v || seen.has(v)) return;
+      seen.add(v);
+      opts.push({ value: v, label });
+    };
+    if (control.source === 'options') {
+      for (const o of control.options ?? []) add(String(o.value), o.label);
+    } else {
+      const colsValue = (handle.element.options as Record<string, unknown>).columns;
+      for (const col of leafColumnsOf(colsValue)) {
+        const f = col.field;
+        if (typeof f !== 'string') continue;
+        add(f, typeof col.title === 'string' ? col.title : undefined);
+      }
+    }
+    const selected = Array.isArray(value) ? value.map(String) : [];
+    // 模板里已选但当前候选外的字段补一项，避免回显时消失、一改就被清空
+    for (const f of selected) if (!seen.has(f)) add(f);
+
+    const labelMode = control.labelMode ?? 'both';
+    const emptyText = control.source === 'options' ? '暂无候选项' : '请先在「列」里给列绑定字段';
+    const onChange = (next: string[]) => {
+      if (key === 'groupFields') {
+        // 一次命令同时写 groupFields + 清 groupFieldsFormatter（互斥）
+        const from = Array.isArray(value) ? value : undefined;
+        this.opts.stack.execute(new SetGroupFieldsCommand(
+          this.doc, handle.element, from, next,
+          optionTargetOf(handle.element, 'groupFields'),
+          optionTargetOf(handle.element, 'groupFieldsFormatter'),
+        ));
+      } else {
+        commit(next);
+      }
+    };
+    return dropdownMultiSelectOf(opts, selected, labelMode, onChange, emptyText, control.placeholder);
   }
 
   /**
@@ -2163,6 +2366,22 @@ export const PROPS_CSS = `
 /* 小节标题（如「边框设置」）：整行、下方一条分隔线，不带控件 */
 .hp-designer-section { margin: 6px 0 8px; padding: 0 0 4px; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-section > label { font-weight: 600; color: #374151; }
+.hp-designer-field-multi { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 2px; box-sizing: border-box; }
+.hp-designer-field-multi-item { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
+.hp-designer-field-multi-item input { margin: 0; }
+.hp-designer-field-multi-empty { color: #9aa4b2; font-size: 11px; }
+/* 通用下拉多选：触发器 + 挂 body 的浮层（面板 overflow:auto 会裁掉面板内浮层） */
+.hp-designer-multi-trigger { width: 100%; text-align: left; padding: 5px 8px; border: 1px solid #d1d5db;
+  border-radius: 5px; background: #fff; color: #374151; font-size: 12px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-designer-multi-trigger:hover { border-color: #1f6feb; }
+.hp-designer-multi-trigger.is-empty { color: #9aa4b2; }
+.hp-designer-multi-trigger.is-open { border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
+.hp-designer-multi-pop { position: fixed; z-index: 10000; max-height: 240px; overflow: auto;
+  padding: 6px 8px; background: #fff; border: 1px solid #d1d5db; border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.14); box-sizing: border-box; }
+.hp-designer-multi-pop-item { display: flex; padding: 4px 2px; border-radius: 4px; }
+.hp-designer-multi-pop-item:hover { background: #f3f6fb; }
 .hp-designer-num { width: 100%; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
 .hp-designer-num span { color: #9aa4b2; }

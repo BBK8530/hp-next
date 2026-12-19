@@ -9,12 +9,19 @@ import type { Pt } from './units.js';
 import type { PrintData } from './model.js';
 import type { TextMeasurer } from './measure.js';
 
+/**
+ * 属性提示文案：静态字符串，或按当前属性上下文动态生成。
+ * 动态函数返回 undefined 表示当前条件下无提示（回退到通用提示）。
+ * ctx 与 `when` 同源，是 options / printElementType / 当前 bag 的合并。
+ */
+export type HintText = string | ((ctx: Record<string, unknown>) => string | undefined);
+
 export type SchemaNode =
   | { kind: 'group'; title: string; children: SchemaNode[]; row?: boolean }
   /** Tab 分页（基础/样式/列/高级）；children 为每个 Tab 的内容 */
   | { kind: 'tabs'; children: Array<{ title: string; children: SchemaNode[] }> }
-  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean; row?: boolean; hint?: string }
-  | { kind: 'custom'; key: string; label?: string; component: unknown; row?: boolean; hint?: string };
+  | { kind: 'field'; key: string; label: string; control: Control; when?: (o: Record<string, unknown>) => boolean; row?: boolean; hint?: HintText }
+  | { kind: 'custom'; key: string; label?: string; component: unknown; row?: boolean; hint?: HintText };
 
 export type Control =
   | { type: 'text'; placeholder?: string; maxLength?: number }
@@ -42,6 +49,26 @@ export type Control =
   | { type: 'switch'; /** undefined 时复选框的默认态（如 draggable 默认 true） */ defaultOn?: boolean }
   | { type: 'font' }
   | { type: 'field-picker' }
+  /**
+   * 通用下拉多选：触发器显示已选项，点开浮层勾选，写回 string[]。
+   *
+   * 候选项两个来源：
+   * - `options`：静态候选（与 select 同构，label 显示、value 写回）；
+   * - `source: 'columns'`：动态取当前表格叶子列，value=col.field、label=col.title。
+   *
+   * `labelMode` 决定候选项与触发器如何显示：
+   * - `key`：只写 value（如 dept）；
+   * - `label`：只写 label（如「部门」）；
+   * - `both`（默认）：`label（value）`。
+   * 没有 label 的候选项一律退化为 value。
+   */
+  | {
+      type: 'field-multi-select';
+      source?: 'columns' | 'options';
+      options?: Array<{ label: string; value: string | number }>;
+      labelMode?: 'key' | 'label' | 'both';
+      placeholder?: string;
+    }
   | { type: 'code'; lang: 'js'; signature: string }
   /** 列编辑器：复选显示/隐藏 + 拖拽排序 + 点选进入列属性 */
   | { type: 'columns-editor' }

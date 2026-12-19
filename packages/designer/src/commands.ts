@@ -76,9 +76,18 @@ export class SetColumnOptionCommand implements Command {
   affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
-/** 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原 */
+/**
+ * 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原。
+ *
+ * 同时同步分组字段：列的 field 被改名/删除后，groupFields 里已不存在的字段必须剔除，
+ * 否则渲染侧拿旧字段分组会得到全空 key。同步记录原值，undo 时一并还原。
+ */
 export class SetColumnsCommand implements Command {
   readonly label = '修改表格列';
+  private groupFieldsBag: Record<string, unknown> | null = null;
+  private groupFieldsFrom: unknown;
+  private groupFieldsHad = false;
+
   constructor(
     private doc: DesignerDocument,
     private element: PrintElement,
@@ -86,15 +95,51 @@ export class SetColumnsCommand implements Command {
     private to: unknown,
   ) {}
 
+  /** groupFields 写回的 bag：哪个上面有值就写哪个（参照 TYPE_OPTION_KEYS 的分流） */
+  private findGroupFieldsBag(): Record<string, unknown> | null {
+    const opts = this.element.options as Record<string, unknown>;
+    if (opts.groupFields !== undefined) return opts;
+    const type = this.element.printElementType as Record<string, unknown> | undefined;
+    if (type?.groupFields !== undefined) return type;
+    return null;
+  }
+
   do(): void {
     (this.element.options as Record<string, unknown>).columns = this.to;
+    const bag = this.findGroupFieldsBag();
+    this.groupFieldsBag = bag;
+    if (!bag) return;
+    this.groupFieldsFrom = bag.groupFields;
+    this.groupFieldsHad = Object.prototype.hasOwnProperty.call(bag, 'groupFields');
+    if (!Array.isArray(bag.groupFields)) return;
+    const fields = columnFieldSet(this.to);
+    const kept = (bag.groupFields as unknown[]).filter((f) => fields.has(String(f)));
+    if (kept.length !== (bag.groupFields as unknown[]).length) bag.groupFields = kept;
   }
 
   undo(): void {
     (this.element.options as Record<string, unknown>).columns = this.from;
+    if (!this.groupFieldsBag) return;
+    if (this.groupFieldsHad) this.groupFieldsBag.groupFields = this.groupFieldsFrom;
+    else delete this.groupFieldsBag.groupFields;
   }
 
   affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
+}
+
+/** 从 columns（单层或嵌套表头）里取出所有非空 field，供分组字段同步比对 */
+function columnFieldSet(columns: unknown): Set<string> {
+  const out = new Set<string>();
+  if (!Array.isArray(columns) || !columns.length) return out;
+  const arr = columns as unknown[];
+  // 嵌套表头取最后一行（叶子列）；单层表头就是数组本身
+  const leaf = Array.isArray(arr[0]) ? (arr[arr.length - 1] as unknown[]) : arr;
+  for (const raw of leaf) {
+    if (!raw || typeof raw !== 'object') continue;
+    const f = (raw as Record<string, unknown>).field;
+    if (typeof f === 'string' && f) out.add(f);
+  }
+  return out;
 }
 
 export class AddElementCommand implements Command {
@@ -430,6 +475,62 @@ export class ResizeCommand extends GeometryCommand {
     o.width = r.width;
     o.height = r.height;
   }
+}
+
+/**
+ * 分组字段多选：一次写回 groupFields，并在选中非空时清掉 groupFieldsFormatter（两者互斥）。
+ * 撤销同时还原两个 key，各自按自己的 target 写回（groupFields 常在 printElementType，
+ * formatter 常在 options，见 TYPE_OPTION_KEYS）。
+ */
+export class SetGroupFieldsCommand implements Command {
+  readonly label = '修改分组字段';
+  private formatterFrom: unknown;
+  private formatterCleared = false;
+  constructor(
+    private doc: DesignerDocument,
+    private element: PrintElement,
+    private from: unknown,
+    private to: unknown,
+    private fieldsTarget: OptionTarget = 'options',
+    private formatterTarget: OptionTarget = 'options',
+  ) {}
+
+  private bag(target: OptionTarget): Record<string, unknown> {
+    if (target === 'typeOptions') {
+      return (this.element.printElementType ??= { type: '' }) as Record<string, unknown>;
+    }
+    return this.element.options as Record<string, unknown>;
+  }
+
+  do(): void {
+    const fieldsBag = this.bag(this.fieldsTarget);
+    if (this.to === undefined || this.to === null || (Array.isArray(this.to) && this.to.length === 0)) {
+      delete fieldsBag.groupFields;
+    } else {
+      fieldsBag.groupFields = this.to;
+    }
+    // 互斥：选了字段就清掉「分组字段函数」，避免渲染侧函数优先导致选择无效
+    const fmtBag = this.bag(this.formatterTarget);
+    if (fmtBag.groupFieldsFormatter !== undefined) {
+      this.formatterFrom = fmtBag.groupFieldsFormatter;
+      delete fmtBag.groupFieldsFormatter;
+      this.formatterCleared = true;
+    } else {
+      this.formatterCleared = false;
+    }
+  }
+
+  undo(): void {
+    const fieldsBag = this.bag(this.fieldsTarget);
+    if (this.from === undefined || this.from === null || (Array.isArray(this.from) && this.from.length === 0)) {
+      delete fieldsBag.groupFields;
+    } else {
+      fieldsBag.groupFields = this.from;
+    }
+    if (this.formatterCleared) this.bag(this.formatterTarget).groupFieldsFormatter = this.formatterFrom;
+  }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
 export class SetOptionCommand implements Command {
