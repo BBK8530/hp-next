@@ -825,10 +825,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       syncPaperSelect();
       return;
     }
-    designer.applyPaperPreset(sel.value);
+    // 改当前页纸张，不能固定写第一页
+    designer.applyPaperPreset(sel.value, canvas.currentPanelIndex);
     syncPaperSelect();
   });
-  root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper());
+  root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper(canvas.currentPanelIndex));
   root.querySelector<HTMLInputElement>('[data-act="grid"]')!.addEventListener('change', (e) => {
     designer.setGuides({ grid: (e.target as HTMLInputElement).checked });
   });
