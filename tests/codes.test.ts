@@ -94,15 +94,26 @@ describe('barAutoWidth 自动增宽', () => {
     expect(r.w).toBe(40);
   });
 
-  it('打开且符号更宽时撑开元素宽度', async () => {
-    // scale=2 时 13 位 code128 自然宽度 312pt，远超声明的 40pt
+  it('打开且符号更宽时撑开元素宽度（px→pt 换算 + 5% 余量，对齐参照）', async () => {
+    // scale=2 时 13 位 code128 的 viewBox 宽约 312px，参照口径 ceil(0.75×1.05×312)=246pt
     const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', width: 40, barWidth: 2, barAutoWidth: 'true' }));
-    expect(r.w).toBeGreaterThan(300);
+    expect(r.w).toBeGreaterThan(40);
+    expect(r.w).toBeLessThan(300); // 不能把 px 当 pt 虚高到 300+
   });
 
   it('打开但符号更窄时不缩小（只放大）', async () => {
     const r = await htmlOf(textEl({ textType: 'barcode', title: '1', width: 300, barWidth: 1, barAutoWidth: 'true' }));
     expect(r.w).toBe(300);
+  });
+
+  it('自然宽度按 px→pt + 5% 余量换算，不把 viewBox 的 px 当 pt（biz-waybill 回归）', async () => {
+    // biz-waybill 运单号 SF7712345678901：viewBox 宽 290px（barWidth=2）
+    // 参照口径 ceil(0.75×1.05×290)=229pt < 声明 260pt → 不撑宽，避免超出 100mm 纸张右边
+    const el = textEl({ textType: 'barcode', title: 'SF7712345678901', field: 'waybillNo', width: 260, barWidth: 2, barAutoWidth: 'true' });
+    const r = await htmlOf(el, { waybillNo: 'SF7712345678901' });
+    const vbW = Number(r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?)/)?.[1] ?? 0);
+    expect(vbW).toBe(290); // bwip 输出的是 px
+    expect(r.w).toBe(260); // 换算后 229pt < 260，不撑宽；旧实现会把 290 当 pt 撑到 290
   });
 
   it('只认字符串 "true"（旧引擎的判定就是 === "true"）', async () => {
@@ -354,11 +365,13 @@ describe('独立 barcode / qrcode 控件', () => {
     expect(res.pages[0]!.elements[0]!.html).not.toContain('HP-0001');
   });
 
-  it('barAutoWidth 撑开控件宽度', async () => {
+  it('barAutoWidth 撑开控件宽度（对齐参照 px→pt 口径）', async () => {
     const res = await layoutTemplate(panel([codeEl('barcode', { width: 40, barWidth: 2, barAutoWidth: 'true' })]), {
       code: 'HP-2026-0001',
     });
-    expect(res.pages[0]!.elements[0]!.w).toBeGreaterThan(300);
+    const w = res.pages[0]!.elements[0]!.w;
+    expect(w).toBeGreaterThan(40);
+    expect(w).toBeLessThan(300); // 不是把 viewBox px 当 pt 的虚高值
   });
 
   it('二维码控件支持 barColor', async () => {

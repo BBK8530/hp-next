@@ -225,6 +225,14 @@ export interface CodeResult {
 }
 
 const PT_PER_MM = 72 / 25.4;
+/** 1px = 0.75pt（CSS 参考像素 96dpi），与 core/measure 的 PX_PER_PT 同口径 */
+const PX_PER_PT = 72 / 96;
+/**
+ * 参照 barAutoWidth 给符号自然宽度留 5% 余量：ceil(px→pt(1.05 × viewBox宽))。
+ * bwip 的 viewBox 宽是 px，必须换算成 pt 再和元素声明宽度（pt）比较——
+ * 直接拿 px 当 pt 会虚高约 33%，把本不该撑宽的条码撑出纸张。
+ */
+const AUTO_WIDTH_SLACK = 1.05;
 
 function norm(v?: string): string {
   return String(v ?? '')
@@ -325,5 +333,6 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
   // preserveAspectRatio 保持 none —— 条码硬拉伸（`none slice`），
   // 拉伸到元素宽度才是用户预期的"条码铺满这个框"。
   const svg = raw.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ');
-  return { svg, widthPt: box.w, heightPt: box.h };
+  // 自然宽度按参照口径换算成 pt（含 5% 余量），供 barAutoWidth 判断/撑宽
+  return { svg, widthPt: Math.ceil(PX_PER_PT * AUTO_WIDTH_SLACK * box.w), heightPt: box.h };
 }
