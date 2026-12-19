@@ -1026,8 +1026,7 @@ export class PropertyPanel {
     }
 
     const def = this.opts.registry.get(String(handle.element.printElementType?.type ?? ''));
-    this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
-      <div class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</div>`;
+    this.el.innerHTML = `<div class="hp-designer-pane-title">属性<span class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</span></div>`;
 
     const schema = applySchemaOverride(
       String(handle.element.printElementType?.type ?? ''),
@@ -2474,9 +2473,10 @@ export function deleteTableColumn(
 
 export const PROPS_CSS = `
 .hp-designer-props { width: 260px; flex: 0 0 260px; overflow: auto; padding: 10px; background: #fff; border-left: 1px solid #e3e6ea; font-size: 12px; }
-.hp-designer-pane-title { font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
+.hp-designer-pane-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
 .hp-designer-props-empty { color: #9aa4b2; padding: 24px 8px; text-align: center; }
-.hp-designer-props-type { color: #6b7280; margin-bottom: 8px; }
+/* 元素类型徽章：跟在「属性」标题后面，比原来下一行的灰色小字更醒目 */
+.hp-designer-props-type { color: #1f6feb; background: #eaf1fe; border: 1px solid #d7e6fc; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 10px; line-height: 1.5; }
 .hp-designer-field-group { border-top: 1px solid #eef0f2; padding: 8px 0; }
 .hp-designer-field-group-title { color: #6b7280; font-weight: 600; margin-bottom: 6px; }
 .hp-designer-field-group-title.hp-designer-foldable { cursor: pointer; user-select: none; }
