@@ -33,10 +33,12 @@ import {
   SetZoomCommand,
   SetGuidesCommand,
   SetColumnsCommand,
+  ReorderElementCommand,
   type Command,
   type GuidesState,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
+import { ElementList, ELEMENT_LIST_CSS } from './element-list.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { isDraggable } from './constraints.js';
 import { Palette, PALETTE_CSS } from './palette.js';
@@ -108,7 +110,9 @@ export {
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand, SetZoomCommand, SetGuidesCommand, SetColumnOptionCommand, SetColumnsCommand,
   SetGroupFieldsCommand,
+  ReorderElementCommand,
 } from './commands.js';
+export { ElementList, ELEMENT_LIST_CSS } from './element-list.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
 export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, hintOf, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
@@ -233,7 +237,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   const root = document.createElement('div');
   root.className = 'hp-designer';
-  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${JSON_VIEW_CSS}</style>
+  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${ELEMENT_LIST_CSS}${JSON_VIEW_CSS}</style>
     <div class="hp-designer-toolbar">
       <button data-act="undo" title="撤销 Ctrl+Z">撤销</button>
       <button data-act="redo" title="重做 Ctrl+Shift+Z">重做</button>
@@ -345,9 +349,34 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       : undefined,
   });
 
+  // 元素列表与属性面板共用右侧栏：列表常驻上方（可折叠），属性面板在下方滚动。
+  // 列表只依赖画布的当前页，选中/调序/删除都回到画布与命令栈，保持单一数据源。
+  const elements = new ElementList({
+    doc,
+    registry,
+    fields: options.fields,
+    currentPanel: () => canvas.currentPanelIndex,
+    onSelect: (handles) => {
+      const picked = handles.map((h) => h.element);
+      canvas.selectElements(picked);
+      canvas.revealElements(picked);
+    },
+    onReorder: (handle, delta) => {
+      stack.execute(new ReorderElementCommand(doc, handle.panel, handle.element, delta));
+    },
+    onDelete: (handle) => {
+      canvas.select(handle);
+      canvas.deleteSelected();
+    },
+  });
+  const rightRail = document.createElement('div');
+  rightRail.className = 'hp-designer-right';
+  rightRail.appendChild(elements.el);
+  rightRail.appendChild(props.el);
+
   body.appendChild(palette.el);
   body.appendChild(canvas.el);
-  body.appendChild(props.el);
+  body.appendChild(rightRail);
   options.container.appendChild(root);
 
   let currentZoom = zoom;
@@ -476,6 +505,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // 文档变更 -> 重绘画布 + 属性面板 + 按钮态
   doc.onChange((tpl) => {
     canvas.render();
+    elements.render();
     syncProps();
     refreshButtons();
     setStatus(canvas.statusHint || '已修改');
@@ -485,6 +515,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   // 画布选中变化 -> 属性面板（多选时显示批量面板）+ 对齐/分散按钮禁用态
   canvas.onSelectionChange = () => {
+    elements.syncSelection(canvas.selectedAll);
     syncProps();
     refreshActionButtons();
   };
@@ -500,7 +531,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
   // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸
-  canvas.onPanelChange = () => syncPaperSelect();
+  canvas.onPanelChange = () => {
+    syncPaperSelect();
+    elements.render();
+  };
 
   // 表头右键菜单：插入/删除行、列、对齐、合并、解开（对齐参照 hitable 的菜单项与禁用条件）
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。

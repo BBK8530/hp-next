@@ -701,6 +701,53 @@ export class DesignerCanvas {
     this.onSelectionChange?.(this.selected);
   }
 
+  /**
+   * 把指定元素滚进画布可视区（元素列表选中时调用）。
+   *
+   * 用真实 DOM 几何算差值：滚动容器是 .hp-designer-canvas-scroll，
+   * 缩放层用 transform，而 transform 会扩展滚动容器的可滚动区域，
+   * scrollTop/scrollLeft 的 1px 就是视觉 1px，rect 差值直接可用（不要除以 zoom）。
+   * 元素已在视区内则不动，避免选中一个本来就看得见的元素时画布无谓跳动。
+   */
+  revealElements(elements: PrintElement[]): void {
+    const box = this.el.getBoundingClientRect();
+    const pageBox = this.pageEl.getBoundingClientRect();
+    const zoom = Number.isFinite(this.opts.zoom) && this.opts.zoom > 0 ? this.opts.zoom : 1;
+    const margin = 24;
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    let found = false;
+    for (const el of elements) {
+      const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.doc.keyOf(el)}"]`);
+      if (!node) continue;
+      const nr = node.getBoundingClientRect();
+      let rect = { left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom };
+      if (!nr.width && !nr.height) {
+        // 0 尺寸元素：按 options 坐标造一个最小可视盒，仍可滚到位置
+        const o = el.options as Record<string, unknown>;
+        const x = pageBox.left + (typeof o.left === 'number' ? o.left : 0) * zoom;
+        const y = pageBox.top + (typeof o.top === 'number' ? o.top : 0) * zoom;
+        rect = { left: x, top: y, right: x + 8, bottom: y + 8 };
+      }
+      found = true;
+      l = Math.min(l, rect.left); t = Math.min(t, rect.top);
+      r = Math.max(r, rect.right); b = Math.max(b, rect.bottom);
+    }
+    if (!found) return;
+    // 页面缩略条是 sticky 在滚动容器顶部的，会盖住刚滚进来的顶部元素，
+    // 上边界要按它的实际底边算，不能只按容器顶部 + margin。
+    const pagesBox = this.pagesEl.getBoundingClientRect();
+    const vl = box.left + margin, vt = Math.max(box.top + margin, pagesBox.bottom + margin);
+    const vr = box.right - margin, vb = box.bottom - margin;
+    let dx = 0, dy = 0;
+    if (l < vl) dx = l - vl;
+    else if (r > vr) dx = r - vr;
+    if (t < vt) dy = t - vt;
+    else if (b > vb) dy = b - vb;
+    if (!dx && !dy) return;
+    this.el.scrollLeft += dx;
+    this.el.scrollTop += dy;
+  }
+
   /** 多页缩略条：按面板顺序画迷你页，点图切页，× 删页，＋ 增页；可收起成一行 */
   private renderPages(): void {
     const panels = this.doc.panels;

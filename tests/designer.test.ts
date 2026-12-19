@@ -22,6 +22,7 @@ import {
   MoveCommand,
   SetOptionCommand,
   SetGroupFieldsCommand,
+  ReorderElementCommand,
   MultiMoveCommand,
   MultiSetOptionCommand,
   CopyElementsCommand,
@@ -125,6 +126,30 @@ describe('设计器文档与命令栈', () => {
     expect(panel.printElements).toEqual([a, b, c]);
     stack.redo();
     expect(panel.printElements).toEqual([a, c]);
+  });
+
+  it('元素列表调序：前移/后移交换数组位置，撤销按原下标还原', () => {
+    const { doc, stack } = makeDoc();
+    const panel = doc.panelAt(0)!;
+    const [a, b, c] = [0, 1, 2].map((i) => ({
+      options: { left: i * 20 },
+      printElementType: { type: 'text' },
+    }));
+    panel.printElements = [a!, b!, c!];
+
+    stack.execute(new ReorderElementCommand(doc, panel, c!, -1));
+    expect(panel.printElements).toEqual([a, c, b]);
+    stack.undo();
+    expect(panel.printElements).toEqual([a, b, c]);
+
+    stack.execute(new ReorderElementCommand(doc, panel, a!, 1));
+    expect(panel.printElements).toEqual([b, a, c]);
+    stack.undo();
+    expect(panel.printElements).toEqual([a, b, c]);
+
+    // 边界不动，也不产生多余历史
+    stack.execute(new ReorderElementCommand(doc, panel, a!, -1));
+    expect(panel.printElements).toEqual([a, b, c]);
   });
 
   it('批量删除 DeleteElementsCommand：一条命令删除多个元素，一次撤销按原顺序全部恢复', () => {

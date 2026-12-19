@@ -191,6 +191,44 @@ export class DeleteElementCommand implements Command {
 }
 
 /**
+ * 元素列表调序：前移/后移就是 printElements 数组里的下标交换。
+ * 数组顺序同时决定叠放和打印顺序（越靠后越上层），所以这里不改变任何元素属性，
+ * 撤销按原下标插回。元素身份仍是对象引用，不受其它增删影响。
+ */
+export class ReorderElementCommand implements Command {
+  readonly label = '调整元素顺序';
+  private from = -1;
+
+  constructor(
+    private doc: DesignerDocument,
+    private panel: Panel,
+    private element: PrintElement,
+    private delta: -1 | 1,
+  ) {}
+
+  do(): void {
+    const arr = this.doc.elementsOf(this.panel);
+    const at = arr.indexOf(this.element);
+    const target = at + this.delta;
+    if (at < 0 || target < 0 || target >= arr.length) return;
+    this.from = at;
+    arr.splice(at, 1);
+    arr.splice(target, 0, this.element);
+  }
+
+  undo(): void {
+    if (this.from < 0) return;
+    const arr = this.doc.elementsOf(this.panel);
+    const at = arr.indexOf(this.element);
+    if (at < 0) return;
+    arr.splice(at, 1);
+    arr.splice(Math.min(this.from, arr.length), 0, this.element);
+  }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
+}
+
+/**
  * 批量删除：多选后一次删除全部元素，一条命令、一次撤销全部恢复。
  *
  * 构造时记录每个元素在各自面板数组里的原始下标；undo 按原始下标升序插回，
