@@ -148,12 +148,10 @@ describe('长文本跨页', () => {
     ]);
     const res = await layoutTemplate(t, { txt: text });
     expect(res.pages.length).toBeGreaterThan(1);
-    // 每个渲染行是 <div style="height:13pt;line-height:13pt;white-space:nowrap">，据此统计总行数
-    const rendered = res.pages.reduce(
-      (n, p) => n + (p.elements[0]!.html.match(/<div style="height:[\d.]+pt;line-height:[\d.]+pt;white-space:nowrap/g) ?? []).length,
-      0,
-    );
-    expect(rendered).toBeGreaterThanOrEqual(200);
+    // 参照结构：内容是「原文 + <br> 分段」，段内交给浏览器折行，不再预分行。
+    // 用「纯文本里的行号是否齐全」核对不丢行：所有 200 行都出现在某一段里。
+    const allText = res.pages.map((p) => p.elements[0]!.html.replace(/<[^>]+>/g, '')).join('');
+    for (let i = 0; i < 200; i++) expect(allText).toContain(`第${i}行内容`);
   });
 });
 

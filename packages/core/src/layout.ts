@@ -452,7 +452,9 @@ export async function layoutTemplate(
           });
           if (!segs.length) segs.push({ html: '', height: pt(0) });
 
-          const lastH = segs[segs.length - 1]!.height as number;
+          const lastSeg = segs[segs.length - 1]!;
+          // 排版占位高度：lHeight 抬高它（后续元素落点），但元素可视盒高仍是 height。
+          const lastH = (lastSeg.flowHeight ?? lastSeg.height) as number;
           // 续页从 paperHeader 开始
           const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
 
@@ -600,7 +602,7 @@ export async function layoutTemplate(
           if (!seg) continue;
           placed.push({ ei, y, seg });
           if (zone === 'body') {
-            bodyBottomOnPage = Math.max(bodyBottomOnPage, y + (seg.height as number));
+            bodyBottomOnPage = Math.max(bodyBottomOnPage, y + ((seg.flowHeight ?? seg.height) as number));
           }
         }
 
@@ -647,8 +649,9 @@ export async function layoutTemplate(
             ...(rot ? { rotate: rot } : {}),
             ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
           });
-          // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断
-          pageBottom = Math.max(pageBottom, y + (seg.height as number));
+          // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断。
+          // 用占位高度（含 lHeight），对齐参照按 printLine 增长面板高度。
+          pageBottom = Math.max(pageBottom, y + ((seg.flowHeight ?? seg.height) as number));
         }
 
         if (pageless) {

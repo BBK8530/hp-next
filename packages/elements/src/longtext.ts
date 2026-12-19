@@ -38,15 +38,26 @@ function styleOf(ctx: RenderContext): TextStyle & {
   };
 }
 
-/** 排版后的一行：text 是该行内容，indent 表示它是某个段落的第一行（缩进只加在这里） */
+/**
+ * 缩进 span：参照无论有没有缩进都在每段首输出一个 long-text-indent span，
+ * 有缩进时带 margin-left:Npt（证据：compare/legacy/vendor/vue-plugin-hiprint.js
+ * 的 getPaperHtmlResult 把 "<br/>"+getLongTextIndent() 插进字符序列）。
+ */
+function indentSpan(indent: number): string {
+  return indent > 0
+    ? `<span class="long-text-indent" style="margin-left:${indent}pt"></span>`
+    : '<span class="long-text-indent"></span>';
+}
+
+/** 排版后的一行：paraStart 表示它是一个段落的首行（用于输出 <br> + indent span） */
 interface LongTextLine {
   text: string;
-  indent: boolean;
+  paraStart: boolean;
 }
 
 /**
- * 按参照的 text-indent 语义折行：每个段落第一行缩进（第一行可用宽度扣掉缩进），
- * 段落内折出的续行不缩进、按完整宽度排版。
+ * 按 measurer 折行。行文本用于分页容量计算；paraStart 标记段落首行，
+ * 供输出时还原成参照的「<br> 分段 + indent span」结构。
  */
 function wrapLongLines(
   text: string,
@@ -56,32 +67,34 @@ function wrapLongLines(
   measurer: RenderContext['measurer'],
 ): LongTextLine[] {
   const out: LongTextLine[] = [];
-  for (const paragraph of String(text).split(/\r?\n/)) {
+  const paras = String(text).split(/\r?\n/);
+  paras.forEach((paragraph, pi) => {
     if (paragraph === '') {
-      out.push({ text: '', indent: false });
-      continue;
+      out.push({ text: '', paraStart: true });
+      return;
     }
     const wrapped = wrapLines(paragraph, { ...st, fontFamily: st.measureFont }, width, measurer, indent);
-    wrapped.forEach((t, i) => out.push({ text: t, indent: indent > 0 && i === 0 }));
-  }
+    wrapped.forEach((t, i) => out.push({ text: t, paraStart: i === 0 }));
+  });
   return out;
 }
 
-function linesHtml(lines: LongTextLine[], st: ReturnType<typeof styleOf>, indent = 0): string {
-  // 没有缩进时不要多写一个分号：多余字符会让基于样式串的断言/工具失效。
-  // white-space:nowrap：折行已经由 wrapLines 算好，每行必须原样排在一行里。
-  // 浏览器不允许再二次折行——测量与 DOM 字宽哪怕差零点几 pt，折行都会撑出
-  // 固定的行高、压到下一行上，表现为文字重叠。
-  const base = `height:${st.lineHeight}pt;line-height:${st.lineHeight}pt;white-space:nowrap`;
-  // 折行是按「含字间距」的宽度算的（measure.ts 已经把 letterSpacing 计入），
-  // 输出也必须写出来，否则算得宽、排得窄，右侧会空出一块。
-  const ls = st.letterSpacing && st.letterSpacing > 0 ? `;letter-spacing:${st.letterSpacing}pt` : '';
-  return lines
-    .map((l) => {
-      const pad = indent > 0 && l.indent ? `;padding-left:${indent}pt` : '';
-      return `<div style="${base}${pad}${ls}">${escapeHtml(l.text) || '&nbsp;'}</div>`;
-    })
-    .join('');
+/**
+ * 把折行后的行序列还原成参照结构：段首放 indent span，段间用 <br>。
+ * 段内多个折行会被重新拼成一段连续文本，交给浏览器自然折行——这正是参照行为。
+ */
+function linesHtml(lines: LongTextLine[], indent: number): string {
+  let html = '';
+  let first = true;
+  for (const line of lines) {
+    if (line.paraStart) {
+      if (!first) html += '<br>';
+      html += indentSpan(indent);
+    }
+    html += escapeHtml(line.text);
+    first = false;
+  }
+  return html;
 }
 
 /**
@@ -116,19 +129,21 @@ function shell(
   ctx: RenderContext,
   st: ReturnType<typeof styleOf>,
   inner: string,
-  minHeight = 0,
 ): string {
-  const h = minHeight > 0 ? `min-height:${minHeight}pt;` : '';
+  // 参照结构：内容 div 是 height:100%;width:100%，打印态不写 overflow（内容
+  // 自然撑开、由浏览器折行）；设计态才 overflow:hidden —— 参照里这条来自
+  // print-lock.css 的 .design 规则，本工程没有 .design class，改由内联在
+  // ctx.design 时写出，保证拖动高度仍裁切可见行。
   // 上下对齐：与文本元素同口径（默认/空 顶部对齐，middle 居中，bottom 底部）。
-  // 盒高大于内容高度（如设了「最低高度」）时才看得出效果；用纵向 flex 排版，
-  // 默认不加，保持与之前完全一致的输出。
   const vAlign = String(ctx.options.textContentVerticalAlign ?? '');
   const vertical = vAlign === 'middle'
     ? 'display:flex;flex-direction:column;justify-content:center;'
     : vAlign === 'bottom'
       ? 'display:flex;flex-direction:column;justify-content:flex-end;'
       : '';
-  return `<div style="width:100%;height:100%;${h}overflow:hidden;${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${ctx.style}">${inner}</div>`;
+  const overflow = ctx.design ? 'overflow:hidden;' : '';
+  const ls = st.letterSpacing && st.letterSpacing > 0 ? `letter-spacing:${st.letterSpacing}pt;` : '';
+  return `<div style="width:100%;height:100%;${overflow}${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};line-height:${st.lineHeight}pt;${ls}${ctx.style}">${inner}</div>`;
 }
 
 /**
@@ -270,16 +285,14 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    // 按完整宽度折行，缩进只作用于每个段落的第一行（见 wrapLongLines）
+    // 参照：设计态把全部内容生成到 DOM（不按 height 截断），靠浏览器自然折行，
+    // 可见行数由外层盒高（options.height）+ shell 在 design 时的 overflow:hidden 裁切。
+    // 所以高度把手可拖动、改高度即改变可见行数；lHeight 不参与设计态。
     const lines = wrapLongLines(text, st, Math.max(1, ctx.width as number), indent, ctx.measurer);
-    const maxLines = Math.max(1, Math.floor((ctx.height as number) / st.lineHeight + 1e-6));
-    const shown = lines.slice(0, maxLines);
-    const contentH = shown.length * st.lineHeight;
-    // lHeight：内容过短或为空时的最低高度
-    const minH = Math.max(contentH, num(ctx.options.lHeight, 0));
+    const contentH = Math.max(1, lines.length) * st.lineHeight;
     return {
-      html: shell(ctx, st, linesHtml(shown, st, indent), minH),
-      height: pt(minH),
+      html: shell(ctx, st, linesHtml(lines, indent)),
+      height: pt(contentH),
       breakable: true,
     };
   },
@@ -287,33 +300,40 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    const lines = wrapLongLines(text, st, Math.max(1, ctx.width as number), indent, ctx.measurer);
+    const width = Math.max(1, ctx.width as number);
+    const lines = wrapLongLines(text, st, width, indent, ctx.measurer);
 
-    // 首页和续页的可用高度不同：续页从 paperHeader 开始，能多排几行。
+    if (!lines.length) return [{ html: shell(ctx, st, ''), height: pt(0) }];
+
+    const minH = num(ctx.options.lHeight, 0);
+    // 每页容量 = 可用高度 / 行高；首页和续页不同（续页从 paperHeader 起）
     const perPage = (h: number) => Math.max(1, Math.floor(h / st.lineHeight + 1e-6));
-    const firstPer = perPage(usableHeight as number);
-    const contPer = perPage((continuationHeight as number | undefined) ?? (usableHeight as number));
-
-    if (!lines.length) return [{ html: shell(ctx, st, linesHtml([], st)), height: pt(0) }];
 
     const pages: LongTextLine[][] = [];
     let i = 0;
     while (i < lines.length) {
-      // 续页容量可能逐页不同（面板配了 first/odd/evenPaperFooter）
-      const cap =
-        pages.length === 0
-          ? firstPer
-          : continuationHeightAt
-            ? perPage(continuationHeightAt(pages.length - 1) as number)
-            : contPer;
+      const h = pages.length === 0
+        ? (usableHeight as number)
+        : continuationHeightAt
+          ? (continuationHeightAt(pages.length - 1) as number)
+          : ((continuationHeight as number | undefined) ?? (usableHeight as number));
+      const cap = perPage(h);
       pages.push(lines.slice(i, i + cap));
       i += cap;
     }
-    const minH = num(ctx.options.lHeight, 0);
-    return pages.map((p) => ({
-      html: shell(ctx, st, linesHtml(p, st, indent), pages.length === 1 ? minH : 0),
-      // lHeight 只在「单页」时有意义：多页说明内容已经超过它了
-      height: pt(pages.length === 1 ? Math.max(p.length * st.lineHeight, minH) : p.length * st.lineHeight),
-    }));
+
+    return pages.map((seg, idx) => {
+      // 输出参照结构：段首 indent span + <br> 分段，段内交给浏览器自然折行。
+      // 每段的行序列可能从折行中间开始（paraStart=false），此时不补 indent span，
+      // 与参照 getStringBySpecificHeight 的切分点语义一致。
+      const html = linesHtml(seg, indent);
+      const contentH = seg.length * st.lineHeight;
+      const isLast = idx === pages.length - 1;
+      return {
+        html: shell(ctx, st, html),
+        height: pt(contentH),
+        ...(isLast && minH > 0 ? { flowHeight: pt(Math.max(contentH, minH)) } : {}),
+      };
+    });
   },
 });

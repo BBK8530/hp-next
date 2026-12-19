@@ -61,7 +61,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `textContentVerticalAlign` | ✅ | — | — | — | — | — | — | 垂直对齐 |
 | `textContentWrap` | ✅ | — | — | — | — | — | — | nowrap / clip / ellipsis |
 | `lineHeight` | ✅ | — | ✅ | — | — | — | — | 行高 |
-| `lHeight` | — | — | ✅ | ✅ | — | — | — | 最低高度：longText 写 `min-height`；表格作用于末页的占用高度 |
+| `lHeight` | — | — | ✅ | ✅ | — | — | — | 最低高度：longText 只抬高排版占位（后续元素落点），元素盒高仍由内容自然撑开、不写 min-height；表格作用于末页的占用高度 |
 | `transform` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 旋转 |
 | `zIndex` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 层级（默认按 JSON 顺序叠放） |
 | `borderLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四边独立边框（值为 solid/dashed/dotted） |
@@ -78,7 +78,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `qrCodeLevel` | ✅ | — | — | — | — | — | ✅ | 纠错等级。**映射顺序是 M/L/H/Q**，不是 L/M/Q/H |
 | `upperCase` | ✅ | — | — | — | — | — | — | 数字转中文/大写/金额，8 档（0-7） |
 | `includeText` | ✅ | — | — | — | — | ✅ | — | 我们早期加的别名，等价于 `!hideTitle` |
-| `longTextIndent` | — | — | ✅ | — | — | — | — | 每行缩进（按「宽度−缩进」折行，不溢出）；档位 6~36pt（step 0.75）写 number，与参照一致 |
+| `longTextIndent` | — | — | ✅ | — | — | — | — | 段首缩进（参照 text-indent 语义）：每段首输出 `<span class="long-text-indent" style="margin-left:Npt">`，段内由浏览器自然折行；档位 6~36pt（step 0.75）写 number |
 | `leftSpaceRemoved` | — | — | ✅ | — | — | — | — | 默认移除段首空白，显式 false 才保留 |
 | `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式 |
 | `formatter` / `styler` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 代码型属性 |

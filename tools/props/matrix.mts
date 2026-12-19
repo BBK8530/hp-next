@@ -68,6 +68,14 @@ interface Scene {
    */
   extra?: Array<{ type: string; options: Record<string, unknown> }>;
   /**
+   * 排在被测元素**之后**的哨兵元素。
+   *
+   * 用于「只影响后续元素落点、不改被测元素自身」的属性——典型是参照语义的
+   * longText.lHeight：它抬高 printLine（排版占位），被测长文本自身外观不变，
+   * 只有后面的元素会被推下去。没有哨兵时指纹与整页哈希都看不出变化。
+   */
+  after?: Array<{ type: string; options: Record<string, unknown> }>;
+  /**
    * 单个属性的专用场景。
    *
    * 有些属性的效果必须要有前提才看得见：`tableHeaderRepeat` 得跨页、
@@ -158,6 +166,11 @@ const SCENES: Record<string, Scene> = {
     byKey: {
       // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
       textContentVerticalAlign: { options: { lHeight: 160 } },
+      // 参照语义：lHeight 不改长文本自身外观，只抬高 printLine 推后续元素。
+      // 加一个后置哨兵，让占位变化在整页哈希里可见。
+      lHeight: {
+        after: [{ type: 'text', options: { left: 20, top: 300, width: 160, height: 20, title: '哨兵' } }],
+      },
     },
   },
   table: {
@@ -675,6 +688,10 @@ function templateOf(
     options: e.options,
     printElementType: { type: e.type, title: e.type },
   }));
+  const afterEls = (scene.after ?? []).map((e) => ({
+    options: e.options,
+    printElementType: { type: e.type, title: e.type },
+  }));
   return {
     json: {
       panels: [
@@ -684,8 +701,9 @@ function templateOf(
           height: 296.6,
           paperHeader: 0,
           paperFooter,
-          // 占位元素在前：正文流按数组顺序排，被测元素要排在它后面
-          printElements: [...extraEls, { options: opt, printElementType: pet }],
+          // 占位元素在前：正文流按数组顺序排，被测元素要排在它后面；
+          // after 哨兵排在被测元素之后，用于观察「只推后续元素」的属性。
+          printElements: [...extraEls, { options: opt, printElementType: pet }, ...afterEls],
         },
       ],
     },
@@ -781,6 +799,7 @@ async function main() {
           // 分页专项靠 extra 里的占位元素撑出多页；漏合并会让 fixed 退化成单页，
           // true/false 都只有 1 段、指纹无差异，被误报成「属性无效」。
           extra: over.extra ?? scene.extra,
+          after: over.after ?? scene.after,
         },
         paperFooter: over.paperFooter ?? 840,
       };

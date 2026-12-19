@@ -140,8 +140,16 @@ export interface RenderResult {
 /** 分页片段：一个元素在一页上的呈现 */
 export interface ElementSegment {
   html: string;
-  /** 该片段占用的高度，pt */
+  /** 该片段的可视盒高，pt。元素自身盒子的实际高度（内容自然高度） */
   height: Pt;
+  /**
+   * 该片段的排版占位高度，pt。
+   *
+   * 与 `height` 分离是为了对齐参照：长文本的「最低高度 lHeight」抬高的是
+   * `printLine`（后续元素的落点、页底判断），而元素自身盒子仍由内容自然撑开、
+   * 不写 height / min-height。不填时等同 `height`（绝大多数元素两种高度一致）。
+   */
+  flowHeight?: Pt;
   /**
    * 该页的告警（如「单行高于整页，已溢出」）。
    * 元素自己最清楚哪一行排不下，由它报出来，core 只负责汇总到 layout 结果里，

@@ -68,9 +68,13 @@ const REPORT = process.env.DIFF_REPORT
     : path.join(GOLD_DIR, '_diff.json');
 
 /** 本工程已实现、可与参照实现逐元素比对的类型（几何由声明值决定） */
-const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval']);
-/** 已实现但高度是算出来的，暂不参与几何比对 */
-const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
+const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval', 'longText']);
+/**
+ * 已实现但高度是算出来的，暂不参与几何比对。
+ * longText 已移入 COMPARABLE：它外层不写 height，parseOld 读到 h=null，
+ * diff 里 `dh = a.h === null ? 0 : ...` 会跳过高度、只比 x/y/w，可直接对照。
+ */
+const AUTO_HEIGHT = new Set(['table', 'html']);
 
 /**
  * 仍然阻塞自动高度的代码型属性。
@@ -164,6 +168,15 @@ const INTENTIONAL: Array<{ id: string; type: string; field: 'x' | 'y' | 'w' | 'h
     // 但它按 `px.toPt(101 * 1.05)` = 79.5 → 只把元素撑到 80pt，
     // 条码照样被压到 79%。barAutoWidth 在参照实现里等于没生效。
     note: 'barAutoWidth 单位换算：参照实现把 pt 当 px 再 ×0.75，只撑到 80pt（符号实际 101pt，仍被压缩）；本工程按 pt 撑到 101pt',
+  },
+  {
+    id: 'biz-edge-dirty',
+    type: 'longText',
+    field: 'y',
+    // longText 纳入几何判据后暴露：该样本上游表格高度按行高累积，本工程与参照
+    // 对 8pt 字号的默认行高（fontSize×LINE_RATIO=8.67pt）逐行舍入略有不同，
+    // 累积到这个 longText 的 top 差 0.82pt（<1pt，不可感知）。宽高一致、内容一致。
+    note: '上游表格行高累积舍入差：8pt 默认行高逐行四舍五入后，longText 落点差 0.82pt（<1pt 不可感知）；x/宽/内容一致',
   },
 ];
 
