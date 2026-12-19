@@ -1382,20 +1382,22 @@ function build(ctx: RenderContext) {
   }
 
   // stylerHeader(column) -> CSS
+  // 参照侧每列独立调用 getHeaderStyler：只有写了函数的列拿到样式，
+  // 未配置或函数报错的列保持默认（空样式）。不能让上一列的结果串下来。
   const headerStyles: string[] = [];
-  let lastHeaderStyle = '';
   for (const slot of slots) {
+    let style = '';
     if (slot.stylerHeader) {
       const fn = ctx.compile?.(slot.stylerHeader);
       if (fn) {
         try {
-          lastHeaderStyle = cssToInline(fn(slot.def ?? { field: slot.field }));
+          style = cssToInline(fn(slot.def ?? { field: slot.field }));
         } catch {
-          /* 忽略 */
+          /* 该列报错时保持默认，不外溢到其他列 */
         }
       }
     }
-    headerStyles.push(lastHeaderStyle);
+    headerStyles.push(style);
   }
 
   const warnings: string[] = [];

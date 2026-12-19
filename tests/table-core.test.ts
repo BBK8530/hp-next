@@ -549,6 +549,42 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
   });
 
   /**
+   * J-08：参照每列独立调用 getHeaderStyler，没写 stylerHeader 的列保持默认。
+   * 我们曾把 lastHeaderStyle 声明在循环外，导致它串到后面所有未配置的列。
+   */
+  it('stylerHeader 只作用于配置列，不串到后续列', async () => {
+    const res = await mk([
+      { title: 'A', field: 'a', width: 160, checked: true, stylerHeader: 'function(){ return { background: "#123456" } }' },
+      { title: 'B', field: 'b', width: 160, checked: true },
+      { title: 'C', field: 'c', width: 160, checked: true },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    const ths = [...thead.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths).toHaveLength(3);
+    expect(ths[0]).toContain('background:#123456');
+    // 未配置的两列用默认表头背景，不继承前一列的 #123456
+    expect(ths[1]).not.toContain('#123456');
+    expect(ths[2]).not.toContain('#123456');
+    expect(ths[1]).toContain('background:#e8e8e8');
+    expect(ths[2]).toContain('background:#e8e8e8');
+  });
+
+  it('stylerHeader 报错时该列保持默认，不外溢到其他列', async () => {
+    const res = await mk([
+      { title: 'A', field: 'a', width: 160, checked: true, stylerHeader: 'function(){ throw new Error("x") }' },
+      { title: 'B', field: 'b', width: 160, checked: true },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(thead).not.toContain('undefined');
+    const ths = [...thead.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths).toHaveLength(2);
+    expect(ths[0]).toContain('background:#e8e8e8');
+    expect(ths[1]).toContain('background:#e8e8e8');
+  });
+
+  /**
    * 旧引擎的签名是 `rowStyler(rowData, options)` —— 第二个参数是**表格 options**，
    * 不是行下标（`hiprint.bundle.js` 的 `createRowTarget` 里写的是 `r(e, n)`）。
    * 我们曾经传的是行下标，旧模板里 `rowStyler(r, o){ return o.xxx ? ... }` 两边结果完全不同。
