@@ -14,6 +14,7 @@ import {
   cssToInline,
   elementBoxStyleOf,
   getField,
+  normalizeCodeValue,
   pt,
   type ElementDefinition,
   type ElementRegistry,
@@ -127,7 +128,8 @@ export function renderDesignElement(
   const { data: designData, field } = designDataOf(el, type, opts.data);
   const raw = getField(designData, field);
   const formatted = evalCode(el.options.formatter, [raw, el.options, designData]);
-  const value = formatted === undefined ? raw : formatted;
+  // 与打印态共用归一化：formatter 返回 DOM 节点时取 outerHTML，避免画布显示 [object HTMLSpanElement]
+  const value = formatted === undefined ? raw : normalizeCodeValue(formatted);
   const styleObj = evalCode(el.options.styler, [raw, el.options, undefined, designData]);
   const style = styleObj ? cssToInline(styleObj) : '';
 

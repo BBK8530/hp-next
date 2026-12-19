@@ -10,6 +10,20 @@
 
 export type CompiledFn = (...args: unknown[]) => unknown;
 
+/**
+ * 代码型属性返回值归一化：formatter 允许返回 DOM 节点（参照模板常见做法），
+ * 统一取 outerHTML 变成字符串后再交给元素渲染，避免 String(node) 得到
+ * `[object HTMLSpanElement]`。打印态与画布态必须共用这一份，否则同一函数
+ * 在预览和打印里表现不一致。
+ */
+export function normalizeCodeValue(v: unknown): unknown {
+  if (v && typeof v === 'object') {
+    const anyV = v as { outerHTML?: string; nodeType?: number };
+    if (typeof anyV.outerHTML === 'string') return anyV.outerHTML;
+  }
+  return v;
+}
+
 export interface CodeRunner {
   /** 隔离级别：none=主 realm；worker=独立 worker；wasm=quickjs */
   readonly isolation: 'none' | 'worker' | 'wasm';

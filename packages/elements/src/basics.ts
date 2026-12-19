@@ -508,6 +508,9 @@ export const htmlElement = defineElement({
         {
           title: '基础',
           children: [
+            // 绑定字段后 formatter 的 value 参数拿到该字段值；画布用 testData 预览。
+            { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
+            { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
             {
               kind: 'field', key: 'showInPage', label: '显示规则',
               control: {

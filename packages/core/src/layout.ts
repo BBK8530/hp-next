@@ -17,7 +17,7 @@ import {
   type ElementSegment,
   type RenderContext,
 } from './element.js';
-import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
+import { InlineRunner, collectCodeSources, normalizeCodeValue, type CodeRunner } from './code.js';
 import { ApproxMeasurer, TextHtmlMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
 import { boxStyleOf, formatPageNumber, pageNumberBox, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
@@ -204,7 +204,7 @@ export async function layoutTemplate(
     if (!fn) continue;
     try {
       const out = fn(...site.args);
-      if (site.prop === 'formatter') formatted.set(site.key, normalizeValue(out));
+      if (site.prop === 'formatter') formatted.set(site.key, normalizeCodeValue(out));
       else styleByKey.set(site.key, cssToInline(out));
     } catch (e) {
       codeErrors.push({ key: site.key, prop: site.prop, error: (e as Error).message });
@@ -861,15 +861,6 @@ function buildCtx(
             env.htmlMeasurer!.rowHeights!(tableHtml, width, fontSize ?? 9, ownFont || env.panelFontFamily)
         : undefined,
   };
-}
-
-/** formatter 可能返回 DOM 节点（模板里常见，如 canvas/script），统一归一化 */
-function normalizeValue(v: unknown): unknown {
-  if (v && typeof v === 'object') {
-    const anyV = v as { outerHTML?: string; nodeType?: number };
-    if (typeof anyV.outerHTML === 'string') return anyV.outerHTML;
-  }
-  return v;
 }
 
 function numOr(v: unknown, fallback: number): number {

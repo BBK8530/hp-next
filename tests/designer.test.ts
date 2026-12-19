@@ -1931,6 +1931,33 @@ describe('设计态画布取值：绑定字段/testdata 对齐旧版 design()', 
     expect(r.html).toContain('测试姓名');
     expect(r.html).not.toContain('真实姓名');
   });
+
+  it('H-26 HTML 元素：绑定字段 + formatter 返回 HTML 字符串，原样插入不转义', () => {
+    const el = {
+      options: {
+        left: 0, top: 0, width: 120, height: 40, field: 'name', testData: '张三',
+        formatter: 'function(v){ return "<span style=\\"color:red\\">"+v+"</span>"; }',
+      },
+      printElementType: { type: 'html' },
+    };
+    const html = render(el, { name: '真实' }).html;
+    expect(html).toContain('<span style="color:red">张三</span>');
+    expect(html).not.toContain('[object');
+  });
+
+  it('H-26 HTML 元素：formatter 返回 DOM 节点，画布取 outerHTML（对齐打印态）', () => {
+    const el = {
+      options: {
+        left: 0, top: 0, width: 120, height: 40, field: 'name', testData: '张三',
+        formatter: 'function(v){ return { nodeType: 1, outerHTML: "<span style=\\"color:red\\">"+v+"</span>" }; }',
+      },
+      printElementType: { type: 'html' },
+    };
+    const html = render(el, { name: '真实' }).html;
+    expect(html).toContain('<span');
+    expect(html).toContain('张三');
+    expect(html).not.toContain('[object');
+  });
 });
 
 describe('图片压缩：等比尺寸与输出类型（纯函数，Node 可测）', () => {
