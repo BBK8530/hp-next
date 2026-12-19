@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 console.log('launch...');
-const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
 const p = await b.newPage();
 await p.setViewport({ width: 900, height: 1200 });
 p.on('pageerror', e => console.log('[pageerror]', e.message.slice(0, 200)));

@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 import fs from 'node:fs/promises';
 
 const ROWS = Number(process.argv[2] ?? 2000);
@@ -7,7 +8,7 @@ await fs.rm(DL, { recursive: true, force: true });
 await fs.mkdir(DL, { recursive: true });
 
 const b = await puppeteer.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: findChrome(),
   headless: true,
   protocolTimeout: 900000,
   args: ['--no-sandbox', '--js-flags=--max-old-space-size=4096'],

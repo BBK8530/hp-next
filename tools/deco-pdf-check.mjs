@@ -12,12 +12,13 @@
  *   CHROME_PATH   Chrome 可执行文件
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas, Image } from '@napi-rs/canvas';
 
 globalThis.Image = Image;
 
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html?fixture=deco-demo';
 const FIXTURE = process.env.FIXTURE ?? 'deco-demo';
 

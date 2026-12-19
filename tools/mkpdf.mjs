@@ -1,8 +1,9 @@
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 import fs from 'node:fs/promises';
 const DL = '/tmp/hp-pdf2';
 await fs.rm(DL, { recursive: true, force: true }); await fs.mkdir(DL, { recursive: true });
-const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
 const p = await b.newPage();
 const c = await p.createCDPSession();
 await c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL });

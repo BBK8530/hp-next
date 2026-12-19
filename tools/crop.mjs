@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 const [fx, sel, out, pad] = [process.argv[2], process.argv[3] ?? '.hp-el-table', process.argv[4] ?? '_crop.png', Number(process.argv[5] ?? 6)];
-const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] });
 const p = await b.newPage();
 await p.setViewport({ width: 900, height: 1300, deviceScaleFactor: 3 });
 await p.goto('http://localhost:5178/', { waitUntil: 'networkidle0' });

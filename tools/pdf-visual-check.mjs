@@ -17,10 +17,11 @@ import path from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE = process.env.PDF_CHECK_BASE ?? 'http://127.0.0.1:5188';
-const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = findChrome();
 const FIXTURE = process.env.PDF_FIXTURE ?? 'template1';
 const OUT = path.join(ROOT, '.tmp/pdf-visual', FIXTURE);
 

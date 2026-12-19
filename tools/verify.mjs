@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 const URL = process.env.URL || 'http://localhost:5178/';
 
 const browser = await puppeteer.launch({

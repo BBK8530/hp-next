@@ -1,5 +1,6 @@
 import http from 'node:http'; import fs from 'node:fs/promises'; import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 const ROOT='/Users/baojun/WorkBuddy/2026-12-07-10-31-44/hp-next';
 const LEGACY='/Users/baojun/WorkBuddy/2026-12-07-10-31-44/hiprint-src/src/hiprint';
 const srv=http.createServer(async(req,res)=>{
@@ -13,7 +14,7 @@ const srv=http.createServer(async(req,res)=>{
 });
 await new Promise(r=>srv.listen(0,'127.0.0.1',r));
 const port=srv.address().port;
-const b=await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
+const b=await puppeteer.launch({executablePath:findChrome(),headless:true,args:['--no-sandbox']});
 const pg=await b.newPage();
 pg.on('console',m=>console.log('[c]',m.type(),m.text().slice(0,300)));
 pg.on('pageerror',e=>console.log('[E]',e.message.slice(0,500)));
