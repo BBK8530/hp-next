@@ -83,6 +83,11 @@ const readPop = () => page.evaluate(() => {
     options: cbs.map((c) => c.value),
     checked: cbs.filter((c) => c.checked).map((c) => c.value),
     labels: cbs.map((c) => c.closest('label')?.textContent.trim()),
+    // 文字分层渲染：中文主色 span + 灰色 key span
+    parts: cbs.map((c) => {
+      const l = c.closest('label');
+      return { name: l?.querySelector('.hp-designer-multi-opt-label')?.textContent ?? '', key: l?.querySelector('.hp-designer-multi-opt-key')?.textContent ?? '' };
+    }),
   };
 });
 const toggleInPop = async (value) => {
@@ -97,7 +102,7 @@ await openPop();
 const pop = await readPop();
 report('点触发器展开浮层', pop.open, JSON.stringify(pop));
 report('候选来自表格列字段', JSON.stringify(pop.options) === JSON.stringify(['dept', 'team', 'name', 'amount']), `options=${pop.options.join(',')}`);
-report('候选项显示中文+key', !!pop.labels?.find((l) => l.includes('部门（dept）')), `labels=${pop.labels?.join(' / ')}`);
+report('候选项中文+key 分层显示', !!pop.parts?.find((p) => p.name === '部门' && p.key === 'dept'), `parts=${JSON.stringify(pop.parts)}`);
 report('已选字段回显（dept/team）', JSON.stringify(pop.checked) === JSON.stringify(['dept', 'team']), `checked=${pop.checked.join(',')}`);
 report('浮层挂在 body 上（不被面板裁切）', await page.evaluate(() => document.querySelector('.hp-designer-multi-pop')?.parentElement === document.body));
 

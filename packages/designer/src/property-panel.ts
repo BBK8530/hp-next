@@ -29,6 +29,9 @@ import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 import type { TableHeaderCell } from './canvas.js';
 
+/** 下拉浮层宽度上限：比属性面板略宽，长文案到此为止再靠 scrollWidth 换行/滚动 */
+const DROPDOWN_MAX_WIDTH = 320;
+
 /** 少数属性（如分组/合并函数）既可能写在 printElementType 上，也可能写在 options 上 */
 const TYPE_OPTION_KEYS = new Set([
   'groupFields', 'groupFormatter', 'groupFooterFormatter', 'groupFieldsFormatter',
@@ -502,6 +505,25 @@ function multiOptionText(o: MultiCheckOption, mode: 'key' | 'label' | 'both'): s
   if (mode === 'label') return label;
   return `${label}（${o.value}）`;
 }
+/** 浮层项的富文本：中文主色、key 灰色小字分层，比触发器纯文本更清晰 */
+function multiOptionNode(o: MultiCheckOption, mode: 'key' | 'label' | 'both'): HTMLElement {
+  const wrap = document.createElement('span');
+  const label = o.label?.trim() || o.value;
+  if (mode === 'key' || !label || label === o.value) {
+    wrap.className = 'hp-designer-multi-opt-key';
+    wrap.textContent = o.value;
+    return wrap;
+  }
+  if (mode === 'label') { wrap.textContent = label; return wrap; }
+  const name = document.createElement('span');
+  name.className = 'hp-designer-multi-opt-label';
+  name.textContent = label;
+  const key = document.createElement('span');
+  key.className = 'hp-designer-multi-opt-key';
+  key.textContent = o.value;
+  wrap.append(name, key);
+  return wrap;
+}
 
 /**
  * 通用下拉多选控件。
@@ -560,7 +582,12 @@ function dropdownMultiSelectOf(
   const place = () => {
     if (!multiPop) return;
     const r = trigger.getBoundingClientRect();
-    const w = Math.max(r.width, 180);
+    // 宽度自适应：下限=触发器宽度，内容更长时撑开，但设上限防止超长文案撑爆浮层
+    multiPop.style.width = 'auto';
+    const items = [...multiPop.querySelectorAll('.hp-designer-multi-pop-item')] as HTMLElement[];
+    const contentW = items.reduce((m, it) => Math.max(m, it.scrollWidth), 0);
+    const maxW = Math.min(DROPDOWN_MAX_WIDTH, window.innerWidth - 16);
+    const w = Math.max(r.width, Math.min(contentW + 24, maxW));
     multiPop.style.width = `${w}px`;
     const ph = multiPop.offsetHeight;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
@@ -595,20 +622,20 @@ function dropdownMultiSelectOf(
     for (const o of options) {
       const label = document.createElement('label');
       label.className = 'hp-designer-field-multi-item hp-designer-multi-pop-item';
+      if (selectedSet.has(o.value)) label.classList.add('is-checked');
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.value = o.value;
       cb.checked = selectedSet.has(o.value);
       cb.addEventListener('change', () => {
         if (cb.checked) selectedSet.add(o.value); else selectedSet.delete(o.value);
+        label.classList.toggle('is-checked', cb.checked);
         dirty = true;
         refreshTrigger();
         // 不 commit、不 teardown：保持浮层打开，允许连续勾选多个
       });
       label.appendChild(cb);
-      const text = document.createElement('span');
-      text.textContent = multiOptionText(o, labelMode);
-      label.appendChild(text);
+      label.appendChild(multiOptionNode(o, labelMode));
       pop.appendChild(label);
     }
     document.body.appendChild(pop);
@@ -623,6 +650,138 @@ function dropdownMultiSelectOf(
     window.addEventListener('resize', onViewportChange);
   });
   return trigger;
+}
+
+/**
+ * 把原生 <select> 装饰成自定义浮层下拉（选项样式与多选浮层一致）。
+ * 原生 select 保留在 DOM 中（视觉隐藏）：所有依赖 .value/.options/change 的
+ * 验收脚本与命令逻辑照常工作；wrapper 上代理 value 读写，调用方无需改动。
+ * 浮层挂 body + fixed，绕开面板 overflow:auto 裁切，与多选共用单例（同时只开一个）。
+ */
+function decorateSelect(sel: HTMLSelectElement, placeholder = '请选择'): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'hp-designer-select';
+  sel.classList.add('hp-designer-native-select');
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'hp-designer-multi-trigger hp-designer-select-trigger';
+
+  const syncTrigger = () => {
+    const opt = sel.selectedOptions[0];
+    const text = opt ? (opt.textContent ?? opt.value) : '';
+    trigger.textContent = text || placeholder;
+    trigger.title = text;
+    trigger.classList.toggle('is-empty', !text);
+  };
+  syncTrigger();
+  // 外部脚本改 sel.value + 派发 change 时同步触发器文案
+  sel.addEventListener('change', syncTrigger);
+  // 让调用方读 wrapper.value 等价于读原生 select（dataTypeControl 等处依赖）
+  Object.defineProperty(wrap, 'value', {
+    get: () => sel.value,
+    set: (v: string) => { sel.value = v; syncTrigger(); },
+    configurable: true,
+  });
+
+  let pop: HTMLDivElement | undefined;
+  const teardown = () => {
+    document.removeEventListener('mousedown', onDocDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('scroll', onViewportChange, true);
+    window.removeEventListener('resize', onViewportChange);
+    // 必须在清空 pop 之前判断单例归属：先 pop=undefined 会让 multiPop===pop 恒为假，
+    // 导致 multiPop 残留指向已移除的浮层，下一次点其他下拉被 `if (multiPop)` 吃掉。
+    if (multiPop === pop) {
+      multiPop = undefined;
+      multiPopClose = undefined;
+    }
+    pop?.remove();
+    pop = undefined;
+    trigger.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+  };
+  const place = () => {
+    if (!pop) return;
+    const r = trigger.getBoundingClientRect();
+    // 宽度自适应：下限=触发器宽度，内容更长时撑开，但设上限防止超长文案撑爆浮层。
+    // 先取消固定宽度量出内容自然宽度，再定宽定位。
+    pop.style.width = 'auto';
+    const items = [...pop.querySelectorAll('.hp-designer-multi-pop-item')] as HTMLElement[];
+    const contentW = items.reduce((m, it) => Math.max(m, it.scrollWidth), 0);
+    const maxW = Math.min(DROPDOWN_MAX_WIDTH, window.innerWidth - 16);
+    const w = Math.max(r.width, Math.min(contentW + 24, maxW));
+    pop.style.width = `${w}px`;
+    const ph = pop.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const below = r.bottom + 4;
+    const top = below + ph <= window.innerHeight - 8 ? below : Math.max(8, r.top - ph - 4);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  };
+  const onDocDown = (e: MouseEvent) => {
+    if (pop && !pop.contains(e.target as Node) && !trigger.contains(e.target as Node)) teardown();
+  };
+  const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') teardown(); };
+  const onViewportChange = () => place();
+
+  trigger.addEventListener('click', () => {
+    if (pop) { teardown(); return; }
+    closeMultiPop();
+    pop = document.createElement('div');
+    pop.className = 'hp-designer-multi-pop hp-designer-select-pop';
+    for (const opt of Array.from(sel.options)) {
+      const item = document.createElement('div');
+      item.className = 'hp-designer-multi-pop-item';
+      if (opt.selected) item.classList.add('is-checked');
+      const text = document.createElement('span');
+      text.textContent = opt.textContent ?? opt.value;
+      item.appendChild(text);
+      if (opt.selected) {
+        const check = document.createElement('span');
+        check.className = 'hp-designer-select-check';
+        check.textContent = '✓';
+        item.appendChild(check);
+      }
+      item.addEventListener('click', () => {
+        const next = opt.value;
+        if (sel.value !== next) {
+          sel.value = next;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        teardown();
+      });
+      pop.appendChild(item);
+    }
+    document.body.appendChild(pop);
+    multiPop = pop;
+    multiPopClose = teardown;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
+  });
+
+  wrap.append(sel, trigger);
+  return wrap;
+}
+
+/**
+ * 把容器内（页面设置 innerHTML 模板）的所有原生 <select> 原位装饰成自定义浮层。
+ * 原生 select 留在 DOM 中（被移进 wrapper），data-* 属性不变，后续按
+ * [data-panel-key]/[data-wm-key] 绑定的 change 监听照常命中。
+ */
+function decorateSelectsIn(root: HTMLElement): void {
+  const sels = [...root.querySelectorAll('select')];
+  for (const sel of sels) {
+    const parent = sel.parentElement;
+    if (!parent) continue;
+    const next = sel.nextSibling;
+    const wrap = decorateSelect(sel); // sel 被移进 wrap
+    parent.insertBefore(wrap, next);  // wrap 插回原位
+  }
 }
 
 /** 生成属性名旁的 `?` 提示图标；没有提示文案时返回 undefined */
@@ -1105,6 +1264,9 @@ export class PropertyPanel {
         ${formatRow(wmVal('format'))}
       </div>`;
 
+    // 页面属性里的下拉同样走自定义浮层（这些 select 是 innerHTML 模板，不经过 controlOf）
+    decorateSelectsIn(this.el);
+
     const parse = (input: HTMLInputElement | HTMLSelectElement, key = ''): unknown => {
       if (input instanceof HTMLSelectElement) {
         // 文本枚举：水印时间格式，以及页面设置里带 data-panel-kind="string" 的下拉
@@ -1460,14 +1622,15 @@ export class PropertyPanel {
     }
     sel.value = kind;
 
-    let formatInput: HTMLInputElement | HTMLSelectElement | null = null;
+    let formatInput: HTMLElement | null = null;
     let commit = () => {};
 
     /**
      * 格式控件随数据类型切换，与参照一致：
      *   日期时间 → 下拉（预设日期格式）；布尔 → 文本框（true:false）；默认 → 只有「默认」的下拉
+     * 下拉统一包成 decorateSelect（wrapper 上代理 .value），布尔分支保持 input。
      */
-    const buildFormat = (type: string, value: unknown): HTMLInputElement | HTMLSelectElement => {
+    const buildFormat = (type: string, value: unknown): HTMLElement => {
       if (type === 'boolean') {
         const input = document.createElement('input');
         input.type = 'text';
@@ -1487,13 +1650,13 @@ export class PropertyPanel {
       if (type === 'datetime') for (const f of DATETIME_FORMATS) add(f, f);
       select.value = value === undefined || value === null ? '' : String(value);
       select.addEventListener('change', () => commit());
-      return select;
+      return decorateSelect(select);
     };
 
     commit = () => {
       const next = {
         dataType: sel.value || undefined,
-        format: formatInput && formatInput.value ? formatInput.value : undefined,
+        format: formatInput && (formatInput as HTMLInputElement).value ? (formatInput as HTMLInputElement).value : undefined,
       };
       this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, 'dataType', bag.dataType, next, 'options'));
       bag.dataType = next;
@@ -1512,7 +1675,7 @@ export class PropertyPanel {
     typeField.className = 'hp-designer-field';
     const typeLab = document.createElement('label');
     typeLab.textContent = node.label ?? '数据类型';
-    typeField.append(typeLab, sel);
+    typeField.append(typeLab, decorateSelect(sel));
 
     const fmtField = document.createElement('div');
     fmtField.className = 'hp-designer-field';
@@ -1680,7 +1843,7 @@ export class PropertyPanel {
           const typed = selectCommitValue(control, raw);
           commit(typed === '' ? undefined : typed);
         });
-        return sel;
+        return decorateSelect(sel);
       }
       case 'color': {
         // 原生 input[type=color] 永远有值，没法表达「未设置」：用户点开拾色器只能换色、
@@ -1738,7 +1901,7 @@ export class PropertyPanel {
         sel.addEventListener('change', () => commit(sel.value));
         const wrap = document.createElement('div');
         wrap.className = 'hp-designer-font-wrap';
-        wrap.appendChild(sel);
+        wrap.appendChild(decorateSelect(sel));
         return wrap;
       }
       case 'field-picker':
@@ -1777,7 +1940,7 @@ export class PropertyPanel {
       if (cur && !fields.some((f) => f.field === cur)) add(cur, cur);
       sel.value = cur;
       sel.addEventListener('change', () => commit(sel.value));
-      return sel;
+      return decorateSelect(sel);
     }
     const input = document.createElement('input');
     input.type = 'text';
@@ -2181,7 +2344,7 @@ export class PropertyPanel {
           const typed = selectCommitValue(control, raw);
           commit(typed === '' ? undefined : typed);
         });
-        return sel;
+        return decorateSelect(sel);
       }
       case 'code': {
         const ta = document.createElement('textarea');
@@ -2326,8 +2489,15 @@ export const PROPS_CSS = `
 .hp-designer-field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; margin: 0 0 9px; }
 .hp-designer-field > label { color: #4b5563; }
 .hp-designer-field input[type=text], .hp-designer-field input[type=number], .hp-designer-field select,
-.hp-designer-field textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d7dce3;
-  border-radius: 3px; font: inherit; }
+.hp-designer-field textarea { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid #d1d5db;
+  border-radius: 5px; font: inherit; font-size: 12px; background: #fff; color: #374151;
+  transition: border-color .12s, box-shadow .12s; }
+/* 原生 select 统一成多选触发器同款风格：去默认箭头 + 自定义 SVG 箭头 */
+.hp-designer-field select, .hp-designer-font-wrap select, .hp-designer-src-wrap select {
+  appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%239aa4b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; }
+.hp-designer-field select:hover, .hp-designer-font-wrap select:hover, .hp-designer-src-wrap select:hover { border-color: #1f6feb; }
 .hp-designer-field textarea { resize: vertical; }
 .hp-designer-field textarea.hp-designer-textarea { min-height: 54px; line-height: 1.5; }
 /* 两列栅格：简单控件各占一半，复合/多行控件整行 */
@@ -2358,9 +2528,10 @@ export const PROPS_CSS = `
 /* 一个属性拆成多个单元格时用：外层只做分组，不参与栅格布局 */
 .hp-designer-split { display: contents; }
 .hp-designer-split > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
-/* 焦点统一成蓝色描边，避免默认黑色粗框看起来像另一个控件 */
-.hp-designer-field select:focus, .hp-designer-field input:focus, .hp-designer-field textarea:focus {
-  outline: 2px solid rgba(31, 111, 235, .35); outline-offset: 0; }
+/* 焦点统一成蓝色描边 + 淡蓝光晕，与多选触发器风格一致 */
+.hp-designer-field select:focus, .hp-designer-font-wrap select:focus, .hp-designer-src-wrap select:focus,
+.hp-designer-field input:focus, .hp-designer-field textarea:focus {
+  outline: none; border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
 /* 小节标题（如「边框设置」）：整行、下方一条分隔线，不带控件 */
 .hp-designer-section { margin: 6px 0 8px; padding: 0 0 4px; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-section > label { font-weight: 600; color: #374151; }
@@ -2369,17 +2540,44 @@ export const PROPS_CSS = `
 .hp-designer-field-multi-item input { margin: 0; }
 .hp-designer-field-multi-empty { color: #9aa4b2; font-size: 11px; }
 /* 通用下拉多选：触发器 + 挂 body 的浮层（面板 overflow:auto 会裁掉面板内浮层） */
-.hp-designer-multi-trigger { width: 100%; text-align: left; padding: 5px 8px; border: 1px solid #d1d5db;
-  border-radius: 5px; background: #fff; color: #374151; font-size: 12px; cursor: pointer;
+.hp-designer-multi-trigger { position: relative; width: 100%; text-align: left; padding: 5px 26px 5px 8px;
+  border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #374151; font-size: 12px; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 右侧下拉箭头（纯 CSS，不占文本节点，触发器纯文本断言不受影响） */
+.hp-designer-multi-trigger::after { content: ''; position: absolute; right: 9px; top: 50%;
+  width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid #9aa4b2;
+  border-bottom: 1.5px solid #9aa4b2; transform: rotate(45deg); pointer-events: none; transition: transform .15s; }
 .hp-designer-multi-trigger:hover { border-color: #1f6feb; }
 .hp-designer-multi-trigger.is-empty { color: #9aa4b2; }
 .hp-designer-multi-trigger.is-open { border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
-.hp-designer-multi-pop { position: fixed; z-index: 10000; max-height: 240px; overflow: auto;
-  padding: 6px 8px; background: #fff; border: 1px solid #d1d5db; border-radius: 6px;
-  box-shadow: 0 6px 18px rgba(0,0,0,.14); box-sizing: border-box; }
-.hp-designer-multi-pop-item { display: flex; padding: 4px 2px; border-radius: 4px; }
+.hp-designer-multi-trigger.is-open::after { transform: rotate(225deg); margin-top: -2px; border-color: #1f6feb; }
+.hp-designer-multi-pop { position: fixed; z-index: 10000; max-height: 260px; overflow: auto;
+  padding: 5px; background: #fff; border: 1px solid #d0d7de; border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.06); box-sizing: border-box; }
+.hp-designer-multi-pop-item { display: flex; align-items: center; gap: 7px; padding: 6px 8px;
+  border-radius: 5px; cursor: pointer; font-size: 12px; line-height: 1.3; user-select: none; }
 .hp-designer-multi-pop-item:hover { background: #f3f6fb; }
+.hp-designer-multi-pop-item.is-checked { background: #eaf2fe; }
+.hp-designer-multi-pop-item.is-checked:hover { background: #e2ecfd; }
+/* 自定义复选框：原生 input 保留可访问性与 selector，仅美化外观 */
+.hp-designer-multi-pop-item input[type=checkbox] { appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto; width: 14px; height: 14px; margin: 0; border: 1.5px solid #b8c2cf;
+  border-radius: 3px; background: #fff; cursor: pointer; position: relative; transition: all .12s; }
+.hp-designer-multi-pop-item input[type=checkbox]:hover { border-color: #1f6feb; }
+.hp-designer-multi-pop-item input[type=checkbox]:checked { background: #1f6feb; border-color: #1f6feb; }
+.hp-designer-multi-pop-item input[type=checkbox]:checked::after { content: ''; position: absolute;
+  left: 3.5px; top: 0.5px; width: 4px; height: 8px; border: solid #fff;
+  border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+/* 文字分层：中文描述主色，key 次要灰、 monospace */
+.hp-designer-multi-opt-label { color: #24292f; }
+.hp-designer-multi-opt-key { color: #8b949e; font-size: 11px; margin-left: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; }
+/* 原生 select 单选下拉：隐藏原生控件（保留 DOM 语义给验收脚本），用同款浮层呈现选项 */
+.hp-designer-select { width: 100%; }
+.hp-designer-native-select { position: absolute; width: 1px; height: 1px; opacity: 0;
+  pointer-events: none; overflow: hidden; }
+.hp-designer-select-trigger { width: 100%; }
+.hp-designer-select-check { margin-left: auto; color: #1f6feb; font-weight: 600; }
 .hp-designer-num { width: 100%; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
 .hp-designer-num span { color: #9aa4b2; }
