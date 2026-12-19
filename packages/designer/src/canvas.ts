@@ -135,9 +135,11 @@ export interface TableHeaderCell {
  * 元素选中后显示哪些缩放把手。
  *
  * 线是一维元素：横线只有长度（宽）有意义、竖线只有长度（高）有意义，
- * 给满 8 向把手既挤在一起又容易误拖改出斜线，因此线元素只保留必要把手：
- *   横线 hline → ['e', 'r']（右把手 + 旋转）
- *   竖线 vline → ['s', 'r']（下把手 + 旋转）
+ * 给满 8 向把手既挤在一起又容易误拖改出斜线，因此线元素只在两端各给一个
+ * 长度把手，旋转把手 r 落在段正中沿法线外移的位置（见 CSS 的
+ * hp-designer-rot-line-*）：横线在上方、竖线在右侧，与普通元素 r 一致悬空：
+ *   横线 hline → ['w', 'e', 'r']（左端 + 右端 + 中点法线旋转）
+ *   竖线 vline → ['n', 's', 'r']（上端 + 下端 + 中点法线旋转）
  * 表格是分页排版块，不支持旋转（旋转会与表头/续页错位），故保留 8 向
  * 缩放把手但不给旋转把手 r：
  *   table → ['nw','n','ne','e','se','s','sw','w']
@@ -145,8 +147,8 @@ export interface TableHeaderCell {
  */
 const NO_ROTATE: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const TYPE_HANDLES: Record<string, HandleDir[]> = {
-  hline: ['e', 'r'],
-  vline: ['s', 'r'],
+  hline: ['w', 'e', 'r'],
+  vline: ['n', 's', 'r'],
   table: NO_ROTATE,
 };
 export function handlesForType(type: string | undefined): HandleDir[] {
@@ -1543,9 +1545,13 @@ export class DesignerCanvas {
       const width = num(o.width, 100);
       const height = num(o.height, 20);
       const isPrimary = h.element === primary.element;
-      const cls = isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary';
+      const lineType = h.element.printElementType?.type;
+      const isLine = lineType === 'hline' || lineType === 'vline';
+      // 线元素本体只有一条细线，画包围盒会把线盖住看不见：line 类去掉框的 border，
+      // 只留两端把手 + 中点法线旋转把手让用户看到选中态和拖拽入口。
+      const cls = `${isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary'}${isLine ? ' hp-designer-sel-line' : ''}`;
       // 按元素类型决定把手（线元素只给必要把手）
-      const dirs = handlesForType(h.element.printElementType?.type);
+      const dirs = handlesForType(lineType);
       // 选中框与手柄必须跟元素一起旋转：元素外壳绕自身中心 transform:rotate，
       // overlay 框用同样的角度与中心，手柄（框的子节点）就落到旋转后的真实边角上。
       // 旋转角为 0 时不写 transform，保持未旋转元素的既有 DOM 与断言不变。
@@ -1555,7 +1561,12 @@ export class DesignerCanvas {
             // 旋转后手柄位置/命中区跟着框转，但浏览器不会旋转系统 cursor：
             // 按 世界方向角（局部方向 + 旋转角）就近吸附到原生 resize cursor。
             const cursor = rot && d !== 'r' ? ` style="cursor:${rotatedHandleCursor(d, rot)}"` : '';
-            return `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"${cursor}></i>`;
+            // 线元素的旋转手柄落在段正中、沿法线外移（CSS 的 hp-designer-rot-line-*）：
+            // 横线悬在上方、竖线悬在右侧，都带一根连接线，与普通元素 r 一致。
+            const cls = d === 'r'
+              ? ` hp-designer-rot${isLine ? ` hp-designer-rot-line hp-designer-rot-line-${lineType}` : ''}`
+              : '';
+            return `<i class="hp-designer-h${cls}" data-h="${d}"${cursor}></i>`;
           }).join('')
         : '';
       const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
@@ -2827,6 +2838,9 @@ export const DESIGNER_CSS = `
    选中态（is-selected）的蓝色实线 outline 特异性更高，会自然覆盖它。 */
 .hp-designer-el.hp-el-text, .hp-designer-el.hp-el-longText { outline: 1px dashed #cebcbc; outline-offset: -1px; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
+/* 线元素本体只有一条 0.75pt 细线：选中时的蓝色 outline 会把线盖住看不见，
+   去掉本体 outline，选中态改由两端把手 + 中点旋转把手表达。 */
+.hp-designer-el.hp-el-hline.is-selected, .hp-designer-el.hp-el-vline.is-selected { outline: none; }
 /* 列属性编辑中的表头单元格：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
 /* 选中的表头单元格：与参照 .hitable .selected 一样用深蓝底反白 */
 .hp-designer-layer th.is-column-active {
@@ -2866,8 +2880,28 @@ export const DESIGNER_CSS = `
 .hp-designer-h[data-h="sw"] { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .hp-designer-h[data-h="w"] { left: -4px; top: calc(50% - 4px); cursor: ew-resize; }
 .hp-designer-h[data-h="r"] { left: calc(50% - 5px); top: -22px; width: 10px; height: 10px; border-radius: 50%; cursor: grab; }
-.hp-designer-h[data-h="r"]::after { content: ''; position: absolute; left: 4px; top: 10px; width: 1px; height: 8px; background: #1f6feb; }
+/* 连接线严格居中且两端相切：手柄是 border-box 10px + 1px border，圆心在 content 左起 4px；
+   1px 线的 left 取 3.5px 才让线中心(=left+0.5)对齐圆心。线顶=圆底(content 顶起 9px)、
+   线底=n 把手顶(height 8px)，不伸进圆/把手，也不留缝。 */
+.hp-designer-h[data-h="r"]::after { content: ''; position: absolute; left: 3.5px; top: 9px; width: 1px; height: 8px; background: #1f6feb; }
+/* 线元素的旋转手柄落在段正中、沿法线外移 22px（同普通 r 的悬空距离）：
+   横线水平、法线竖直 → 悬在段中点上方；竖线竖直、法线水平 → 悬在段中点右侧。
+   连接线相应改为竖直/水平，且都随 overlay 框一起旋转。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line { cursor: grab; }
+/* 连接线从手柄边缘画到线本体：手柄中心离框中心 22pt≈29px，减手柄半径 5px
+   ≈24px 到「框中心」；但线本体画在框边缘（横线 border-top / 竖线 border-left，
+   再 translate 半框），实际离框中心还有半个框宽≈6px，故连接线取 24-6=18px，
+   刚好贴到线、不穿过去也不留缝隙。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line-hline { left: calc(50% - 5px); top: -22px; }
+.hp-designer-h[data-h="r"].hp-designer-rot-line-hline::after { left: 3.5px; top: 9px; width: 1px; height: 18px; }
+/* 竖线黑线固定在「框左 + 6px」（由把手最小尺寸撑出，与 options.width 无关）。
+   手柄/连接线都相对框左定位才不会随线宽漂移：手柄中心落在黑线右侧 23px，
+   连接线从黑线画到手柄左缘。不可相对框右（框越宽手柄越远离黑线）。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line-vline { left: 24px; right: auto; top: calc(50% - 5px); }
+.hp-designer-h[data-h="r"].hp-designer-rot-line-vline::after { left: -19px; right: auto; top: 3.5px; width: 18px; height: 1px; }
 .hp-designer-sel.is-secondary { border: 1pt dashed #1f6feb; opacity: .7; }
+/* 线元素选中不画包围盒：细线会被边框盖住。只保留手柄，框本身透明。 */
+.hp-designer-sel.hp-designer-sel-line { border: 0; opacity: 1; }
 .hp-designer-guide { position: absolute; background: #e5484d; opacity: .7; }
 .hp-designer-guide-x { top: 0; bottom: 0; width: 1px; }
 .hp-designer-guide-y { left: 0; right: 0; height: 1px; }

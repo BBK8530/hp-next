@@ -1976,27 +1976,29 @@ describe('图片压缩：等比尺寸与输出类型（纯函数，Node 可测�
 describe('设计器：线元素缩放把手对齐旧引擎', () => {
   const ALL = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
 
-  it('横线只有右把手 + 旋转（旧引擎 ["e","r"]）', () => {
-    expect(handlesForType('hline')).toEqual(['e', 'r']);
+  it('横线两端把手 + 中点法线旋转（["w","e","r"]）', () => {
+    expect(handlesForType('hline')).toEqual(['w', 'e', 'r']);
   });
 
-  it('竖线只有下把手 + 旋转（旧引擎 ["s","r"]）', () => {
-    expect(handlesForType('vline')).toEqual(['s', 'r']);
+  it('竖线两端把手 + 中点法线旋转（["n","s","r"]）', () => {
+    expect(handlesForType('vline')).toEqual(['n', 's', 'r']);
   });
 
-  it('线元素不含左上角/四角等会改出斜线的把手', () => {
+  it('线元素两端把手：横线左右、竖线上下，且不含四角斜向把手', () => {
     for (const type of ['hline', 'vline']) {
       const dirs = handlesForType(type);
+      expect(dirs).toContain('r');
       expect(dirs).not.toContain('nw');
       expect(dirs).not.toContain('ne');
       expect(dirs).not.toContain('sw');
-      // 横线不该有上下把手，竖线不该有左右把手
+      expect(dirs).not.toContain('se');
+      // 横线只有左右把手，不含上下；竖线只有上下把手，不含左右
       if (type === 'hline') {
+        expect(dirs).toEqual(['w', 'e', 'r']);
         expect(dirs).not.toContain('n');
         expect(dirs).not.toContain('s');
-        expect(dirs).not.toContain('w');
       } else {
-        expect(dirs).not.toContain('n');
+        expect(dirs).toEqual(['n', 's', 'r']);
         expect(dirs).not.toContain('e');
         expect(dirs).not.toContain('w');
       }
