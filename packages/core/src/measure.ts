@@ -228,11 +228,18 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     if (typeof document === 'undefined' || !document.body) return null;
     if (this.extendCss && this.extendCss.trim()) {
       const id = 'hp-extend-css';
-      if (!document.getElementById(id)) {
-        const style = document.createElement('style');
+      // extendCss 通常整段是 `<style>…</style>`，直接塞进 head 由浏览器解析
+      const css = stripStyleTag(this.extendCss);
+      let style = document.getElementById(id);
+      if (style && style.innerHTML !== css) {
+        // 同一 document 上换模板时，旧实例的 extendCss 可能残留在同名 style 节点里。
+        // 若内容不同必须更新，否则新模板量高会沿用上一个模板的 CSS（golden 里
+        // biz-inspection 的 .qa-sign 先注入，template4 的 .products 就量错，行高 134→234pt）。
+        style.innerHTML = css;
+      } else if (!style) {
+        style = document.createElement('style');
         style.id = id;
-        // extendCss 通常整段是 `<style>…</style>`，直接塞进 head 由浏览器解析
-        style.innerHTML = stripStyleTag(this.extendCss);
+        style.innerHTML = css;
         document.head.appendChild(style);
       }
     }

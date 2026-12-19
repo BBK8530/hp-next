@@ -269,6 +269,7 @@ async function main() {
     const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, `${id}.json`), 'utf8')) as {
       json: Template;
       printData: Record<string, unknown>;
+      extendCss?: string;
     };
 
     let cap: CaptureResult;
@@ -410,12 +411,20 @@ async function main() {
      */
     let visual: VisualResult | null = null;
     if (LIVE && !NO_VISUAL && oldHtml && newHtml) {
+      // 参照侧也要带 extendCss：官方 demo 用 styleHandler 把这段 CSS 注入参照引擎，
+      // 而 harness 的 snapshot 只调 getHtml（不吃 styleHandler），所以手工把模板自带的
+      // extendCss 剥掉 <style> 标签后挂给参照截图，否则带 .products 等自定义类的模板
+      // 参照是裸渲染、本工程带样式，像素差被单边放大。与 core 的 stripStyleTag 同款正则。
+      const refCss = fixture.extendCss
+        ? fixture.extendCss.replace(/^\s*<style[^>]*>/i, '').replace(/<\/style>\s*$/i, '').trim()
+        : '';
       visual = (await visualDiff({
         runner: legacy!,
         id,
         oldHtml,
         newHtml,
         newCss,
+        refCss,
         diffPng: DIFF_PNG ? path.join(ROOT, '.tmp/golden-diff', `${id}.png`) : undefined,
       })) as VisualResult;
     }

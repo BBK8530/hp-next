@@ -343,11 +343,15 @@ function comparePages(oldLines, newLines) {
  * @param deps.oldHtml 参照实现输出
  * @param deps.newHtml 本工程输出
  * @param deps.newCss  本工程的 BASE_CSS + extendCss（参照实现用 print-lock.css）
+ * @param deps.refCss  参照侧要补的模板自带 extendCss（剥掉 <style> 标签的纯 CSS）。
+ *                     官方 demo 靠 styleHandler 注入它，harness 的 getHtml 不吃 styleHandler，
+ *                     所以这里手工挂上；不挂则带 .products 等自定义类的模板参照是裸渲染。
  * @param deps.diffPng 差异图输出路径；给 undefined 则不写文件
  */
-export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng }) {
-  // 1. 参照实现：只挂它自己的 print-lock.css，逐页截图 + 抽文本行
-  const oldShots = await runner.shootPages(oldHtml, null, OLD_PAGE_SELECTOR);
+export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, refCss, diffPng }) {
+  // 1. 参照实现：print-lock.css（link）+ 模板自带 extendCss（官方 demo 的 styleHandler 注入），
+  //    两者叠加才是参照在真实 demo 里的样子；本工程的 BASE_CSS 绝不塞给参照。
+  const oldShots = await runner.shootPages(oldHtml, refCss ?? null, OLD_PAGE_SELECTOR);
   const oldLines = await extractLines(runner.page, OLD_PAGE_SELECTOR);
 
   // 2. 本工程：只挂它自己的 BASE_CSS（硬塞旧样式就是伪造环境）

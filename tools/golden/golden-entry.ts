@@ -45,16 +45,20 @@ export interface GoldenRender {
 export async function render(fixture: {
   json: Template;
   printData: Record<string, unknown>;
+  extendCss?: string;
 }): Promise<GoldenRender | { ok: false; error: string }> {
   try {
     const measurer = new CanvasMeasurer();
-    // extendCss 必须注入，否则表格量高时模板自带的 padding 不生效（template4 差 77pt）
-    const htmlMeasurer = new DomHtmlMeasurer(fixture.json?.extendCss);
+    // extendCss 在 fixture 顶层（extract-fixtures.mjs 从官方 demo 原样带出），
+    // 不在 fixture.json 里。必须注入，否则表格量高时模板自带的 padding 不生效（template4 差 77pt）。
+    // 保留 json 上的读取作兜底，兼容把 extendCss 嵌进 json 的历史样本。
+    const extendCss = fixture.extendCss ?? (fixture.json as Template & { extendCss?: string })?.extendCss;
+    const htmlMeasurer = new DomHtmlMeasurer(extendCss);
     const res = await renderTemplate(fixture.json, fixture.printData, {
       runner: new InlineRunner(),
       measurer,
       htmlMeasurer,
-      extendCss: fixture.json?.extendCss,
+      extendCss,
     });
     return {
       ok: true,
