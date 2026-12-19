@@ -783,8 +783,7 @@ export class PropertyPanel {
    */
   selectColumnCell(cell: TableHeaderCell | null): void {
     this.selectedCell = cell;
-    // 取消单元格选择后「列」Tab 会消失；当时正停在列 Tab 上就回落到基础 Tab
-    if (!cell && this.activeTab > 0) this.activeTab = 0;
+    // 列 Tab 恒显：取消单元格选择只清空焦点，不切换 Tab（与参照一致）。
     this.notifyColumnFocus();
     this.render();
   }
@@ -883,13 +882,12 @@ export class PropertyPanel {
 
     if (tabsNode) {
       // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab。
-      // 「列」Tab 与参照一致：只有选中了表头单元格才出现
-      // （hiprint option panel: tabs.filter(item => item.list.length || idx == 2 && customOptionsInput)），
-      // 没选列时整块列属性都不该占位。
+      // 「列」Tab 与参照一致：表格选中后恒显，焦点移到数据格/换列/删列都不消失。
+      // 参照 option panel 的 filter 是 `item.list.length || idx == 2 && customOptionsInput`，
+      // 而表格的「列」tab 配了 columns 列编辑器（list 非空），因此恒显示；
+      // 没选中单元格时列属性区自身显示占位提示（见 columnPropsOf）。
       const allTabs = tabsNode.children;
-      const visible = allTabs
-        .map((tab, i) => ({ tab, i }))
-        .filter(({ tab }) => !(tab.title === '列' && !this.selectedCell));
+      const visible = allTabs.map((tab, i) => ({ tab, i }));
       const active = visible.some((v) => v.i === this.activeTab) ? this.activeTab : (visible[0]?.i ?? 0);
       this.activeTab = active;
       const activePos = visible.findIndex((v) => v.i === active);
