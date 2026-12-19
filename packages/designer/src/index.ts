@@ -304,6 +304,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;
+  function setStatus(text: string, isErr = false): void {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('err', isErr);
+  }
 
   // 顶部操作按钮组：导入/查看 JSON、清空、预览/打印、保存 JSON。
   // 传入 actionsContainer 时挂到该容器（页面顶部栏右侧）；否则留在工具栏右侧。
@@ -474,7 +478,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     canvas.render();
     syncProps();
     refreshButtons();
-    statusEl.textContent = canvas.statusHint || '已修改';
+    setStatus(canvas.statusHint || '已修改');
     canvas.statusHint = '';
     designer.onDataChanged?.('update', JSON.stringify(tpl));
   });
@@ -846,7 +850,21 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // O3 导入 / 清空
   actionsEl.querySelector<HTMLButtonElement>('[data-act="import"]')!.addEventListener('click', () => {
     const raw = window.prompt('粘贴模板 JSON：');
-    if (raw) designer.importTemplate(raw);
+    if (!raw) return; // 取消或空串：不提示、不动画布
+    let parsed: Template;
+    try {
+      parsed = JSON.parse(raw) as Template;
+    } catch (e) {
+      setStatus(`导入失败：JSON 解析失败 ${String((e as Error).message ?? e)}`, true);
+      return;
+    }
+    if (!parsed || !Array.isArray(parsed.panels)) {
+      setStatus('导入失败：模板缺少 panels 数组', true);
+      return;
+    }
+    designer.importTemplate(parsed);
+    const count = parsed.panels.reduce((n, p) => n + (p.printElements?.length ?? 0), 0);
+    setStatus(`已导入 · ${parsed.panels.length} 页 / ${count} 元素`);
   });
   actionsEl.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
     if (window.confirm('清空当前页的全部元素？纸张、页眉页脚、页码、水印保留，其它页保留，可用撤销恢复。')) designer.clearPanel();
@@ -968,6 +986,7 @@ export const TOOLBAR_CSS = `
 .hp-designer-zoom { display: inline-flex; align-items: center; gap: 4px; }
 .hp-designer-zoom-val { min-width: 44px; text-align: center; color: #4b5563; }
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }
+.hp-designer-status.err { color: #c0392b; }
 /* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
 .hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
 /* 顶部操作按钮组：默认挂在工具栏右侧，也可由 actionsContainer 挂到页面顶部栏最右。
