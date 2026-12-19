@@ -1082,6 +1082,10 @@ C('N-12', 'N', '多标签页并行', 2,
 /* ============================== 渲染与交互 ============================== */
 const KEY = 'hp-manual-cases-v1';
 const TOKEN_KEY = 'hp-manual-cases-token-v1';
+// 离线/未推成功 的本地改动单独记一份：连上云后合并补推，避免被云端整体覆盖而丢失
+const DIRTY_KEY = 'hp-manual-cases-dirty-v1';
+const loadDirty = () => { try { return JSON.parse(localStorage.getItem(DIRTY_KEY) || '{}') || {}; } catch (_) { return {}; } };
+const saveDirty = (d) => { try { localStorage.setItem(DIRTY_KEY, JSON.stringify(d)); } catch (_) {} };
 // 默认同源 /api/status；本地 dev 可用 ?statusApi=https://xxx.vercel.app/api/status 指向线上接口
 const API = new URLSearchParams(location.search).get('statusApi') || '/api/status';
 let state = {};
@@ -1118,35 +1122,75 @@ function setSync(text, cls) {
   syncEl.textContent = text;
   syncEl.className = 'sync' + (cls ? ' ' + cls : '');
 }
-/** 拉取云端全部状态；拿不到（本地开发/未配置）就退回仅本地 */
+/** 拉取云端状态并与本地离线标记合并；拿不到（本地开发/未配置）就退回仅本地 */
 async function pullStatus() {
   try {
     const r = await fetch(API, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     if (!data || !data.ok) throw new Error((data && data.error) || 'bad response');
-    state = data.state && typeof data.state === 'object' ? data.state : {};
+    const cloudState = data.state && typeof data.state === 'object' ? data.state : {};
+    const dirty = loadDirty();
+    // 合并规则：相同条目以云端为准；本地离线标记只在云端没有该条目时补上并推上去。
+    const merged = {};
+    for (const [k, v] of Object.entries(cloudState)) if (VALID_STATUS.has(v)) merged[k] = v;
+    const toPush = {};
+    for (const [id, v] of Object.entries(dirty)) {
+      if (Object.prototype.hasOwnProperty.call(cloudState, id)) continue; // 云端有同条目 → 云端胜出，丢弃本地
+      if (v !== 'none' && VALID_STATUS.has(v)) { merged[id] = v; toPush[id] = v; }
+    }
+    state = merged;
     saveLocal();
+    saveDirty(toPush); // 云端已存在的条目从 dirty 剔除，避免反复处理
     cloud = true;
     setSync('云端已同步', 'ok');
     render();
+    if (Object.keys(toPush).length) void flushDirty(toPush);
   } catch (_) {
     cloud = false;
     setSync('仅本地', '');
   }
 }
-function rollback(id, prev) {
-  if (prev === undefined) delete state[id];
-  else state[id] = prev;
-  saveLocal();
-  render();
+const VALID_STATUS = new Set(['pass', 'fail']);
+/** 把合并后的本地标记逐条补推到云端；成功一条清一条，失败保留 dirty 待下次重试 */
+async function flushDirty(dirty) {
+  const ids = Object.keys(dirty);
+  if (!ids.length) return;
+  let token = tokenGet();
+  if (!token) {
+    const t = prompt('请输入同步口令（上传本地离线标记需要）');
+    if (!t || !t.trim()) { setSync('本地有未同步标记', ''); return; }
+    token = t.trim(); tokenSet(token);
+  }
+  setSync('上传本地标记…', '');
+  let done = 0;
+  for (const id of ids) {
+    const status = dirty[id];
+    try {
+      const headers = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token });
+      let r = await fetch(API, { method: 'PUT', headers: headers(), body: JSON.stringify({ id, status }) });
+      if (r.status === 401) {
+        tokenSet('');
+        const t = prompt('同步口令不正确，请重新输入：');
+        if (!t || !t.trim()) break;
+        token = t.trim(); tokenSet(token);
+        r = await fetch(API, { method: 'PUT', headers: headers(), body: JSON.stringify({ id, status }) });
+      }
+      if (!r.ok) break;
+      delete dirty[id];
+      done++;
+    } catch (_) { break; }
+  }
+  saveDirty(dirty);
+  setSync(done === ids.length ? '云端已同步' : `部分标记未同步（剩 ${ids.length - done}）`,
+    done === ids.length ? 'ok' : 'err');
 }
-/** 写单条到云端；401 时提示口令并重试一次，最终失败则回滚本地改动 */
-async function pushStatus(id, status, prev) {
+/** 写单条到云端；401 时提示口令并重试一次。失败不回滚本地——dirty 已记录，下次连接自动补推 */
+async function pushStatus(id, status) {
   let token = tokenGet();
   if (!token) {
     const t = prompt('请输入同步口令（用于写入云端测试状态）');
-    if (!t || !t.trim()) { rollback(id, prev); return; }
+    if (!t || !t.trim()) { setSync('未同步（已存本地）', ''); return; }
     token = t.trim();
     tokenSet(token);
   }
@@ -1166,10 +1210,13 @@ async function pushStatus(id, status, prev) {
       const d = await r.json().catch(() => null);
       throw new Error((d && d.error) || ('HTTP ' + r.status));
     }
+    // 推成功才从 dirty 摘掉这一条，避免下次重复补推；现读现写避免覆盖并发项
+    const dirty = loadDirty();
+    if (dirty[id] !== undefined) { delete dirty[id]; saveDirty(dirty); }
     setSync('云端已同步', 'ok');
   } catch (e) {
-    rollback(id, prev);
-    setSync('同步失败：' + ((e && e.message) || e), 'err');
+    // 本地 state + dirty 都保留，切回标签页 / 刷新时 pullStatus→flushDirty 会自动重试
+    setSync('未同步（已存本地）：' + ((e && e.message) || e), 'err');
   }
 }
 async function clearCloud() {
@@ -1189,6 +1236,7 @@ async function clearCloud() {
     }
     state = {};
     saveLocal();
+    saveDirty({}); // 云端既已清空，本地待推标记也一并清掉，避免刷新后被重新推回
     setSync('云端已同步', 'ok');
     render();
   } catch (e) {
@@ -1310,12 +1358,15 @@ function render() {
       head.querySelectorAll('button').forEach((b) => {
         b.addEventListener('click', () => {
           const s = b.dataset.s;
-          const prev = state[c.id];
           if (s === 'none') delete state[c.id];
           else state[c.id] = s;
           saveLocal();
+          // 每次改动都记入 dirty，直到确认写入云端。离线/失败也不丢，连上后自动补推。
+          const dirty = loadDirty();
+          dirty[c.id] = s;
+          saveDirty(dirty);
           render();
-          if (cloud) void pushStatus(c.id, s, prev);
+          if (cloud) void pushStatus(c.id, s);
         });
       });
 
@@ -1352,12 +1403,15 @@ priEl.addEventListener('change', render);
 stEl.addEventListener('change', render);
 
 document.getElementById('reset').addEventListener('click', () => {
-  if (!Object.keys(state).length) return;
+  const dirty = loadDirty();
+  if (!Object.keys(state).length && !Object.keys(dirty).length) return;
   if (cloud) {
     if (confirm('清空云端与本机的全部通过 / 失败标记？')) void clearCloud();
     return;
   }
-  if (confirm('清空本机记录的全部通过 / 失败标记？')) { state = {}; saveLocal(); render(); }
+  if (confirm('清空本机记录的全部通过 / 失败标记？')) {
+    state = {}; saveLocal(); saveDirty({}); render();
+  }
 });
 
 document.getElementById('print').addEventListener('click', () => {
