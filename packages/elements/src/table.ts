@@ -41,6 +41,16 @@ const num = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
+/**
+ * 单元格/表头的水平对齐样式。参照的对齐工具在 justify 时还会补
+ * text-align-last 与 text-justify：只写 text-align:justify 时最后一行
+ * （短文本就是唯一一行）不会被拉开，视觉上仍贴左，等于没生效。
+ */
+const alignCss = (align: string): string =>
+  align === 'justify'
+    ? 'text-align:justify;text-align-last:justify;text-justify:distribute-all-lines'
+    : `text-align:${align}`;
+
 /** 单元格边框（pt）。测量与 CSS 必须共用同一常量。 */
 const CELL_BORDER = 0.5;
 /** 亚像素余量（pt/行）：浏览器按设备像素舍入，实测每行比计算值高约 0.24pt。 */
@@ -1026,7 +1036,7 @@ function tfootHtml(
     `box-sizing:border-box;font-weight:700;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
-    .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
+    .map((c) => `<td colspan="${c.colspan}" style="${base};${alignCss(c.align)}">${c.html}</td>`)
     .join('');
   const trStyle = rowBorderCss(borderOpts.rowBorder, border);
   const row = tds ? `<tr${trStyle ? ` style="${trStyle}"` : ''}>${tds}</tr>` : '';
@@ -1073,7 +1083,7 @@ function theadHtml(
     const va = String(c.vAlign ?? 'middle');
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
-      `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};text-align:${align};vertical-align:${va};` +
+      `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};${alignCss(align)};vertical-align:${va};` +
       `background:${bg};${cellBorderCss(opts.cellBorder, border)}`
     );
   };
@@ -1162,7 +1172,7 @@ function tableHtml(
     const va = slot?.vAlign ?? 'middle';
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;` +
-      `${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:${va}`
+      `${cellBorder};box-sizing:border-box;${alignCss(align)};vertical-align:${va}`
     );
   };
 
