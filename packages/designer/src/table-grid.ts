@@ -62,9 +62,16 @@ export function toColumnRows(value: unknown): ColumnRows {
   return [arr as ColCell[]];
 }
 
-/** 行数组 → 写回 options.columns 的形态（只有一层时保持单层数组） */
+/**
+ * 行数组 → 写回 options.columns 的形态。
+ *
+ * 只有一层时保持单层数组（新增表格默认就是扁平 columns）；但一旦操作把行数变成
+ * 多行（表头右键「插入行」），扁平结构无法表达第二行，必须升级成二维嵌套，
+ * 否则 `fromColumnRows(rows, false)` 只返回 rows[0]、新增行被整行丢弃。
+ */
 export function fromColumnRows(rows: ColumnRows, nested: boolean): unknown {
-  return nested ? rows : (rows[0] ?? []);
+  if (nested || rows.length > 1) return rows;
+  return rows[0] ?? [];
 }
 
 /** 渲染时被跳过的隐藏列 */
