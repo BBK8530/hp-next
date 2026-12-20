@@ -1052,9 +1052,15 @@ export const TOOLBAR_CSS = `
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub { position: relative; padding-right: 22px; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub.is-disabled:hover .hp-designer-ctx-sub { display: none; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub::after { content: '▸'; position: absolute; right: 8px; opacity: .55; }
-.hp-designer-ctxmenu .hp-designer-ctx-sub { display: none; position: absolute; left: calc(100% + 2px); top: -4px;
+/* 子菜单紧贴父项右缘（left:100%），不再留 2px 空隙：
+   原来 calc(100% + 2px) 的空隙在鼠标从父项滑向子菜单时会打断 :hover 链，
+   子菜单概率性收起。透明 ::before 向左延伸 8px 覆盖边界，吸收亚像素缝隙，
+   滑入全程 hover 链连续；它无背景、不拦截子菜单按钮点击。 */
+.hp-designer-ctxmenu .hp-designer-ctx-sub { display: none; position: absolute; left: 100%; top: -4px;
   min-width: 116px; padding: 4px; background: #fff; border: 1px solid #d7dce3; border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.hp-designer-ctxmenu .hp-designer-ctx-sub::before { content: ''; position: absolute; top: 0; left: -8px;
+  width: 8px; height: 100%; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub:hover .hp-designer-ctx-sub,
 .hp-designer-ctxmenu .hp-designer-ctx-sub:hover { display: block; }
 `;
