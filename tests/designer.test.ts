@@ -2247,10 +2247,20 @@ describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () 
     expect(html).toContain('名称');
   });
 
-  it('设计态：first/page/true 都输出 thead', () => {
+  it('设计态：repeat=none 表头标 firebrick、th 透明（参照的设计态高亮）', () => {
+    const html = renderDesignElement(el('none') as any, { registry: defaultRegistry, data: {} }).html;
+    const thead = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+    const tr = /<tr[^>]*style="([^"]*)"/.exec(thead)![1]!;
+    const th = /<th[^>]*style="([^"]*)"/.exec(thead)![1]!;
+    expect(tr).toContain('background:firebrick');
+    expect(th).toContain('background:transparent');
+  });
+
+  it('设计态：first/page/true 都输出 thead 且不标红', () => {
     for (const v of ['first', 'page', 'true']) {
       const html = renderDesignElement(el(v) as any, { registry: defaultRegistry, data: {} }).html;
       expect(html).toContain('<thead');
+      expect(html).not.toContain('firebrick');
     }
   });
 
@@ -2261,6 +2271,7 @@ describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () 
     const res = await layoutTemplate(tpl, { rows: [{ name: '甲' }] });
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).not.toContain('<thead');
+    expect(html).not.toContain('firebrick');
     expect(html).toContain('甲');
   });
 

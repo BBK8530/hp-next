@@ -1108,6 +1108,12 @@ function theadHtml(
      * 设计器所有表头入口都只认 `th`，这样其余组天然不可选列/拖列宽/右键菜单/双击编辑。
      */
     interactive?: boolean;
+    /**
+     * 「表格头显示=不显示」的设计态标记：参照 getHtml 在 design 且 tableHeaderRepeat='none'
+     * 时保留 thead 并把 thead / thead tr 背景设为 firebrick、th 透明透出红色，
+     * 提醒用户这段表头打印时不会出现。打印态走 remove(thead)，不带此标记。
+     */
+    hiddenMark?: boolean;
   } = {},
 ): string {
   if (!headerRows.length) return '';
@@ -1133,6 +1139,7 @@ function theadHtml(
    * 水平对齐取 halign，没有时取 align，都没有则居中；垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
    * `height` 显式给 18pt：`th` 不匹配 `td { height: 18pt }` 那条规则。
+   * hiddenMark 设计态下 th 背景透明，透出 tr 的 firebrick（与参照 DOM 一致）。
    */
   const perRow = m.headerHeight / Math.max(1, headerRows.length);
   const thBaseOf = (c: ColDef) => {
@@ -1143,10 +1150,11 @@ function theadHtml(
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
       `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};${alignCss(align)};vertical-align:${va};` +
-      `background:${bg};${cellBorderCss(opts.cellBorder, border)}`
+      `background:${opts.hiddenMark ? 'transparent' : bg};${cellBorderCss(opts.cellBorder, border)}`
     );
   };
-  const trStyle = rowBorderCss(opts.rowBorder, border);
+  const rowBorder = rowBorderCss(opts.rowBorder, border);
+  const trStyle = opts.hiddenMark ? `background:firebrick${rowBorder ? `;${rowBorder}` : ''}` : rowBorder;
   let colCursor = 0;
   const lastRowIdx = headerRows.length - 1;
   const rows = headerRows
@@ -1218,6 +1226,8 @@ function tableHtml(
     mergeClean?: boolean;
     /** 表头是否作为设计器交互入口（一行多组时只有第一组为 true） */
     interactiveHeader?: boolean;
+    /** 「表格头显示=不显示」的设计态标记（tr 砖红、th 透明），仅设计态传 true */
+    hiddenMark?: boolean;
   },
 ): string {
   const { fontSize, padX, padY, border, m } = opts;
@@ -1311,6 +1321,7 @@ function tableHtml(
       ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, {
           ...(opts.borderOpts?.header ?? {}),
           interactive: opts.interactiveHeader,
+          hiddenMark: opts.hiddenMark,
         })
       : ''
   }<tbody>${body}${padHtml}</tbody>${
@@ -1891,6 +1902,8 @@ export const tableElement = defineElement({
       // 'none' = 打印有数据时不出表头（见 paginate 里的三态说明）；
       // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽（参照同）
       showHeader: ctx.design === true || String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
+      // 设计态 + 'none' 时把表头标成 firebrick（参照 getHtml 同款），提示打印时这段表头不出现
+      hiddenMark: ctx.design === true && String(ctx.options.tableHeaderRepeat ?? 'true') === 'none',
       fontSize: b.fontSize,
       padX: b.padX,
       padY: b.padY,
