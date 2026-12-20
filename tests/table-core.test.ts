@@ -1073,6 +1073,17 @@ describe('自动补全与每页最大行数', () => {
     const res = await mk();
     expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBe(5);
   });
+
+  it('0 行数据（含不填 field）打印态仍补 1 行空白占位，不留空 tbody', async () => {
+    const cols = [[{ title: '列', field: 'a', width: 200, checked: true }]];
+    for (const field of ['rows', undefined, '']) {
+      const res = await layoutTemplate(
+        panel([tableEl({ columns: cols, field })]),
+        { rows: [] },
+      );
+      expect(tbodyRows(res.pages[0]!.elements[0]!.html), `field=${field}`).toBe(1);
+    }
+  });
 });
 
 describe('一行多组（gridColumns）', () => {

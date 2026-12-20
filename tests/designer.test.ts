@@ -2284,6 +2284,32 @@ describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () 
   });
 });
 
+describe('设计态表格不填 field：补一行空白占位（对齐参照）', () => {
+  const el = (field?: string) => ({
+    options: {
+      left: 20, top: 20, width: 320, height: 60,
+      ...(field === undefined ? {} : { field }),
+      columns: [[{ title: '名称', field: 'name', width: 300, checked: true }]],
+    },
+    printElementType: { type: 'table' },
+  });
+
+  it('不填 field：设计态 tbody 仍有 1 行空白占位，不留空 tbody', () => {
+    for (const field of [undefined, '']) {
+      const html = renderDesignElement(el(field) as any, { registry: defaultRegistry, data: {} }).html;
+      const body = html.slice(html.indexOf('<tbody'), html.indexOf('</tbody>'));
+      expect(body.match(/<tr[ >]/g) ?? [], `field=${field}`).toHaveLength(1);
+      expect(body, `field=${field}`).toContain('<td');
+    }
+  });
+
+  it('填了 field 但数据为空：同样补 1 行空白占位', () => {
+    const html = renderDesignElement(el('rows') as any, { registry: defaultRegistry, data: {} }).html;
+    const body = html.slice(html.indexOf('<tbody'), html.indexOf('</tbody>'));
+    expect(body.match(/<tr[ >]/g) ?? []).toHaveLength(1);
+  });
+});
+
 describe('设计态表格码列空值占位（不渲染码尺寸）', () => {
   const cols = [[
     { title: '条码', field: 'code', width: 160, checked: true, tableTextType: 'barcode' },

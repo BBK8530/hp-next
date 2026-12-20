@@ -1950,8 +1950,16 @@ export const tableElement = defineElement({
       // 多组时一页高度取最高的那一组，不是所有组之和（与 paginate 的 bodyHPerGroup 同口径）
       bodyH = Math.max(...parts.map((g) => g.reduce((s, vi) => s + vrows[vi]!.height, 0)));
     } else {
-      table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, tableOpts);
-      bodyH = vrows.reduce((s, v) => s + v.height, 0);
+      /**
+       * 一行数据都没有时补一行空白占位（参照设计态不填 field 也有一行空 td）。
+       * 用 tableHtml 的 padRows 生成 `<td>&nbsp;</td>`，与打印态空数据分支同款。
+       */
+      const blankPad = vrows.length === 0 ? 1 : 0;
+      table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
+        ...tableOpts,
+        ...(blankPad ? { padRows: blankPad } : {}),
+      });
+      bodyH = vrows.reduce((s, v) => s + v.height, 0) + blankPad * b.m.bodyRowMin;
     }
 
     const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, b.rows);
@@ -2054,6 +2062,12 @@ export const tableElement = defineElement({
         padRows = Math.max(0, Math.floor((cap - b.m.headerHeight) / rowUnit + 1e-6));
         if (maxRows) padRows = Math.min(padRows, maxRows);
       }
+      /**
+       * 参照：表格一行数据都没有时也始终留一行空白占位（不填 field 的表格
+       * 设计态/打印态都有一行空 td）。autoCompletion 会按高度补更多行，
+       * 未开启时至少补 1 行，避免 tbody 空着、表格看起来"塌了"。
+       */
+      if (padRows < 1) padRows = 1;
       const withFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
       const pageSummary = withFooter && b.hasSummary ? b.summaryFor([]) : null;
       const footerExtra = withFooter ? footerHtmlOf(b, ctx, [], 0) : '';
