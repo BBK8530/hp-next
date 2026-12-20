@@ -813,8 +813,11 @@ function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
   const pad = gutter > 0 ? `padding-left:${gutter}pt;padding-right:${gutter}pt;` : '';
   const outer = gutter > 0 ? `margin-left:-${gutter}pt;margin-right:-${gutter}pt;` : '';
+  // 不要给列容器加 overflow:hidden：小表的 table 是 100% 宽 + 自身 border，
+  // 右边缘会超出容器 1px，hidden 会把右侧竖线裁掉（参照的 hi-grid-col 也没有 overflow）。
+  // 表格自己有 table-layout:fixed 约束宽度，不会溢出到相邻组。
   const cols = parts
-    .map((html) => `<div style="width:${width}%;box-sizing:border-box;overflow:hidden;${pad}">${html}</div>`)
+    .map((html) => `<div style="width:${width}%;box-sizing:border-box;${pad}">${html}</div>`)
     .join('');
   return `<div style="display:flex;width:100%;align-items:flex-start;${outer}">${cols}</div>`;
 }
@@ -1059,9 +1062,17 @@ function theadHtml(
     background?: string;
     headerFontSize?: number;
     headerFontWeight?: string;
+    /**
+     * 表头是否作为设计器交互入口：默认 true 输出 `<th data-col>`。
+     * 一行多组时只有第一组可交互（参照 `setHitable` 只取 `:eq(0) thead`），
+     * 其余组传 false，输出等价样式的 `<td>`（不带 data-col），
+     * 设计器所有表头入口都只认 `th`，这样其余组天然不可选列/拖列宽/右键菜单/双击编辑。
+     */
+    interactive?: boolean;
   } = {},
 ): string {
   if (!headerRows.length) return '';
+  const interactive = opts.interactive !== false;
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
   const hfw = opts.headerFontWeight ?? '700';
   /**
@@ -1101,12 +1112,15 @@ function theadHtml(
           const rs = Math.max(1, Math.round(num(c.rowspan, 1)));
           // data-col：设计器点表头选列用。
           // 只有叶子行（最后一行表头）的下标才对应列属性面板的列下标。
-          const colAttr = rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
+          // 非交互组（一行多组的第 2..N 组）不输出 data-col，且改用 td 标签，
+          // 让设计器表头入口（都认 th）完全不命中；样式仍走 thBaseOf，视觉一致。
+          const colAttr = interactive && rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
           const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${colAttr}`;
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
           const extra = headerStyles[colCursor] ?? '';
           colCursor += cs;
-          return `<th${attrs} style="${thBaseOf(c)}${extra ? `;${extra}` : ''}">${title}</th>`;
+          const tag = interactive ? 'th' : 'td';
+          return `<${tag}${attrs} style="${thBaseOf(c)}${extra ? `;${extra}` : ''}">${title}</${tag}>`;
         })
         .join('');
       return `<tr${trStyle ? ` style="${trStyle}"` : ''}>${cells}</tr>`;
@@ -1154,6 +1168,8 @@ function tableHtml(
     padRows?: number;
     /** 跨页续接的合并单元格是否清空文字（rowsColumnsMergeClean） */
     mergeClean?: boolean;
+    /** 表头是否作为设计器交互入口（一行多组时只有第一组为 true） */
+    interactiveHeader?: boolean;
   },
 ): string {
   const { fontSize, padX, padY, border, m } = opts;
@@ -1244,7 +1260,10 @@ function tableHtml(
   const frameCss = frame === 'noBorder' || frame === 'no-border' ? '' : `border:0.75pt solid ${border};`;
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit;${frameCss}">${colgroup}${
     opts.showHeader
-      ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, opts.borderOpts?.header ?? {})
+      ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, {
+          ...(opts.borderOpts?.header ?? {}),
+          interactive: opts.interactiveHeader,
+        })
       : ''
   }<tbody>${body}${padHtml}</tbody>${
     opts.showFooter
@@ -1533,6 +1552,9 @@ function build(ctx: RenderContext) {
     headerRows,
     slots,
     m,
+    // 设计态 render 与打印态 paginate 共用同一份「能否拆多组」判定（含合并单元格降级），
+    // 避免两处各算一遍 gridN 出现漂移。
+    gridN,
     grid,
     paints,
     rowHeights,
@@ -1816,7 +1838,11 @@ export const tableElement = defineElement({
   render(ctx: RenderContext) {
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
-    const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
+    const gridN = b.gridN;
+    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
+    // 与打印态同一套规则：默认（''）顺序填充先塞满第一组，'horizontal' 按行号轮流。
+    const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
+    const tableOpts = {
       // 'none' = 打印有数据时不出表头（见 paginate 里的三态说明）；
       // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽（参照同）
       showHeader: ctx.design === true || String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
@@ -1833,10 +1859,37 @@ export const tableElement = defineElement({
       // 错误地多出一条汇总行，与打印态不一致。
       showFooter: footerModeOf(ctx.options) !== 'no' && (b.hasSummary || !!b.footerFn),
       footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
-    });
+    };
+
+    let table: string;
+    let bodyH: number;
+    if (gridN > 1) {
+      // 设计态也拆多组（参照 getHtml 不区分设计/打印，都走 createGridColumnsStructure）。
+      // 把行分到 N 组：默认顺序填充全塞第一组（其余组只剩表头），横排时按行号轮流。
+      const parts: number[][] = Array.from({ length: gridN }, () => []);
+      vrows.forEach((_, i) => parts[sequential ? 0 : i % gridN]!.push(i));
+      table = gridWrapHtml(
+        gridN,
+        parts.map((idx, gi) =>
+          tableHtml(b.slots, vrows, idx, b.headerRows, {
+            ...tableOpts,
+            // 只有第一组表头作为设计器交互入口（参照 setHitable 只取 `:eq(0) thead`）：
+            // 其余组输出 <td>，不带 data-col，设计器选列/拖列宽/右键/双击编辑都不命中。
+            interactiveHeader: gi === 0,
+          }),
+        ),
+        gutter,
+      );
+      // 多组时一页高度取最高的那一组，不是所有组之和（与 paginate 的 bodyHPerGroup 同口径）
+      bodyH = Math.max(...parts.map((g) => g.reduce((s, vi) => s + vrows[vi]!.height, 0)));
+    } else {
+      table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, tableOpts);
+      bodyH = vrows.reduce((s, v) => s + v.height, 0);
+    }
+
     const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, b.rows);
     const baseH =
-      vrows.reduce((s, v) => s + v.height, 0) +
+      bodyH +
       b.m.headerHeight +
       (b.hasSummary ? b.m.footerRow : 0) +
       b.footerExtraH +
