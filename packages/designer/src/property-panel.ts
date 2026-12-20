@@ -2232,8 +2232,11 @@ export class PropertyPanel {
     const head = document.createElement('div');
     head.className = 'hp-designer-col-props-head';
     const name = String(col.title ?? col.field ?? `列${cell.col + 1}`);
-    const isLeaf = cell.row === rows.length - 1;
-    head.textContent = `${name} - 列属性${isLeaf ? '' : '（合并表头）'}`;
+    // 按单元格真实的合并状态标注，而不是按是否处于嵌套表头的最后一行：
+    // 单层表格里带 colspan 的表头、嵌套表头里没合并的上层格都能正确区分。
+    const span = (v: unknown) => Math.max(1, Number(v) || 1);
+    const merged = span(col.colspan) > 1 || span(col.rowspan) > 1;
+    head.textContent = `${name} - 列属性${merged ? '（合并表头）' : ''}`;
     wrap.appendChild(head);
 
     // 与元素面板同一套排布：标签在上、控件在下，两列栅格，多行/复合控件整行
