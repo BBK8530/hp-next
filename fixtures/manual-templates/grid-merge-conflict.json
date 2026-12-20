@@ -1,0 +1,516 @@
+{
+  "id": "grid-merge-conflict",
+  "name": "合并 × 一行多组冲突（I-08）",
+  "desc": "手测模板：表格同时设 gridColumns=2 + rowsColumnsMerge（类别列每3行合并），验证冲突时退化为单组、无错位 rowspan、给告警且能正常分页。不进 golden 对照。",
+  "extendCss": "",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "width": 210,
+        "height": 297,
+        "paperHeader": 0,
+        "paperFooter": 780,
+        "paperNumberDisabled": true,
+        "printElements": [
+          {
+            "options": {
+              "left": 30,
+              "top": 14,
+              "width": 535,
+              "height": 22,
+              "title": "合并 × 一行多组冲突（应退化为单组）",
+              "fontSize": 13,
+              "fontWeight": "700",
+              "textAlign": "center",
+              "hideTitle": true
+            },
+            "printElementType": {
+              "type": "text"
+            }
+          },
+          {
+            "options": {
+              "left": 30,
+              "top": 48,
+              "width": 535,
+              "field": "rows",
+              "fontSize": 9,
+              "cellPadding": 1.5,
+              "gridColumns": 2,
+              "testData": "[{\"no\":1,\"category\":\"电子类\",\"name\":\"商品1\",\"code\":\"HP-1001\"},{\"no\":2,\"category\":\"电子类\",\"name\":\"商品2\",\"code\":\"HP-1002\"},{\"no\":3,\"category\":\"电子类\",\"name\":\"商品3\",\"code\":\"HP-1003\"},{\"no\":4,\"category\":\"文具类\",\"name\":\"商品4\",\"code\":\"HP-1004\"},{\"no\":5,\"category\":\"文具类\",\"name\":\"商品5\",\"code\":\"HP-1005\"},{\"no\":6,\"category\":\"文具类\",\"name\":\"商品6\",\"code\":\"HP-1006\"},{\"no\":7,\"category\":\"服装类\",\"name\":\"商品7\",\"code\":\"HP-1007\"},{\"no\":8,\"category\":\"服装类\",\"name\":\"商品8\",\"code\":\"HP-1008\"},{\"no\":9,\"category\":\"服装类\",\"name\":\"商品9\",\"code\":\"HP-1009\"}]",
+              "rowsColumnsMerge": "(row, col, colIndex, rowIndex) => {\n  if (col.field !== 'category') return [1, 1];\n  return rowIndex % 3 === 0 ? [3, 1] : [0, 1];\n}",
+              "columns": [
+                [
+                  {
+                    "title": "序号",
+                    "field": "no",
+                    "width": 50,
+                    "checked": true
+                  },
+                  {
+                    "title": "类别",
+                    "field": "category",
+                    "width": 90,
+                    "checked": true
+                  },
+                  {
+                    "title": "名称",
+                    "field": "name",
+                    "width": 140,
+                    "checked": true
+                  },
+                  {
+                    "title": "编码",
+                    "field": "code",
+                    "width": 130,
+                    "checked": true
+                  }
+                ]
+              ]
+            },
+            "printElementType": {
+              "type": "table"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "printData": {
+    "rows": [
+      {
+        "no": 1,
+        "category": "电子类",
+        "name": "商品1",
+        "code": "HP-1001"
+      },
+      {
+        "no": 2,
+        "category": "电子类",
+        "name": "商品2",
+        "code": "HP-1002"
+      },
+      {
+        "no": 3,
+        "category": "电子类",
+        "name": "商品3",
+        "code": "HP-1003"
+      },
+      {
+        "no": 4,
+        "category": "文具类",
+        "name": "商品4",
+        "code": "HP-1004"
+      },
+      {
+        "no": 5,
+        "category": "文具类",
+        "name": "商品5",
+        "code": "HP-1005"
+      },
+      {
+        "no": 6,
+        "category": "文具类",
+        "name": "商品6",
+        "code": "HP-1006"
+      },
+      {
+        "no": 7,
+        "category": "服装类",
+        "name": "商品7",
+        "code": "HP-1007"
+      },
+      {
+        "no": 8,
+        "category": "服装类",
+        "name": "商品8",
+        "code": "HP-1008"
+      },
+      {
+        "no": 9,
+        "category": "服装类",
+        "name": "商品9",
+        "code": "HP-1009"
+      },
+      {
+        "no": 10,
+        "category": "食品类",
+        "name": "商品10",
+        "code": "HP-1010"
+      },
+      {
+        "no": 11,
+        "category": "食品类",
+        "name": "商品11",
+        "code": "HP-1011"
+      },
+      {
+        "no": 12,
+        "category": "食品类",
+        "name": "商品12",
+        "code": "HP-1012"
+      },
+      {
+        "no": 13,
+        "category": "家居类",
+        "name": "商品13",
+        "code": "HP-1013"
+      },
+      {
+        "no": 14,
+        "category": "家居类",
+        "name": "商品14",
+        "code": "HP-1014"
+      },
+      {
+        "no": 15,
+        "category": "家居类",
+        "name": "商品15",
+        "code": "HP-1015"
+      },
+      {
+        "no": 16,
+        "category": "运动类",
+        "name": "商品16",
+        "code": "HP-1016"
+      },
+      {
+        "no": 17,
+        "category": "运动类",
+        "name": "商品17",
+        "code": "HP-1017"
+      },
+      {
+        "no": 18,
+        "category": "运动类",
+        "name": "商品18",
+        "code": "HP-1018"
+      },
+      {
+        "no": 19,
+        "category": "图书类",
+        "name": "商品19",
+        "code": "HP-1019"
+      },
+      {
+        "no": 20,
+        "category": "图书类",
+        "name": "商品20",
+        "code": "HP-1020"
+      },
+      {
+        "no": 21,
+        "category": "图书类",
+        "name": "商品21",
+        "code": "HP-1021"
+      },
+      {
+        "no": 22,
+        "category": "玩具类",
+        "name": "商品22",
+        "code": "HP-1022"
+      },
+      {
+        "no": 23,
+        "category": "玩具类",
+        "name": "商品23",
+        "code": "HP-1023"
+      },
+      {
+        "no": 24,
+        "category": "玩具类",
+        "name": "商品24",
+        "code": "HP-1024"
+      },
+      {
+        "no": 25,
+        "category": "医药类",
+        "name": "商品25",
+        "code": "HP-1025"
+      },
+      {
+        "no": 26,
+        "category": "医药类",
+        "name": "商品26",
+        "code": "HP-1026"
+      },
+      {
+        "no": 27,
+        "category": "医药类",
+        "name": "商品27",
+        "code": "HP-1027"
+      },
+      {
+        "no": 28,
+        "category": "化工类",
+        "name": "商品28",
+        "code": "HP-1028"
+      },
+      {
+        "no": 29,
+        "category": "化工类",
+        "name": "商品29",
+        "code": "HP-1029"
+      },
+      {
+        "no": 30,
+        "category": "化工类",
+        "name": "商品30",
+        "code": "HP-1030"
+      },
+      {
+        "no": 31,
+        "category": "建材类",
+        "name": "商品31",
+        "code": "HP-1031"
+      },
+      {
+        "no": 32,
+        "category": "建材类",
+        "name": "商品32",
+        "code": "HP-1032"
+      },
+      {
+        "no": 33,
+        "category": "建材类",
+        "name": "商品33",
+        "code": "HP-1033"
+      },
+      {
+        "no": 34,
+        "category": "五金类",
+        "name": "商品34",
+        "code": "HP-1034"
+      },
+      {
+        "no": 35,
+        "category": "五金类",
+        "name": "商品35",
+        "code": "HP-1035"
+      },
+      {
+        "no": 36,
+        "category": "五金类",
+        "name": "商品36",
+        "code": "HP-1036"
+      },
+      {
+        "no": 37,
+        "category": "电子类",
+        "name": "商品37",
+        "code": "HP-1037"
+      },
+      {
+        "no": 38,
+        "category": "电子类",
+        "name": "商品38",
+        "code": "HP-1038"
+      },
+      {
+        "no": 39,
+        "category": "电子类",
+        "name": "商品39",
+        "code": "HP-1039"
+      },
+      {
+        "no": 40,
+        "category": "文具类",
+        "name": "商品40",
+        "code": "HP-1040"
+      },
+      {
+        "no": 41,
+        "category": "文具类",
+        "name": "商品41",
+        "code": "HP-1041"
+      },
+      {
+        "no": 42,
+        "category": "文具类",
+        "name": "商品42",
+        "code": "HP-1042"
+      },
+      {
+        "no": 43,
+        "category": "服装类",
+        "name": "商品43",
+        "code": "HP-1043"
+      },
+      {
+        "no": 44,
+        "category": "服装类",
+        "name": "商品44",
+        "code": "HP-1044"
+      },
+      {
+        "no": 45,
+        "category": "服装类",
+        "name": "商品45",
+        "code": "HP-1045"
+      },
+      {
+        "no": 46,
+        "category": "食品类",
+        "name": "商品46",
+        "code": "HP-1046"
+      },
+      {
+        "no": 47,
+        "category": "食品类",
+        "name": "商品47",
+        "code": "HP-1047"
+      },
+      {
+        "no": 48,
+        "category": "食品类",
+        "name": "商品48",
+        "code": "HP-1048"
+      },
+      {
+        "no": 49,
+        "category": "家居类",
+        "name": "商品49",
+        "code": "HP-1049"
+      },
+      {
+        "no": 50,
+        "category": "家居类",
+        "name": "商品50",
+        "code": "HP-1050"
+      },
+      {
+        "no": 51,
+        "category": "家居类",
+        "name": "商品51",
+        "code": "HP-1051"
+      },
+      {
+        "no": 52,
+        "category": "运动类",
+        "name": "商品52",
+        "code": "HP-1052"
+      },
+      {
+        "no": 53,
+        "category": "运动类",
+        "name": "商品53",
+        "code": "HP-1053"
+      },
+      {
+        "no": 54,
+        "category": "运动类",
+        "name": "商品54",
+        "code": "HP-1054"
+      },
+      {
+        "no": 55,
+        "category": "图书类",
+        "name": "商品55",
+        "code": "HP-1055"
+      },
+      {
+        "no": 56,
+        "category": "图书类",
+        "name": "商品56",
+        "code": "HP-1056"
+      },
+      {
+        "no": 57,
+        "category": "图书类",
+        "name": "商品57",
+        "code": "HP-1057"
+      },
+      {
+        "no": 58,
+        "category": "玩具类",
+        "name": "商品58",
+        "code": "HP-1058"
+      },
+      {
+        "no": 59,
+        "category": "玩具类",
+        "name": "商品59",
+        "code": "HP-1059"
+      },
+      {
+        "no": 60,
+        "category": "玩具类",
+        "name": "商品60",
+        "code": "HP-1060"
+      },
+      {
+        "no": 61,
+        "category": "医药类",
+        "name": "商品61",
+        "code": "HP-1061"
+      },
+      {
+        "no": 62,
+        "category": "医药类",
+        "name": "商品62",
+        "code": "HP-1062"
+      },
+      {
+        "no": 63,
+        "category": "医药类",
+        "name": "商品63",
+        "code": "HP-1063"
+      },
+      {
+        "no": 64,
+        "category": "化工类",
+        "name": "商品64",
+        "code": "HP-1064"
+      },
+      {
+        "no": 65,
+        "category": "化工类",
+        "name": "商品65",
+        "code": "HP-1065"
+      },
+      {
+        "no": 66,
+        "category": "化工类",
+        "name": "商品66",
+        "code": "HP-1066"
+      },
+      {
+        "no": 67,
+        "category": "建材类",
+        "name": "商品67",
+        "code": "HP-1067"
+      },
+      {
+        "no": 68,
+        "category": "建材类",
+        "name": "商品68",
+        "code": "HP-1068"
+      },
+      {
+        "no": 69,
+        "category": "建材类",
+        "name": "商品69",
+        "code": "HP-1069"
+      },
+      {
+        "no": 70,
+        "category": "五金类",
+        "name": "商品70",
+        "code": "HP-1070"
+      },
+      {
+        "no": 71,
+        "category": "五金类",
+        "name": "商品71",
+        "code": "HP-1071"
+      },
+      {
+        "no": 72,
+        "category": "五金类",
+        "name": "商品72",
+        "code": "HP-1072"
+      }
+    ]
+  }
+}
