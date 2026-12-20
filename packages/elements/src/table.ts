@@ -420,6 +420,15 @@ function paintCell(
   }
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+    /**
+     * 设计态占位行（默认 testData 是 `[{}]`，码列值全空）：不渲染码尺寸。
+     * 否则码列会用本体+留白+码值行的固定高度（如 49.75pt）把空行撑到 50pt，
+     * 而参照设计态是紧凑占位行。按普通文字空行占位，行高回落到正文最小高。
+     * 设计态填了真实 testData 时 text 非空，仍走下面的正常码渲染。
+     */
+    if (ctx.design === true && text === '') {
+      return { html: '', height: m.lineHeight + m.cellExtra, lines: [''], splittable: true, style };
+    }
     const d = slot.def;
     const isQr = slot.textType === 'qrcode';
     const showPlain = !!d?.showCodeTitle;

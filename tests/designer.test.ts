@@ -2284,6 +2284,39 @@ describe('隐藏表头（tableHeaderRepeat:none）的设计态与打印态', () 
   });
 });
 
+describe('设计态表格码列空值占位（不渲染码尺寸）', () => {
+  const cols = [[
+    { title: '条码', field: 'code', width: 160, checked: true, tableTextType: 'barcode' },
+    { title: '二维码', field: 'url', width: 160, checked: true, tableTextType: 'qrcode' },
+  ]];
+  const el = (testData?: string) => ({
+    options: {
+      left: 20, top: 20, width: 320, height: 60, field: 'rows', fontSize: 9,
+      columns: cols,
+      ...(testData === undefined ? {} : { testData }),
+    },
+    printElementType: { type: 'table' },
+  });
+  const bodyOf = (testData?: string) => {
+    const html = renderDesignElement(el(testData) as any, { registry: defaultRegistry, data: {} }).html;
+    return html.slice(html.indexOf('<tbody'), html.indexOf('</tbody>'));
+  };
+
+  it('设计态空占位行：码列不输出 svg、不写码的固定高度 49.75pt', () => {
+    const body = bodyOf();
+    expect(body).not.toContain('<svg');
+    expect(body).not.toContain('49.75pt');
+    expect(body).not.toContain('40.00pt');
+    expect(body).not.toContain('hp-code-text');
+  });
+
+  it('设计态填了真实码值：仍正常渲染码（svg + 码固定高度）', () => {
+    const body = bodyOf(JSON.stringify([{ code: 'ABC123', url: 'https://example.com' }]));
+    expect(body).toContain('<svg');
+    expect(body).toContain('height:40.00pt');
+  });
+});
+
 describe('表尾三态在设计态与打印态一致', () => {
   const sumCols = [[
     { title: '名称', field: 'name', width: 200, checked: true },
