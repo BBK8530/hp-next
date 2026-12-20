@@ -5,7 +5,7 @@
  *    拖动入口与多选平移都做 `false === options.draggable` 判断；
  *    选择（含框选）不受影响，锁定元素照样能进选区、改属性，只是整组移动时留在原位。
  *
- * 2) template.willOutOfBounds（默认 true）→ 允许元素超出纸张。
+ * 2) template.willOutOfBounds（默认 false）→ 禁止元素超出纸张。
  *    =false 时由 settleRect 把落点**钳到纸边**：元素停在边界上、可沿边滑动，
  *    不再整次拒绝（旧实现越界即 return 回原位，手感是「弹回去」）。
  *    判定用的是「(a) 元素左上角、(b) 纸张宽高」和元素当前 width/height。

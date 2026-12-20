@@ -27,7 +27,7 @@ export interface DesignerConfig {
   data?: PrintData;
   registry?: ElementRegistry;
   /**
-   * 模板级开关 willOutOfBounds，默认 true（允许元素越出纸张）。
+   * 模板级开关 willOutOfBounds，默认 false（禁止元素越出纸张，落点钳到纸边）。
    * 它是模板实例级配置，不写进导出的模板 JSON。
    */
   willOutOfBounds?: boolean;
@@ -43,7 +43,7 @@ let seq = 0;
 export class DesignerDocument {
   readonly template: Template;
   readonly data: PrintData;
-  /** 模板实例级开关：是否允许元素越出纸张（默认 true） */
+  /** 模板实例级开关：是否允许元素越出纸张（默认 false） */
   willOutOfBounds: boolean;
   private listeners = new Set<(doc: Template) => void>();
   /** 稳定 key：元素对象 -> 'e1'，避免用易漂移的数组下标 */
@@ -53,7 +53,7 @@ export class DesignerDocument {
     // 设计器直接吃传入的模板对象；调用方若需要保留原件请先自行 clone。
     this.template = config.template ?? { panels: [] };
     this.data = config.data ?? {};
-    this.willOutOfBounds = config.willOutOfBounds !== false;
+    this.willOutOfBounds = config.willOutOfBounds === true;
     if (!Array.isArray(this.template.panels)) this.template.panels = [];
     if (config.onChange) this.listeners.add(config.onChange);
     // 提前给所有元素分配 key，保证 key 稳定

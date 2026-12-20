@@ -308,7 +308,7 @@ export class SetPanelOptionsCommand implements Command {
 }
 
 /**
- * 模板级开关 willOutOfBounds：默认 true 允许越界。
+ * 模板级开关 willOutOfBounds：默认 false 禁止越界。
  * 它是模板实例配置，不写进 toJSON 导出的模板 JSON。
  */
 export class SetWillOutOfBoundsCommand implements Command {

@@ -201,7 +201,7 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
-  /** 模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 拖动/缩放落点被钳到纸边 */
+  /** 模板级 willOutOfBounds：false 拖动/缩放落点被钳到纸边（默认），true 允许元素越出纸张 */
   setWillOutOfBounds(value: boolean): void;
   readonly willOutOfBounds: boolean;
 
@@ -992,6 +992,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   canvas.setZoom(currentZoom);
   canvas.render();
+  // 应用网格/标尺的默认 class 与刻度（setGuides 空对象只触发 class/刻度同步，不改默认值）
+  canvas.setGuides({});
   syncProps();
   syncViewControls();
   refreshButtons();

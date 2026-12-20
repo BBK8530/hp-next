@@ -313,9 +313,9 @@ export class DesignerCanvas {
   /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认收起） */
   private pagesCollapsed = true;
   private panelIndex: number;
-  /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
-  private showGrid = false;
-  private showRuler = false;
+  /** 网格 / 标尺开关（纯 overlay，不改元素 DOM），默认开启 */
+  private showGrid = true;
+  private showRuler = true;
   /** 当前面板生效字体（面板 fontFamily 优先，回退画布构造时的默认字体） */
   private activeFontFamily?: string;
 
@@ -2129,8 +2129,8 @@ export class DesignerCanvas {
     const fastMove = speed > SNAP_FAST_SPEED_PX_PER_MS;
     const slowMove = speed < SNAP_SLOW_SPEED_PX_PER_MS;
 
-    // willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
-    // =false：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边。
+    // willOutOfBounds=false（默认）：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边；
+    // =true：允许元素越出纸张，不做钳制。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
     // 旋转元素：手柄方向与页面轴不再一致，缩放走局部坐标投影 + 对边锚定 + AABB 越界约束

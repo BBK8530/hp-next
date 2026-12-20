@@ -36,7 +36,8 @@ export class ElementList {
   private searchEl: HTMLInputElement;
   private listEl: HTMLDivElement;
   private query = '';
-  private collapsed = false;
+  /** 视图状态：默认收起，不占用右侧属性面板的垂直空间 */
+  private collapsed = true;
   /** Shift 连选的锚点：可见行下标，筛选变化后作废 */
   private anchor = -1;
   private selected = new Set<PrintElement>();
@@ -48,8 +49,8 @@ export class ElementList {
     this.el = document.createElement('div');
     this.el.className = 'hp-el-list';
     this.el.innerHTML = `
-      <div class="hp-el-list-head" role="button" tabindex="0" aria-expanded="true" title="点击收起/展开元素列表">
-        <span class="hp-el-list-caret" aria-hidden="true">▾</span>
+      <div class="hp-el-list-head" role="button" tabindex="0" title="点击收起/展开元素列表">
+        <span class="hp-el-list-caret" aria-hidden="true"></span>
         <span class="hp-designer-pane-title">元素列表</span>
         <span class="hp-el-list-count">0</span>
       </div>
@@ -64,11 +65,11 @@ export class ElementList {
     this.searchEl = this.el.querySelector<HTMLInputElement>('.hp-el-list-search')!;
     this.listEl = this.el.querySelector<HTMLDivElement>('.hp-el-list-items')!;
 
+    this.applyCollapsed();
+
     const toggle = () => {
       this.collapsed = !this.collapsed;
-      this.el.classList.toggle('collapsed', this.collapsed);
-      this.caretEl.textContent = this.collapsed ? '▸' : '▾';
-      this.headEl.setAttribute('aria-expanded', String(!this.collapsed));
+      this.applyCollapsed();
     };
     this.headEl.addEventListener('click', toggle);
     this.headEl.addEventListener('keydown', (e) => {
@@ -81,6 +82,13 @@ export class ElementList {
     });
 
     this.render();
+  }
+
+  /** 折叠状态是唯一数据源，class / caret / aria 都从这里派生 */
+  private applyCollapsed(): void {
+    this.el.classList.toggle('collapsed', this.collapsed);
+    this.caretEl.textContent = this.collapsed ? '▸' : '▾';
+    this.headEl.setAttribute('aria-expanded', String(!this.collapsed));
   }
 
   /** 文档变化、切页后重建列表 */

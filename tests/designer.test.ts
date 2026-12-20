@@ -1842,19 +1842,19 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(se.top + se.height).toBeCloseTo(ptH, 5);
   });
 
-  it('willOutOfBounds 默认 true 且通过命令可切换、可撤销', () => {
+  it('willOutOfBounds 默认 false 且通过命令可切换、可撤销', () => {
     const tpl: Template = { panels: [{ width: 210, height: 297, printElements: [] }] };
     const doc = new DesignerDocument({ container: null as never, template: tpl }, defaultRegistry);
     const stack = new CommandStack(doc);
-    expect(doc.willOutOfBounds).toBe(true);
-    stack.execute(new SetWillOutOfBoundsCommand(doc, false));
     expect(doc.willOutOfBounds).toBe(false);
+    stack.execute(new SetWillOutOfBoundsCommand(doc, true));
+    expect(doc.willOutOfBounds).toBe(true);
     // 模板 JSON 不带设计器配置字段（对齐旧引擎 getJson）
     expect(JSON.parse(doc.toJSON())).toEqual(tpl);
     stack.undo();
-    expect(doc.willOutOfBounds).toBe(true);
-    stack.redo();
     expect(doc.willOutOfBounds).toBe(false);
+    stack.redo();
+    expect(doc.willOutOfBounds).toBe(true);
   });
 
   it('缩放/网格/标尺进同一撤销栈，但不触发文档变更', () => {
@@ -1900,10 +1900,10 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(stack.canUndo).toBe(false);
   });
 
-  it('构造参数 willOutOfBounds=false 生效', () => {
+  it('构造参数 willOutOfBounds=true 可覆盖默认 false', () => {
     const tpl: Template = { panels: [{ width: 210, height: 297 }] };
-    const doc = new DesignerDocument({ container: null as never, template: tpl, willOutOfBounds: false }, defaultRegistry);
-    expect(doc.willOutOfBounds).toBe(false);
+    const doc = new DesignerDocument({ container: null as never, template: tpl, willOutOfBounds: true }, defaultRegistry);
+    expect(doc.willOutOfBounds).toBe(true);
   });
 });
 
