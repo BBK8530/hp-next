@@ -42,6 +42,22 @@ const num = (v: unknown, d: number) => {
 };
 
 /**
+ * 条码列的 `tableColumnHeight` 要按参照口径换算成 pt。
+ *
+ * 参照是 `.attr("height", t.tableColumnHeight || "30pt")`：直接写进 SVG 的
+ * `height` 属性。带 `pt` 后缀或缺省时是 pt；模板里常见的无单位值（如 `"30"`）
+ * 会被浏览器当成 30px = 22.5pt。若按 pt 处理，带该属性的列就会偏高 7.5pt。
+ * 注意二维码列不走这里：参照对二维码是 `parseInt(...) + "pt"`，无单位值就是 pt。
+ */
+const barcodeHeightPt = (v: unknown, defaultPt: number) => {
+  if (v === undefined || v === null || v === '') return defaultPt;
+  const s = String(v).trim();
+  const x = parseFloat(s);
+  if (!Number.isFinite(x)) return defaultPt;
+  return /pt$/i.test(s) ? x : x * 0.75;
+};
+
+/**
  * 单元格/表头的水平对齐样式。参照的对齐工具在 justify 时还会补
  * text-align-last 与 text-justify：只写 text-align:justify 时最后一行
  * （短文本就是唯一一行）不会被拉开，视觉上仍贴左，等于没生效。
@@ -409,9 +425,10 @@ function paintCell(
     const showPlain = !!d?.showCodeTitle;
     /**
      * 条码列（参照 `.hibarcode_imgcode`）：
-     *   `height = tableColumnHeight`（默认 30）、`margin: 5pt 10pt`、
+     *   `height = tableColumnHeight || "30pt"`（写进 SVG height 属性，
+     *   无单位值按 px 解析）、`margin: 5pt 10pt`、
      *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
-     * 所以**行高 = 30 + 5×2 = 40pt**，不是 30pt；margin 计入行高。
+     * 所以**行高 = 本体高 + 5×2**，不是本体高本身；margin 计入行高。
      *
      * 二维码列（参照 `.hiqrcode_imgcode`）：
      *   边长取 `min(tableColumnHeight || 20, 列宽 || 20)`，`margin: 2pt 0pt`，
@@ -420,36 +437,57 @@ function paintCell(
      */
     const codeH = isQr
       ? Math.max(1, Math.min(num(d?.tableColumnHeight, 20), slot.width))
-      : Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
-    const titleLine = showPlain ? m.lineHeight : 0;
-    const rowHeight = isQr ? codeH + titleLine + 4 : codeH + 10;
+      : Math.max(m.lineHeight + m.cellExtra, barcodeHeightPt(d?.tableColumnHeight, 30));
+    // 留白放进元素框：条码左右各 10pt / 上下各 5pt，二维码上下各 2pt（左右靠居中）。
+    const insetX = isQr ? 0 : 10;
+    const insetY = isQr ? 2 : 5;
+    // 码值文字行高按参照口径：参照的码值 div 没有显式 line-height，取浏览器
+    // normal（Chrome 下 ≈ 字号 × 0.975），不是表格的 lineHeight（9.75/9 倍，
+    // 会把行高多算约 1pt）。用具名常量锁住这个实测比例，避免散落魔数。
+    const CODE_TITLE_LINE_RATIO = 9.75 / 10;
+    const codeTitleLine = fontSize * CODE_TITLE_LINE_RATIO;
+    const titleLine = showPlain ? codeTitleLine : 0;
+    // 容器高度 = 符号本体 + 上下留白 + 码值文字行；留白不计入符号本体高度。
+    const boxH = codeH + insetY * 2 + titleLine;
     const view = renderCodeView({
       text,
       kind: isQr ? 'qrcode' : 'barcode',
-      symbology: String(
-        d?.tableBarcodeMode ??
-          d?.barcodeType ??
-          d?.qrcodeType ??
-          // 表格条码列的默认码制是 CODE128A（不是 CODE128）
-          (isQr ? 'qrcode' : 'code128a'),
-      ),
+      // 按字段类型分流：条码设置不能漏进二维码。切换字段类型时旧字段会残留在列上，
+      // 若二维码列仍读 tableBarcodeMode/barcodeType，就会拿条码 bcid 生成、渲染成扁长条码。
+      symbology: isQr
+        ? String(d?.qrcodeType ?? 'qrcode')
+        : String(
+            d?.tableBarcodeMode ??
+              d?.barcodeType ??
+              // 表格条码列的默认码制是 CODE128A（不是 CODE128）
+              'code128a',
+          ),
       scale: num(d?.barWidth, 1),
       barcolor: d?.barColor === undefined ? undefined : String(d.barColor),
       level: d?.tableQRCodeLevel,
       // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
       hideTitle: !showPlain,
       autoWidth: false,
-      // 条码左右各 10pt 是 margin，宽度必须跟着减，不然图案被拉伸；
-      // 二维码直接按算好的边长给，文字行不占用二维码的边长
-      width: isQr ? codeH : Math.max(1, slot.width - padX * 2 - 20),
-      height: isQr ? codeH + titleLine : codeH,
-      ...(isQr ? { lineHeight: m.lineHeight } : {}),
+      // 条码左右留白走 padding，宽度必须跟着减，不然图案被拉伸；
+      // 二维码列参照是块级 div 铺满单元格、SVG width=100% 横向拉伸（高度仍按边长），
+      // 所以要给满单元格宽度，不能按边长给成正方形（那是对独立二维码元素的行为）。
+      width: isQr
+        ? Math.max(1, slot.width - padX * 2)
+        : Math.max(1, slot.width - padX * 2 - insetX * 2),
+      height: boxH,
+      insetX,
+      insetY,
+      // 码值文字行高按参照口径（≈字号），覆盖 renderCodeView 的 lineHeight/fontSize*1.5；
+      // 符号本体仍按净高渲染，不再被多扣一行。
+      lineHeight: m.lineHeight,
+      titleLineOverride: codeTitleLine,
+      qrStretch: isQr,
       fontSize,
       textAlign: 'center',
     });
     return {
       html: view.html,
-      height: rowHeight,
+      height: boxH,
       lines: [],
       splittable: false,
       style,
@@ -1036,7 +1074,8 @@ function tfootHtml(
    */
   const base =
     `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;height:${ROW_MIN}pt;` +
-    `box-sizing:border-box;font-weight:700;` +
+    // 参照表尾同样是 tableTarget td，实测字重 400（不是 700）
+    `box-sizing:border-box;font-weight:400;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
     .map((c) => `<td colspan="${c.colspan}" style="${base};${alignCss(c.align)}">${c.html}</td>`)
@@ -1074,7 +1113,16 @@ function theadHtml(
   if (!headerRows.length) return '';
   const interactive = opts.interactive !== false;
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
-  const hfw = opts.headerFontWeight ?? '700';
+  /**
+   * 表头字重默认 400（普通）。
+   *
+   * 参照 print-lock.css 有 `.hiprint-printElement-table thead { font-weight:700 }`，
+   * 但真实预览的表格只有 `hiprint-printElement-tableTarget` 类，那条规则不命中；
+   * 实际生效的是 `.hiprint-printElement-tableTarget td { font-weight:normal }`。
+   * 真实浏览器量测：参照表头文字 400，我们此前写死 700，比参照粗一档。
+   * 模板可用 tableHeaderFontWeight 显式覆盖。
+   */
+  const hfw = opts.headerFontWeight ?? '400';
   /**
    * 表头背景默认值：`#e8e8e8`。
    * `tableHeaderBackground` 未设置时取该值。

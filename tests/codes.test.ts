@@ -281,14 +281,14 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
     const defHtml = def.pages[0]!.elements[0]!.html;
     // 边长 20 + 上下 margin 2pt×2
     expect(rowHeight(defHtml)).toBeCloseTo(24, 2);
-    expect(defHtml).toContain('width:20.00pt;height:20.00pt');
+    expect(defHtml).toContain('width:392.00pt;height:20.00pt');
 
     const tall = await layoutTemplate(panel([tableEl({ tableTextType: 'qrcode', tableColumnHeight: 80 })]), {
       rows: [{ code: 'https://example.com/a' }],
     });
     const tallHtml = tall.pages[0]!.elements[0]!.html;
     expect(rowHeight(tallHtml)).toBeCloseTo(84, 2);
-    expect(tallHtml).toContain('width:80.00pt;height:80.00pt');
+    expect(tallHtml).toContain('width:392.00pt;height:80.00pt');
   });
 
   it('二维码列显示码值文字时文字另占一行，不压缩二维码', async () => {
@@ -298,10 +298,10 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
       { rows: [{ code: 'https://example.com/a' }] },
     );
     const html = res.pages[0]!.elements[0]!.html;
-    expect(html).toContain('width:20.00pt;height:20.00pt');
+    expect(html).toContain('width:392.00pt;height:20.00pt');
     expect(html).toContain('hp-code-text');
-    // 20 + 2pt×2 + 一行文字 8×(9.75/9)
-    expect(rowHeight(html)).toBeCloseTo(20 + 4 + 8 * (9.75 / 9), 2);
+    // 20 + 2pt×2 + 一行文字 8×0.975（参照码值文字按浏览器 normal 行高）
+    expect(rowHeight(html)).toBeCloseTo(20 + 4 + 8 * 0.975, 2);
   });
 
   it('二维码列边长不超过列宽', async () => {
@@ -331,7 +331,9 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
       rows: [{ code: 'https://example.com/a', name: 'x' }],
     });
     const html = res.pages[0]!.elements[0]!.html;
-    expect(html).toContain('width:30.00pt;height:30.00pt');
+    // 参照表格列的二维码 div 铺满单元格，SVG width=100% 横向拉伸；
+    // 高度仍取 min(tableColumnHeight, 列宽)，宽度则是列宽扣掉左右 cellPadding。
+    expect(html).toContain('width:22.00pt;height:30.00pt');
     expect(rowHeight(html)).toBeCloseTo(34, 2);
   });
 

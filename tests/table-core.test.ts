@@ -623,6 +623,65 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     ]);
     expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
   });
+
+  it('qrcode 列即使残留条码字段也输出二维码（evenodd），不被渲染成条码', async () => {
+    const res = await mk([
+      {
+        title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode',
+        tableBarcodeMode: 'CODE128A', barcodeType: 'code128',
+      },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<svg');
+    // 二维码 SVG 的 path 用 evenodd 填充；条码是无 fill-rule 的竖条 path
+    expect(html).toContain('fill-rule="evenodd"');
+  });
+
+  it('条码列四周留白：左右 10pt / 上下 5pt，码值文字不压缩本体高度', async () => {
+    const noTitle = await mk([
+      { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode', barcodeType: 'code128' },
+    ]);
+    const plain = noTitle.pages[0]!.elements[0]!.html;
+    // 留白走 padding，box-sizing:border-box 保证留白计入元素框而非撑破单元格
+    expect(plain).toContain('padding:5.00pt 10.00pt;box-sizing:border-box');
+    // 本体高度 30pt（默认 tableColumnHeight），不因留白被压缩
+    expect(plain).toContain('height:40.00pt');
+
+    const withTitle = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', showCodeTitle: true,
+      },
+    ]);
+    const titled = withTitle.pages[0]!.elements[0]!.html;
+    // 码值文字另占一行，容器高度 = 30 + 5×2 + 文字行高（约 10.83pt）
+    expect(titled).toContain('padding:5.00pt 10.00pt;box-sizing:border-box');
+    expect(titled).toContain('class="hp-code-text"');
+    const boxH = Number(titled.match(/height:([\d.]+)pt;padding:5\.00pt/)?.[1] ?? 0);
+    expect(boxH).toBeGreaterThan(40);
+  });
+
+  it('条码列 tableColumnHeight 无单位值按 px 换算（参照写进 SVG height 属性的口径）', async () => {
+    // 参照 `.attr("height", t.tableColumnHeight || "30pt")`：无单位 "30" 被浏览器
+    // 当成 30px = 22.5pt；带 pt 后缀才是 22.5pt 的 4/3。此前一律按 pt 处理，
+    // 导致 biz-payslip 这类显式写 "30" 的模板条码行高偏高 7.5pt。
+    const bare = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', tableColumnHeight: '30' as never,
+      },
+    ]);
+    // 本体 22.5pt + 上下各 5pt = 32.5pt
+    expect(bare.pages[0]!.elements[0]!.html).toContain('height:32.50pt;padding:5.00pt 10.00pt');
+
+    const withUnit = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', tableColumnHeight: '30pt' as never,
+      },
+    ]);
+    expect(withUnit.pages[0]!.elements[0]!.html).toContain('height:40.00pt;padding:5.00pt 10.00pt');
+  });
 });
 
 describe('条码 / 二维码元素', () => {
@@ -936,12 +995,17 @@ describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () 
    * `tableHeaderBackground` 这个 option 在旧引擎里没有默认值（config 只有声明），
    * 不设时生效的是 print-lock.css 的 `thead { background: #e8e8e8 }`。
    * 我们早期写 `#f5f5f5` 是凭手感编的，整条表头比旧引擎浅一档。
+   *
+   * 字重按真实预览量测：参照表格只有 tableTarget 类，`.hiprint-printElement-table
+   * thead { font-weight:700 }` 不命中，实际是 tableTarget td 的 normal(400)。
    */
-  it('不设置时保持旧版默认（表头 #e8e8e8 + 700）', async () => {
+  it('不设置时保持旧版默认（表头 #e8e8e8 + 400 普通字重）', async () => {
     const h = await html();
     const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
     expect(th).toContain('background:#e8e8e8');
-    expect(th).toContain('font-weight:700');
+    expect(th).toContain('font-weight:400');
+    // 表尾同口径（参照 tableTarget td 同样是 400）
+    expect(h).toContain('font-weight:400');
   });
 });
 

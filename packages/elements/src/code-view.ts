@@ -34,11 +34,27 @@ export interface CodeViewInput {
   /** 元素框尺寸 */
   width: number;
   height: number;
+  /**
+   * 元素框四周留白（pt）。表格列条码传左右 10 / 上下 5，
+   * 对齐参照 `margin:5pt 10pt`；其它调用方不传，行为不变。
+   */
+  insetX?: number;
+  insetY?: number;
   /** barAutoWidth：符号自然宽度超出元素框时，撑开元素 */
   autoWidth?: boolean;
   /** 明文样式 */
   fontSize?: number;
   lineHeight?: number;
+  /**
+   * 码值文字行的行高覆盖（pt）。表格列用参照口径（≈字号，浏览器 normal 行高）
+   * 而非表格的 lineHeight，避免行高被多算。未给时走 lineHeight/fontSize*1.5。
+   */
+  titleLineOverride?: number;
+  /**
+   * 二维码用宽高独立尺寸（表格列）。参照表格列的二维码 div 铺满单元格、
+   * SVG width=100% 被横向拉伸；独立二维码元素仍是正方形，不传此参数。
+   */
+  qrStretch?: boolean;
   textAlign?: string;
   /** 明文字重（属性 `fontWeight`） */
   fontWeight?: string | number;
@@ -90,7 +106,9 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
   const style = i.style ?? '';
   const fontSize = n(i.fontSize, 10);
   const lineHeight = n(i.lineHeight, 0);
-  const titleLine = lineHeight > 0 ? lineHeight : fontSize * 1.5;
+  const titleLine = i.titleLineOverride !== undefined
+    ? Math.max(1, n(i.titleLineOverride, fontSize))
+    : lineHeight > 0 ? lineHeight : fontSize * 1.5;
   const align = i.textAlign ?? 'center';
   /**
    * 明文的字形样式。`fontWeight` / `letterSpacing` / `color` 三个控件作用于
@@ -113,7 +131,14 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
    * 被纵向拉伸 1.6 倍，明文就顶到条线上了。
    */
   const plainInDiv = i.kind === 'qrcode' || isMatrixCode(i.symbology) || (i.barTextMode ?? 'text') === 'text';
-  const bodyH = Math.max(4, i.height - (showPlain && plainInDiv ? titleLine : 0));
+  /**
+   * 四周留白（pt）：表格列条码用 10/5，对齐参照 `margin:5pt 10pt`。
+   * 留白算在元素框内，符号本体只能拿剩余高度；容器用 padding 承载留白，
+   * content-box 下 padding 会额外加宽，所以配 box-sizing:border-box。
+   */
+  const insetX = Math.max(0, i.insetX ?? 0);
+  const insetY = Math.max(0, i.insetY ?? 0);
+  const bodyH = Math.max(4, i.height - insetY * 2 - (showPlain && plainInDiv ? titleLine : 0));
   /**
    * 容器高度写死成 pt，不用 100%。
    *
@@ -130,12 +155,17 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
     : i.textVerticalAlign === 'bottom'
       ? ';justify-content:flex-end'
       : '';
-  const box = `width:100%;height:${i.height.toFixed(2)}pt${vAlign}`;
+  const padCss = insetX || insetY
+    ? `;padding:${insetY.toFixed(2)}pt ${insetX.toFixed(2)}pt;box-sizing:border-box`
+    : '';
+  const box = `width:100%;height:${i.height.toFixed(2)}pt${padCss}${vAlign}`;
 
   if (!text.trim()) return { html: `<div style="${box};${style}"></div>` };
 
   if (i.kind === 'qrcode' || isMatrixCode(i.symbology)) {
     const side = Math.max(4, Math.min(i.width, bodyH));
+    const sideW = i.qrStretch ? Math.max(4, i.width) : side;
+    const sideH = i.qrStretch ? Math.max(4, bodyH) : side;
     const r = codeSvg(text, {
       symbology: i.symbology ?? 'qrcode',
       scale: 1,
@@ -147,7 +177,7 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
     return {
       html:
         `<div style="${box};display:flex;flex-direction:column;align-items:center;overflow:hidden;${style}">` +
-        `<div style="width:${side.toFixed(2)}pt;height:${side.toFixed(2)}pt;flex:0 0 auto">${r.svg}</div>` +
+        `<div style="width:${sideW.toFixed(2)}pt;height:${sideH.toFixed(2)}pt;flex:0 0 auto">${r.svg}</div>` +
         (showPlain
           ? `<div class="hp-code-text" style="${textCss};flex:0 0 ${titleLine.toFixed(2)}pt;max-width:100%">${escapeHtml(label)}${escapeHtml(text)}</div>`
           : '') +
@@ -172,7 +202,7 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
     fontWeight: i.fontWeight,
     letterSpacing: i.letterSpacing,
     textAlign: (i.textAlign as 'left' | 'center' | 'right') ?? 'center',
-    heightPt: inSvg ? Math.max(4, i.height - titleLine) : bodyH,
+    heightPt: inSvg ? Math.max(4, i.height - insetY * 2 - titleLine) : bodyH,
   });
   if (!r) return { html: fail(style, box) };
 
