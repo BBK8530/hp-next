@@ -1312,14 +1312,11 @@ function build(ctx: RenderContext) {
    * 合并单元格跨组会破坏 rowspan 语义，所以先探一次合并情况；有合并就退化为单组。
    * 探测只在设置了 gridColumns 时发生，不影响默认路径。
    */
-  const gridWarnings: string[] = [];
   let gridN = 1;
   const wantGrid = gridColumnsOf(o);
   if (wantGrid > 1) {
     const probe = computeSpans(rows, slots, mergeFn, ctx.data);
-    if (probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
-      gridWarnings.push('表格设置了「一行多组」，但同时含有合并单元格，两者不能一起使用，已按普通单组表格显示');
-    } else {
+    if (!probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
       gridN = wantGrid;
       slots = slotsOf(headerRows, (ctx.width as number) / gridN, textAlign);
     }
@@ -2374,7 +2371,7 @@ export const tableElement = defineElement({
       rendered.push({
         html,
         height: pt(height),
-        warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
+        warnings: [...(gi === 0 ? b.warnings : []), ...(gi === 0 ? gridWarnings : []), ...warnings],
       });
     }
     return rendered;
