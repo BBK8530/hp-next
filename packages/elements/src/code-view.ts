@@ -51,8 +51,9 @@ export interface CodeViewInput {
    */
   titleLineOverride?: number;
   /**
-   * 二维码用宽高独立尺寸（表格列）。参照表格列的二维码 div 铺满单元格、
-   * SVG width=100% 被横向拉伸；独立二维码元素仍是正方形，不传此参数。
+   * 二维码用宽高独立尺寸（表格列）：div 铺满单元格宽，但符号本体仍按
+   * SVG 默认 `xMidYMid meet` 等比居中、左右自然留白（参照口径）。
+   * 独立二维码元素仍是正方形，不传此参数。
    */
   qrStretch?: boolean;
   textAlign?: string;
@@ -117,7 +118,16 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
   const fw = i.fontWeight === undefined || i.fontWeight === '' ? '' : `;font-weight:${i.fontWeight}`;
   const lsp = i.letterSpacing && i.letterSpacing > 0 ? `;letter-spacing:${i.letterSpacing}pt` : '';
   const fg = i.plainColor ? `;color:${i.plainColor}` : '';
-  const textCss = `font-size:${fontSize}pt;line-height:${titleLine}pt;text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis${fw}${lsp}${fg}`;
+  /**
+   * 两端对齐：码值明文是单个不可分割的 token（纯数字 / 带连字符编码），
+   * 只写 text-align:justify + text-align-last:justify 对单行单 token 不拉伸。
+   * 需再用 word-break:break-all 拆出断行机会、text-justify:inter-character
+   * 按字符均匀拉开，才能让明文真正铺满整行、两端对齐生效。
+   */
+  const justifyCss = align === 'justify'
+    ? ';text-align-last:justify;text-justify:inter-character;word-break:break-all'
+    : '';
+  const textCss = `font-size:${fontSize}pt;line-height:${titleLine}pt;text-align:${align}${justifyCss};white-space:nowrap;overflow:hidden;text-overflow:ellipsis${fw}${lsp}${fg}`;
 
   const showPlain = !i.hideTitle || !!i.showCodeTitle;
   /**
@@ -174,12 +184,22 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
     });
     if (!r) return { html: fail(style, box) };
     const label = i.label ?? '';
+    /**
+     * codeSvg 默认给条码用 `preserveAspectRatio="none"` 硬拉伸铺满宽度；
+     * 二维码本体是方形（viewBox 宽高相等），必须等比居中才能保留左右留白，
+     * 否则表格列里会被 sideW(=整列宽) × sideH 拉成扁条。改回默认的
+     * `xMidYMid meet`：SVG 在铺满的 div 里按较短边等比缩放并居中。
+     */
+    const qrSvg = r.svg.replace('preserveAspectRatio="none"', 'preserveAspectRatio="xMidYMid meet"');
     return {
       html:
         `<div style="${box};display:flex;flex-direction:column;align-items:center;overflow:hidden;${style}">` +
-        `<div style="width:${sideW.toFixed(2)}pt;height:${sideH.toFixed(2)}pt;flex:0 0 auto">${r.svg}</div>` +
+        `<div style="width:${sideW.toFixed(2)}pt;height:${sideH.toFixed(2)}pt;flex:0 0 auto">${qrSvg}</div>` +
         (showPlain
-          ? `<div class="hp-code-text" style="${textCss};flex:0 0 ${titleLine.toFixed(2)}pt;max-width:100%">${escapeHtml(label)}${escapeHtml(text)}</div>`
+          // 外层 flex 的 align-items:center 会把明文 div 收缩到文字宽，
+          // text-align 便无从生效（一直居中）。显式铺满让左右对齐真正生效；
+          // 二维码符号本体 div 有固定宽度、仍由 align-items:center 居中，不受影响。
+          ? `<div class="hp-code-text" style="${textCss};flex:0 0 ${titleLine.toFixed(2)}pt;width:100%;box-sizing:border-box">${escapeHtml(label)}${escapeHtml(text)}</div>`
           : '') +
         `</div>`,
     };

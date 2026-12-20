@@ -401,6 +401,57 @@ describe('text 左右对齐', () => {
   });
 });
 
+describe('码值明文左右对齐（条码 / 二维码）', () => {
+  const codeTextStyle = (html: string) => html.match(/<div class="hp-code-text" style="([^"]*)"/)?.[1] ?? '';
+  const codeHtml = async (options: Record<string, unknown>) =>
+    (await htmlOf(textEl(options))).html;
+
+  it('条码：四档左右对齐都写进明文，justify 按字符拆开单 token 铺满整行', async () => {
+    for (const a of ['left', 'center', 'right', 'justify']) {
+      const html = await codeHtml({ textType: 'barcode', title: '123456789', textAlign: a });
+      expect(codeTextStyle(html), a).toContain(`text-align:${a}`);
+    }
+    const j = codeTextStyle(await codeHtml({ textType: 'barcode', title: '123456789', textAlign: 'justify' }));
+    expect(j).toContain('text-align-last:justify');
+    expect(j).toContain('text-justify:inter-character');
+    expect(j).toContain('word-break:break-all');
+  });
+
+  it('条码：非 justify 档不带两端对齐样式', async () => {
+    for (const a of ['left', 'center', 'right']) {
+      const s = codeTextStyle(await codeHtml({ textType: 'barcode', title: '123456789', textAlign: a }));
+      expect(s, a).not.toContain('text-align-last');
+      expect(s, a).not.toContain('text-justify');
+      expect(s, a).not.toContain('word-break');
+    }
+  });
+
+  it('二维码：明文 div 铺满容器，四档对齐生效且符号本体保持正方形', async () => {
+    for (const a of ['left', 'center', 'right', 'justify']) {
+      const html = await codeHtml({ textType: 'qrcode', title: '123456789', textAlign: a, width: 120, height: 50 });
+      const s = codeTextStyle(html);
+      // 外层 flex align-items:center 会把明文 div 收缩到文字宽，必须显式铺满
+      expect(s, a).toContain('width:100%');
+      expect(s, a).toContain('box-sizing:border-box');
+      expect(s, a).toContain(`text-align:${a}`);
+      const symbol = html.match(/<div style="width:([\d.]+)pt;height:([\d.]+)pt;flex:0 0 auto"/);
+      expect(symbol, a).toBeTruthy();
+      expect(Number(symbol![1]), a).toBeCloseTo(Number(symbol![2]), 1);
+    }
+  });
+
+  it('上下对齐居中后左右对齐仍生效（回归：此前明文被收缩成一直居中）', async () => {
+    for (const kind of ['barcode', 'qrcode']) {
+      const html = await codeHtml({
+        textType: kind, title: '123456789', textAlign: 'right', textContentVerticalAlign: 'middle',
+      });
+      const s = codeTextStyle(html);
+      expect(s, kind).toContain('text-align:right');
+      if (kind === 'qrcode') expect(s).toContain('width:100%');
+    }
+  });
+});
+
 // ============================================================================
 // 条码 / 二维码类型的档位表：与参照逐项对齐
 // ============================================================================

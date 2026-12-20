@@ -624,6 +624,18 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
   });
 
+  it('qrcode 列：div 铺满单元格但 SVG 等比居中，不被拉成扁条（保留左右留白）', async () => {
+    const res = await mk([
+      { title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    // 外层 div 铺满整列宽；内层符号 div 高度按边长（20pt），宽度铺满——
+    // 关键是 SVG 用 xMidYMid meet 等比居中，方形本体才不会被拉扁、左右才有留白。
+    expect(html).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(html).not.toContain('preserveAspectRatio="none"');
+    expect(html).toContain('align-items:center');
+  });
+
   it('qrcode 列即使残留条码字段也输出二维码（evenodd），不被渲染成条码', async () => {
     const res = await mk([
       {
