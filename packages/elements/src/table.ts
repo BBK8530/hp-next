@@ -381,6 +381,14 @@ function paintCell(
   padX: number,
   fontSize: number,
   rows: Record<string, unknown>[],
+  /**
+   * 一行多组（gridColumns>1）时开启「浏览器自然折行」：不预插 <br>、给 td 加
+   * word-break:break-all，让浏览器按实际列宽折行撑高。对齐参照 print-lock.css
+   * 的 `table-layout:auto + word-break:break-all` 模型——参照连单字/数字格也被
+   * 同行最高格撑高，单元格不拥挤、有留白。本工程若预插 <br>，测量层按 pt 预算
+   * 会少折行（grid2 里 28px vs 参照 40px），内容挤在一起。
+   */
+  naturalWrap = false,
 ): CellPaint {
   const rawValue = slot.field ? row[slot.field] : undefined;
 
@@ -540,6 +548,19 @@ function paintCell(
   const text = value === undefined || value === null ? '' : String(value);
   const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - padX * 2), ctx.measurer);
   const lines = wrapped.length ? wrapped : [''];
+  if (naturalWrap) {
+    // 对齐参照：文本原样交给浏览器，配 break-all 按实际列宽折行；行高交给
+    // measureRows 量最终 HTML（td height 是最小值，浏览器取 max(声明, 内容)）回填。
+    // lines 仍保留预估值供分页拆行使用，因此这里只改 html 与 style。
+    const breakAll = 'word-break:break-all;word-wrap:break-word';
+    return {
+      html: escapeHtml(text),
+      height: lines.length * m.lineHeight + m.cellExtra,
+      lines,
+      splittable: true,
+      style: [style, breakAll].filter(Boolean).join(';'),
+    };
+  }
   return {
     html: lines.map((l) => escapeHtml(l)).join('<br/>'),
     height: lines.length * m.lineHeight + m.cellExtra,
@@ -1420,7 +1441,7 @@ function build(ctx: RenderContext) {
       paints[gi] = slots.map((slot, ci) =>
         g[li]![ci]!.hidden
           ? { html: '', height: 0, lines: [], splittable: true, style: '' }
-          : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice),
+          : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice, gridN > 1),
       );
       /**
        * rowStyler 依次接收行数据、表格 options、行下标，返回 CSS 对象，

@@ -1115,6 +1115,36 @@ describe('一行多组（gridColumns）', () => {
   });
 
   /**
+   * 一行多组按参照的「浏览器自然折行」模型渲染：文本原样输出、td 带 break-all，
+   * 由浏览器按实际列宽折行并撑高行高（参照 print-lock.css 的 td 规则）。
+   * 不能预插 <br>——测量层按 pt 预算会少折行，导致窄列下内容挤在一起、
+   * 行高比参照小很多（grid2 里 28px vs 参照 40px）。
+   */
+  it('一行多组：文本单元格不预插 <br>，带 word-break:break-all', async () => {
+    const multi = await layoutTemplate(
+      panel([
+        tableEl({
+          columns: [[{ title: '列', field: 'a', width: 40, checked: true }]],
+          gridColumns: 2,
+        }),
+      ]),
+      { rows: [{ a: '内径25 外径52' }] },
+    );
+    const html = multi.pages[0]!.elements[0]!.html;
+    expect(html).toContain('word-break:break-all');
+    expect(html).toContain('内径25 外径52');
+    expect(html).not.toContain('内径25 外<br/>径52');
+
+    // 非一行多组保持原有预折行，不受影响
+    const single = await layoutTemplate(
+      panel([tableEl({ columns: [[{ title: '列', field: 'a', width: 40, checked: true }]] })]),
+      { rows: [{ a: '内径25 外径52' }] },
+    );
+    const singleHtml = single.pages[0]!.elements[0]!.html;
+    expect(singleHtml).not.toContain('word-break:break-all');
+  });
+
+  /**
    * 填充方向（旧引擎 `gridColumnsDirection`）：
    *   默认（`''`，顺序填充）→ 先填满第一列，再填第二列
    *   `'horizontal'`       → 第 k 行进第 k % n 组，从左上往右读
