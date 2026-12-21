@@ -45,24 +45,32 @@ const STRICT = argv.includes('--strict');
  * 场景：每个场景是一组「叠加」的边框属性，而不是单个值
  * ------------------------------------------------------------------ */
 
-const COLS = [
-  [
-    { title: '名称', field: 'name', checked: true, width: 160 },
-    { title: '数量', field: 'qty', checked: true, width: 100 },
-    { title: '单价', field: 'price', checked: true, width: 100 },
-  ],
-];
-/** 带表尾汇总：tfoot 才有东西可画 */
-const COLS_SUM = [
-  [
-    { title: '名称', field: 'name', checked: true, width: 160 },
-    { title: '数量', field: 'qty', checked: true, tableSummary: 'sum', width: 100 },
-    { title: '单价', field: 'price', checked: true, width: 100 },
-  ],
-];
-const DATA = {
-  rows: Array.from({ length: 6 }, (_, i) => ({ name: '商品' + (i + 1), qty: String((i + 1) * 3), price: '12.50' })),
+/**
+ * 真实表格基底：直接取 biz-delivery-note 模板里的表格元素（两行合并表头 + 表尾汇总），
+ * 连同它的 printData（26 行 items）。所有场景都在这张真实表格上叠加边框属性，
+ * 避免人造 fixtures 掩盖真实结构（合并表头 / 汇总 / 多列宽）下的边框表现。
+ * left/top 归零到 30/30，让整张表完整落在页面内；其余表格属性原样保留。
+ */
+const BIZ_TPL = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures/templates/biz-delivery-note.json'), 'utf8'));
+const BIZ_TABLE_EL = BIZ_TPL.json.panels[0].printElements.find(
+  (e: any) => e.printElementType?.type === 'table',
+);
+if (!BIZ_TABLE_EL) throw new Error('biz-delivery-note 模板里找不到 table 元素');
+/**
+ * 规避参照实现的表尾合计 bug：参照对「金额列合计跨列」的渲染会与其余列错位，
+ * 本工程已修复。这里把金额列（field=amount）的 tableSummaryColspan 改成 1（不跨列），
+ * 让两套引擎在表尾汇总区渲染一致，避免非边框差异污染像素 diff。
+ * 深拷贝 columns，不改动原 fixture。
+ */
+const BIZ_COLUMNS = (((BIZ_TABLE_EL.options as any).columns as any[])).map((row: any[]) =>
+  row.map((col: any) => (col.field === 'amount' ? { ...col, tableSummaryColspan: 1 } : col)),
+);
+const BIZ_TABLE_OPTIONS: Record<string, unknown> = {
+  ...BIZ_TABLE_EL.options, left: 30, top: 30, columns: BIZ_COLUMNS,
 };
+const BIZ_PRINT_DATA = BIZ_TPL.printData;
+/** 表体合并：首列每两行纵向合并（ri 偶数起 [2,1]、奇数 [0,1] 被合并掉），其余列正常 */
+const MERGE_BODY_FN = 'function(row,col,ci,ri){ return ci===0 ? (ri%2===0 ? [2,1] : [0,1]) : [1,1]; }';
 
 /**
  * 语义预期：直接说「用户想要的线在哪」，而不是复述属性值。
@@ -156,9 +164,8 @@ const CASES: Case[] = [
   {
     id: 'mixed-regions',
     title: '各区域混搭',
-    note: '表头全框 / 表体只横线 / 表尾只竖线：区域交界处（表头底 vs 表体顶）的合并',
+    note: '表头全框 / 表体只横线 / 表尾只竖线：区域交界处（表头底 vs 表体顶）的合并（真实表格自带表尾汇总）',
     options: {
-      columns: COLS_SUM,
       tableHeaderBorder: 'border', tableHeaderCellBorder: 'border',
       tableBodyRowBorder: 'topBottomBorder', tableBodyCellBorder: 'noBorder',
       tableFooterBorder: 'noBorder', tableFooterCellBorder: 'border',
@@ -168,9 +175,8 @@ const CASES: Case[] = [
   {
     id: 'single-sides',
     title: '单边组合',
-    note: '表头 leftRightBorder + 表体 topBorder + 表尾 bottomBorder：单边在 collapse 下的呈现',
+    note: '表头 leftRightBorder + 表体 topBorder + 表尾 bottomBorder：单边在 collapse 下的呈现（真实表格自带表尾汇总）',
     options: {
-      columns: COLS_SUM,
       tableHeaderBorder: 'leftRightBorder', tableHeaderCellBorder: 'noBorder',
       tableBodyRowBorder: 'topBorder', tableBodyCellBorder: 'noBorder',
       tableFooterBorder: 'bottomBorder', tableFooterCellBorder: 'noBorder',
@@ -224,6 +230,29 @@ const CASES: Case[] = [
     },
     expect: { tr: { top: true, bottom: true }, cell: { vertical: true } },
   },
+  {
+    id: 'merge-body',
+    title: '表体合并单元格 + 边框',
+    note: 'rowsColumnsMerge 让首列每两行纵向合并（其余列正常）：观察合并格及其被合并掉的格子在全框下 collapse 后的线是否错位/缺失',
+    options: {
+      rowsColumnsMerge: MERGE_BODY_FN,
+      tableBorder: 'border',
+      tableHeaderBorder: 'border', tableHeaderCellBorder: 'border',
+      tableBodyRowBorder: 'border', tableBodyCellBorder: 'border',
+    },
+    expect: { table: { top: true, right: true, bottom: true, left: true }, tr: { top: true, bottom: true }, cell: { vertical: true } },
+  },
+  {
+    id: 'merge-header',
+    title: '表头合并单元格 + 边框',
+    note: '真实表格自带两行合并表头（商品信息跨 3 列 / 数量·单价·金额·备注跨 2 行）：全框下观察合并表头在 collapse 后横竖线是否与参照一致',
+    options: {
+      tableBorder: 'border',
+      tableHeaderBorder: 'border', tableHeaderCellBorder: 'border',
+      tableBodyRowBorder: 'border', tableBodyCellBorder: 'border',
+    },
+    expect: { table: { top: true, right: true, bottom: true, left: true }, tr: { top: true, bottom: true }, cell: { vertical: true } },
+  },
 ];
 
 /* ------------------------------------------------------------------ *
@@ -232,10 +261,7 @@ const CASES: Case[] = [
 
 function templateOf(c: Case) {
   const o: Record<string, unknown> = {
-    left: 30, top: 30, width: 400, height: 240,
-    field: 'rows', fontSize: 9,
-    columns: COLS,
-    tableHeaderRepeat: 'every',
+    ...BIZ_TABLE_OPTIONS,
     ...c.options,
   };
   return {
@@ -247,7 +273,7 @@ function templateOf(c: Case) {
         },
       ],
     },
-    printData: DATA,
+    printData: BIZ_PRINT_DATA,
   };
 }
 
@@ -513,8 +539,8 @@ function renderHtml(results: any[]): string {
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!),
   );
-  const img = (b64: string, label: string, group: string, idx: number) =>
-    b64 ? `<figure><figcaption>${esc(label)}</figcaption><img class="zoomable" data-group="${esc(group)}" data-idx="${idx}" data-label="${esc(label)}" src="data:image/png;base64,${b64}" alt="${esc(label)}"></figure>` : '';
+  const img = (b64: string, label: string, group: string, idx: number, scene: string) =>
+    b64 ? `<figure><figcaption>${esc(label)}</figcaption><img class="zoomable" data-group="${esc(group)}" data-idx="${idx}" data-scene="${esc(scene)}" data-label="${esc(label)}" src="data:image/png;base64,${b64}" alt="${esc(label)}"></figure>` : '';
 
   const cards = results.map((r) => {
     if (r.error) {
@@ -533,7 +559,7 @@ function renderHtml(results: any[]): string {
       <div class="stats">像素差异 <b>${pr}</b> · 语义断言 <b>${semRows ? 'FAIL ' + (r.semanticBad ?? []).length : 'OK'}</b> · 实质采样差异 <b>${(r.edgeDiffs ?? []).length}</b> 条 · 等价差异 <b>${(r.edgeEquivalent ?? []).length}</b> 条${r.known ? ' · 已知：' + esc(r.known) : ''}</div>
       ${semRows ? `<div class="semfail"><b>语义不符（用户想要的线没画出来）：</b><ul>${semRows}</ul></div>` : ''}
       ${edgeRows ? `<div class="semfail"><b>与参照实现的实质差异（线色/线型不同，需人工判断）：</b><ul>${edgeRows}</ul></div>` : ''}
-      <div class="shots">${img(r.oldThumb, '参照实现', r.id, 0)}${img(r.newThumb, '本工程', r.id, 1)}${img(r.diffPngData, '差异图（红=不同）', r.id, 2)}</div>
+      <div class="shots">${img(r.oldThumb, '参照实现', r.id, 0, r.title)}${img(r.newThumb, '本工程', r.id, 1, r.title)}${img(r.diffPngData, '差异图（红=不同）', r.id, 2, r.title)}</div>
       ${equivRows ? `<details><summary>等价差异（线宽约定 / 无线写法不同，不影响视觉）</summary><ul>${equivRows}</ul></details>` : ''}
       <details><summary>属性组合</summary><pre>${esc(JSON.stringify(r.options, null, 2))}</pre></details>
     </article>`;
@@ -559,22 +585,28 @@ li{font-family:ui-monospace,monospace;font-size:11.5px;margin:2px 0}.err{color:v
 .semfail ul{margin:6px 0 0;background:none;padding:0}
 .zoomable{cursor:zoom-in;transition:opacity .15s,outline-color .15s}
 .zoomable:hover{opacity:.82;outline:2px solid var(--ok)}
-#lb{display:none;position:fixed;inset:0;z-index:99999;background:rgba(8,8,10,.95);flex-direction:column}
+#lb{display:none;position:fixed;inset:0;z-index:99999;background:rgba(8,8,10,.96);flex-direction:column}
 #lb.on{display:flex}
-.lb-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;color:#eee;border-bottom:1px solid rgba(255,255,255,.14);font-size:13px}
+.lb-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;color:#eee;border-bottom:1px solid rgba(255,255,255,.14);font-size:13px;flex:none}
 .lb-title{font-weight:600}
 .lb-ctrls{display:flex;align-items:center;gap:8px}
 .lb-ctrls button{background:rgba(255,255,255,.1);color:#eee;border:1px solid rgba(255,255,255,.2);border-radius:6px;min-width:32px;height:30px;cursor:pointer;font-size:15px;line-height:1}
 .lb-ctrls button:hover{background:rgba(255,255,255,.22)}
 .lb-sep{width:1px;height:20px;background:rgba(255,255,255,.2);margin:0 4px}
 #lb-count,#lb-zoom{color:#ddd;font-variant-numeric:tabular-nums;min-width:46px;text-align:center}
-.lb-stage{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:flex-start;overflow:hidden;position:relative}
-#lb-img{max-width:100%;max-height:100%;border:0;background:#fff;user-select:none;cursor:grab;will-change:transform;transform-origin:0 0}
-#lb-img.drag{cursor:grabbing}
-.lb-thumbs{display:flex;gap:8px;justify-content:center;padding:10px 16px 4px}
-.lb-thumbs img{width:92px;height:58px;object-fit:contain;background:#fff;border:2px solid transparent;border-radius:5px;cursor:pointer;opacity:.55}
+.lb-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:10px 14px}
+.lb-stage{min-width:0;min-height:0;display:flex;flex-direction:column;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:8px;overflow:hidden}
+.lb-cap{flex:none;padding:6px 10px;font-size:12px;color:#ddd;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.1)}
+.lb-cap.diff{color:#f87171}
+.lb-view{flex:1;min-height:0;overflow:hidden;position:relative;display:flex;align-items:flex-start;justify-content:flex-start}
+.lb-img{max-width:100%;max-height:100%;border:0;background:#fff;user-select:none;cursor:grab;will-change:transform;transform-origin:0 0;flex:none}
+.lb-img.drag{cursor:grabbing}
+.lb-empty{margin:auto;color:#777;font-size:12px}
+.lb-thumbs{display:flex;gap:8px;justify-content:center;padding:8px 16px 2px;flex:none;overflow-x:auto}
+.lb-thumbs img{width:92px;height:58px;object-fit:contain;background:#fff;border:2px solid transparent;border-radius:5px;cursor:pointer;opacity:.55;flex:none}
 .lb-thumbs img.act{border-color:#4ade80;opacity:1}
-.lb-hint{text-align:center;color:#999;font-size:11px;padding:4px 0 12px}
+.lb-hint{text-align:center;color:#999;font-size:11px;padding:4px 0 10px;flex:none}
+@media(max-width:820px){.lb-grid{grid-template-columns:1fr;grid-auto-rows:1fr}}
 </style></head><body>
 <h1>表格边框 UI 视觉矩阵</h1>
 <p class="lead">把边框属性<strong>组合</strong>后在真实 Chrome 渲染，比较「参照实现 vs 本工程」的逐像素结果，并采样 <code>border-collapse:collapse</code> 之后每一层实际生效的四边。绿色=视觉一致，红色=有差异（需人工判断是不是 bug），橙色=已知约定差异。截图左=参照，中=本工程，右=差异图。</p>
@@ -583,67 +615,89 @@ ${cards}
   <div class="lb-bar">
     <span class="lb-title" id="lb-title"></span>
     <div class="lb-ctrls">
-      <button id="lb-prev" title="上一张 (←)">‹</button>
+      <button id="lb-prev" title="上一场景 (←)">‹</button>
       <span id="lb-count"></span>
-      <button id="lb-next" title="下一张 (→)">›</button>
+      <button id="lb-next" title="下一场景 (→)">›</button>
       <span class="lb-sep"></span>
       <button id="lb-out" title="缩小 (-)">−</button>
       <span id="lb-zoom"></span>
       <button id="lb-in" title="放大 (+)">+</button>
+      <button id="lb-fit" title="复位 (0)">⤢</button>
       <span class="lb-sep"></span>
       <button id="lb-close" title="关闭 (ESC)">✕</button>
     </div>
   </div>
-  <div class="lb-stage" id="lb-stage"><img id="lb-img" alt="放大预览"></div>
+  <div class="lb-grid" id="lb-grid"></div>
   <div class="lb-thumbs" id="lb-thumbs"></div>
-  <div class="lb-hint">点击缩略图切换 · ← → 切换 · 滚轮/按钮以鼠标为中心缩放 · 拖拽平移 · 双击复位 · ESC 关闭</div>
+  <div class="lb-hint">参照 / 本工程 / 差异图三张同步缩放平移 · 滚轮或按钮缩放 · 拖拽平移 · 双击复位 · 点缩略图或 ← → 切场景 · ESC 关闭</div>
 </div>
 <script>
 (function(){
-  var lb=document.getElementById('lb'), lbImg=document.getElementById('lb-img');
+  var lb=document.getElementById('lb'), grid=document.getElementById('lb-grid');
   var title=document.getElementById('lb-title'), count=document.getElementById('lb-count');
   var zoom=document.getElementById('lb-zoom'), thumbs=document.getElementById('lb-thumbs');
-  var stage=document.getElementById('lb-stage');
-  var group=[], cur=0, scale=1, tx=0, ty=0, dragging=false, sx=0, sy=0, mx=40, my=40;
-  function stageXY(e){var r=stage.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+  // 每个场景一组：同一 data-idx 的「参照/本工程/差异」三张图共用一份 transform
+  var groups={}, order=[], cur=0, imgs=[];
+  var scale=1, tx=0, ty=0, dragging=false, sx=0, sy=0, mx=40, my=40;
+  function collect(){
+    [].slice.call(document.querySelectorAll('.zoomable')).forEach(function(im){
+      var g=im.getAttribute('data-group');
+      if(!groups[g]){groups[g]={scene:im.getAttribute('data-scene')||'',items:[]};order.push(g);}
+      groups[g].items.push(im);
+    });
+  }
   function applyZoom(){
-    lbImg.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';
+    imgs.forEach(function(im){ if(im) im.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')'; });
     zoom.textContent=Math.round(scale*100)+'%';
   }
   function zoomAt(factor,ax,ay){
     var px=(ax-tx)/scale, py=(ay-ty)/scale;
-    scale=Math.max(.5,Math.min(6,scale*factor));
+    scale=Math.max(.5,Math.min(8,scale*factor));
     tx=ax-px*scale; ty=ay-py*scale;
     applyZoom();
   }
+  function fit(){scale=1;tx=0;ty=0;applyZoom();}
   function show(i){
-    if(!group.length) return;
-    cur=(i+group.length)%group.length;
-    var im=group[cur], label=im.getAttribute('data-label')||'';
-    lbImg.src=im.src; lbImg.alt=label;
-    title.textContent=label;
-    count.textContent=(cur+1)+' / '+group.length;
-    scale=1; tx=0; ty=0; applyZoom();
+    if(!order.length) return;
+    cur=(i+order.length)%order.length;
+    var g=order[cur], info=groups[g];
+    title.textContent=info.scene;
+    count.textContent=(cur+1)+' / '+order.length;
+    grid.innerHTML=''; imgs=[];
+    // 固定顺序：参照 / 本工程 / 差异图，缺图的位置留占位
+    var slots=[[0,'参照实现'],[1,'本工程'],[2,'差异图（红=不同）']];
+    slots.forEach(function(slot){
+      var im=info.items.filter(function(x){return +x.getAttribute('data-idx')===slot[0];})[0];
+      var stage=document.createElement('div'); stage.className='lb-stage';
+      var cap=document.createElement('div'); cap.className='lb-cap'+(slot[0]===2?' diff':''); cap.textContent=slot[1];
+      var view=document.createElement('div'); view.className='lb-view';
+      if(im){
+        var pic=document.createElement('img'); pic.className='lb-img'; pic.src=im.src; pic.alt=slot[1];
+        view.appendChild(pic); imgs[slot[0]]=pic;
+      }else{
+        var empty=document.createElement('div'); empty.className='lb-empty'; empty.textContent='（无）'; view.appendChild(empty); imgs[slot[0]]=null;
+      }
+      stage.appendChild(cap); stage.appendChild(view); grid.appendChild(stage);
+    });
+    fit();
     thumbs.innerHTML='';
-    group.forEach(function(g,k){
-      var t=document.createElement('img');
-      t.src=g.src; t.alt=g.getAttribute('data-label')||'';
+    order.forEach(function(g2,k){
+      var rep=groups[g2].items[0];
+      var t=document.createElement('img'); t.src=rep.src; t.alt=groups[g2].scene;
       t.className=(k===cur?'act':'');
-      t.onclick=function(){show(k)};
+      (function(kk){t.onclick=function(){show(kk);};})(k);
       thumbs.appendChild(t);
     });
   }
   function open(im){
+    if(!order.length) collect();
     var g=im.getAttribute('data-group');
-    group=[].slice.call(document.querySelectorAll('.zoomable[data-group="'+g+'"]'));
-    show(group.indexOf(im));
-    lb.classList.add('on');
-    document.body.style.overflow='hidden';
+    show(order.indexOf(g));
+    lb.classList.add('on'); document.body.style.overflow='hidden';
   }
   function close(){
-    lb.classList.remove('on');
-    document.body.style.overflow='';
-    lbImg.src=''; group=[];
+    lb.classList.remove('on'); document.body.style.overflow='';
+    grid.innerHTML=''; imgs=[]; fit();
   }
   document.addEventListener('click',function(e){
     var t=e.target;
@@ -654,18 +708,20 @@ ${cards}
   document.getElementById('lb-next').onclick=function(){show(cur+1)};
   document.getElementById('lb-out').onclick=function(){zoomAt(.8,40,40)};
   document.getElementById('lb-in').onclick=function(){zoomAt(1.25,40,40)};
-  lb.addEventListener('click',function(e){ if(e.target===lb || e.target===stage) close(); });
-  lbImg.addEventListener('dblclick',function(){scale=1;tx=0;ty=0;applyZoom()});
-  lbImg.addEventListener('mousedown',function(e){
-    dragging=true; var p=stageXY(e); sx=p[0]-tx; sy=p[1]-ty;
-    lbImg.classList.add('drag'); e.preventDefault();
+  document.getElementById('lb-fit').onclick=fit;
+  lb.addEventListener('click',function(e){ if(e.target===lb) close(); });
+  grid.addEventListener('dblclick',fit);
+  grid.addEventListener('mousedown',function(e){
+    if(!e.target.classList || !e.target.classList.contains('lb-img')) return;
+    dragging=true; sx=e.clientX-tx; sy=e.clientY-ty;
+    imgs.forEach(function(im){if(im)im.classList.add('drag');}); e.preventDefault();
   });
   document.addEventListener('mousemove',function(e){
-    var p=stageXY(e); mx=p[0]; my=p[1];
-    if(dragging){tx=p[0]-sx;ty=p[1]-sy;applyZoom();}
+    mx=e.clientX; my=e.clientY;
+    if(dragging){tx=e.clientX-sx;ty=e.clientY-sy;applyZoom();}
   });
-  document.addEventListener('mouseup',function(){dragging=false;lbImg.classList.remove('drag')});
-  lb.addEventListener('wheel',function(e){
+  document.addEventListener('mouseup',function(){dragging=false;imgs.forEach(function(im){if(im)im.classList.remove('drag');});});
+  grid.addEventListener('wheel',function(e){
     e.preventDefault(); zoomAt(e.deltaY<0 ? 1.25 : .8,mx,my);
   },{passive:false});
   document.addEventListener('keydown',function(e){
@@ -675,7 +731,9 @@ ${cards}
     else if(e.key==='ArrowRight') show(cur+1);
     else if(e.key==='+'||e.key==='=') zoomAt(1.25,40,40);
     else if(e.key==='-') zoomAt(.8,40,40);
+    else if(e.key==='0') fit();
   });
+  collect();
 })();
 </script>
 </body></html>`;
