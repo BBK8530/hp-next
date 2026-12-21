@@ -804,7 +804,13 @@ export function elementBoxStyleOf(
    */
   const own = typeof options.fontFamily === 'string' ? options.fontFamily.trim() : '';
   const font = `font-family:${own || 'inherit'}`;
-  const boxStyle = [boxStyleOf(options, type), font].filter(Boolean).join(';');
+  /**
+   * 椭圆的外框也要带圆角：参照实现把背景色和 border-radius:50% 放在同一个元素上，
+   * 背景只填椭圆内部。本工程外框承载背景色、内层 div 承载边框和圆角，
+   * 外框不加圆角就会把整个矩形涂满。外框补上圆角后背景才被裁成椭圆。
+   */
+  const ovalClip = type === 'oval' ? 'border-radius:50%' : '';
+  const boxStyle = [boxStyleOf(options, type), font, ovalClip].filter(Boolean).join(';');
   const wrap = typeof options.textContentWrap === 'string' ? options.textContentWrap : '';
   return {
     boxStyle,

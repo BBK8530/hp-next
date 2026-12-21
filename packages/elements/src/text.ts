@@ -418,6 +418,18 @@ export const textElement = defineElement({
      * flex:1 占满整行，两端空白才会被拉开；其它档位保持原结构不变。
      */
     const isJustify = String(o.textAlign ?? '') === 'justify';
+
+    /**
+     * text-decoration 必须落在真正包住文字的 span 上。
+     *
+     * 外层 .hp-el-text 虽然有这条声明（elementBoxStyleOf → boxStyleOf），但本工程
+     * 文本容器是 display:flex，span 作为 flex item 会被 blockify，CSS 文字装饰
+     * 不向 flex item 传播——结果是参照有上/下划线、本工程整条消失。
+     * 这里直接按 options 给 span 补上（span 自身的装饰会画到它和它的内联子元素）。
+     */
+    const deco = String(o.textDecoration ?? '').trim();
+    const decoDecls = deco ? [`text-decoration:${deco}`] : [];
+
     const style = [
       `font-size:${fontSize}pt`,
       `font-weight:${o.fontWeight ?? 400}`,
@@ -437,9 +449,10 @@ export const textElement = defineElement({
       .join(';');
 
     const titleHtml = showTitle ? `<span class="hp-text-title">${escapeHtml(title)}：</span>` : '';
-    const spanStyle = isJustify ? ' style="flex:1;width:100%"' : '';
+    const spanCss = [isJustify ? 'flex:1;width:100%' : '', ...decoDecls].filter(Boolean).join(';');
+    const spanStyle = spanCss ? ` style="${spanCss}"` : '';
     return {
-      html: `<div class="hp-text" style="width:100%;height:100%;overflow:hidden;${style}"><span${spanStyle}>${titleHtml}${escapeHtml(text)}</span></div>`,
+      html: `<div class="hp-text" style="width:100%;height:100%;overflow:${deco ? 'visible' : 'hidden'};${style}"><span${spanStyle}>${titleHtml}${escapeHtml(text)}</span></div>`,
     };
   },
 });
