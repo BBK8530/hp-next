@@ -1074,14 +1074,14 @@ describe('自动补全与每页最大行数', () => {
     expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBe(5);
   });
 
-  it('0 行数据（含不填 field）打印态仍补 1 行空白占位，不留空 tbody', async () => {
+  it('无数据（空数组 / 不填 field）打印态不渲染表体空行', async () => {
     const cols = [[{ title: '列', field: 'a', width: 200, checked: true }]];
-    for (const field of ['rows', undefined, '']) {
+    for (const [field, data] of [['rows', { rows: [] }], [undefined, {}], ['', {}]] as const) {
       const res = await layoutTemplate(
         panel([tableEl({ columns: cols, field })]),
-        { rows: [] },
+        data,
       );
-      expect(tbodyRows(res.pages[0]!.elements[0]!.html), `field=${field}`).toBe(1);
+      expect(tbodyRows(res.pages[0]!.elements[0]!.html), `field=${field}`).toBe(0);
     }
   });
 });
@@ -1568,5 +1568,47 @@ describe('多表格场景', () => {
     expect(h2).toContain('q');
     expect(h1).toContain('S');
     expect(h2).toContain('S');
+  });
+});
+
+describe('表格数据源只接受数组', () => {
+  const COLS = [[{ title: '名称', field: 'name', width: 300, checked: true }]];
+  const bodyCellCount = (html: string) => (html.match(/<td\b/g) ?? []).length;
+
+  async function render(fieldValue: unknown): Promise<string> {
+    const tpl = panel([tableEl({ field: 'rows', columns: COLS })]);
+    const res = await layoutTemplate(tpl, { rows: fieldValue });
+    return res.pages[0]!.elements[0]!.html;
+  }
+
+  it('数组数据源正常渲染表体行', async () => {
+    const html = await render([{ name: 'A' }, { name: 'B' }]);
+    expect(bodyCellCount(html)).toBe(2);
+    expect(html).toContain('A');
+    expect(html).toContain('B');
+  });
+
+  it('空数组不渲染表体空行（表头仍渲染）', async () => {
+    const html = await render([]);
+    expect(bodyCellCount(html)).toBe(0);
+    expect(html).toContain('名称');
+  });
+
+  it.each([
+    ['字符串', '张三'],
+    ['数字', 123],
+    ['对象', { name: 'A' }],
+    ['布尔', true],
+    ['null', null],
+    ['undefined', undefined],
+  ])('%s 数据源不渲染表体（按空数组处理）', async (_label, value) => {
+    const html = await render(value);
+    expect(bodyCellCount(html)).toBe(0);
+    expect(html).toContain('名称'); // 表头仍渲染
+  });
+
+  it('带 length 的字符串不会被误当成多行', async () => {
+    const html = await render('ab');
+    expect(bodyCellCount(html)).toBe(0);
   });
 });

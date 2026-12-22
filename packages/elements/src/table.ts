@@ -1378,7 +1378,9 @@ function build(ctx: RenderContext) {
   const fontSize = num(o.fontSize, 9);
   // 表格级默认对齐：列没设 align 时兜底
   const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
-  const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
+  // 表格数据源只接受数组；字符串/数字/对象等非数组当空数组处理。
+  const fieldValue = getField(ctx.data, o.field as string);
+  const rows = Array.isArray(fieldValue) ? fieldValue as Record<string, unknown>[] : [];
   const headerRows = headerRowsOf(o.columns);
   let slots = slotsOf(headerRows, ctx.width as number, textAlign);
   /**
@@ -2071,10 +2073,8 @@ export const tableElement = defineElement({
 
     if (!vrows.length) {
       /**
-       * 一行数据都没有：**仍然要按 autoCompletion 补空行**。
-       *
-       * 即使没有数据也按 `autoCompletion` 补空行：表格会占满声明高度，
-       * 后续元素的位置才不会跟着内容行数变化。
+       * 没有数据行时表体正常不渲染空行（与参照一致）。
+       * 只有显式开启 autoCompletion 才按声明高度补空行——那是另一回事。
        */
       const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
       let padRows = 0;
@@ -2083,12 +2083,6 @@ export const tableElement = defineElement({
         padRows = Math.max(0, Math.floor((cap - b.m.headerHeight) / rowUnit + 1e-6));
         if (maxRows) padRows = Math.min(padRows, maxRows);
       }
-      /**
-       * 参照：表格一行数据都没有时也始终留一行空白占位（不填 field 的表格
-       * 设计态/打印态都有一行空 td）。autoCompletion 会按高度补更多行，
-       * 未开启时至少补 1 行，避免 tbody 空着、表格看起来"塌了"。
-       */
-      if (padRows < 1) padRows = 1;
       const withFooter = footerMode !== 'no' && (b.hasSummary || !!b.footerFn);
       const pageSummary = withFooter && b.hasSummary ? b.summaryFor([]) : null;
       const footerExtra = withFooter ? footerHtmlOf(b, ctx, [], 0) : '';
