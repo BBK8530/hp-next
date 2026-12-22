@@ -10,7 +10,8 @@ export const imageElement = defineElement({
   type: 'image',
   name: '图片',
   group: '基础',
-  defaultOptions: { fit: 'contain' },
+  // 参照图片默认不设 object-fit（即 fill 拉伸填满）；显式设 fit 才写 object-fit
+  defaultOptions: {},
   schema: [
     // 3 Tab：基础 / 样式 / 高级
     {
@@ -123,12 +124,14 @@ export const imageElement = defineElement({
     if (!src) {
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
-    const fit = String(o.fit ?? 'contain');
+    const fit = String(o.fit ?? '');
+    // 参照仅在 options.fit 存在时写 object-fit，默认留空由浏览器按 fill 处理
+    const fitCss = fit ? `object-fit:${fit};` : '';
     // borderRadius 是图片圆角（pt）
     const radius = n(o.borderRadius, 0);
     const round = radius > 0 ? `border-radius:${radius}pt;` : '';
     return {
-      html: `<img src="${escapeHtml(src)}" style="width:100%;height:100%;object-fit:${fit};${round}${ctx.style}" alt="" />`,
+      html: `<img src="${escapeHtml(src)}" style="width:100%;height:100%;${fitCss}${round}${ctx.style}" alt="" />`,
     };
   },
 });
