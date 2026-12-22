@@ -451,8 +451,15 @@ export const textElement = defineElement({
     const titleHtml = showTitle ? `<span class="hp-text-title">${escapeHtml(title)}：</span>` : '';
     const spanCss = [isJustify ? 'flex:1;width:100%' : '', ...decoDecls].filter(Boolean).join(';');
     const spanStyle = spanCss ? ` style="${spanCss}"` : '';
+    /**
+     * 内容容器打印态不裁剪：行高变大、文字超出声明高度时，参照让文字自然溢出
+     * 继续显示，本工程此前固定 overflow:hidden 会把超出的行裁掉。设计态仍裁剪，
+     * 让元素盒高度约束可见（编辑时不会溢出干扰拖拽）。text-decoration 档位始终
+     * 保持 visible，装饰线才不会被切。
+     */
+    const overflow = deco || !ctx.design ? 'visible' : 'hidden';
     return {
-      html: `<div class="hp-text" style="width:100%;height:100%;overflow:${deco ? 'visible' : 'hidden'};${style}"><span${spanStyle}>${titleHtml}${escapeHtml(text)}</span></div>`,
+      html: `<div class="hp-text" style="width:100%;height:100%;overflow:${overflow};${style}"><span${spanStyle}>${titleHtml}${escapeHtml(text)}</span></div>`,
     };
   },
 });
