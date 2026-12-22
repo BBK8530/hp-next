@@ -20,6 +20,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { stitchPages } from './stitch-pages.mjs';
 
 /** 文本行位置误差容忍（pt）。±1pt 是排版上肉眼不可见的量级 */
 const LINE_SHIFT_PT = 1;
@@ -367,6 +368,7 @@ export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, refCss,
   // 4. 像素（逐页，取总面积与总差异）
   const scratch = await runner.scratch();
   const pages = [];
+  const diffPages = [];
   let diffSum = 0;
   let areaSum = 0;
   let worst = null;
@@ -378,12 +380,17 @@ export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, refCss,
       diffSum += p.diff;
       areaSum += p.width * p.height;
       if (!worst || p.ratio > worst.ratio) worst = { ...p, page: i };
-      if (diffPng && worst.page === i) {
+      if (diffPng) {
+        // 逐页收集差异图，最后纵向拼成长图（页间带分界标识），而不是只留最差一页
         const canvas = await scratch.$('#hp-diff-canvas');
-        if (canvas) {
-          await fs.mkdir(path.dirname(diffPng), { recursive: true });
-          await canvas.screenshot({ path: diffPng });
-        }
+        if (canvas) diffPages.push(await canvas.screenshot({ type: 'png' }));
+      }
+    }
+    if (diffPng && diffPages.length) {
+      const stitched = await stitchPages(diffPages);
+      if (stitched) {
+        await fs.mkdir(path.dirname(diffPng), { recursive: true });
+        await fs.writeFile(diffPng, stitched);
       }
     }
   } finally {

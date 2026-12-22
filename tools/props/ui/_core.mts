@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openLegacy } from '../../golden/legacy-runner.mjs';
 import { visualDiff } from '../../golden/visual-diff.mjs';
+import { stitchPages } from '../../golden/stitch-pages.mjs';
 import {
   type Scene, type Variant, SKIP, DATA, KNOWN_DIFF, contextFromWhen, MANUAL_CONTEXT,
   variantsFor, templateOf, sceneFor, CATALOG_PATH,
@@ -51,6 +52,10 @@ export interface CustomCase {
   typeOptions?: Record<string, unknown>;
   /** 模板层配置覆盖（paperHeader / paperFooter 等） */
   panel?: Record<string, unknown>;
+  /** 测试数据覆盖（不传则用元素默认场景数据） */
+  printData?: Record<string, unknown>;
+  /** 强制保留在 options 中的 key（不搬到 printElementType，用于测参照实际读取位置） */
+  keepInOptions?: string[];
 }
 
 export interface RunOptions {
@@ -127,10 +132,11 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     if (opts.refMode === 'new-only') {
       const newR = await sess.renderNew(fixture);
       const newShots = newR.ok ? await sess.shootPages(newR.html, newR.css, '.hp-page') : [];
+      const stitchedNew = await stitchPages(newShots.map((s: any) => s.png));
       return {
         ratio: null,
         oldThumb: '',
-        newThumb: newShots[0]?.png ? Buffer.from(newShots[0].png).toString('base64') : '',
+        newThumb: stitchedNew ? stitchedNew.toString('base64') : '',
         diffPngData: '',
         pageCount: { old: 0, new: newShots.length },
         detail: newR.ok ? '参照无此元素（本工程新增），仅本工程渲染' : '本工程渲染失败',
@@ -169,10 +175,12 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     } catch (e) {
       detail = 'pixel diff 失败: ' + String(e).split('\n')[0];
     }
+    const stitchedOld = await stitchPages(oldShots.map((s: any) => s.png));
+    const stitchedNew = await stitchPages(newShots.map((s: any) => s.png));
     return {
       ratio,
-      oldThumb: oldShots[0]?.png ? Buffer.from(oldShots[0].png).toString('base64') : '',
-      newThumb: newShots[0]?.png ? Buffer.from(newShots[0].png).toString('base64') : '',
+      oldThumb: stitchedOld ? stitchedOld.toString('base64') : '',
+      newThumb: stitchedNew ? stitchedNew.toString('base64') : '',
       diffPngData,
       pageCount: { old: oldShots.length, new: newShots.length },
       detail,
@@ -184,12 +192,15 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     key: string, label: string, tab: string, control: string,
     options: Record<string, unknown>, variantLabel: string, why: string,
     note: string, paperFooter = 840, typeOptions?: Record<string, unknown>,
-    panel?: Record<string, unknown>, aidScene?: Scene,
+    panel?: Record<string, unknown>, aidScene?: Scene, keepInOptions?: string[],
   ) {
     // aidScene 携带视觉辅助的 extra/after/panel（zIndex 对照物、透明度衬底等）
     const base = aidScene ?? scene;
     const fixtureScene: Scene = { ...base, panel: { ...base.panel, ...(panel ?? {}) } };
-    const fixture = templateOf(fixtureScene, options, type, typeOptions, paperFooter);
+    const fixture = templateOf(
+      fixtureScene, options, type, typeOptions, paperFooter,
+      keepInOptions?.length ? new Set(keepInOptions) : undefined,
+    );
     const c = await compare(fixture, `${type}-${key}-${results.length}`);
     const ratio = c.ratio;
     // 页数不同也是差异（即便像素比算不出来）
@@ -266,9 +277,12 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
   for (const cc of opts.custom ?? []) {
     if (opts.keys && !opts.keys.includes(cc.key)) continue;
     n++;
+    const ccScene = cc.printData
+      ? { ...scene, printData: { ...scene.printData, ...cc.printData } }
+      : undefined;
     await testOne(
       cc.key, cc.label, cc.tab, 'panel', cc.options, cc.variantLabel, cc.why, cc.note,
-      cc.paperFooter ?? 840, cc.typeOptions, cc.panel,
+      cc.paperFooter ?? 840, cc.typeOptions, cc.panel, ccScene, cc.keepInOptions,
     );
     const last = results.filter((r) => r.key === cc.key).slice(-1)[0]!;
     console.log(`[${name}] ${cc.key}  像素差异=${last.ratio == null ? 'n/a' : (last.ratio * 100).toFixed(2) + '%'}  → ${last.status}`);

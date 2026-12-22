@@ -287,7 +287,7 @@ export const MANUAL_CONTEXT: Record<string, Record<string, unknown>> = {
 
 const FIELD_CANDIDATES = ['name', 'sn', 'amount', 'url', 'longText'];
 
-const CODE_PROBES: Record<string, string> = {
+export const CODE_PROBES: Record<string, string> = {
   rowsColumnsMerge: 'function(row, col, ci, ri){ return ci === 0 && ri === 0 ? [3, 1] : (ci === 0 ? [0, 0] : [1, 1]) }',
   groupFieldsFormatter: 'function(rows){ return ["name"] }',
   groupFormatter: 'function(colTotal, rows, data, groupData){ return "<div>组头::" + (groupData && groupData.grp) + "</div>" }',
@@ -410,11 +410,13 @@ export const TYPE_OPTION_KEYS = new Set([
 export function templateOf(
   scene: Scene, options: Record<string, unknown>, type: string,
   typeOptions?: Record<string, unknown>, paperFooter = 840,
+  /** 显式保留在 options 里的 key（不走 TYPE_OPTION_KEYS 搬到 printElementType） */
+  keepInOptions?: Set<string>,
 ) {
   const opt = { ...options };
   const pet: Record<string, unknown> = { type, title: type, ...scene.typeOptions, ...typeOptions };
   for (const k of Object.keys(opt)) {
-    if (TYPE_OPTION_KEYS.has(k)) { pet[k] = opt[k]; delete opt[k]; }
+    if (TYPE_OPTION_KEYS.has(k) && !keepInOptions?.has(k)) { pet[k] = opt[k]; delete opt[k]; }
   }
   const extraEls = (scene.extra ?? []).map((e) => ({ options: e.options, printElementType: { type: e.type, title: e.type } }));
   const afterEls = (scene.after ?? []).map((e) => ({ options: e.options, printElementType: { type: e.type, title: e.type } }));
