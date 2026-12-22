@@ -1378,9 +1378,9 @@ describe('列级对齐与内边距（halign / vAlign / paddingLeft / paddingRigh
     expect(styleOf(html, 'td')).toContain('padding:2pt 5pt 2pt 9pt');
   });
 
-  it('未设置时保持旧引擎默认：表头居中、正文左对齐、垂直居中', async () => {
+  it('未设置时与参照一致：表头左对齐、正文左对齐、垂直居中', async () => {
     const html = await htmlOf([{ title: '名', field: 'a', width: 200, checked: true }]);
-    expect(styleOf(html, 'th')).toContain('text-align:center');
+    expect(styleOf(html, 'th')).toContain('text-align:left');
     expect(styleOf(html, 'th')).toContain('vertical-align:middle');
     expect(styleOf(html, 'td')).toContain('text-align:left');
     expect(styleOf(html, 'td')).toContain('vertical-align:middle');

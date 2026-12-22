@@ -144,7 +144,7 @@ interface Slot {
   field?: string;
   width: number;
   align: string;
-  /** 表头水平对齐（halign ?? align ?? center） */
+  /** 表头水平对齐（halign ?? align ?? left） */
   halign: string;
   /** 垂直对齐，默认 middle */
   vAlign: string;
@@ -200,15 +200,13 @@ function metricsOf(
   const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * LINE_RATIO);
   const cellExtra = padY * 2 + CELL_BORDER + SUBPIXEL_GUARD;
   /**
-   * 表头同样吃 `td { height: 18pt }`（表头就是 td），所以也要 18pt 打底。
-   * 表头没有显式高度，实际就是这条 CSS 撑出来的 18pt。
+   * 表头行高：显式声明（headerHeight / tableHeaderRowHeight）时直接用声明值，
+   * CSS `height` 小于内容最小高度时浏览器会自然撑开（参照同，6pt 实测 14px）。
+   * 未声明时才按 18pt 兜底（参照 print-lock.css `td { height: 18pt }`）。
    */
-  const perRow = Math.max(
-    num(declaredHeader, 0),
-    num(opt?.headerRowHeight, 0),
-    ROW_MIN,
-    lineHeight + cellExtra,
-  );
+  const explicitHeader = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0));
+  const perRow = explicitHeader > 0 ? explicitHeader : Math.max(ROW_MIN, lineHeight + cellExtra);
+  const declaredBody = num(opt?.bodyRowHeight, 0);
   return {
     lineHeight,
     cellExtra,
@@ -218,12 +216,12 @@ function metricsOf(
      *
      * `bodyRowFixed` 非空表示模板显式声明了 `tableBodyRowHeight`。
      * 此时在所有单元格填好之后把声明高度写到每个 td 上，条码/图片撑出多少都不改变它：
-     * 声明值就是最终行高，与内容无关。
+     * 声明值就是最终行高，与内容无关（小于内容最小高度时浏览器自然撑开，参照同）。
      *
      * 没声明时才由内容决定：条码列的 30pt + 上下 margin 5×2 = 40pt。
      */
-    bodyRowFixed: num(opt?.bodyRowHeight, 0) > 0 ? Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)) : null,
-    bodyRowMin: Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)),
+    bodyRowFixed: declaredBody > 0 ? declaredBody : null,
+    bodyRowMin: declaredBody > 0 ? declaredBody : ROW_MIN,
     footerRow: Math.max(ROW_MIN, lineHeight + cellExtra),
   };
 }
@@ -290,7 +288,7 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     width: num(c.width, 0),
     // 列 align 优先；未设时用表格级 textAlign 兜底
     align: String(c.align ?? defaultAlign),
-    halign: String(c.halign ?? c.align ?? 'center'),
+    halign: String(c.halign || c.align || 'left'),
     vAlign: String(c.vAlign ?? 'middle'),
     ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
     ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
@@ -880,7 +878,11 @@ function gridColumnsOf(o: Record<string, unknown>): number {
 function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
   const pad = gutter > 0 ? `padding-left:${gutter}pt;padding-right:${gutter}pt;` : '';
-  const outer = gutter > 0 ? `margin-left:-${gutter}pt;margin-right:-${gutter}pt;` : '';
+  // 外层宽度扩 2×gutter 再用负 margin 抵消：子项 1/N 才等于 (W+2g)/N，
+  // 扣掉左右 padding 后表格宽 (W-2g(N-1))/N，相邻组间隔 2×gutter、总宽仍为 W（参照同）。
+  const outer = gutter > 0
+    ? `width:calc(100% + ${2 * gutter}pt);margin-left:-${gutter}pt;margin-right:-${gutter}pt;`
+    : '';
   // 不要给列容器加 overflow:hidden：小表的 table 是 100% 宽 + 自身 border，
   // 右边缘会超出容器 1px，hidden 会把右侧竖线裁掉（参照的 hi-grid-col 也没有 overflow）。
   // 表格自己有 table-layout:fixed 约束宽度，不会溢出到相邻组。
@@ -1166,7 +1168,8 @@ function theadHtml(
   const bg = opts.background ?? '#e8e8e8';
   /**
    * 表头单元格样式。
-   * 水平对齐取 halign，没有时取 align，都没有则居中；垂直对齐用同一个 `vAlign`。
+   * 水平对齐取 halign，没有时取 align，都没有则左对齐（参照 `t.halign || t.align`）；
+   * 垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
    * `height` 显式给 18pt：`th` 不匹配 `td { height: 18pt }` 那条规则。
    * hiddenMark 设计态下 th 背景透明，透出 tr 的 firebrick（与参照 DOM 一致）。
@@ -1175,7 +1178,7 @@ function theadHtml(
   const thBaseOf = (c: ColDef) => {
     const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, padX) : padX;
     const pr = c.paddingRight !== undefined ? num(c.paddingRight, padX) : padX;
-    const align = String(c.halign ?? c.align ?? 'center');
+    const align = String(c.halign || c.align || 'left');
     const va = String(c.vAlign ?? 'middle');
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
@@ -1409,7 +1412,15 @@ function build(ctx: RenderContext) {
     const probe = computeSpans(rows, slots, mergeFn, ctx.data);
     if (!probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
       gridN = wantGrid;
-      slots = slotsOf(headerRows, (ctx.width as number) / gridN, textAlign);
+      /**
+       * 一组多列之间的间隔（gridColumnsGutter）由 gridWrapHtml 用左右 padding 实现：
+       * 外层宽扩 2×gutter 并用负 margin 抵消，每组容器宽 (W+2g)/N，扣掉左右 padding 后
+       * 表格实际可用宽 = (W - 2g(N-1))/N。列宽必须按这个可用宽算，否则
+       * `table-layout:fixed` + colgroup 会把小表撑到 W/N，吃掉全部组间间隔。
+       */
+      const gutter = Math.max(0, num(o.gridColumnsGutter, 0));
+      const groupWidth = ((ctx.width as number) - 2 * gutter * (gridN - 1)) / gridN;
+      slots = slotsOf(headerRows, groupWidth, textAlign);
     }
   }
 
@@ -2175,8 +2186,8 @@ export const tableElement = defineElement({
       ctx.options.rowsColumnsMergeClean === true || String(ctx.options.rowsColumnsMergeClean) === 'true';
     const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
     const multi = gridN > 1;
-    /** 一组多列之间的间隔（gridColumnsGutter，pt） */
-    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
+    /** 一组多列之间的间隔（gridColumnsGutter，pt），与 build() 同源 */
+    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter ?? ctx.typeOptions?.gridColumnsGutter, 0));
 
     /**
      * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
