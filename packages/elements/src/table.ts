@@ -1754,6 +1754,16 @@ export const tableElement = defineElement({
             },
             { kind: 'field', key: 'maxRows', label: '每页最大行数', control: { type: 'number', min: 0, max: 200, step: 1 } },
             {
+              kind: 'field', key: 'fixed', label: '位置固定',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '否', value: 'false' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+            {
               kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' },
               // 参照 TablePrintElement.filterOptionItems：列列表只在「表格可编辑且表头单层」时出现。
               // editable 取 printElementType.editable（缺省 true）；表头单层指 columns 只有一行数组
