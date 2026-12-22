@@ -565,10 +565,20 @@ export async function layoutTemplate(
           ...(pageOrient ? { orient: pageOrient } : {}),
         } satisfies LayoutPage;
 
-        // 第一遍：算出本页每个可见元素的分段与 y，正文底边用来决定不分页时的增长量
+        // 第一遍：算出本页每个可见元素的分段与 y，正文底边用来决定不分页时的增长量。
+        // 输出顺序按参照 orderPrintElements() 的视觉位置（先 top、再 left 稳定排序），
+        // 保证叠放元素谁盖住谁与参照一致（DOM 中后出现的盖住先出现的）。
         const placed: Array<{ ei: number; y: number; seg: ElementSegment }> = [];
+        const outputOrder = els.map((_, i) => i).sort((a, b) => {
+          const ea = els[a]!, eb = els[b]!;
+          const ta = numOr(ea.options.top, 0), tb = numOr(eb.options.top, 0);
+          if (Math.abs(ta - tb) > 0.01) return ta - tb;
+          const la = numOr(ea.options.left, 0), lb = numOr(eb.options.left, 0);
+          if (Math.abs(la - lb) > 0.01) return la - lb;
+          return a - b;
+        });
         let bodyBottomOnPage = 0;
-        for (let ei = 0; ei < els.length; ei++) {
+        for (const ei of outputOrder) {
           const el = els[ei]!;
           const key = `${pi}:${ei}`;
           const zone = zones[ei]!;
