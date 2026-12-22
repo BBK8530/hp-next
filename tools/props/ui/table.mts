@@ -9,6 +9,27 @@
  * 共用内核 _core.mts：双引擎渲染 + 逐像素 diff + 独立报告（.tmp/props-ui/table/report.html）。
  */
 import { runElement, cliArgs } from './_core.mts';
-import { SCENES } from './_scenes.mts';
+import { SCENES, CODE_PROBES } from './_scenes.mts';
 
-await runElement('table', SCENES['table']!, cliArgs());
+const tableScene = SCENES['table']!;
+const mergeByKey = tableScene.byKey!['rowsColumnsMerge']!;
+const mergeFn = CODE_PROBES['rowsColumnsMerge']!;
+
+await runElement('table', tableScene, {
+  // 保留原 rowsColumnsMerge 用例（探针在 printElementType 上，参照不读），
+  // 另加一条探针写在 options 的用例，测参照实际读取位置上的合并函数行为。
+  custom: [{
+    key: 'rowsColumnsMerge@options',
+    label: '行/列合并函数（探针在 options）',
+    tab: '高级',
+    note: '与原 rowsColumnsMerge 同一探针函数，但写在 options（参照实际读取位置）；原用例保留测 printElementType 写法',
+    options: { ...tableScene.options, rowsColumnsMerge: mergeFn },
+    variantLabel: String(mergeFn).slice(0, 30),
+    why: '探针函数写在 options（参照读取位置）',
+    printData: mergeByKey.printData,
+    typeOptions: mergeByKey.typeOptions,
+    keepInOptions: ['rowsColumnsMerge'],
+    paperFooter: 840,
+  }],
+  ...cliArgs(),
+});
