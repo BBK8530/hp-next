@@ -6,8 +6,10 @@
  *
  *   npx vite-node tools/props/ui/run-all.mts              # 全量
  *   npx vite-node tools/props/ui/run-all.mts --only=text,table  # 只跑指定元素
+ *   npx vite-node tools/props/ui/run-all.mts --reindex     # 不重跑，按现有 report.json 重建总览
  *
  * 单个元素也可随时单独跑：npx vite-node tools/props/ui/text.mts
+ * 注意：--only 只跑指定元素，但索引始终汇总全部 13 个元素（未跑到的沿用各自 report.json）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,25 +39,29 @@ const ELEMENTS: Array<{ key: string; name: string; script: string }> = [
 const argv = process.argv.slice(2);
 const onlyArg = argv.find((a) => a.startsWith('--only='));
 const only = onlyArg ? onlyArg.slice(7).split(',').map((s) => s.trim()) : null;
+const reindex = argv.includes('--reindex');
 const targets = only ? ELEMENTS.filter((e) => only.includes(e.key)) : ELEMENTS;
 
 fs.mkdirSync(OUT, { recursive: true });
 const started = Date.now();
 
-for (const el of targets) {
-  console.log(`\n========== ${el.name} (${el.key}) ==========`);
-  // Windows 下 npx 是 .cmd，spawnSync 需 shell:true 才能解析；路径含空格统一加引号
-  const script = path.join(HERE, el.script);
-  const r = spawnSync(`npx vite-node "${script}"`, {
-    cwd: ROOT, stdio: 'inherit', encoding: 'utf8', shell: true,
-  });
-  if (r.status !== 0) {
-    console.error(`[${el.key}] 脚本退出码 ${r.status}（该元素报告可能不完整）`);
+// --reindex 只重建索引，不启动浏览器
+if (!reindex) {
+  for (const el of targets) {
+    console.log(`\n========== ${el.name} (${el.key}) ==========`);
+    // Windows 下 npx 是 .cmd，spawnSync 需 shell:true 才能解析；路径含空格统一加引号
+    const script = path.join(HERE, el.script);
+    const r = spawnSync(`npx vite-node "${script}"`, {
+      cwd: ROOT, stdio: 'inherit', encoding: 'utf8', shell: true,
+    });
+    if (r.status !== 0) {
+      console.error(`[${el.key}] 脚本退出码 ${r.status}（该元素报告可能不完整）`);
+    }
   }
 }
 
-// 汇总各元素 report.json
-const summary = targets.map((el) => {
+// 索引始终汇总全部元素；--only 未跑到的沿用各自 report.json（报告里标注时间）
+const summary = ELEMENTS.map((el) => {
   const jp = path.join(OUT, el.key, 'report.json');
   let data: any = null;
   try { data = JSON.parse(fs.readFileSync(jp, 'utf8')); } catch { /* 没跑出来 */ }
@@ -90,8 +96,9 @@ function renderIndex(summary: any[], elapsedMs: number): string {
     const bar = has
       ? `<div class="bar"><i style="width:${(s.ok / s.total * 100).toFixed(1)}%"></i></div>`
       : '<span class="muted">未生成</span>';
+    const when = s.at ? new Date(s.at).toLocaleString('zh-CN', { hour12: false }) : '';
     const link = has
-      ? `<a href="${esc(s.key)}/report.html">${esc(s.name)} <small>${esc(s.key)}</small></a>`
+      ? `<a href="${esc(s.key)}/report.html">${esc(s.name)} <small>${esc(s.key)}</small>${when ? `<em class="when">${esc(when)}</em>` : ''}</a>`
       : `<span class="muted">${esc(s.name)} <small>${esc(s.key)}</small></span>`;
     const diffDetail = s.diffs.length
       ? `<div class="difflist">差异：${s.diffs.map((d: string) => esc(d)).join('、')}</div>`
@@ -107,7 +114,7 @@ function renderIndex(summary: any[], elapsedMs: number): string {
 h1{font-size:22px;margin:0 0 4px}.lead{color:var(--mut);margin:0 0 22px;max-width:900px}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-size:12px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--line)}
-a{color:var(--ok);text-decoration:none;font-weight:600}a:hover{text-decoration:underline}a small{color:var(--mut);font-weight:400}
+a{color:var(--ok);text-decoration:none;font-weight:600}a:hover{text-decoration:underline}a small{color:var(--mut);font-weight:400}.when{display:block;font-style:normal;font-size:10px;color:var(--mut);font-weight:400}
 td.ok,.ok{color:var(--ok)}td.dif,.dif{color:var(--diff);font-weight:600}td.mut,.mut{color:var(--mut)}td.err,.err{color:var(--err)}
 .bar{height:6px;background:var(--line);border-radius:4px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;background:var(--ok)}
 .difflist{font-size:11px;color:var(--diff);margin-top:5px;font-family:ui-monospace,monospace}

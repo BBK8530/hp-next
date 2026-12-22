@@ -228,7 +228,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     const { sc, paperFooter } = sceneFor(scene, key, type);
     const ctx = { ...contextFromWhen(p.when), ...(MANUAL_CONTEXT[key] ?? {}) };
     const cur = { ...sc.options, ...ctx }[key] ?? p.def;
-    const variants = variantsFor(key, p.control, cur);
+    const variants = variantsFor(key, p.control, cur, type);
     if (!variants.length) {
       results.push({ type, key, label: p.label, tab: p.tab, control: p.control.type, status: 'skip', ratio: null, variant: '', why: '', note: '找不到可用扰动值（控件类型未覆盖）', detail: '', oldThumb: '', newThumb: '', diffPngData: '', pageCount: { old: 0, new: 0 } });
       console.log(`[${name}] ${key}  跳过：无扰动值`);

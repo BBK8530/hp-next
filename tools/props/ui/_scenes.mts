@@ -32,6 +32,10 @@ export interface Scene {
 export const PNG_1PX =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
+/** HTML 元素探针：高对比底 + 边框 + 大字，让几何/旋转/层级等扰动一眼可见 */
+export const HTML_PROBE =
+  '<div style="box-sizing:border-box;width:100%;height:100%;padding:8pt;background:#fff3cd;border:2pt solid #b91c1c;font:bold 16pt sans-serif;color:#1d4ed8">HTML 探针<br><span style="font-size:11pt;color:#15803d">ABC 123</span></div>';
+
 /**
  * 3:2 高对比图案图（左红右蓝、中间黄椭圆、白色竖条）。
  * 用于 fit / borderRadius / rotate 等属性：1px 纯色图放进容器完全看不出差异，
@@ -39,6 +43,10 @@ export const PNG_1PX =
  */
 export const PNG_PATTERN =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAABVklEQVR4nO3bu23DMABFUU/iLVKk88ZZJwt4jIBugsAwJJqyJOaZOgQr4RbEgSp+TqWU07OhWd/ELWjU5je6fn5UZimlHvRvzpev+sxpQIMGndOEIIIGDToHEXRQE4IIGjToHETQQU0IImjQoHMQQQc1IYigQYPOQQT9D83P98QspUx+B724mXR8Cn0vDroWtCAuakBPEC9FbG9APyrvBD1nfSzo9YiNzaGht0JsbI4IvTliewMa9NbQ+yE2NoeA3huxsQENeoumD2J7Axo0aNCgQYMGDfrFpj9iYzMatD8aNGjQoEGDBg16QGj70aCHg3Zm2A/aKTjo4aDnuN1U2gXa3bt+0G6T9oN2P7of9B/3e23qvyu0NyxeZY0OPdeEIIIGDToHEXRQE4IIGjToHETQQU0IImjQoHMQQQc1IYigQYPOQQQd1IQggk6Frg/N+iZuQaM2N4dH2xZl3QKaAAAAAElFTkSuQmCC';
+
+/** 与 PNG_PATTERN 尺寸相同、颜色不同的绿底图，作 src/formatter 的扰动值（与基线可区分） */
+export const PNG_GREEN =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAAAg0lEQVR42u3QQQ0AAAgEoEthKGta1BbOBxsJSE1zIApEi0a0aNEWRItGtGjRFkSLRrRo0YgWjWjRohEtGtGiRSNaNKJFi0a0aESLFo1o0YgWLRrRohEtWjSiRSNatGhEi0a0aNGIFo1o0aIRLRrRokUjWjSiRYtGtGhEixaNaNGI/mMB8gXyrH366dMAAAAASUVORK5CYII=';
 
 const LONG =
   '这一段长文本用来观察换行、行高、缩进与左右对齐的实际效果。\n' +
@@ -90,11 +98,21 @@ const filler = (field: string): Array<{ type: string; options: Record<string, un
   { type: 'longText', options: { left: 20, top: 20, width: 420, height: 760, field, fontSize: 9 } },
 ];
 
+/**
+ * 撑页 filler 放左侧窄栏（width:300），被测元素放右侧（left:360）。
+ * 两者 x 不重叠：被测元素的 fixed 行为（每页重复 / 只在落点页）一眼可见，
+ * 也不会因为两段长文本叠字把分页的微小差异放大成假差异。
+ */
+const FIXED_FILLER: Array<{ type: string; options: Record<string, unknown> }> = [
+  { type: 'longText', options: { left: 20, top: 20, width: 300, height: 760, field: 'veryLong', fontSize: 9 } },
+];
+const FIXED_OPTIONS = { left: 360, top: 20, width: 160 };
+
 const PAGE_BY_KEY: Record<string, any> = {
   pageBreak: { paperFooter: 600, extra: filler('mediumLong'), options: { top: 500 } },
-  fixed: { paperFooter: 300, extra: filler('veryLong'), options: { top: 20 } },
-  showInPage: { paperFooter: 300, extra: filler('veryLong'), options: { top: 20, fixed: true } },
-  unShowInPage: { paperFooter: 300, extra: filler('veryLong'), options: { top: 20, fixed: true } },
+  fixed: { paperFooter: 300, extra: FIXED_FILLER, options: { ...FIXED_OPTIONS, fixed: false } },
+  showInPage: { paperFooter: 300, extra: FIXED_FILLER, options: { ...FIXED_OPTIONS, fixed: true } },
+  unShowInPage: { paperFooter: 300, extra: FIXED_FILLER, options: { ...FIXED_OPTIONS, fixed: true } },
 };
 
 /** 各元素的基线场景。键 = 元素 type，与 catalog.elements 对应。 */
@@ -169,12 +187,31 @@ export const SCENES: Record<string, Scene> = {
     printData: DATA,
     byKey: { title: { printData: { ...DATA, url: '' } } },
   },
-  image: { options: { left: 20, top: 20, width: 80, height: 60, src: PNG_1PX }, printData: DATA },
+  // 图片场景：field/src/formatter 的扰动值都指向图案图，避免拿文本当图片地址变成破图，
+  // 保证三张对比图里元素始终有内容。
+  image: {
+    options: { left: 20, top: 20, width: 80, height: 60, src: PNG_PATTERN },
+    printData: DATA,
+    byKey: {
+      field: { printData: { ...DATA, name: PNG_GREEN, sn: PNG_GREEN, amount: PNG_GREEN, url: PNG_GREEN, longText: PNG_GREEN } },
+    },
+  },
   hline: { options: { left: 20, top: 20, width: 200, height: 10 }, printData: DATA },
   vline: { options: { left: 20, top: 20, width: 10, height: 200 }, printData: DATA },
   rect: { options: { left: 20, top: 20, width: 120, height: 80 }, printData: DATA },
   oval: { options: { left: 20, top: 20, width: 120, height: 80 }, printData: DATA },
-  html: { options: { left: 20, top: 20, width: 140, height: 60, html: DATA.html }, printData: DATA },
+  // html 元素两端都靠 formatter / field 取值显示内容（参照还认 options.content），
+  // 只设 html 属性是空的。content + field + printData 三重保证内容可见，属性扰动才看得出来。
+  html: {
+    options: { left: 20, top: 20, width: 200, height: 100, content: HTML_PROBE, field: 'html' },
+    printData: { ...DATA, html: HTML_PROBE },
+    note: 'HTML 元素用 formatter/field 取值，content 兜底参照侧；放大到 200x100 让几何/旋转可见',
+    byKey: {
+      // field 扰动会换成 name/sn/... 等标量字段；参照侧 content 不变、本工程侧换成标量文本，
+      // 会造成假差异。让所有候选字段都等于 HTML_PROBE，保证两端内容一致。
+      field: { printData: { ...DATA, name: HTML_PROBE, sn: HTML_PROBE, amount: HTML_PROBE, url: HTML_PROBE, longText: HTML_PROBE, html: HTML_PROBE } },
+    },
+  },
   seal: { options: { left: 20, top: 20, width: 100, height: 100, text: '测试公司' }, printData: DATA },
 };
 
@@ -260,7 +297,7 @@ const CODE_PROBES: Record<string, string> = {
 
 export interface Variant { value: unknown; why: string }
 
-export function variantsFor(key: string, control: any, current: unknown): Variant[] {
+export function variantsFor(key: string, control: any, current: unknown, type?: string): Variant[] {
   const eq = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '');
   const out: Variant[] = [];
   const push = (value: unknown, why: string) => {
@@ -297,7 +334,11 @@ export function variantsFor(key: string, control: any, current: unknown): Varian
       break;
     case 'text':
     case 'textarea': {
-      if (/Border$/.test(key)) {
+      // image 的 src 是图片地址：填文本探针会变成破图，三张图都看不出内容。
+      // 换成图案图地址，src 扰动能看到图片来源/对齐效果。
+      if (type === 'image' && key === 'src') {
+        push(PNG_GREEN, 'src 换绿底图');
+      } else if (/Border$/.test(key)) {
         for (const v of ['noBorder', 'topBottomBorder', 'leftBorder']) push(v, `border 枚举 ${v}`);
       } else {
         push(PROBE_TEXT, 'text 探针串');
@@ -314,6 +355,17 @@ export function variantsFor(key: string, control: any, current: unknown): Varian
       const special = CODE_PROBES[key];
       if (special) { push(special, '按签名定制的探针函数'); break; }
       const isStyler = /styler/i.test(key);
+      // image 的 formatter 返回值当图片地址：返回 CODE_PROBE 文本会破图，
+      // 换成返回图案图地址，图才有内容可看。
+      if (type === 'image' && key === 'formatter') {
+        push(`function(){return ${JSON.stringify(PNG_GREEN)}}`, 'formatter 返回绿底图地址');
+        break;
+      }
+      // html 元素的 formatter 返回值就是正文：返回醒目 HTML，图里才有内容可看。
+      if (type === 'html' && key === 'formatter') {
+        push(`function(){return ${JSON.stringify(HTML_PROBE)}}`, 'formatter 返回醒目 HTML');
+        break;
+      }
       push(
         isStyler ? 'function(){return {color:"#ff0000",backgroundColor:"#ffff00"}}' : 'function(){return "CODE_PROBE"}',
         isStyler ? 'styler 返回醒目配色' : 'formatter 返回固定串',
