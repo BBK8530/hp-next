@@ -87,6 +87,8 @@ interface Result {
   newThumb: string;
   diffPngData: string;
   pageCount: { old: number; new: number };
+  /** 该次测试实际使用的 fixture（模板配置 + 测试数据），供报告一键复制手动复现 */
+  fixture?: { json: any; printData: any };
 }
 
 export async function runElement(type: string, baseScene: Scene, opts: RunOptions = {}) {
@@ -208,7 +210,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
       type, key, label, tab, control, status, ratio, variant: variantLabel, why, note,
       detail,
       oldThumb: c.oldThumb, newThumb: c.newThumb, diffPngData: c.diffPngData,
-      pageCount: c.pageCount,
+      pageCount: c.pageCount, fixture,
     });
   }
 
@@ -278,7 +280,8 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     /Thumb|PngData$/.test(k) ? undefined : v,
   ));
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ at: new Date().toISOString(), type: name, total: n, results: slim }, null, 2));
-  fs.writeFileSync(path.join(OUT, 'report.html'), renderReport(name, results));
+  const baseFixture = templateOf(scene, scene.options, type, scene.typeOptions, 840);
+  fs.writeFileSync(path.join(OUT, 'report.html'), renderReport(name, results, baseFixture));
 
   const diff = results.filter((r) => r.status === 'diff').length;
   const err = results.filter((r) => r.status === 'error').length;
@@ -290,15 +293,20 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
   return { type, results, ok, diff, skip, err };
 }
 
-function renderReport(type: string, results: Result[]): string {
+function renderReport(type: string, results: Result[], baseFixture: { json: any; printData: any }): string {
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (ch) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!),
   );
-  const img = (b64: string, label: string, group: string, idx: number, r: Result) =>
-    b64 ? `<figure><figcaption>${esc(label)}</figcaption><img class="zoomable" data-group="${esc(group)}" data-idx="${idx}" data-scene="${esc(labelOf(r))}" data-variant="${esc(r.variant)}" data-why="${esc(r.why)}" data-note="${esc(r.note)}" data-label="${esc(label)}" src="data:image/png;base64,${b64}" alt="${esc(label)}"></figure>` : '';
+  // 每个属性测试实际使用的 fixture（模板配置 + 测试数据），集中存一份，按钮按需复制
+  const fixtures = { base: baseFixture, items: results.map((r) => r.fixture ?? null) };
+  const fixturesJson = JSON.stringify(fixtures).replace(/</g, '\\u003c');
+  const img = (b64: string, label: string, group: string, idx: number, r: Result, fixIdx: number) =>
+    b64 ? `<figure><figcaption>${esc(label)}</figcaption><img class="zoomable" data-group="${esc(group)}" data-idx="${idx}" data-fix="${fixIdx}" data-scene="${esc(labelOf(r))}" data-variant="${esc(r.variant)}" data-why="${esc(r.why)}" data-note="${esc(r.note)}" data-label="${esc(label)}" src="data:image/png;base64,${b64}" alt="${esc(label)}"></figure>` : '';
 
   const labelOf = (r: Result) => `${r.key} · ${r.label}`;
-  const cards = results.map((r) => {
+  const copyBtn = (fix: string, title: string) =>
+    `<button type="button" class="copy-fix" data-fix="${fix}" title="${esc(title)}">复制复现配置</button>`;
+  const cards = results.map((r, i) => {
     if (r.status === 'skip') {
       const why = r.detail || r.note;
       const label = r.detail ? '参照不支持' : '跳过';
@@ -307,11 +315,12 @@ function renderReport(type: string, results: Result[]): string {
     const pr = r.ratio == null ? 'n/a' : (r.ratio * 100).toFixed(2) + '%';
     const vCls = r.status === 'ok' ? 'ok' : r.status === 'diff' ? 'diff' : 'diff';
     const vLabel = r.status === 'ok' ? '视觉一致' : r.status === 'diff' ? '有差异' : '出错';
+    const group = r.key + '-' + r.variant;
     return `<article class="card ${vCls}">
-      <h2>${esc(labelOf(r))} <code>${esc(r.key)}</code> <span class="v ${vCls}">${vLabel}</span></h2>
+      <h2>${esc(labelOf(r))} <code>${esc(r.key)}</code> <span class="v ${vCls}">${vLabel}</span>${copyBtn(String(i), '复制该属性测试用的模板配置与测试数据（JSON），可直接导入设计器或打印调试页手动复现')}</h2>
       <p class="note">${esc(r.note)} · 扰动：${esc(r.variant)} (${esc(r.why)})${r.tab ? ' · ' + esc(r.tab) : ''}</p>
       <div class="stats">像素差异 <b>${pr}</b> · 页数 <b>${r.pageCount.old}/${r.pageCount.new}</b>${r.detail ? ' · ' + esc(r.detail) : ''}</div>
-      <div class="shots">${img(r.oldThumb, '参照实现', r.key + '-' + r.variant, 0, r)}${img(r.newThumb, '本工程', r.key + '-' + r.variant, 1, r)}${img(r.diffPngData, '差异图（红=不同）', r.key + '-' + r.variant, 2, r)}</div>
+      <div class="shots">${img(r.oldThumb, '参照实现', group, 0, r, i)}${img(r.newThumb, '本工程', group, 1, r, i)}${img(r.diffPngData, '差异图（红=不同）', group, 2, r, i)}</div>
     </article>`;
   }).join('');
 
@@ -324,9 +333,15 @@ h1{font-size:21px;margin:0 0 2px}.lead{color:var(--mut);margin:0 0 20px;max-widt
 .back{display:inline-block;margin-bottom:12px;color:var(--ok);text-decoration:none}
 .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 16px;border-left:4px solid var(--line)}
 .card.ok{border-left-color:var(--ok)}.card.diff{border-left-color:var(--diff)}.card.skip{border-left-color:var(--skip);opacity:.7}
-h2{font-size:15px;margin:0 0 4px}h2 code{font-size:12px;color:var(--mut);font-weight:400}
+h2{font-size:15px;margin:0 0 4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}h2 code{font-size:12px;color:var(--mut);font-weight:400}
 .v{font-size:11px;padding:1px 8px;border-radius:10px;border:1px solid currentColor;margin-left:6px}
 .v.ok{color:var(--ok)}.v.diff{color:var(--diff);font-weight:600}.v.skip{color:var(--skip)}
+.copy-fix{margin-left:auto;flex:none;background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);border-radius:6px;padding:3px 9px;font-size:11.5px;line-height:1.4;cursor:pointer;white-space:nowrap}
+.copy-fix:hover{background:color-mix(in srgb,var(--ok) 22%,transparent)}
+.copy-fix.done{color:var(--ok);font-weight:600}
+.head-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+.head-bar .copy-fix{margin-left:0;font-size:12px;padding:4px 11px}
+.head-bar span{font-size:12px;color:var(--mut)}
 .note{color:var(--mut);font-size:12.5px;margin:0 0 6px}.stats{font-size:12.5px;margin-bottom:10px}.stats b{color:var(--fg)}
 .shots{display:flex;gap:12px;flex-wrap:wrap}figure{margin:0}figcaption{font-size:11px;color:var(--mut);margin-bottom:3px}
 img{max-width:340px;max-height:240px;border:1px solid var(--line);background:#fff}
@@ -339,6 +354,8 @@ img{max-width:340px;max-height:240px;border:1px solid var(--line);background:#ff
 .lb-meta b{color:#fff;font-weight:600}.lb-ctrls{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
 .lb-ctrls button{background:rgba(255,255,255,.1);color:#eee;border:1px solid rgba(255,255,255,.2);border-radius:6px;min-width:32px;height:30px;cursor:pointer;font-size:15px;line-height:1}
 .lb-ctrls button:hover{background:rgba(255,255,255,.22)}
+.lb-ctrls button.copy-fix{background:rgba(74,222,128,.16);color:#9fd0a8;border-color:rgba(74,222,128,.4);font-size:12px;padding:0 10px;min-width:0}
+.lb-ctrls button.copy-fix:hover{background:rgba(74,222,128,.3)}
 .lb-sep{width:1px;height:20px;background:rgba(255,255,255,.2);margin:0 4px}
 #lb-count,#lb-zoom{color:#ddd;font-variant-numeric:tabular-nums;min-width:46px;text-align:center}
 .lb-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:10px 14px}
@@ -358,11 +375,14 @@ img{max-width:340px;max-height:240px;border:1px solid var(--line);background:#ff
 <a class="back" href="../index.html">← 返回总览</a>
 <h1>${esc(type)} 元素 UI 视觉矩阵</h1>
 <p class="lead">逐属性把默认值改成扰动值，在真实 Chrome 下对比「参照实现 vs 本工程」的逐像素结果。绿色=视觉一致，红色=有差异（需人工判断是否为 bug）。截图左=参照，中=本工程，右=差异图，点击放大三栏同步对比。</p>
+<div class="head-bar">${copyBtn('base', '复制本元素基线场景的模板配置与测试数据（JSON），可用于手动打开设计器对照')}<span>每个属性卡片右上角及放大弹窗内也有「复制复现配置」，复制内容为测试用的模板配置 json + 测试数据 printData，可直接存为 fixture 文件或导入设计器手动复现。</span></div>
 ${cards}
+<script id="props-fixtures" type="application/json">${fixturesJson}</script>
 <div id="lb" role="dialog" aria-modal="true">
   <div class="lb-bar"><span class="lb-title" id="lb-title"></span><span class="lb-meta" id="lb-meta"></span>
     <div class="lb-ctrls">
-      <button id="lb-prev" title="上一场景 (←)">‹</button><span id="lb-count"></span><button id="lb-next" title="下一场景 (→)">›</button>
+      <button id="lb-copy" type="button" class="copy-fix" data-fix="" title="复制当前场景的模板配置与测试数据（JSON），手动复现">复制复现配置</button>
+      <span class="lb-sep"></span><button id="lb-prev" title="上一场景 (←)">‹</button><span id="lb-count"></span><button id="lb-next" title="下一场景 (→)">›</button>
       <span class="lb-sep"></span><button id="lb-out" title="缩小 (-)">−</button><span id="lb-zoom"></span><button id="lb-in" title="放大 (+)">+</button><button id="lb-fit" title="复位 (0)">⤢</button>
       <span class="lb-sep"></span><button id="lb-close" title="关闭 (ESC)">✕</button>
     </div>
@@ -378,13 +398,33 @@ ${cards}
   var zoom=document.getElementById('lb-zoom'), thumbs=document.getElementById('lb-thumbs');
   var groups={}, order=[], cur=0, imgs=[];
   var scale=1, tx=0, ty=0, dragging=false, sx=0, sy=0, mx=40, my=40;
+  var FIX=JSON.parse(document.getElementById('props-fixtures').textContent);
   function collect(){
     [].slice.call(document.querySelectorAll('.zoomable')).forEach(function(im){
       var g=im.getAttribute('data-group');
-      if(!groups[g]){groups[g]={scene:im.getAttribute('data-scene')||'',variant:im.getAttribute('data-variant')||'',why:im.getAttribute('data-why')||'',note:im.getAttribute('data-note')||'',items:[]};order.push(g);}
+      if(!groups[g]){groups[g]={scene:im.getAttribute('data-scene')||'',variant:im.getAttribute('data-variant')||'',why:im.getAttribute('data-why')||'',note:im.getAttribute('data-note')||'',fix:im.getAttribute('data-fix')||'',items:[]};order.push(g);}
       groups[g].items.push(im);
     });
   }
+  function copyText(text, btn){
+    var done=function(){var old=btn.getAttribute('data-label')||btn.textContent;btn.setAttribute('data-label',old);btn.textContent='已复制 ✓';btn.classList.add('done');setTimeout(function(){btn.textContent=old;btn.classList.remove('done');},1500);};
+    var fallback=function(){
+      var ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+      try{document.execCommand('copy');done();}catch(err){window.prompt('复制失败，请手动复制：',text);}
+      document.body.removeChild(ta);
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,fallback);}
+    else fallback();
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(!t||!t.classList||!t.classList.contains('copy-fix'))return;
+    e.stopPropagation();
+    var k=t.getAttribute('data-fix');
+    var fix=k==='base'?FIX.base:FIX.items[+k];
+    if(!fix){window.alert('该场景没有可复制的模板配置');return;}
+    copyText(JSON.stringify(fix,null,2),t);
+  });
   function applyZoom(){imgs.forEach(function(im){if(im)im.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';});zoom.textContent=Math.round(scale*100)+'%';}
   function zoomAt(factor,ax,ay){var px=(ax-tx)/scale,py=(ay-ty)/scale;scale=Math.max(.5,Math.min(8,scale*factor));tx=ax-px*scale;ty=ay-py*scale;applyZoom();}
   function fit(){scale=1;tx=0;ty=0;applyZoom();}
@@ -399,6 +439,7 @@ ${cards}
     meta.innerHTML=bits.join(' · ');
     meta.title=(info.note?info.note+'\\n':'')+(info.variant?'属性值：'+info.variant+'\\n':'')+(info.why?'扰动：'+info.why:'');
     count.textContent=(cur+1)+' / '+order.length;
+    document.getElementById('lb-copy').setAttribute('data-fix',info.fix);
     grid.innerHTML='';imgs=[];
     var slots=[[0,'参照实现'],[1,'本工程'],[2,'差异图（红=不同）']];
     slots.forEach(function(slot){
