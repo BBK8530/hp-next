@@ -143,7 +143,9 @@ function shell(
       : '';
   const overflow = ctx.design ? 'overflow:hidden;' : '';
   const ls = st.letterSpacing && st.letterSpacing > 0 ? `letter-spacing:${st.letterSpacing}pt;` : '';
-  return `<div style="width:100%;height:100%;${overflow}${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};line-height:${st.lineHeight}pt;${ls}${ctx.style}">${inner}</div>`;
+  // 断词对标参照 print-lock.css 的 .hiprint-printElement-longText-content：按字符断行。
+  // 段内文本原样交给浏览器折行，必须与参照同为 break-all，否则英文/数字串断行点不同。
+  return `<div style="width:100%;height:100%;${overflow}${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};line-height:${st.lineHeight}pt;word-wrap:break-word;word-break:break-all;${ls}${ctx.style}">${inner}</div>`;
 }
 
 /**

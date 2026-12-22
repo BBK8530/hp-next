@@ -2866,8 +2866,11 @@ export const DESIGNER_CSS = `
 /* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面。
    竖标尺留 20pt：左列放三位数字，右侧三档刻度线最长 7pt，两者不重叠。 */
 .hp-designer-ruler-box { display: grid; grid-template-columns: 20pt auto; grid-template-rows: 16pt auto; }
-.hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
-.hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+/* 标尺角落不拦截指针：越界元素拖到左上角时，这一格不应盖住它 */
+.hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; pointer-events: none; }
+/* 设计态纸张不裁切越界元素（对标参照 .hiprint-printPaper.design 的 overflow:visible）：
+   允许越界时拖到纸外的元素仍可见可编辑，不会被纸张边界或标尺“吃掉”。打印态仍由 BASE_CSS 的 overflow:hidden 裁切。 */
+.hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; overflow: visible; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
 .hp-designer-printline { position: absolute; left: 0; right: 0; height: 7pt; box-sizing: border-box; z-index: 1;
   border-top: 1px dashed rgba(180,120,120,.7); pointer-events: auto; cursor: ns-resize; }
 .hp-designer-printline:hover, .hp-designer-printline.is-dragging { border-top: 1.5pt solid #d04b4b;

@@ -12,7 +12,9 @@ export const BASE_CSS = `
   box-shadow: 0 0 0 1px rgba(0,0,0,.08);
 }
 .hp-el { position: absolute; box-sizing: border-box; }
-.hp-text > span { display: inline-block; }
+/* 文本断词：对标参照 print-lock.css 的 .hiprint-printElement-text —— 按字符断行，
+   长英文/数字串不会溢出容器。nowrap/clip/ellipsis 档位由下方 white-space:nowrap 覆盖。 */
+.hp-text > span { display: inline-block; word-wrap: break-word; word-break: break-all; }
 /* 文本换行模式：nowrap 不换行、clip 裁掉、ellipsis 加省略号 */
 .hp-el[data-wrap="nowrap"] .hp-text > span { white-space: nowrap; }
 .hp-el[data-wrap="clip"] .hp-text { overflow: hidden; }
