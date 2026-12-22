@@ -2938,17 +2938,14 @@ export const DESIGNER_CSS = `
    横线水平、法线竖直 → 悬在段中点上方；竖线竖直、法线水平 → 悬在段中点右侧。
    连接线相应改为竖直/水平，且都随 overlay 框一起旋转。 */
 .hp-designer-h[data-h="r"].hp-designer-rot-line { cursor: grab; }
-/* 连接线从手柄边缘画到线本体：手柄中心离框中心 22pt≈29px，减手柄半径 5px
-   ≈24px 到「框中心」；但线本体画在框边缘（横线 border-top / 竖线 border-left，
-   再 translate 半框），实际离框中心还有半个框宽≈6px，故连接线取 24-6=18px，
-   刚好贴到线、不穿过去也不留缝隙。 */
+/* 线本体画在元素框上边缘（横线 border-top）/ 左边缘（竖线 border-left），与参照一致，
+   不做中点 translate。连接线从手柄边缘画到线本体，不穿过去也不留缝隙。 */
 .hp-designer-h[data-h="r"].hp-designer-rot-line-hline { left: calc(50% - 5px); top: -22px; }
-.hp-designer-h[data-h="r"].hp-designer-rot-line-hline::after { left: 3.5px; top: 9px; width: 1px; height: 18px; }
-/* 竖线黑线固定在「框左 + 6px」（由把手最小尺寸撑出，与 options.width 无关）。
-   手柄/连接线都相对框左定位才不会随线宽漂移：手柄中心落在黑线右侧 23px，
-   连接线从黑线画到手柄左缘。不可相对框右（框越宽手柄越远离黑线）。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line-hline::after { left: 3.5px; top: 9px; width: 1px; height: 13px; }
+/* 竖线黑线固定在框左（与 options.width 无关），手柄中心落在黑线右侧 24px，
+   连接线从线画到手柄左缘；不可相对框右（框越宽手柄越远离黑线）。 */
 .hp-designer-h[data-h="r"].hp-designer-rot-line-vline { left: 24px; right: auto; top: calc(50% - 5px); }
-.hp-designer-h[data-h="r"].hp-designer-rot-line-vline::after { left: -19px; right: auto; top: 3.5px; width: 18px; height: 1px; }
+.hp-designer-h[data-h="r"].hp-designer-rot-line-vline::after { left: -24px; right: auto; top: 3.5px; width: 24px; height: 1px; }
 .hp-designer-sel.is-secondary { border: 1pt dashed #1f6feb; opacity: .7; }
 /* 线元素选中不画包围盒：细线会被边框盖住。只保留手柄，框本身透明。 */
 .hp-designer-sel.hp-designer-sel-line { border: 0; opacity: 1; }

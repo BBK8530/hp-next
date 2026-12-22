@@ -216,9 +216,9 @@ export const lineElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;
-    // 线画在元素垂直中点
+    // 参照：横线画在元素框上边缘（border-top），不做中点偏移
     return {
-      html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'top')};transform:translateY(50%);${ctx.style}"></div>`,
+      html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'top')};${ctx.style}"></div>`,
     };
   },
 });
@@ -303,7 +303,7 @@ export const vlineElement = defineElement({
   render(ctx: RenderContext) {
     const o = ctx.options;
     return {
-      html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'left')};transform:translateX(50%);${ctx.style}"></div>`,
+      html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'left')};${ctx.style}"></div>`,
     };
   },
 });
