@@ -1385,6 +1385,29 @@ describe('列级对齐与内边距（halign / vAlign / paddingLeft / paddingRigh
     expect(styleOf(html, 'td')).toContain('text-align:left');
     expect(styleOf(html, 'td')).toContain('vertical-align:middle');
   });
+
+  it('表格级 textAlign 同时作用于表头与正文，列级 halign 仍优先于表头', async () => {
+    const html = (
+      await layoutTemplate(
+        panel([
+          tableEl({
+            textAlign: 'right',
+            columns: [
+              [
+                { title: '名', field: 'a', width: 100, checked: true },
+                { title: '号', field: 'b', width: 100, checked: true, halign: 'center' },
+              ],
+            ],
+          }),
+        ]),
+        { rows: [{ a: 'A0', b: 'B0' }] },
+      )
+    ).pages[0]!.elements[0]!.html;
+    const ths = [...html.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths[0]).toContain('text-align:right');
+    expect(ths[1]).toContain('text-align:center');
+    expect(styleOf(html, 'td')).toContain('text-align:right');
+  });
 });
 
 describe('gridColumnsFooterFormatter（多组脚函数）', () => {

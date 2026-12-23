@@ -12,6 +12,9 @@ export const BASE_CSS = `
   box-shadow: 0 0 0 1px rgba(0,0,0,.08);
 }
 .hp-el { position: absolute; box-sizing: border-box; }
+/* 表格容器字形：对标参照 print-lock.css 的 .hiprint-printElement-table（9pt / 9.75pt）。
+   常规单元格由内联样式覆盖；footerFormatter 等未设字体的自定义内容靠这层继承，避免落到页面默认 16px。 */
+.hp-el-table { font-size: 9pt; line-height: 9.75pt; }
 /* 文本断词：对标参照 print-lock.css 的 .hiprint-printElement-text —— 按字符断行，
    长英文/数字串不会溢出容器。nowrap/clip/ellipsis 档位由下方 white-space:nowrap 覆盖。 */
 .hp-text > span { display: inline-block; word-wrap: break-word; word-break: break-all; }

@@ -1146,6 +1146,8 @@ function theadHtml(
      * 提醒用户这段表头打印时不会出现。打印态走 remove(thead)，不带此标记。
      */
     hiddenMark?: boolean;
+    /** 列未设 halign/align 时的兜底对齐（取表格级 textAlign，参照由 table 继承） */
+    defaultAlign?: string;
   } = {},
 ): string {
   if (!headerRows.length) return '';
@@ -1178,7 +1180,7 @@ function theadHtml(
   const thBaseOf = (c: ColDef) => {
     const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, padX) : padX;
     const pr = c.paddingRight !== undefined ? num(c.paddingRight, padX) : padX;
-    const align = String(c.halign || c.align || 'left');
+    const align = String(c.halign || c.align || opts.defaultAlign || 'left');
     const va = String(c.vAlign ?? 'middle');
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
@@ -1261,6 +1263,8 @@ function tableHtml(
     interactiveHeader?: boolean;
     /** 「表格头显示=不显示」的设计态标记（tr 砖红、th 透明），仅设计态传 true */
     hiddenMark?: boolean;
+    /** 表头单元格默认对齐（表格级 textAlign） */
+    defaultAlign?: string;
   },
 ): string {
   const { fontSize, padX, padY, border, m } = opts;
@@ -1355,6 +1359,7 @@ function tableHtml(
           ...(opts.borderOpts?.header ?? {}),
           interactive: opts.interactiveHeader,
           hiddenMark: opts.hiddenMark,
+          defaultAlign: opts.defaultAlign,
         })
       : ''
   }<tbody>${body}${padHtml}</tbody>${
@@ -1632,6 +1637,7 @@ function build(ctx: RenderContext) {
         m,
         headerStyles,
         borderOpts,
+        defaultAlign: textAlign,
       }),
       ctx.width as number,
       fontSize,
@@ -1675,6 +1681,7 @@ function build(ctx: RenderContext) {
     frameH,
     /** build 合并了 typeOptions，脚函数要拿到同样的 options */
     options: o,
+    defaultAlign: textAlign,
     width: ctx.width as number,
     measureHtml: ctx.measureHtml,
     groups,
@@ -1964,6 +1971,7 @@ export const tableElement = defineElement({
       m: b.m,
       headerStyles: b.headerStyles,
       borderOpts: b.borderOpts,
+      defaultAlign: b.defaultAlign,
       summary: b.hasSummary ? b.summaryFor(b.rows) : null,
       // 设计态也要尊重 tableFooterRepeat:'no'（参照 getTableHtml 不区分设计/打印，
       // 'no' 时连 tfoot 都不插）。只有 hasSummary/footerFn 而漏判模式，会让设计态
@@ -2061,9 +2069,11 @@ export const tableElement = defineElement({
             ? (continuationHeightAt(i - 1) as number)
             : contH;
       const withHeader = showHeaderAtAll && (i === 0 || repeatHeader);
-      return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
+      // 表格外框（border-collapse 下的 0.75pt/1px）也算进真实盒子高度，
+      // 否则容量刚好卡在整行倍数上时会多挤进一行、越过页脚线（与参照逐行 outerHeight 试探不一致）
+      return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve - b.frameH);
     };
-    const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve);
+    const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve - b.frameH);
     /** 超高行策略：`avoid` 整行优先（默认）；`auto` 当前页放不下就拆 */
     const rowOverflow = String(ctx.options.rowOverflow ?? 'avoid') === 'auto' ? 'auto' : 'avoid';
     /** 每页最大行数（maxRows）：既是分页上限，也是自动补行的上限 */
@@ -2118,6 +2128,7 @@ export const tableElement = defineElement({
             m: b.m,
             headerStyles: b.headerStyles,
             borderOpts: b.borderOpts,
+            defaultAlign: b.defaultAlign,
             summary: pageSummary,
             showFooter: withFooter,
             footerExtra,
@@ -2462,6 +2473,7 @@ export const tableElement = defineElement({
           m: b.m,
           headerStyles: b.headerStyles,
           borderOpts: b.borderOpts,
+          defaultAlign: b.defaultAlign,
           summary: pageSummary,
           showFooter: withFooter,
           footerExtra,
