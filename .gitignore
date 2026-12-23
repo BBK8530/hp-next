@@ -23,6 +23,8 @@ hiprint-src/
 .DS_Store
 *.log
 npm-debug.log*
+tools/_*
 
 # TypeScript 增量构建缓存
 tsconfig.tsbuildinfo
+perf-output/
