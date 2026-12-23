@@ -75,7 +75,7 @@ await selectTable();
 await openColTab();
 const opts = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '转大小写');
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.dataset.key === 'upperCase' || f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === '转大小写'; });
   return sel ? [...sel.options].map((o) => ({ label: o.textContent.trim(), value: o.value })) : null;
 });
 report('列 upperCase 面板为参照 9 档（默认+0-7）', !!opts && opts.length === 9 && opts[8]?.value === '7' && opts.some((o) => o.label.includes('壹拾元捌角零分')),
@@ -84,7 +84,7 @@ report('列 upperCase 面板为参照 9 档（默认+0-7）', !!opts && opts.len
 // 3. 显示：模板写 '5' → 面板选中 '5'
 const selVal = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '转大小写');
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.dataset.key === 'upperCase' || f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === '转大小写'; });
   return sel?.value ?? null;
 });
 report('模板 upperCase=5 显示到面板', selVal === '5', `sel=${selVal}`);
@@ -92,7 +92,7 @@ report('模板 upperCase=5 显示到面板', selVal === '5', `sel=${selVal}`);
 // 4. 写回：面板从 '5' 改 '3'，options.columns[0][0].upperCase 变 '3'
 await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '转大小写');
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.dataset.key === 'upperCase' || f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === '转大小写'; });
   if (sel) { sel.value = '3'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
 });
 await sleep(260);

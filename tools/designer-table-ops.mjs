@@ -224,7 +224,7 @@ await load(FLAT);
   await sleep(220);
   report('点表体清空表头选择', (await activeCells()).length === 0);
   const tabs2 = await tabLabels();
-  report('取消表头选择后「列」Tab 消失', !tabs2.includes('列'), tabs2.join('/'));
+  report('取消表头选择后「列」Tab 仍显示', tabs2.includes('列'), tabs2.join('/'));
 }
 
 // ───────────────────────── 3. 列宽拖拽 ─────────────────────────

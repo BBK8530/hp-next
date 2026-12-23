@@ -85,8 +85,8 @@ try {
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
   report('水平分散后 left 不重复', new Set(pos.map((p) => p.left)).size === pos.length, `${pos.map((p) => p.left).join(',')}`);
-  // 原始版 willOutOfBounds 默认 true：允许越界；关闭后越界更新被整体拒绝
-  report('默认 willOutOfBounds=true 允许越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === true);
+  // 默认 willOutOfBounds=false：禁止越界
+  report('默认 willOutOfBounds=false 禁止越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === false);
   await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
   const posBeforeReject = await P();
   await page.click('[data-act="dh"]');
@@ -157,12 +157,17 @@ try {
   });
   report('旋转纸张交换宽高', rotated.w === 210 && rotated.h === 148, `${rotated.w}x${rotated.h}`);
 
-  // 网格 / 标尺
+  // 网格 / 标尺默认开启，关掉再打开验证开关生效
   await page.click('[data-act="grid"]');
   await page.click('[data-act="ruler"]');
   await new Promise((r) => setTimeout(r, 80));
-  report('网格开关生效', !!(await page.$('.hp-designer-page.hp-designer-grid')));
-  report('标尺刻度渲染', (await page.$$('.hp-designer-ruler-x i')).length > 0);
+  const gridOff = !(await page.$('.hp-designer-page.hp-designer-grid'));
+  const rulerOff = (await page.$$('.hp-designer-ruler-x i')).length === 0;
+  await page.click('[data-act="grid"]');
+  await page.click('[data-act="ruler"]');
+  await new Promise((r) => setTimeout(r, 80));
+  report('网格开关生效', gridOff && !!(await page.$('.hp-designer-page.hp-designer-grid')));
+  report('标尺刻度渲染', rulerOff && (await page.$$('.hp-designer-ruler-x i')).length > 0);
 
   // 导入 JSON（用当前模板 JSON 再导入回去，验证不报错 + 元素数不变）
   const snapshot = JSON.stringify(await tpl());

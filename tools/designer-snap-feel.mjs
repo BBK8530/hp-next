@@ -153,6 +153,8 @@ await load([
 }
 
 // ============ 3) 慢速滞回与窗口收窄：进入 2px / 释放 3px，不长时间钉死 ============
+// 这一段要拖到纸左边缘之外验证释放后的位置，先允许越界
+await page.evaluate(() => window.__designer.setWillOutOfBounds(true));
 await load([
   { options: { left: 40, top: 60, width: 30, height: 20, title: 'A', text: 'A' }, printElementType: { type: 'text' } },
 ]);

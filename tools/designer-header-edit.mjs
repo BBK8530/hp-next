@@ -261,7 +261,8 @@ try {
     return !!document.querySelector('.hp-designer-header-editor');
   });
   report('再次双击表头出下拉', reopen);
-  await page.mouse.click(1500, 900);
+  // 点别处会让下拉失焦；属性面板右下角是「删除元素」按钮，直接用 blur 模拟点空白处
+  await page.evaluate(() => document.querySelector('.hp-designer-header-editor')?.blur());
   await new Promise((r) => setTimeout(r, 120));
   const afterOutside = await page.evaluate(() => ({
     editor: !!document.querySelector('.hp-designer-header-editor'),

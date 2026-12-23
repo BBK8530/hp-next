@@ -116,7 +116,7 @@ const SPEC = [
   { idx: 0, label: '左', key: 'align', value: 'left', css: { align: 'left' } },
   { idx: 1, label: '左右居中', key: 'align', value: 'center', css: { align: 'center' } },
   { idx: 2, label: '右', key: 'align', value: 'right', css: { align: 'right' } },
-  { idx: 3, label: '默认', key: 'align', value: '', css: { align: 'center' } },
+  { idx: 3, label: '默认', key: 'align', value: '', css: { align: 'left' } },
   { idx: 4, label: '上', key: 'vAlign', value: 'top', css: { vAlign: 'top' } },
   { idx: 5, label: '垂直居中', key: 'vAlign', value: 'middle', css: { vAlign: 'middle' } },
   { idx: 6, label: '下', key: 'vAlign', value: 'bottom', css: { vAlign: 'bottom' } },

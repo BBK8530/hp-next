@@ -171,6 +171,11 @@ const SETUP = {
   // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
   longText: {
     textContentVerticalAlign: { options: { lHeight: 200 } },
+    // 最低高度抬高的是后续元素的落点，后面放一个哨兵文本才看得出变化
+    lHeight: {
+      options: { height: 600, top: 20 },
+      after: [{ type: 'text', options: { left: 20, top: 640, width: 200, height: 20, field: 'name' } }],
+    },
   },
   table: {
     tableHeaderRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },
@@ -236,6 +241,15 @@ const SETUP = {
     groupFooterFormatter: { data: { table: GROUP_DATA }, typeOptions: GROUP_TYPE },
     // 最低高度：内容比它矮时才起作用，所以把框先拉高
     lHeight: { options: { height: 600 } },
+    // 分组字段要有组头 / 组尾函数，纸面上才看得到分组变化
+    groupFields: {
+      data: { table: GROUP_DATA },
+      typeOptions: {
+        ...GROUP_TYPE,
+        groupFormatter: 'function(colTotal, rows, data, groupData){ return "<div>组::" + (groupData && groupData.grp) + "</div>" }',
+        groupFooterFormatter: 'function(colTotal, rows, data, groupData){ return "<div>组尾::" + (groupData && groupData.grp) + "</div>" }',
+      },
+    },
   },
   // 条码的 title 只有在没有码值时才当码用
   barcode: { title: { data: { code: '' } } },
@@ -512,7 +526,24 @@ const DRIVE = (key, want, probes) => {
   const row = document.querySelector(`.hp-designer-props .hp-designer-field[data-key="${key}"]`);
   if (!row) return { ok: false, why: 'row-missing' };
   const ctl = row.querySelector('select,input,textarea');
-  if (!ctl) return { ok: false, why: 'control-missing', control: row.querySelector('*')?.tagName };
+  if (!ctl) {
+    // 多选下拉：点按钮开浮层，勾一个未选项，再点按钮收起并提交
+    const trigger = row.querySelector('.hp-designer-multi-trigger');
+    if (trigger) {
+      const from = trigger.textContent.trim();
+      trigger.click();
+      const items = [...document.querySelectorAll('.hp-designer-multi-pop-item input[type="checkbox"]')];
+      const pick = want !== undefined
+        ? items.find((i) => i.value === String(want) && !i.checked)
+        : items.find((i) => !i.checked);
+      if (!pick) { trigger.click(); return { ok: false, why: 'no-unchecked-option' }; }
+      const to = pick.value;
+      pick.click();
+      trigger.click();
+      return { ok: true, kind: 'multi', from, to };
+    }
+    return { ok: false, why: 'control-missing', control: row.querySelector('*')?.tagName };
+  }
 
   const fire = (node, types) => types.forEach((t) => node.dispatchEvent(new Event(t, { bubbles: true })));
 
@@ -717,12 +748,17 @@ async function main() {
         options: e.options,
         printElementType: { type: e.type, title: e.type },
       }));
+      const after = (setup.after ?? []).map((e) => ({
+        options: e.options,
+        printElementType: { type: e.type, title: e.type },
+      }));
       const tpl = {
         panels: [{
           index: 0, width: 210, height: 296.6, paperHeader: 0, paperFooter: setup.paperFooter ?? 840,
           printElements: [
             ...extras,
             { options: { ...scene, ...(setup.options ?? {}) }, printElementType: { type, title: type, ...(setup.typeOptions ?? {}) } },
+            ...after,
           ],
         }],
       };
@@ -732,11 +768,11 @@ async function main() {
         if (ta) ta.value = json;
       }, JSON.stringify({ ...PROBE_DATA, ...(setup.data ?? {}) }));
 
-      const key = await page.evaluate((t) => {
+      const targetIdx = setup.extra?.length ?? 0;
+      const key = await page.evaluate(({ t, targetIdx }) => {
         window.__designer.importTemplate(t);
-        // 取**最后一个**元素：分页专项里前面还有撑页的占位元素，
-        // 选中第一个会把属性写进占位元素里（测出来当然「无效」）
-        const el = [...document.querySelectorAll('.hp-designer-layer [data-key]')].pop();
+        // 跳过前置的撑页占位元素，选中被测元素本身（后面可能还有观察用的哨兵）
+        const el = [...document.querySelectorAll('.hp-designer-layer [data-key]')][targetIdx];
         if (!el) return null;
         const k = el.getAttribute('data-key');
         // 选中：设计器按 pointerdown 起的选择流程
@@ -744,7 +780,7 @@ async function main() {
         el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         return k;
-      }, tpl);
+      }, { t: tpl, targetIdx });
       await sleep(180);
       return key;
     };

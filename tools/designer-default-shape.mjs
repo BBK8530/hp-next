@@ -44,12 +44,12 @@ const selectEl = async () => {
 };
 const selOpts = (label) => page.evaluate((l) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === l);
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === l; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 }, label);
 const selVal = (label) => page.evaluate((l) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === l);
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === l; });
   return sel ? sel.value : null;
 }, label);
 

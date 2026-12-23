@@ -61,9 +61,9 @@ export const VISUAL_KNOWN = {
     why: 'maxRows:12 + autoCompletion + tableTextType:"sequence" 的 45 行跨 4 页分配与参照实现一致，文字逐页一致；剩余像素差为分隔线亚像素',
   },
   'biz-waybill': {
-    pixel: 20,
-    content: 2,
-    why: '条码元素（barTextMode:"svg" + barAutoWidth）的图案本身：参照实现的 bwip-js 把明文画成路径（DOM 里没有文字节点），我们用 <text> 画，于是文字比对里多出一份码值；加上条宽取整不同，整块符号占满标签，像素差被放大到 19%',
+    pixel: 17.5,
+    content: 4,
+    why: '条码元素（barTextMode:"svg" + barAutoWidth）与表格条码列的图案本身：参照实现的 bwip-js 把明文画成路径（DOM 里没有文字节点），我们用 <text> 画，4 页每页都多出一份码值（含表格列码值插在正文字符序列里），于是文字比对 4 页对不上；加上条宽取整不同，整块符号占满标签，像素差被放大到 15.63%',
   },
   'biz-work-order': {
     pixel: 5.5,

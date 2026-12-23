@@ -40,7 +40,7 @@ const selectEl = async () => {
 };
 const setSelect = async (label, value) => page.evaluate(({ label, value }) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === label);
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === label; });
   if (!sel) return false;
   sel.value = value;
   sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -62,7 +62,7 @@ await load(barcodeTpl(undefined));
 await selectEl();
 const baOpts = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '条码自动增宽');
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === '条码自动增宽'; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 });
 report('barAutoWidth 面板三档', baOpts && baOpts.join(',') === ',true,false', JSON.stringify(baOpts));
@@ -91,7 +91,7 @@ await page.evaluate(() => {
 await sleep(200);
 const bmOpts = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '条形码格式');
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === '条形码格式'; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 });
 report('text.barcodeMode 面板写大写 value', bmOpts && bmOpts.includes('CODE128A') && bmOpts.includes('UPC') && bmOpts.includes('ITF14') && !bmOpts.includes('code128a'), JSON.stringify(bmOpts?.slice(0, 6)));

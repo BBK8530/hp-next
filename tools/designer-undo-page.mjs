@@ -175,14 +175,14 @@ try {
   // ---- 7. 模板级开关不切页 ----
   await page.evaluate(() => window.__designer.setPanel(0));
   await wait();
-  await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
+  await page.evaluate(() => window.__designer.setWillOutOfBounds(true));
   await page.evaluate(() => window.__designer.setPanel(1));
   await wait();
   await undo();
   await wait();
   s = await state();
   check('撤销模板级开关不切页', s.cur === 1, `cur=${s.cur}`);
-  check('越界开关已还原', (await page.evaluate(() => window.__designer.willOutOfBounds)) === true);
+  check('越界开关已还原', (await page.evaluate(() => window.__designer.willOutOfBounds)) === false);
 
   // ---- 8. 导入模板撤销：整份替换后落回旧模板第一页 ----
   await page.evaluate(() => {
