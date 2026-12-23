@@ -11,7 +11,7 @@
  *  4. 旋转纸张
  *  5. 多面板切页
  *  6. 手动选预设（下拉 → 文档）
- *  7. 选中「当前尺寸」回显项不改文档
+ *  7. 选中「当前尺寸」显示项不改文档
  *
  * 运行：node tools/designer-paper-select.mjs  （需先 npm run dev）
  */
@@ -198,7 +198,7 @@ try {
   check('选 A3 后面板变 297×420', Math.abs(a3.w - 297) < 0.5 && Math.abs(a3.h - 420) < 0.5, `${a3.w}×${a3.h}`);
   check('选 A3 后下拉仍为 A3', a3.value === 'A3', `value=${a3.value}`);
 
-  // ---- 7. 当前尺寸回显项不可反向改文档 ----
+  // ---- 7. 当前尺寸显示项不可反向改文档 ----
   await load([{ width: 100, height: 150, printElements: [] }]);
   const beforeFake = await state();
   await page.evaluate(() => {
@@ -208,9 +208,9 @@ try {
   });
   await new Promise((r) => setTimeout(r, 150));
   const afterFake = await state();
-  check('选中回显项不改纸张尺寸', afterFake.w === beforeFake.w && afterFake.h === beforeFake.h,
+  check('选中显示项不改纸张尺寸', afterFake.w === beforeFake.w && afterFake.h === beforeFake.h,
     `${beforeFake.w}×${beforeFake.h} -> ${afterFake.w}×${afterFake.h}`);
-  check('选中回显项后仍显示自定义', afterFake.value === '__current__' && /自定义/.test(afterFake.curText),
+  check('选中显示项后仍显示自定义', afterFake.value === '__current__' && /自定义/.test(afterFake.curText),
     `value=${afterFake.value} cur=${afterFake.curText}`);
 
   check('无页面异常', errs.length === 0, errs.join(' | '));

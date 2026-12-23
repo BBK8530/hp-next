@@ -1,5 +1,5 @@
 /**
- * 属性面板端到端矩阵：逐个元素、逐个属性，**用真实面板控件改值**，再看设计器画布的渲染有没有变。
+ * 属性面板完整流程矩阵：逐个元素、逐个属性，**用真实面板控件改值**，再看设计器画布的渲染有没有变。
  *
  * 为什么不能只靠 matrix.mts：
  *   matrix 直接往模板 `options` 里塞值，验证的是「渲染侧认不认这个键」。
@@ -97,7 +97,7 @@ const SKIP = {
   axis: '设计器拖动约束，不进渲染；由 designer 拖动测试覆盖（含 Shift / Shift+Alt）',
   draggable: '设计器交互属性，不进渲染',
   // 设计期特例
-  testData: '设计器预览专用：仅在无打印数据时兜底，画布有打印数据时不参与',
+  testData: '设计器预览专用：仅在无打印数据时用测试数据，画布有打印数据时不参与',
   __columnProps: '列属性编辑器内部哨兵，不是模板字段',
   // 复合控件：不是「一个控件改一个值」，驱动方式与普通字段不同，单独人工核对
   dataType: '复合控件（数据类型 + 格式联动），已单独实测：切日期时间后格式变 45 项下拉',
@@ -109,7 +109,7 @@ const SKIP = {
 /**
  * 前置条件：有些控件只有在某属性取特定值时才渲染（schema 的 `when`）。
  * 面板里没有那一行时，先按 key 把前提设好，再看被测属性。
- * 前提本身也是面板控件，所以这条链路同样走真实控件。
+ * 前提本身也是面板控件，所以这一步同样走真实控件。
  */
 const CONTEXT = {
   borderWidth: { borderLeft: 'solid', borderTop: 'solid', borderRight: 'solid', borderBottom: 'solid' },
@@ -578,7 +578,7 @@ const DRIVE = (key, want, probes) => {
     fire(ctl, ['change']);
     return { ok: true, kind: 'number', from, to: String(v) };
   }
-  // 文本 / 字段名 / 字体（若退化成输入框）
+  // 文本 / 字段名 / 字体（若改成输入框）
   const from = ctl.value;
   // want 由前置条件（CONTEXT）给出时以它为准：之前这里忽略了 want，
   // 结果「field=amount」被替换成 code，测出来的当然是别的字段

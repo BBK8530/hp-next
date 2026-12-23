@@ -1,8 +1,8 @@
 /**
- * template7 行列合并函数回显验收。
+ * template7 行列合并函数显示验收。
  *
  * template7 把 rowsColumnsMerge 写在 options 上（参照模板库原样），
- * 属性面板「高级」Tab 的「行/列合并函数」code 输入框必须回显这段函数。
+ * 属性面板「高级」Tab 的「行/列合并函数」code 输入框必须显示这段函数。
  * 同时验证：编辑后写回的位置能被渲染侧读到（options 优先）。
  *
  * 运行前提：dev server 已在 5178 端口启动。
@@ -50,7 +50,7 @@ const mergeField = await page.evaluate(() => {
   return { found: !!ta, value: ta?.value ?? '', len: (ta?.value ?? '').length };
 });
 report('高级 Tab 有「行/列合并函数」输入框', mergeField.found, JSON.stringify(mergeField));
-report('template7 合并函数回显到输入框', mergeField.value.includes('keyValueMap') && mergeField.len > 100,
+report('template7 合并函数显示到输入框', mergeField.value.includes('keyValueMap') && mergeField.len > 100,
   `len=${mergeField.len} head=${mergeField.value.slice(0, 60).replace(/\n/g, ' ')}`);
 
 // 模板里 options.rowsColumnsMerge 的长度作为对照

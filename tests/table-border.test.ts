@@ -6,7 +6,7 @@ import '@hp/elements';
 /**
  * 表格边框属性矩阵测试。
  *
- * 边框的三层语义（与参照实现一致）：
+ * 边框的三层规则（与参照实现一致）：
  *   横线 + 左右边 → 挂在 <tr>（rowBorder）
  *   竖线（单元格之间）→ 挂在 <th>/<td>（cellBorder）
  *   表格外框 → 挂在 <table>（tableBorder）

@@ -1,9 +1,9 @@
 /**
- * 分组函数回显验收（group-demo：groupFields 在 printElementType，
+ * 分组函数显示验收（group-demo：groupFields 在 printElementType，
  * groupFormatter/groupFooterFormatter 在 options —— 混合存放）。
  *
  * 参照实现读 `options[name] || printElementType[name]`，设计器必须两处都认，
- * 否则官方模板自带的分组函数回显为空、编辑后也写错地方。
+ * 否则官方模板自带的分组函数显示为空、编辑后也写错地方。
  *
  * 运行前提：dev server 已在 5178 端口启动。
  *   node tools/designer-group-echo.mjs
@@ -71,9 +71,9 @@ const src = await page.evaluate(() => {
 report('group-demo 分组函数混合存放', !!src && src.optGF > 0 && !!src.typeFields, JSON.stringify(src));
 
 const f = await readFields();
-report('options 上的分组头格式化函数回显', (f.groupFormatter ?? '').length > 0,
+report('options 上的分组头格式化函数显示', (f.groupFormatter ?? '').length > 0,
   `len=${(f.groupFormatter ?? '').length} labels=${f.labels.join('|')}`);
-report('options 上的分组脚格式化函数回显', (f.groupFooter ?? '').length > 0, `len=${(f.groupFooter ?? '').length}`);
+report('options 上的分组脚格式化函数显示', (f.groupFooter ?? '').length > 0, `len=${(f.groupFooter ?? '').length}`);
 
 // 编辑后写回 options（值原本就在 options），不能搬到 printElementType
 await page.evaluate(() => {

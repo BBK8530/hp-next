@@ -1,4 +1,4 @@
-# vue-plugin-hiprint 重构前调研报告
+# 打印模板引擎调研报告
 
 > 调研对象：`CcSimple/vue-plugin-hiprint@0.0.62`（源码已克隆到 `../hiprint-src`，含未压缩的 `hiprint.bundle.js`）
 > 调研方式：README / apiDoc / CHANGELOG 通读 + bundle 全量代码走读（webpack 模块级）+ demo 集成方式比对
@@ -10,9 +10,9 @@
 
 1. **"vue-plugin-hiprint" 其实只有 ~90 行是自己的**（`src/index.js`）。真正的引擎是 `src/hiprint/hiprint.bundle.js`：
    562 KB / 11,442 行，来自 hinnn.com 的 **hiprint 2.5.4**（LGPL 或商业授权），并被 fork 者打了大量补丁。
-2. 所以"重写插件"= **重写引擎**。而引擎可以拆成三块独立能力：**设计器（Designer）/ 渲染排版内核（Renderer）/ 三种输出通道（Output）**。
+2. 所以"重写插件"= **重写引擎**。而引擎可以拆成三块独立部分：**设计器（Designer）/ 渲染排版内核（Renderer）/ 三种输出通道（Output）**。
    三块的代价差一个数量级，必须分开决策。
-3. 引擎的**唯一稳定契约是模板 JSON**（`{ panels: [...] }`），它同时被 `electron-hiprint` 客户端、`node-hiprint-pdf`、`node-hiprint-transit` 依赖。
+3. 引擎的**唯一固定格式是模板 JSON**（`{ panels: [...] }`），它同时被 `electron-hiprint` 客户端、`node-hiprint-pdf`、`node-hiprint-transit` 依赖。
    只要 JSON 不变，渲染内核完全可以换掉而不影响存量模板和打印客户端。
 4. 现代工程化的痛点**全部集中在"外壳"而不是"内核"**：全局 jQuery 外部依赖、`window.hiprint`/`window.hiwebSocket` 全局污染、
    webpack 专属的 `require.context('../i18n')`、零 TS 类型、UMD 单文件、无 SSR。这些 2~3 周就能清掉，收益立刻可见。
@@ -50,10 +50,10 @@
 
 ---
 
-## 3. 功能清单（按能力域）
+## 3. 功能清单（按模块）
 
 ### 3.1 设计器（Designer）
-| 能力 | 实现位置 | 说明 |
+| 功能 | 实现位置 | 说明 |
 |---|---|---|
 | 拖拽生成元素 | `PrintElementTypeManager.buildByHtml()` + `hidraggable` | 左侧面板是**你自己写的 DOM**（`tid` 属性对齐 provider），插件只负责把 DOM 变成可拖拽源 |
 | 画布/纸张 | `PrintPanel.design()` → `designPaper` | 绝对定位画布，`pt` 为单位；`mm` 只用于纸张尺寸 |
@@ -71,7 +71,7 @@
 > 注意：**工具栏（打印/预览/清空/导出）不在插件内**，由应用自建。这降低了重写范围。
 
 ### 3.2 渲染排版内核（Renderer）
-| 能力 | 说明 |
+| 功能 | 说明 |
 |---|---|
 | `getHtml(data, options)` | 模板 JSON + 数据 → 绝对定位 HTML 字符串（jQuery 对象） |
 | `getSimpleHtml / getSimpleHtmlAsync` | 同步/分批（避免大 HTML 阻塞 socket） |
@@ -93,7 +93,7 @@
 | 静默打印 | `print2()` / `$print2()` | XHR 抓取 `print-lock.css` 内联 → `html = css + outerHTML` → `socket.emit('news', {...opts, id, html, templateId})` | 未连客户端时 `alert()`；CSS 抓取受同源/CORS 限制；大 HTML 用 `printByFragments` 分片（50 KB/片，10ms 间隔） |
 | PDF | `toPdf()` | `getHtml` → 临时容器 → `dom-to-image-more.toCanvas` → `jsPDF.addImage` | **位图**，非矢量；`scale:2` 仍会糊；`rowspan` 曾是 bug |
 
-### 3.4 设备/客户端能力（hiwebSocket）
+### 3.4 设备/客户端功能（hiwebSocket）
 `hiprint.init({host, token})` 或 `hiwebSocket.setHost()` → `socket.io-client@4`，`transports:['websocket']`，`auth:{token}`。
 
 - 发送：`news`、`printByFragments`、`refreshPrinterList`、`getClients`、`getClientInfo`、`getPaperSizeInfo`、`address`、`ippPrint`、`ippRequest`
@@ -121,7 +121,7 @@
 
 ---
 
-## 5. 关键契约：模板 JSON
+## 5. 模板 JSON 格式
 
 ```jsonc
 {
@@ -240,12 +240,12 @@ PrintTemplate.getHtml(data)
 ## 8. 合规边界（重要，非法律意见）
 
 - bundle 头部明确：`jQuery Hiprint 2.5.4 ... Licensed under the LGPL or commercial licenses`。
-- **LGPL 允许**：以独立 JS 库形式引用（动态链接语义），不要求你的业务代码开源；**不允许**：修改后再闭源分发（修改部分须以 LGPL 公开）。
+- **LGPL 允许**：以独立 JS 库形式引用（动态链接方式），不要求你的业务代码开源；**不允许**：修改后再闭源分发（修改部分须以 LGPL 公开）。
 - 仓库自身是 MIT，但它**打包了 LGPL 代码**——这是该项目的历史遗留争议点（README 里作者自己也写了"对开源协议理解有限"）。
 - 因此三条安全路径：
   1. **保持 bundle 为独立文件、不做二进制修改**（只包外壳）→ 合规风险最低；
   2. **购买 hiprint 商业授权**（hinnn.com）后再做任何深度改造；
-  3. **干净房间重写**：只依据"可观测行为 + 公开 JSON 契约"实现，不复制其源码 → 法律上最干净，但要严格做代码隔离与文档留痕。
+  3. **干净房间重写**：只依据"能测到的行为 + 公开的 JSON 格式"实现，不复制其源码 → 法律上最干净，但要严格做代码隔离与文档留痕。
 - ⚠️ 直接把 bundle 反编译/改写成 TS 再闭源发布，是**风险最高**的做法，不建议。
 
 ---
@@ -271,7 +271,7 @@ PrintTemplate.getHtml(data)
 - 自研 `@your/renderer`：模板 JSON + data → **纯 DOM（无 jQuery）**，实现同样的分页算法；
 - 输出层自研：`renderHTML()` / `renderPDF()`（pdf-lib 矢量，或服务端 headless） / `renderImage()`；
 - `print/print2/getHtml/toPdf` 全部走新内核，`design()` 仍走旧内核做预览；
-- 建立**黄金样本回归**：用旧引擎对现有模板批量生成 HTML 快照，新内核逐像素/逐节点 diff。
+- 建立**黄金样本回归**：对现有模板批量生成 HTML 快照，逐像素/逐节点比对。
 
 **代价**：6~10 周（分页 + 表格引擎是主体），需要 1 名熟悉排版的前端 + 大量真实模板做回归。
 **效果**：渲染代码干净、可单测、可 Node 端跑、PDF 矢量、体积降 60%，且**这块 IP 归你**。
@@ -291,7 +291,7 @@ PrintTemplate.getHtml(data)
 
 ### 对比
 
-| 维度 | A 外壳 | B 双轨 | C 全量 | D 换生态 |
+| 比较项 | A 外壳 | B 双轨 | C 全量 | D 换生态 |
 |---|---|---|---|---|
 | 工期（1 人） | 2~3 周 | 6~10 周 | 3~6 月 | 1~3 周 |
 | 存量模板兼容 | 100% | 需回归验证 | 需重做 | 不兼容 |
@@ -311,7 +311,7 @@ PrintTemplate.getHtml(data)
 
 **Phase 1（2~3 周）**：方案 A —— 外壳重写，行为不变，接入体验现代化。
 
-**Phase 2（评估点）**：拿 Phase 0 的样本统计"旧引擎在你业务模板上的实际缺陷数"。
+**Phase 2（评估点）**：拿 Phase 0 的样本统计现有模板上的实际缺陷数。
 - 若缺陷集中在少数几个版式 → 用 `styleHandler` / 自定义 `formatter` 打补丁，**停在 A**；
 - 若缺陷普遍且影响交付 → 进 B。
 
@@ -324,10 +324,10 @@ PrintTemplate.getHtml(data)
 ## 11. 若走 B：必须提前定的技术决策
 
 1. **布局模型**：保持"绝对定位 + pt"不动（保真度最高），不要换成流式布局。
-2. **量测策略**：分页依赖真实 DOM 高度。方案：隐藏测量容器 + `getBoundingClientRect`（保真但慢），或 Canvas `measureText` + 自算行高（快但中英混排/字距会有偏差）。建议**首版用 DOM 量测**，性能问题后置。
+2. **量测办法**：分页依赖真实 DOM 高度。做法：隐藏测量容器 + `getBoundingClientRect`（保真但慢），或 Canvas `measureText` + 自算行高（快但中英混排/字距会有偏差）。建议**首版用 DOM 量测**，性能问题后置。
 3. **单位系统**：`pt` 为唯一内部单位，`mm` 只在纸张边界换算；dpi 探测改为 `window.devicePixelRatio × 96` 的确定性公式并允许覆写。
-4. **表格引擎**：先做"测量→切页"两阶段（先算出所有行高再分配页），比旧引擎的"边渲染边累加"更可控、更易测。
-5. **函数字符串**：**不要保留 `eval`**。改为注册表（`formatters: { name: fn }`）+ 模板里只存 `name`；对存量模板做一次自动迁移（把 `function(...)` 字符串转成注册项），并对未注册项降级为纯文本 + 告警。
+4. **表格引擎**：先做"测量→切页"两阶段（先算出所有行高再分配页），可控、易测。
+5. **函数字符串**：**不要保留 `eval`**。改为注册表（`formatters: { name: fn }`）+ 模板里只存 `name`；对存量模板做一次自动迁移（把 `function(...)` 字符串转成注册项），并对未注册项只显示纯文本 + 告警。
 6. **事件**：实例级 `Emitter`，禁止 `hinnn.event` 式全局总线；`paperNumber` 续排状态挂在实例上。
 7. **PDF**：优先矢量（`pdf-lib` 直绘）或服务端 `node-hiprint-pdf` 思路，避免 `dom-to-image` 位图。
 8. **静默打印协议**：**完全沿用** `news` + `templateId` + `html` + 分片协议，保证与 `electron-hiprint` / `node-hiprint-transit` 互通（这是生态锁点，改了就要自己维护客户端）。
@@ -338,9 +338,9 @@ PrintTemplate.getHtml(data)
 
 | 资产 | 能否直接复用 |
 |---|---|
-| `print-lock.css` | ✅ 直接复用（版式基础，等价于契约） |
+| `print-lock.css` | ✅ 直接复用（版式基础，相当于固定格式） |
 | `hiprint.css` | ✅ 设计器样式，方案 A/B 直接复用 |
-| `hiprint.config.js`（553 条 option 声明） | ✅ 可转成 schema（去掉 `hidden` 语义需重定义） |
+| `hiprint.config.js`（553 条 option 声明） | ✅ 可转成 schema（去掉 `hidden` 含义后要重新定义） |
 | i18n 9 语言包 | ✅ 直接复用（255 条 × 9） |
 | `default-etyps-provider.js` | ✅ 可作为 provider 规范的参考实现 |
 | `apiDoc.md` | ✅ 客户端/中转协议权威文档 |

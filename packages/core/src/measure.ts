@@ -74,11 +74,11 @@ export class CanvasMeasurer implements TextMeasurer {
 }
 
 /**
- * 贪心换行：CJK 逐字断，拉丁按词断（超长单词退化为逐字断）。
+ * 贪心换行：CJK 逐字断，拉丁按词断（超长单词改成逐字断）。
  * 返回每行文本，不含换行符。
  *
  * firstLineIndent：每个段落第一行的缩进（pt）。第一行可用宽度扣除缩进，
- * 段落内折出的续行不缩进、按完整 maxWidth 排版 —— 对齐参照的 text-indent 语义，
+ * 段落内折出的续行不缩进、按完整 maxWidth 排版 —— 按 text-indent 规则，
  * 而不是给每一行都加左边距。
  */
 export function wrapLines(
@@ -170,7 +170,7 @@ function tokenize(text: string): string[] {
  * 行高 / 字号 的默认比例 = 9.75 / 9 ≈ 1.083。
  *
  * 对应 9pt 字号下浏览器对中文字体的排版结果。renderFormatter 一类的自定义 HTML
- * 也按这一口径测量；未显式指定 lineHeight 时统一使用这个常量，
+ * 也按这一规则测量；未显式指定 lineHeight 时统一使用这个常量，
  * 使测量盒与实际排版一致。
  */
 export const LINE_RATIO = 9.75 / 9;
@@ -181,7 +181,7 @@ export function lineHeightOf(style: TextStyle & { lineHeight?: number }): number
   return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * LINE_RATIO;
 }
 
-/** 任意 HTML 的高度测量，做成可注入的能力，便于单测与替换实现。 */
+/** 任意 HTML 的高度测量，做成可注入的函数，便于单测与替换实现。 */
 export interface HtmlMeasurer {
   readonly kind: string;
   /**
@@ -200,7 +200,7 @@ export interface HtmlMeasurer {
    * 因此靠真实 DOM 逐行量，而不是按 `行数 × lineHeight + cellExtra` 估算。
    *
    * 传进来的 HTML 必须是**没有写死 height** 的表格：写了 height 就只能量回自己写的值。
-   * 无法测量时返回 undefined，调用方退化为估算。
+   * 无法测量时返回 undefined，调用方改成估算。
    */
   rowHeights?(tableHtml: string, width: number, fontSize: number, fontFamily?: string): Pt[] | undefined;
 }
@@ -358,7 +358,7 @@ export function htmlToText(html: string): string {
 }
 
 /**
- * Node 侧的 HTML 高度估算 —— 没有 DOM 时的兜底。
+ * Node 侧的 HTML 高度估算 —— 没有 DOM 时用的备用办法。
  *
  * 剥出文本按宽度折行累加行高。对 `renderFormatter` 返回的纯文本 / 简单标记够用；
  * 含图片、canvas、复杂 flex 布局时会偏小，所以它只是**近似值**，

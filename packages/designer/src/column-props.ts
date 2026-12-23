@@ -2,11 +2,11 @@
  * 表格列属性面板，包含 23 个列级属性。
  *
  * 交互为「点画布表头 → 右侧出现该列的属性」，
- * 每项都是一个手写控件类。新实现把字段收敛成一份 schema，由 PropertyPanel
+ * 每项都是一个手写控件类。新实现把字段合成一份 schema，由 PropertyPanel
  * 的 `column-props` 控件统一渲染，写回走 SetColumnOptionCommand（目标是
  * `options.columns[i]` 这个列对象，不是元素顶层 options）。
  *
- * 顺序与文案按参照的 tableColumn 面板排：标题、字段名、对齐三项、字段类型、
+ * 顺序与文案按下面排列：标题、字段名、对齐三项、字段类型、
  * 条码相关、内边距、底部聚合一组、转换与四个函数项。
  */
 import type { SchemaNode } from '@hp/core';
@@ -175,7 +175,7 @@ export const COLUMN_PROPS_SCHEMA: SchemaNode[] = [
     },
   },
   {
-    // 参照是 select：默认 / 整数(0) / 保留1~6位，value 为字符串 '0'~'6'（bundle L4737-4745）
+    // 下拉：默认 / 整数(0) / 保留1~6位，value 为字符串 '0'~'6'
     kind: 'field', key: 'tableSummaryNumFormat', label: '底部聚合小数',
     control: {
       type: 'select', options: [

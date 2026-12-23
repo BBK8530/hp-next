@@ -27,7 +27,7 @@ export interface DesignerConfig {
   data?: PrintData;
   registry?: ElementRegistry;
   /**
-   * 模板级开关 willOutOfBounds，默认 false（禁止元素越出纸张，落点钳到纸边）。
+   * 模板级开关 willOutOfBounds，默认 false（禁止元素越出纸张，落点限制到纸边）。
    * 它是模板实例级配置，不写进导出的模板 JSON。
    */
   willOutOfBounds?: boolean;

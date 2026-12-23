@@ -1,6 +1,6 @@
 /**
  * 吸附手感回归：
- * 1) 拖动预览浮点跟手、松手才量化到 0.5pt；吸附命中的轴落盘保持参考线精确坐标
+ * 1) 拖动预览浮点跟手、松手才取整到 0.5pt；吸附命中的轴保存保持参考线精确坐标
  * 2) 速度门控：快速甩动跳过吸附，慢速拖动收窄吸附窗口（2px/3px）
  * 3) 滞回：慢速吸附住后拉开到释放阈值（3px）即松开，不长时间钉在参考线上
  */
@@ -85,7 +85,7 @@ const slowDrag = async (start, k, segments, onCheckpoint) => {
   }
 };
 
-// ============ 1) 移动预览浮点、松手 0.5pt 量化 ============
+// ============ 1) 移动预览浮点、松手 0.5pt 取整 ============
 await load([
   { options: { left: 40, top: 60, width: 80, height: 20, title: 'A', text: 'A' }, printElementType: { type: 'text' } },
 ]);
@@ -93,18 +93,18 @@ await load([
   const start = await ptToClient(80, 70);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  // 17 CSS px = 12.75pt，故意落在 0.5pt 网格外（52.75pt）以区分预览浮点与落盘取整
+  // 17 CSS px = 12.75pt，故意落在 0.5pt 网格外（52.75pt）以区分预览浮点与保存取整
   await page.mouse.move(start.x + 17, start.y);
   await sleep(60);
   const during = await state();
   check('移动预览：拖动中 DOM 为浮点坐标（不逐帧取整）',
     during.dom.left > 52 && during.dom.left < 54 && offGrid(during.dom.left), `dom.left=${during.dom.left}`);
-  check('移动预览：拖动中模型尚未落盘', during.model.left === 40, `model.left=${during.model.left}`);
+  check('移动预览：拖动中模型尚未保存', during.model.left === 40, `model.left=${during.model.left}`);
   check('移动预览：未动轴保持原值', near(during.dom.top, 60, 0.01), `dom.top=${during.dom.top}`);
   await page.mouse.up();
   await sleep(260);
   const after = await state();
-  check('移动松手：落盘量化到 0.5pt',
+  check('移动松手：保存取整到 0.5pt',
     after.model.left === snapHalf(during.dom.left) && after.model.top === 60,
     `dom=${during.dom.left} model=(${after.model.left},${after.model.top})`);
 }
@@ -135,7 +135,7 @@ await load([
   const start = await ptToClient(55, 70);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  // 先移一点建立测速锚点，等待 ≥25ms 后一步甩到目标附近（远超 0.6px/ms）
+  // 先移一点建立测速基准点，等待 ≥25ms 后一步甩到目标附近（远超 0.6px/ms）
   await page.mouse.move(start.x - 4 * start.k, start.y);
   await sleep(28);
   await page.mouse.move(start.x - 38 * start.k, start.y);
@@ -147,7 +147,7 @@ await load([
   await page.mouse.up();
   await sleep(260);
   const afterFast = await state();
-  check('快速松手：按指针位置量化到 0.5pt（不跳去吸附点）',
+  check('快速松手：按指针位置取整到 0.5pt（不跳去吸附点）',
     afterFast.model.left === snapHalf(duringFast.dom.left) && afterFast.model.left !== 0,
     `dom=${duringFast.dom.left} model.left=${afterFast.model.left}`);
 }
@@ -186,12 +186,12 @@ await load([
   await page.mouse.up();
   await sleep(260);
   const after = await state();
-  check('滞回：松手落盘为松开后的位置（量化到 0.5pt）',
+  check('滞回：松手保存为松开后的位置（取整到 0.5pt）',
     after.model.left === snapHalf(p3.s.dom.left) && after.model.left !== 0,
     `dom=${p3.s.dom.left} model.left=${after.model.left}`);
 }
 
-// ============ 4) 缩放预览浮点 + 松手量化 + 吸附命中精确落盘 ============
+// ============ 4) 缩放预览浮点 + 松手取整 + 吸附命中精确保存 ============
 {
   // 4a. 无吸附目标：预览浮点、松手 0.5pt
   await load([
@@ -217,11 +217,11 @@ await load([
   await page.mouse.up();
   await sleep(260);
   const after = await state();
-  check('缩放松手：宽度量化到 0.5pt、位置不变',
+  check('缩放松手：宽度取整到 0.5pt、位置不变',
     after.model.width === snapHalf(during.dom.width) && after.model.left === 60 && after.model.top === 60,
     `dom=${during.dom.width} model=${JSON.stringify(after.model)}`);
 
-  // 4b. 吸附命中画布右边界：落盘保持参考线精确坐标（不被 0.5pt 取整拉偏）
+  // 4b. 吸附命中画布右边界：保存保持参考线精确坐标（不被 0.5pt 取整拉偏）
   await load([
     { options: { left: 450, top: 60, width: 100, height: 20, title: 'A', text: 'A' }, printElementType: { type: 'text' } },
   ]);
@@ -250,7 +250,7 @@ await load([
   await page.mouse.up();
   await sleep(260);
   const afterSnap = await state();
-  check('缩放吸附落盘：保持参考线精确宽度（不被取整拉偏）',
+  check('缩放吸附保存：保持参考线精确宽度（不被取整拉偏）',
     Math.abs(afterSnap.model.width - (W - 450)) < 0.002,
     `model.width=${afterSnap.model.width} expect=${W - 450}`);
 }

@@ -98,7 +98,7 @@ export async function compressImageFile(file: File, options: ImageCompressOption
 
 type DecodedImage = HTMLImageElement & { close?: () => void };
 
-/** Image.decode() 优先，onload 兜底；objectURL 及时回收，避免大图驻留 */
+/** Image.decode() 优先，onload 备用；objectURL 及时回收，避免大图驻留 */
 function decodeImage(file: File): Promise<DecodedImage> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);

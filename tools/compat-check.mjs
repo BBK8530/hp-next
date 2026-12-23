@@ -139,7 +139,7 @@ for (const fixture of fixtures) {
 
 const downloads = fs.readdirSync(OUT).map((f) => ({ name: f, size: fs.statSync(path.join(OUT, f)).size }));
 const pdfs = downloads.filter((d) => /\.pdf$/i.test(d.name) && d.size > 1000);
-report('导出文件落盘', pdfs.length === fixtures.length * 2, pdfs.map((d) => `${d.name}:${Math.round(d.size / 1024)}KB`).join(', '));
+report('导出文件已生成', pdfs.length === fixtures.length * 2, pdfs.map((d) => `${d.name}:${Math.round(d.size / 1024)}KB`).join(', '));
 report('全程无页面异常', errors.length === 0, errors.slice(0, 5).join(' | '));
 
 await browser.close();

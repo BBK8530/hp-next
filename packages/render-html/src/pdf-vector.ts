@@ -11,7 +11,7 @@
  *   - 显示字形：靠 `/BaseFont` 指向的字体（阅读器在本机找，或内嵌 FontFile2）；
  *   - 选中/搜索：靠 `/ToUnicode` 把字符编码映射回 Unicode。
  *
- * 字体策略：默认「系统字体 + UniGB-UCS2-H 编码」，不内嵌字形字节。PDF 只写
+ * 字体做法：默认「系统字体 + UniGB-UCS2-H 编码」，不内嵌字形字节。PDF 只写
  * 标准中文编码与字体名（BaseFont /SimHei，阅读器用本机中文字体替代显示），
  * 任意汉字（GB1 覆盖约 2 万字）都能显示，不受构建期字符集限制；文字可选中/
  * 可搜索。代价是显示字形取决于阅读端字体，未装中文字体的机器会缺字。
@@ -67,7 +67,7 @@ export interface VectorPdfOptions {
   glyphWidths?: Record<string, number>;
   /** 逐页进度回调 */
   onProgress?: (page: number, total: number) => void;
-  /** 兜底字体（CSS 字体名无法映射时用），默认 SimSun */
+  /** 备用字体（CSS 字体名无法映射时用），默认 SimSun */
   fallbackFont?: string;
 }
 
@@ -414,7 +414,7 @@ export interface ImageDrawRect extends ImageBox { clip?: ImageBox }
  * 按 CSS object-fit 计算图片在盒子里的绘制矩形。
  *
  * 拿到的 img 盒是 CSS 盒（已按 object-fit 渲染），XObject 按
- * 「原始像素 × 0.75」以正确比例铺进去，保留 object-fit 的取值语义。
+ * 「原始像素 × 0.75」以正确比例铺进去，保留 object-fit 的取值含义。
  *
  * - fill（含 ''/未知）：拉伸铺满盒子
  * - contain：等比缩放完整放入，居中
@@ -792,7 +792,7 @@ function imgToDataUrl(img: HTMLImageElement): string | null {
  * background-size:Wpx Hpx;background-repeat:repeat">`。矢量抄录器的文本/SVG/img/纯色背景
  * 四类收集器都看不到它（SVG 藏在 CSS background 的 dataURL 里），因此这里单独处理：
  *   1. 从 background-image 取出 SVG dataURL；
- *   2. 用 canvas 栅格化成 JPEG（PDF 用 DCTDecode 直接嵌入，和 img 同一条 XObject 链路）；
+ *   2. 用 canvas 栅格化成 JPEG（PDF 用 DCTDecode 直接嵌入，和 img 同一条 XObject 路径）；
  *   3. 按 background-size 的平铺单元在整页铺满。
  *
  * 栅格化而非解析 SVG 文字的好处：不依赖字体子集（水印中文「内部资料」等未必在子集里），
@@ -1016,7 +1016,7 @@ export async function renderVectorPdf(
     if (!pageEls.length) throw new Error('renderVectorPdf: 没有可输出的页面');
 
     // 第一遍：抄录 + 登记字体。水印是 CSS background 里的 SVG，常规抄录看不到，
-    // 单独栅格化成平铺位图图元合并进各页（走统一的图片 XObject 链路）。
+    // 单独栅格化成平铺位图图元合并进各页（走统一的图片 XObject 路径）。
     const book = new FontBook(opts.fallbackFont ?? 'SimSun', opts.fontSubsetName ?? 'HpVectorFont', glyphMap, glyphWidths);
     const prims = pageEls.map((el) => collectPage(el, pageSize.heightPt));
     const watermarks = await Promise.all(pageEls.map((el) => collectWatermark(el)));

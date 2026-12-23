@@ -91,7 +91,7 @@ export function matchPaperPreset(
  * 按横放标志取预设的实际写入尺寸。
  *
  * `PAPER_PRESETS` 存的是纵向尺寸，横放时宽高互换 —— 与 `RotatePaperCommand`
- * 「只交换宽高 + 置 rotate」保持同一套语义，所以横向模板里改选预设不会被打回纵向。
+ * 「只交换宽高 + 置 rotate」按同一套规则，所以横向模板里改选预设不会被打回纵向。
  */
 export function orientedPaper(
   size: { width: number; height: number },
@@ -137,7 +137,7 @@ export interface CreateDesignerOptions extends DesignerConfig {
   registry?: ElementRegistry;
   zoom?: number;
   /**
-   * 文本测量器：设计态折行（长文本）用它量宽，应与打印/预览保持同一口径。
+   * 文本测量器：设计态折行（长文本）用它量宽，应与打印/预览保持一致。
    * 不传时浏览器环境用 CanvasMeasurer，无 DOM 环境回退 ApproxMeasurer。
    */
   measurer?: TextMeasurer;
@@ -146,7 +146,7 @@ export interface CreateDesignerOptions extends DesignerConfig {
   /**
    * 模板字段字典，字段名下拉的候选来源。
    *
-   * 传 `{ field, text }` 时下拉显示中文名、写回 field（参照的模板级 fields 就是这个用法）；
+   * 传 `{ field, text }` 时下拉显示中文名、写回 field（模板级 fields 就是这个用法）；
    * 不传则退回打印数据的顶层 key。
    */
   fields?: readonly (string | FieldOption)[];
@@ -183,7 +183,7 @@ export interface Designer {
   /** 多页：删除指定页（至少保留一页） */
   removePanel(index?: number): void;
   deleteSelected(): void;
-  /** 预览回调：外层接现有 renderTemplate / 打印链路 */
+  /** 预览回调：外层接现有 renderTemplate / 打印流程 */
   onPreview?: () => void;
   destroy(): void;
   readonly el: HTMLElement;
@@ -201,7 +201,7 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
-  /** 模板级 willOutOfBounds：false 拖动/缩放落点被钳到纸边（默认），true 允许元素越出纸张 */
+  /** 模板级 willOutOfBounds：false 拖动/缩放落点被限制到纸边（默认），true 允许元素越出纸张 */
   setWillOutOfBounds(value: boolean): void;
   readonly willOutOfBounds: boolean;
 
@@ -297,8 +297,8 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const props = new PropertyPanel(doc, {
     registry,
     stack,
-    // 字段候选只来自显式声明的字段字典（参照的 fields / 元素 options.fields）；
-    // 不传就是空列表，字段名控件按参照退回「请输入字段名」输入框
+    // 字段候选只来自显式声明的字段字典（fields / 元素 options.fields）；
+    // 不传就是空列表，字段名控件退回「请输入字段名」输入框
     dataFields: normalizeFields(options.fields),
     fontList: options.fontList,
     schemaOverrides: overrides,
@@ -384,11 +384,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   /**
    * 撤销/重做后自动切到命令实际作用的页面。
    *
-   * 历史仍是全局单栈（顺序与合并语义不变）：若最近一步发生在别的页，
+   * 历史仍是全局单栈（顺序与合并规则不变）：若最近一步发生在别的页，
    * 画布停着不动会让用户误以为撤销没生效；这里把当前页切到受影响页。
    * - 当前页本身就在受影响范围内（如清空全部）时不跳，避免无谓切页；
    * - 命令作用的页已被移除（撤销新增页 / 重做删除页）或返回空（模板级开关）时不跳，
-   *   当前页索引越界由 render() 的钳制兜底；
+   *   当前页索引越界由 render() 纠正到有效页；
    * - 整份替换后旧页已不在文档中，落到新文档第一页。
    */
   function focusHistoryPage(cmd: Command | undefined, direction: 'undo' | 'redo'): void {
@@ -406,7 +406,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const redoOnce = (): void => { focusHistoryPage(stack.redo(), 'redo'); afterHistory(); };
 
   /**
-   * 工具栏纸张下拉回显当前面板的实际尺寸。
+   * 工具栏纸张下拉显示当前面板的实际尺寸。
    *
    * 下拉只有 6 个固定预设，而模板尺寸可能不落在预设上（自定义、横向、旧模板）。
    * 正向命中时选中该预设；其余情况用末尾的隐藏项 `option[data-current]` 显示
@@ -450,7 +450,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     syncPaperSelect();
   }
 
-  /** 视图状态回显：缩放百分比 + 网格/标尺勾选（撤销/重做后也要跟上） */
+  /** 视图状态显示：缩放百分比 + 网格/标尺勾选（撤销/重做后也要跟上） */
   function syncViewControls(): void {
     scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
     const guides = canvas.guides;
@@ -520,7 +520,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     refreshActionButtons();
   };
   // 双向轻量预览：画布拖动回写输入框，属性面板输入回写画布 DOM。
-  // 两者都不写文档、不进撤销栈；落盘仍只走各自的 mouseup/change 命令。
+  // 两者都不写文档、不进撤销栈；保存仍只走各自的 mouseup/change 命令。
   canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
   props.onLivePreview = (key, value) => canvas.previewField(key, value);
   props.onCancelPreview = () => canvas.render();
@@ -530,13 +530,13 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   props.onColumnFocus = (key, cell) => canvas.setSelectedColumn(key, cell);
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
-  // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸
+  // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独显示该页尺寸
   canvas.onPanelChange = () => {
     syncPaperSelect();
     elements.render();
   };
 
-  // 表头右键菜单：插入/删除行、列、对齐、合并、解开（对齐参照 hitable 的菜单项与禁用条件）
+  // 表头右键菜单：插入/删除行、列、对齐、合并、解开
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
   const ctxMenu = document.createElement('div');
   ctxMenu.className = 'hp-designer-ctxmenu';
@@ -791,7 +791,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(json);
       } else {
-        // 非安全上下文兜底：临时 textarea + execCommand
+        // 非安全上下文的备选办法：临时 textarea + execCommand
         const ta = document.createElement('textarea');
         ta.value = json;
         ta.style.position = 'fixed';
@@ -859,7 +859,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // O2 纸张
   root.querySelector<HTMLSelectElement>('[data-act="paper"]')!.addEventListener('change', (e) => {
     const sel = e.target as HTMLSelectElement;
-    // 末尾的「当前尺寸」项只是回显位，选中它不代表要改纸张
+    // 末尾的「当前尺寸」项只是显示位，选中它不代表要改纸张
     if (sel.value === '__current__') {
       syncPaperSelect();
       return;
@@ -927,7 +927,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     return false;
   };
   const onKey = (e: KeyboardEvent) => {
-    // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）穿透到画布。
+    // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）传到画布。
     // 直接 return（不 preventDefault）：保留浏览器原生的复制、Tab 聚焦等行为。
     if (!jsonMask.hidden) {
       if (e.key === 'Escape') {
@@ -941,7 +941,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     // 撤销/重做用 e.code（物理键位 KeyZ/KeyY）判断，而不是 e.key：
     // 输入法激活或特殊键盘布局下，带 Shift 的字母 e.key 会被改写成 'Process'/'Unidentified'，
     // 于是 Ctrl+Shift+Z 匹配不到 'z' 而失效、Ctrl+Y（不带 Shift）却仍生效 —— 两键不等价。
-    // e.code 恒为 KeyZ/KeyY，不受输入法/布局/大小写影响；e.key 仅作老旧环境兜底。
+    // e.code 恒为 KeyZ/KeyY，不受输入法/布局/大小写影响；e.key 只给老旧环境用。
     const code = e.code;
     const lower = e.key?.toLowerCase();
     const isZ = code === 'KeyZ' || lower === 'z';
@@ -1043,7 +1043,7 @@ export const TOOLBAR_CSS = `
   border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
 .hp-designer-ctxmenu button:hover:not(:disabled) { background: #e8f0fe; color: #1f6feb; }
 .hp-designer-ctxmenu button:disabled { color: #b6bcc6; cursor: default; }
-/* 分隔线与二级菜单（对齐）：与参照的菜单分组感一致 */
+/* 分隔线与二级菜单） */
 .hp-designer-ctxmenu .hp-designer-ctx-sep { height: 1px; margin: 4px 2px; background: #e3e6ea; }
 .hp-designer-ctxmenu .hp-designer-ctx-item { display: block; width: 100%; text-align: left; padding: 5px 10px;
   border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }

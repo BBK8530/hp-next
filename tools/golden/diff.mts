@@ -10,7 +10,7 @@
  *     所以它不是默认路径。
  *
  * 三层比对，都建立在「同一次运行、同一块 Chrome」上：
- *   1. 几何（left/top/width/height）—— 单位换算 / 流式补偿 / 分页有没有错；
+ *   1. 几何（left/top/width/height）—— 单位换算 / 流式加高 / 分页有没有错；
  *   2. DOM 文本结构 —— 可见文字逐段比（归一化掉标签类名，只留「哪些字、落在哪」）；
  *   3. 像素 —— 抗锯齿容差内逐像素比，抓边框、颜色、对齐、条码图案这类几何看不到的差异。
  *
@@ -40,7 +40,7 @@ import { VISUAL_KNOWN, VISUAL_DEFAULT } from './visual-known.mjs';
 const ARGS = process.argv.slice(2);
 /** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「参照实现无输出」就非零退出 */
 const STRICT = ARGS.includes('--strict');
-/** --from-snapshot：离线模式，从磁盘读历史快照（判据会退化，见文件头） */
+/** --from-snapshot：离线模式，从磁盘读历史快照（判断会变宽松，见文件头） */
 const FROM_SNAPSHOT = ARGS.includes('--from-snapshot');
 const LIVE = !FROM_SNAPSHOT;
 const VERBOSE = ARGS.includes('--verbose');
@@ -53,7 +53,7 @@ const DIFF_PNG = ARGS.includes('--diff-png');
 /**
  * 渲染层的上限不在代码里写死，而是逐样本登记在 `visual-known.mjs`。
  *
- * 口径是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
+ * 标准是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
  * 文字内容则是零容忍。部分样本与参照实现存在已知差异（打印媒体下的表格字号、
  * 图片占位符、超高行处理），因此采用「逐样本上限 + 必须写原因」：新样本或超限的样本才报警。
  */
@@ -301,7 +301,7 @@ async function main() {
     /**
      * 本工程：live 模式下**也在这块浏览器里跑**，和参照实现共用同一套字体与排版。
      *
-     * 之前本工程在 Node 里算，两边测量维度不同：参照实现量真实 DOM 行高，
+     * 之前本工程在 Node 里算，两边测量方式不同：参照实现量真实 DOM 行高，
      * 本工程按字符估算。结果是同一份模板稳定地旧 4 页 / 新 3 页 ——
      * 那差距来自「怎么量」，不是「怎么分页」，永远关不上 G1 那条门。
      */
@@ -533,8 +533,8 @@ async function main() {
   /**
    * 分页一致率：页数完全相同的样本占比。
    *
-   * 这是 G1 决策门的度量口径（门要求 > 90%）。它比几何一致率更严 ——
-   * 坐标对得上只说明元素落在同一处，页数对得上才说明**分页语义**一致：
+   * 这是 G1 决策门的度量标准（门要求 > 90%）。它比几何一致率更严 ——
+   * 坐标对得上只说明元素落在同一处，页数对得上才说明**分页规则**一致：
    * 每页能放多少行、表格怎么切、长文本在哪断行。
    */
   const pageAccuracy = measured.length ? (measured.length - pageMismatch.length) / measured.length : 0;
@@ -564,7 +564,7 @@ async function main() {
    */
   type VisualRow = Record<string, any>;
   const visualRows = measured.filter((r) => r.pixel != null) as VisualRow[];
-  /** 每个样本的上限来自登记表；没登记的用默认上限（给新样本兜底） */
+  /** 每个样本的上限来自登记表；没登记的用默认上限（新样本先用这个） */
   const limitOf = (id: string) => VISUAL_KNOWN[id] ?? VISUAL_DEFAULT;
   const pixelBad: VisualRow[] = visualRows.filter((r) => (r.pixelPct as number) > limitOf(r.id).pixel);
   const textBad: VisualRow[] = visualRows.filter((r) => (r.textBad as number) > limitOf(r.id).content);
@@ -717,7 +717,7 @@ async function main() {
       problems.push(`参照实现无输出且未声明：${undeclared.join(', ')}`);
     }
     /**
-     * 分页一致率（G1 决策门的口径）。
+     * 分页一致率（G1 决策门的标准）。
      *
      * 只在 live 模式判定：那时两边都在浏览器里跑、用的是同一套字体，
      * 「页数必须相同」是可达的硬标准。`--from-snapshot` 下本工程退回 Node 估算，

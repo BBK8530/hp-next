@@ -6,7 +6,7 @@ import { defineConfig, type ViteDevServer } from 'vite';
 
 const LEGACY_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), 'compare/legacy');
 
-/** 参照设计器 legacy 目录下的静态资源 MIME（浏览器直接加载，不经 Vite 转换） */
+/** legacy 目录下的静态资源 MIME（浏览器直接加载，不经 Vite 转换） */
 const LEGACY_MIME: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -59,11 +59,11 @@ export default defineConfig({
   },
   plugins: [
     {
-      // 参照设计器与部分校验脚本在运行时直接 fetch('/fixtures/templates/*.json')，
-      // 参照设计器还引用 /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，
+      // 部分校验脚本在运行时直接 fetch('/fixtures/templates/*.json')，
+      // 页面还引用 /compare/legacy/{vendor,css,fonts}。这些不是 JS 模块，
       // Vite 不会自动打包，需要在构建结束后原样拷进 dist，保持线上路径和开发时一致。
       name: 'copy-compare-static-assets',
-      // 参照设计器的第三方 legacy 资源（UMD 脚本、bootstrap 等）在 dev 下也原样直出：
+      // 第三方 legacy 资源（UMD 脚本、bootstrap 等）在 dev 下也原样直出：
       // 它们不需要 Vite 转换，且部分文件尾部带 sourceMappingURL 但仓库不带对应 .map，
       // 走 Vite 转换会在终端反复输出「Failed to load source map」报错。
       configureServer(server: ViteDevServer) {

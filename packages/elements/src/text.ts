@@ -21,7 +21,7 @@ const n = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
-/** 参照的 dateFormat 记号：yyyy/yy、MM/M、dd/d、HH/H、mm/m、ss/s */
+/** dateFormat 记号：yyyy/yy、MM/M、dd/d、HH/H、mm/m、ss/s */
 function formatDateTime(value: unknown, format?: string): string {
   const text = value === undefined || value === null ? '' : String(value);
   if (!text) return text;
@@ -82,7 +82,7 @@ export const textElement = defineElement({
     fontWeight: '400',
     textAlign: 'left',
     color: '#000000',
-    // 上下对齐不设默认值：与参照一致，新建文本默认顶部对齐；要居中/底部由用户显式选
+    // 上下对齐不设默认值：新建文本默认顶部对齐；要居中/底部由用户显式选
   },
   schema: [
     // 4 Tab：基础 / 样式 / 边框 / 高级
@@ -93,7 +93,7 @@ export const textElement = defineElement({
           title: '基础',
           children: [
             // 文本元素的「标题」：未绑定字段时 title 就是显示的静态文字；
-            // 绑定字段后 title 退化为前缀（如「订单编号：」），这里用 textarea。
+            // 绑定字段后 title 改成前缀（如「订单编号：」），这里用 textarea。
             { kind: 'field', key: 'title', label: '标题', control: { type: 'textarea', placeholder: '请输入标题' } },
             { kind: 'field', key: 'field', label: '字段名', control: { type: 'field-picker' } },
             { kind: 'field', key: 'testData', label: '测试数据', control: { type: 'text', placeholder: '仅字段名称存在时有效' }, row: true },
@@ -178,7 +178,7 @@ export const textElement = defineElement({
         {
           title: '边框',
           children: [
-            // 参照里「边框设置」是本 Tab 的分组标题，下面才是具体边框项
+            // 「边框设置」是本 Tab 的分组标题，下面才是具体边框项
             { kind: 'custom', key: 'optionsGroup', label: '边框设置', component: { kind: 'optionsGroup' } },
             {
               kind: 'field', key: 'borderLeft', label: '左边框',
@@ -219,7 +219,7 @@ export const textElement = defineElement({
               },
             },
             {
-              // 写出参照大写 value（CODE128A/UPC/ITF…），旧引擎直接可读；
+              // 写出大写 value（CODE128A/UPC/ITF…）；
               // 本引擎 codeSvg 的 norm() 会把大写归一为小写再查别名表，两种写法都兼容。
               kind: 'field', key: 'barcodeMode', label: '条形码格式',
               control: {
@@ -340,7 +340,7 @@ export const textElement = defineElement({
      *   格式 → `barcodeMode`（默认 CODE128），不是 `barcodeType`
      *   颜色 → `color`（文本颜色，码色与明文同色），未设时用 #000
      *   明文 → `barTextMode === 'text'`（默认）时另起一行 div，`hideTitle` 控制显不显示
-     * 这些细节都来自 `updateTargetText()`，由 renderCodeView 统一收口。
+     * 这些细节都来自 `updateTargetText()`，由 renderCodeView 统一处理。
      */
     const textType = String(o.textType ?? 'text');
     if (textType === 'barcode' || textType === 'qrcode') {
@@ -400,7 +400,7 @@ export const textElement = defineElement({
      */
     const text = bound ? value : title;
     const showTitle = bound && !!title && !o.hideTitle;
-    // 空值/缺失都不加垂直对齐样式（顶部），与参照一致；middle/bottom 才居中/底部
+    // 空值/缺失都不加垂直对齐样式（顶部）；middle/bottom 才居中/底部
     const vAlign = String(o.textContentVerticalAlign ?? '');
 
     /**
@@ -412,7 +412,7 @@ export const textElement = defineElement({
     // 字间距同样是 pt，0.75pt 步进
     const ls = n(o.letterSpacing, 0);
     /**
-     * 两端对齐：参照实现给 text-align:justify 同时补 text-align-last 与
+     * 两端对齐：justify 同时补 text-align-last 与
      * text-justify（最后一行也拉满）。本工程容器是 display:flex，内部 span 默认
      * shrink-to-fit，text-align 对它不产生视觉作用——所以 justify 时让 span
      * flex:1 占满整行，两端空白才会被拉开；其它档位保持原结构不变。
@@ -424,7 +424,7 @@ export const textElement = defineElement({
      *
      * 外层 .hp-el-text 虽然有这条声明（elementBoxStyleOf → boxStyleOf），但本工程
      * 文本容器是 display:flex，span 作为 flex item 会被 blockify，CSS 文字装饰
-     * 不向 flex item 传播——结果是参照有上/下划线、本工程整条消失。
+     * 不向 flex item 传播，否则上/下划线会整条消失。
      * 这里直接按 options 给 span 补上（span 自身的装饰会画到它和它的内联子元素）。
      */
     const deco = String(o.textDecoration ?? '').trim();
@@ -452,7 +452,7 @@ export const textElement = defineElement({
     const spanCss = [isJustify ? 'flex:1;width:100%' : '', ...decoDecls].filter(Boolean).join(';');
     const spanStyle = spanCss ? ` style="${spanCss}"` : '';
     /**
-     * 内容容器打印态不裁剪：行高变大、文字超出声明高度时，参照让文字自然溢出
+     * 内容容器打印态不裁剪：行高变大、文字超出声明高度时让文字自然溢出
      * 继续显示，本工程此前固定 overflow:hidden 会把超出的行裁掉。设计态仍裁剪，
      * 让元素盒高度约束可见（编辑时不会溢出干扰拖拽）。text-decoration 档位始终
      * 保持 visible，装饰线才不会被切。

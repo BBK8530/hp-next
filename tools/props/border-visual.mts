@@ -19,7 +19,7 @@
  *      - 一致：两边像素 + 边框采样都相同
  *      - 有差异：列出具体哪条边/哪块像素不同，人工据此判断是不是 bug
  *
- * 判据口径：参照实现是「长什么样」的基准（对照物是代码，同一次运行现算）。
+ * 判断标准：参照实现是「长什么样」的基准（对照物是代码，同一次运行现算）。
  * 已知约定差异（线宽 1px vs 0.5pt）会登记在 KNOWN，不计入 FAIL，但仍在报告里显示。
  *
  * 用法：
@@ -73,7 +73,7 @@ const BIZ_PRINT_DATA = BIZ_TPL.printData;
 const MERGE_BODY_FN = 'function(row,col,ci,ri){ return ci===0 ? (ri%2===0 ? [2,1] : [0,1]) : [1,1]; }';
 
 /**
- * 语义预期：直接说「用户想要的线在哪」，而不是复述属性值。
+ * 预期效果：直接说「用户想要的线在哪」，而不是复述属性值。
  * 每项是四边中的一条是否为「实线」。断言对象是 collapse 之后
  * getComputedStyle 的值 —— 这就是浏览器最终画线的依据。
  */
@@ -94,7 +94,7 @@ interface Case {
   options: Record<string, unknown>;
   /** 允许的差异：给出理由；仍会显示在报告里 */
   known?: string;
-  /** 语义断言：这条线在视觉上应该存在(true)/不存在(false) */
+  /** 按含义判断：这条线在视觉上应该存在(true)/不存在(false) */
   expect?: Expect;
 }
 
@@ -323,7 +323,7 @@ const BORDER_SAMPLE = (rootSel: string, tableSel: string) => {
 };
 
 /**
- * 语义断言：把 expect 逐条对到本工程 collapse 后的实际采样上。
+ * 按含义判断：把 expect 逐条对到本工程 collapse 后的实际采样上。
  *
  * 竖线的判定放宽为「采样到的单元格里，任一在该边画了线」——
  * 因为竖线实现允许「right 遍画 / left 只画最后一列」或「每格都画 left+right」，
@@ -495,7 +495,7 @@ async function main() {
     const hasDiff = ratio > 0.02;
     const semanticBad = checkExpect(newSample, c.expect);
     /**
-     * verdict = 语义断言 + 像素差异。采样差异（left/right 互补、颜色贯通）只作诊断：
+     * verdict = 按含义判断 + 像素差异。采样差异（left/right 互补、颜色贯通）只作诊断：
      * collapse 后视觉才是判据，像素 diff 0.x% 已证明等价。颜色贯通这类差异靠
      * semanticBad 里的 color 断言 + 报告里的「实质差异」清单呈现，不直接判 FAIL
      * （因为参照的 borderColor 只染外框是它自己的行为，本工程全染是已知增强）。
@@ -510,7 +510,7 @@ async function main() {
     });
     console.log(
       `[${c.id}] ${c.title}  像素差异=${pixel.ratio == null ? 'n/a' : (pixel.ratio * 100).toFixed(2) + '%'}` +
-      `  语义断言=${semanticBad.length ? 'FAIL:' + semanticBad.join(';') : 'OK'}` +
+      `  按含义判断=${semanticBad.length ? 'FAIL:' + semanticBad.join(';') : 'OK'}` +
       `  实质采样差异=${edgeDiffs.length} 条（等价 ${edgeEquivalent.length}）  → ${level}${c.known ? '  (已知: ' + c.known + ')' : ''}`,
     );
   }
@@ -526,7 +526,7 @@ async function main() {
 
   const semFails = results.filter((r) => r.level === 'semantic-fail');
   const diffs = results.filter((r) => r.level === 'diff');
-  console.log(`\n合计 ${results.length} 个场景，语义断言失败 ${semFails.length} 个，未登记像素差异 ${diffs.length} 个`);
+  console.log(`\n合计 ${results.length} 个场景，按含义判断失败 ${semFails.length} 个，未登记像素差异 ${diffs.length} 个`);
   console.log(`报告：.tmp/border-visual/report.html`);
   if (STRICT && (semFails.length || diffs.length)) process.exitCode = 1;
 }
@@ -549,15 +549,15 @@ function renderHtml(results: any[]): string {
     const pr = r.pixel?.ratio == null ? 'n/a' : (r.pixel.ratio * 100).toFixed(2) + '%';
     const verdict = r.level ?? (r.known ? 'known' : r.hasDiff ? 'diff' : 'ok');
     const vCls = verdict === 'semantic-fail' ? 'diff' : verdict;
-    const verdictLabel = verdict === 'ok' ? '视觉一致' : verdict === 'known' ? '已知差异' : verdict === 'semantic-fail' ? '✗ 语义不符' : '有差异';
+    const verdictLabel = verdict === 'ok' ? '视觉一致' : verdict === 'known' ? '已知差异' : verdict === 'semantic-fail' ? '✗ 线画得不对' : '有差异';
     const edgeRows = (r.edgeDiffs ?? []).slice(0, 30).map((d: string) => `<li>${esc(d)}</li>`).join('');
     const equivRows = (r.edgeEquivalent ?? []).slice(0, 8).map((d: string) => `<li>${esc(d)}</li>`).join('');
     const semRows = (r.semanticBad ?? []).map((d: string) => `<li>${esc(d)}</li>`).join('');
     return `<article class="card ${vCls}">
       <h2>${esc(r.title)} <code>${esc(r.id)}</code> <span class="v ${vCls}">${verdictLabel}</span></h2>
       <p class="note">${esc(r.note)}</p>
-      <div class="stats">像素差异 <b>${pr}</b> · 语义断言 <b>${semRows ? 'FAIL ' + (r.semanticBad ?? []).length : 'OK'}</b> · 实质采样差异 <b>${(r.edgeDiffs ?? []).length}</b> 条 · 等价差异 <b>${(r.edgeEquivalent ?? []).length}</b> 条${r.known ? ' · 已知：' + esc(r.known) : ''}</div>
-      ${semRows ? `<div class="semfail"><b>语义不符（用户想要的线没画出来）：</b><ul>${semRows}</ul></div>` : ''}
+      <div class="stats">像素差异 <b>${pr}</b> · 按含义判断 <b>${semRows ? 'FAIL ' + (r.semanticBad ?? []).length : 'OK'}</b> · 实质采样差异 <b>${(r.edgeDiffs ?? []).length}</b> 条 · 等价差异 <b>${(r.edgeEquivalent ?? []).length}</b> 条${r.known ? ' · 已知：' + esc(r.known) : ''}</div>
+      ${semRows ? `<div class="semfail"><b>线画得不对（想要的线没画出来）：</b><ul>${semRows}</ul></div>` : ''}
       ${edgeRows ? `<div class="semfail"><b>与参照实现的实质差异（线色/线型不同，需人工判断）：</b><ul>${edgeRows}</ul></div>` : ''}
       <div class="shots">${img(r.oldThumb, '参照实现', r.id, 0, r.title)}${img(r.newThumb, '本工程', r.id, 1, r.title)}${img(r.diffPngData, '差异图（红=不同）', r.id, 2, r.title)}</div>
       ${equivRows ? `<details><summary>等价差异（线宽约定 / 无线写法不同，不影响视觉）</summary><ul>${equivRows}</ul></details>` : ''}

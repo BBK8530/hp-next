@@ -211,7 +211,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     else if (c.renderFail === 'both') status = 'error';   // 两端都渲染失败 = 场景/探针问题
     else if (c.renderFail) status = 'diff';               // 仅一端失败 = 行为差异（函数型属性参照端不认）
     else status = (ratio! > threshold || pageDiff) ? 'diff' : 'ok';
-    // 已知「参照 bug、本工程语义正确」：像素比可能极低被漏判，用语义断言强制标差异
+    // 已知「参照 bug、本工程的做法正确」：像素比可能极低被漏判，用按含义判断强制标差异
     const known = KNOWN_DIFF.find((k) => k.key === key && (!k.type || k.type === type) && k.match(variantLabel));
     let detail = c.detail + (pageDiff ? ` · 页数 ${c.pageCount.old}→${c.pageCount.new}` : '');
     if (known) {

@@ -120,12 +120,12 @@ check('拖 e：对边（西侧中点）世界坐标不动', near(anchor0.x, anch
 await load(base);
 await dragHandle('e', 0, 25, 30);
 m = await model();
-// 鼠标像素取整会带来亚像素抖动，落盘按 0.5pt 量化；旧实现会按世界 dx 直接偏 -12.5pt
+// 鼠标像素取整会带来亚像素抖动，保存按 0.5pt 取整；旧实现会按世界 dx 直接偏 -12.5pt
 const driftOk = Math.abs(m.width - base.width) <= 0.75 && Math.abs(m.height - base.height) <= 0.01
   && Math.abs(m.left - base.left) <= 0.75 && Math.abs(m.top - base.top) <= 0.75;
 const anchorP = worldPoint(m, -m.width / 2, 0, 30);
 const anchorP0 = worldPoint(base, -base.width / 2, 0, 30);
-check('拖 e 沿局部垂直方向：宽高不随垂直位移变化（误差≤0.5pt 量化）',
+check('拖 e 沿局部垂直方向：宽高不随垂直位移变化（误差≤0.5pt 取整）',
   driftOk && near(anchorP.x, anchorP0.x, 0.8) && near(anchorP.y, anchorP0.y, 0.8), JSON.stringify(m));
 
 // ——— 3. 单边 s：只改局部高度，锚定北侧 ———
@@ -157,7 +157,7 @@ m = await model();
 let box = await aabb();
 check('禁止越界·右边：旋转后外接框右边不超出纸张', box.right <= box.pageW + 0.8 && box.left >= -0.8,
   `AABB right=${box.right.toFixed(2)} / pageW=${box.pageW.toFixed(2)}`);
-check('禁止越界·右边：宽度被收敛（小于外拖目标 340pt）', m.width > 120 && m.width < 340, `w=${m.width}`);
+check('禁止越界·右边：宽度被限制（小于外拖目标 340pt）', m.width > 120 && m.width < 340, `w=${m.width}`);
 check('禁止越界·右边：高度与旋转角不变', m.height === 60 && m.rotate === 30, `h=${m.height} rotate=${m.rotate}`);
 
 // ——— 6. 禁止越界：旋转元素向右下拖 se 不伸出右边 / 下边 ———
@@ -169,7 +169,7 @@ check('禁止越界·右下：旋转后外接框四边都在纸内',
   box.right <= box.pageW + 0.8 && box.bottom <= box.pageH + 0.8 && box.left >= -0.8 && box.top >= -0.8,
   `AABB=(${box.left.toFixed(1)},${box.top.toFixed(1)})-(${box.right.toFixed(1)},${box.bottom.toFixed(1)}) 纸=${box.pageW.toFixed(1)}×${box.pageH.toFixed(1)}`);
 
-// ——— 7. 禁止越界：旋转元素移动到左上角也按外接框钳住 ———
+// ——— 7. 禁止越界：旋转元素移动到左上角也按外接框限制在纸内 ———
 await load({ left: 120, top: 120, width: 160, height: 60, rotate: 30, title: '旋转元素' }, false);
 const startCenter = await page.evaluate(() => {
   const n = document.querySelector('.hp-designer-layer .hp-designer-el');
@@ -266,9 +266,9 @@ check('禁止越界·面板输入：实时预览即被夹住（0 < 角度 < 25�
   `previewAngle=${pr.live.angle}`);
 check('禁止越界·面板输入：预览中外接框仍在纸内', pr.boxLive.left >= -0.8 && pr.boxLive.top >= -0.8,
   `AABB left=${pr.boxLive.left.toFixed(2)}`);
-check('禁止越界·面板输入：写回角度为夹后的值且输入框回显', pr.after.rotate > 0.4 && pr.after.rotate < 25
+check('禁止越界·面板输入：写回角度为夹后的值且输入框显示', pr.after.rotate > 0.4 && pr.after.rotate < 25
   && pr.inputValue === String(pr.after.rotate), `rotate=${pr.after.rotate} input=${pr.inputValue}`);
-check('禁止越界·面板输入：落盘后外接框仍在纸内', pr.boxFinal.left >= -0.8 && pr.boxFinal.top >= -0.8
+check('禁止越界·面板输入：保存后外接框仍在纸内', pr.boxFinal.left >= -0.8 && pr.boxFinal.top >= -0.8
   && pr.boxFinal.right <= pr.boxFinal.pageW + 0.8, `AABB left=${pr.boxFinal.left.toFixed(2)}`);
 
 await load({ left: 2, top: 200, width: 160, height: 60, title: '旋转元素' }, true);

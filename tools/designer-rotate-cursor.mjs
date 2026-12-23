@@ -116,7 +116,7 @@ const midDeg = parseFloat((mid.frameTf.match(/rotate\(([-\d.]+)deg\)/) ?? [])[1]
 check('旋转拖动中：选中框实时跟随旋转（不再等松手）',
   near(midDeg, 90) && mid.frameTf === mid.nodeTf,
   `frame=${mid.frameTf} node=${mid.nodeTf} model=${mid.modelRotate}`);
-check('旋转拖动中：模型尚未写入（预览阶段不落盘）', mid.modelRotate === 0, `modelRotate=${mid.modelRotate}`);
+check('旋转拖动中：模型尚未写入（预览阶段不保存）', mid.modelRotate === 0, `modelRotate=${mid.modelRotate}`);
 check('旋转拖动中：e 手柄 cursor 实时切换为 ns-resize', mid.cursors.e === 'ns-resize', `e=${mid.cursors.e}`);
 check('旋转拖动中：n 手柄 cursor 切换为 ew-resize', mid.cursors.n === 'ew-resize', `n=${mid.cursors.n}`);
 check('旋转拖动中：旋转手柄 r 仍为 grab', mid.cursors.r === 'grab', `r=${mid.cursors.r}`);
@@ -132,12 +132,12 @@ const done = await page.evaluate(() => {
     cursors,
   };
 });
-check('松手落盘：rotate≈90° 且选中框/手柄 cursor 保持匹配',
+check('松手保存：rotate≈90° 且选中框/手柄 cursor 保持匹配',
   near(done.rotate, 90) && done.cursors.e === 'ns-resize' && done.cursors.n === 'ew-resize'
   && done.transform.includes(`rotate(${done.rotate}deg)`),
   `rotate=${done.rotate} e=${done.cursors.e} tf=${done.transform}`);
 
-// ——— 属性面板输入角度：输入过程实时同步选中框与 cursor，change 后落盘 ———
+// ——— 属性面板输入角度：输入过程实时同步选中框与 cursor，change 后保存 ———
 await load(0);
 await page.evaluate(() => {
   [...document.querySelectorAll('.hp-designer-props .hp-designer-tab')]
@@ -161,7 +161,7 @@ const panelMid = await page.evaluate(() => {
     cursors,
   };
 });
-check('面板输入中：选中框实时跟随 rotate(90deg) 且未落盘',
+check('面板输入中：选中框实时跟随 rotate(90deg) 且未保存',
   livePanel && panelMid.frameTf === 'rotate(90deg)' && panelMid.modelRotate === 0,
   `frame=${panelMid.frameTf} model=${panelMid.modelRotate}`);
 check('面板输入中：e→ns-resize、n→ew-resize 实时切换',
@@ -182,7 +182,7 @@ const panelEnd = await page.evaluate(() => {
     cursors,
   };
 });
-check('面板提交：rotate=90° 落盘且手柄 cursor 保持一致',
+check('面板提交：rotate=90° 保存且手柄 cursor 保持一致',
   panelEnd.rotate === 90 && panelEnd.transform === 'rotate(90deg)'
   && panelEnd.cursors.e === 'ns-resize' && panelEnd.cursors.n === 'ew-resize',
   `rotate=${panelEnd.rotate} tf=${panelEnd.transform} e=${panelEnd.cursors.e}`);

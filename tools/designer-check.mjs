@@ -1,5 +1,5 @@
 /**
- * 设计器第一版端到端验收（puppeteer）。
+ * 设计器第一版完整流程验收（puppeteer）。
  * 验证垂直切片：拖入新增 / 选中 / 属性面板 / 删除 / 撤销 / 重做 / 缩放 / 保存。
  */
 import puppeteer from 'puppeteer-core';

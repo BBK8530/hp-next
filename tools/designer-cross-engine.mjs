@@ -99,7 +99,7 @@ await setSelect('条形码格式', 'UPC');
 await sleep(260);
 o = await textOpts();
 report('面板选 UPC 写出大写 "UPC"', o.barcodeMode === 'UPC', `val=${JSON.stringify(o.barcodeMode)}`);
-// 渲染不降级：用写出的 UPC 值重新加载，确认码图真实生成（viewBox 宽 96 = upca，非 code128 的 101）
+// 渲染不退回纯文本：用写出的 UPC 值重新加载，确认码图真实生成（viewBox 宽 96 = upca，非 code128 的 101）
 await load({ panels: [{ width: 210, height: 297, printElements: [{
   options: { left: 20, top: 20, width: 160, height: 40, title: '123456789012', textType: 'barcode', barcodeMode: 'UPC' },
   printElementType: { type: 'text', title: '文本' },

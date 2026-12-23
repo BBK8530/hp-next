@@ -4,7 +4,7 @@
  * 历史仍是全局单栈；撤销/重做后画布自动切到命令实际作用的页面（方案 B）：
  *  - 在页1操作 → 切到页2 → 撤销：自动回到页1并还原；
  *  - 当前页本身在受影响范围内（如清空全部）不切页；
- *  - 撤销新增页 / 重做删除页：目标页已不存在不跳，由 render 钳制兜底；
+ *  - 撤销新增页 / 重做删除页：目标页已不存在不跳，由 render 纠正到有效页；
  *  - 模板级开关不切页；整份替换落回第一页。
  *
  * 运行：npm run dev 后 node tools/designer-undo-page.mjs
@@ -152,7 +152,7 @@ try {
   await undo();
   await wait();
   s = await state();
-  check('撤销新增页：页数回 2、索引钳制到有效页', s.total === 2 && s.cur === 0, `cur=${s.cur} total=${s.total}`);
+  check('撤销新增页：页数回 2、索引纠正到有效页', s.total === 2 && s.cur === 0, `cur=${s.cur} total=${s.total}`);
   await redo();
   await wait();
   s = await state();

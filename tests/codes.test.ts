@@ -95,7 +95,7 @@ describe('barAutoWidth 自动增宽', () => {
   });
 
   it('打开且符号更宽时撑开元素宽度（px→pt 换算 + 5% 余量，对齐参照）', async () => {
-    // scale=2 时 13 位 code128 的 viewBox 宽约 312px，参照口径 ceil(0.75×1.05×312)=246pt
+    // scale=2 时 13 位 code128 的 viewBox 宽约 312px，参照的算法 ceil(0.75×1.05×312)=246pt
     const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', width: 40, barWidth: 2, barAutoWidth: 'true' }));
     expect(r.w).toBeGreaterThan(40);
     expect(r.w).toBeLessThan(300); // 不能把 px 当 pt 虚高到 300+
@@ -108,7 +108,7 @@ describe('barAutoWidth 自动增宽', () => {
 
   it('自然宽度按 px→pt + 5% 余量换算，不把 viewBox 的 px 当 pt（biz-waybill 回归）', async () => {
     // biz-waybill 运单号 SF7712345678901：viewBox 宽 290px（barWidth=2）
-    // 参照口径 ceil(0.75×1.05×290)=229pt < 声明 260pt → 不撑宽，避免超出 100mm 纸张右边
+    // 参照的算法 ceil(0.75×1.05×290)=229pt < 声明 260pt → 不撑宽，避免超出 100mm 纸张右边
     const el = textEl({ textType: 'barcode', title: 'SF7712345678901', field: 'waybillNo', width: 260, barWidth: 2, barAutoWidth: 'true' });
     const r = await htmlOf(el, { waybillNo: 'SF7712345678901' });
     const vbW = Number(r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?)/)?.[1] ?? 0);
@@ -367,7 +367,7 @@ describe('独立 barcode / qrcode 控件', () => {
     expect(res.pages[0]!.elements[0]!.html).not.toContain('HP-0001');
   });
 
-  it('barAutoWidth 撑开控件宽度（对齐参照 px→pt 口径）', async () => {
+  it('barAutoWidth 撑开控件宽度（对齐参照 px→pt 换算规则）', async () => {
     const res = await layoutTemplate(panel([codeEl('barcode', { width: 40, barWidth: 2, barAutoWidth: 'true' })]), {
       code: 'HP-2026-0001',
     });
@@ -527,7 +527,7 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     for (const [bcid, text] of cases) {
       const h = await htmlOfCode('barcode', { barcodeType: bcid }, text);
       expect(h, `${bcid} 应编出 SVG`).toContain('<svg');
-      expect(h, `${bcid} 不应降级`).not.toContain('此格式不支持该文本');
+      expect(h, `${bcid} 不应退回纯文本`).not.toContain('此格式不支持该文本');
     }
   });
 

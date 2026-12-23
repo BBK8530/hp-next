@@ -1,12 +1,12 @@
 /**
- * 「允许越界」关闭时的落点收敛验收：钳到纸边，而不是弹回原位。
+ * 「允许越界」关闭时的落点被限制在纸内的验收：限制到纸边，而不是弹回原位。
  *
  * 断言：
  *  1. 向右拖出纸：left 停在 纸宽-元素宽（旧行为是弹回起点）
  *  2. 贴边后可沿边滑动：继续右拖不再位移，上下拖 top 变、left 不变
  *  3. 上/左拖出纸：left/top 停在 0
  *  4. 右下拖出纸：贴右下角
- *  5. 缩放越界：只钳被拖的边（对边 left/top 不动），宽高收到纸边
+ *  5. 缩放越界：只限制被拖的边（对边 left/top 不动），宽高收到纸边
  *  6. 勾选允许越界：同样动作可以拖到纸外
  *
  * 运行：npm run dev 后 node tools/designer-bounds-drag.mjs
@@ -102,7 +102,7 @@ try {
     near(dnRight.left, PW - 120) && near(dnRight.top, PH - 30),
     `left=${dnRight.left?.toFixed(2)} top=${dnRight.top?.toFixed(2)} / 期望 ${(PW - 120).toFixed(2)} ${(PH - 30).toFixed(2)}`);
 
-  // ---- 5. 缩放越界：只钳被拖的边 ----
+  // ---- 5. 缩放越界：只限制被拖的边 ----
   await reset(false);
   const rb = await boxOf('RESIZE');
   await page.mouse.click(rb.x, rb.y);

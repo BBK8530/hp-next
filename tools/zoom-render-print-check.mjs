@@ -189,7 +189,7 @@ try {
     });
     await page.setViewport(vp);
 
-    // 预览：走与打印同源的 renderTemplate 链路；geometry 与 HTML 都必须与缩放无关。
+    // 预览：走与打印同源的 renderTemplate 流程；geometry 与 HTML 都必须与缩放无关。
     await page.evaluate(() => window.__designer.onPreview?.());
     const printed = await page.evaluate(async (fx) => {
       await window.__renderPreview();

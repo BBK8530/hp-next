@@ -30,13 +30,13 @@
       <a href="#setup">2. 环境准备</a>
       <a href="#commands" class="sub">命令速查</a>
       <a href="#architecture">3. 核心架构</a>
-      <a href="#define-element" class="sub">元素契约</a>
+      <a href="#define-element" class="sub">元素接口</a>
       <a href="#dataflow" class="sub">渲染数据流</a>
       <a href="#design-data" class="sub">设计态与打印态</a>
       <a href="#new-element">4. 新增元素</a>
       <a href="#designer-dev">5. 设计器扩展</a>
       <a href="#pdf">6. PDF 输出</a>
-      <a href="#verification">7. 验证体系</a>
+      <a href="#verification">7. 验证方式</a>
       <a href="#deploy">8. 构建与部署</a>
       <a href="#conventions">9. 工程约定</a>
     </aside>
@@ -44,11 +44,11 @@
     <main>
       <header>
         <h1><span class="kicker">DEV</span>开发上手</h1>
-        <p class="lead">面向基于本仓库源码进行改进或扩展的开发者。文档说明工程结构、元素与排版契约、扩展方式，以及验证与发布流程。</p>
+        <p class="lead">面向基于本仓库源码进行改进或扩展的开发者。文档说明工程结构、元素接口与排版规则、扩展方式，以及验证与发布流程。</p>
       </header>
 
       <h2 id="overview"><span class="num">1</span>工程概述</h2>
-      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（契约）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
+      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（模板规则）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
       <p>仓库采用 npm workspaces 单仓多包结构，工程即位于仓库根目录。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
 
       <h3 id="structure">目录结构</h3>
@@ -101,7 +101,7 @@
 
       <h2 id="architecture"><span class="num">3</span>核心架构</h2>
 
-      <h3 id="define-element">元素契约</h3>
+      <h3 id="define-element">元素接口</h3>
       <p>元素由普通对象定义，核心是一个纯渲染函数。注册后自动接入组件库、画布、属性面板、命令栈和打印；扩展元素无需修改设计器代码。定义包含四部分：类型与名称、默认属性与尺寸、属性面板 schema、渲染函数。需要跨页的元素另实现 <code>paginate</code>。</p>
       <pre><code><span class="kw">import</span> { defineElement } <span class="kw">from</span> <span class="st">'@hp/core'</span>;
 
@@ -116,14 +116,14 @@ defineElement({
     <span class="kw">return</span> { html: <span class="st">`&lt;div&gt;${ctx.value ?? ''}&lt;/div&gt;`</span>, height: 20 };
   },
 });</code></pre>
-      <p><code>RenderContext</code> 提供 <code>value</code>（按 field 解析并格式化后的值）、<code>data</code>（完整打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的统一入口）。需要测量高度时使用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，元素不直接访问 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
+      <p><code>RenderContext</code> 提供 <code>value</code>（按 field 解析并格式化后的值）、<code>data</code>（完整打印数据）、<code>options</code>、<code>width/height</code>（pt）、<code>style</code>、<code>measurer</code>、<code>compile</code>（取预编译函数，元素内部代码型属性的总入口）。需要测量高度时使用 <code>ctx.measurer</code> / <code>ctx.measureHtml</code>，元素不直接访问 DOM。类型定义见 <code>packages/core/src/element.ts</code>。</p>
 
       <h3 id="dataflow">渲染数据流</h3>
       <pre><code>模板 JSON (Template)
   → layoutTemplate(tpl, data, { runner, measurer, htmlMeasurer, extendCss })   <span class="cm">// 分页 + 测量</span>
   → LayoutResult { pages, warnings, codeErrors, css }
   → renderHTML(pages) → HTML 字符串
-  → renderTemplate(...) 一站式返回上述结果
+  → renderTemplate(...) 一次返回上述结果
 
 打印：printViaBrowser({ html, css, widthPt, heightPt, title })
 PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
@@ -143,7 +143,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li>补充单测（<code>tests/*.test.ts</code>），执行 <code>npm run typecheck &amp;&amp; npm test</code>。</li>
         <li>将元素加入模板样本后，按需执行 <code>npm run golden:check</code> 与 <code>npm run props:check</code> 校验几何与属性。</li>
       </ol>
-      <p>注册一个新元素即可获得完整能力：出现在组件库、可拖入画布、可编辑属性、可撤销重做、可保存并打印。<code>designer-main.ts</code> 中不包含针对单个元素的专用代码。</p>
+      <p>注册一个新元素就能直接用：出现在组件库、可拖入画布、可编辑属性、可撤销重做、可保存并打印。<code>designer-main.ts</code> 中不包含针对单个元素的专用代码。</p>
 
       <h2 id="designer-dev"><span class="num">5</span>设计器扩展</h2>
       <p>设计器是渲染内核与元素注册表的使用方：画布复用 <code>def.render</code>，面板复用 <code>schema</code>，组件库复用 <code>registry.list()</code>。入口 <code>createDesigner(options)</code> 常用选项：</p>
@@ -184,7 +184,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li>矢量 writer 实现要点：UTF-16BE 文本编码与 ToUnicode、GB1 半/全角字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
       </ul>
 
-      <h2 id="verification"><span class="num">7</span>验证体系</h2>
+      <h2 id="verification"><span class="num">7</span>验证方式</h2>
       <p>验证分为四层，约束强度依次提升。<code>npm run verify</code> 串起前三层，PDF 另执行 <code>npm run pdf:visual</code>。</p>
       <ul>
         <li><strong>单测</strong>：纯 Node 环境，覆盖元素渲染、分页、属性映射、把手精简等。固定串行执行。</li>
@@ -193,7 +193,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
         <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅与矢量 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
       </ul>
-      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 与 PDF 里同一个参照文字的 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、参照文字位置正确。</div>
+      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 与 PDF 里同一个文字的 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、文字位置正确。</div>
 
       <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
       <p>部署到 Vercel 时，Root Directory 保持仓库根目录，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与 <code>compare/legacy/</code> 原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>

@@ -37,7 +37,7 @@ export interface DesignRenderResult {
   boxStyle?: string;
   wrap?: string;
   type: string;
-  /** 元素报告的撑开宽度（pt），仅当大于声明宽度时有值。由 canvas 写回模板（对齐参照实现） */
+  /** 元素报告的撑开宽度（pt），仅当大于声明宽度时有值。由 canvas 写回模板 */
   width?: number;
 }
 
@@ -150,11 +150,11 @@ export function renderDesignElement(
   };
 
   let html: string;
-  /** 元素自报的宽度：与打印链路 widthOf 同口径，只放大不缩小 */
+  /** 元素自报的宽度：与打印时 widthOf 的算法一致，只放大不缩小 */
   let reportedWidth: number | undefined;
   try {
     const result = def.render(ctx);
-    // 元素契约允许 Promise，但所有内置元素都是同步的；设计态只接同步结果
+    // 元素接口允许 Promise，但所有内置元素都是同步的；设计态只接同步结果
     html = result && typeof (result as { then?: unknown }).then === 'function'
       ? `<div style="font-size:9pt;color:#b7791f">（异步元素，设计态不预览）</div>`
       : (result as { html: string }).html;
@@ -171,7 +171,7 @@ export function renderDesignElement(
 }
 
 /**
- * 把元素报告的撑开宽度写回模板（对齐参照实现：options.width = 自然宽度）。
+ * 把元素报告的撑开宽度写回模板（options.width = 自然宽度）。
  *
  * 只在 barAutoWidth 报告了更宽的值时写；写回后下次渲染自然宽度不再大于
  * 声明宽度，因此不会重复 emit / 重绘。调用方负责 emit 通知面板与 JSON 同步。

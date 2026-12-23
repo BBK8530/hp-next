@@ -200,7 +200,7 @@ describe('长文本缩进与左侧空白', () => {
     expect(lt.html).not.toContain('min-height');
     const bPlain = plain.pages[0]!.elements.find((e) => e.type === 'text')!.y as number;
     const bMin = withMin.pages[0]!.elements.find((e) => e.type === 'text')!.y as number;
-    // 后续元素被 lHeight 抬高：未设时按内容 13pt 补偿，设 60 时按 60pt 补偿
+    // 后续元素被 lHeight 抬高：未设时按内容 13pt 加高，设 60 时按 60pt 加高
     expect(bMin - bPlain).toBeCloseTo(60 - 13, 1);
   });
 

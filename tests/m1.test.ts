@@ -102,9 +102,9 @@ describe('行高 / 字间距的单位是 pt', () => {
   /**
    * 旧行为是「不写 line-height，交给浏览器 normal」。改掉了：normal 对 9pt 量出 12.8pt，
    * 而旧引擎在 print 下是显式的 `line-height: 9.75pt`（print-lock.css），两者差 3pt，
-   * 居中/底部对齐的文字会整体偏移。现在未设置时按 9.75/9 的比例兜底。
+   * 居中/底部对齐的文字会整体偏移。现在未设置时按 9.75/9 的比例算出默认值。
    */
-  it('未设 lineHeight 时按 print-lock.css 的 9.75pt 兜底', async () => {
+  it('未设 lineHeight 时按 print-lock.css 的 9.75pt 默认值', async () => {
     expect(await one({})).toContain('line-height:9.75pt');
   });
 
@@ -358,7 +358,7 @@ describe('固定定位与流式差异（已定位的旧引擎行为）', () => {
   });
 });
 
-describe('自动高度补偿（旧引擎实测行为）', () => {
+describe('自动加高（旧引擎实测行为）', () => {
   const mk = (fixed: boolean) =>
     panel([
       {
@@ -376,13 +376,13 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     expect(tx.y).toBeCloseTo(300 + (13 - 200), 1); // 113
   });
 
-  it('fixed 元素不参与补偿，后续元素保持声明坐标', async () => {
+  it('fixed 元素不参与加高，后续元素保持声明坐标', async () => {
     const res = await layoutTemplate(mk(true), { txt: '短文本' });
     const tx = res.pages[0]!.elements.find((e) => e.type === 'text')!;
     expect(tx.y).toBeCloseTo(300, 1);
   });
 
-  it('补偿按顺序累加，多个上游元素叠加', async () => {
+  it('按顺序累加高度，多个上游元素叠加', async () => {
     const t = panel([
       {
         options: { left: 10, top: 0, width: 300, height: 100, field: 'a', fontSize: 9, lineHeight: 13 },
@@ -400,9 +400,9 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     expect(tx.y).toBeCloseTo(400 - 174, 1); // 226
   });
 
-  it('并排元素的高度差不传播：同排两项顶部对齐，后续元素只吃排前补偿', async () => {
+  it('并排元素的高度差不传播：同排两项顶部对齐，后续元素只减去排前高度差', async () => {
     // 复现 biz-work-order：左侧 longText(声明90/实际13) 与右侧 text 同为 top=380 并排，
-    // 上游表格声明 260/实际 180 → 排前补偿 -80；并排组的高度差不该再往下传。
+    // 上游表格声明 260/实际 180 → 排前减去 80；并排组的高度差不该再往下传。
     const t = panel([
       {
         options: { left: 10, top: 0, width: 300, height: 260, field: 'tbl', rows: [] },
@@ -510,7 +510,7 @@ describe('字体：元素 → 面板 的两级继承', () => {
   });
 });
 
-describe('HTML 高度估算（Node 侧兜底）', () => {
+describe('HTML 高度估算（Node 侧备用算法）', () => {
   /**
    * `renderFormatter` 返回任意 HTML，只有真实 DOM 能算准。
    * Node 里没有 DOM，早期版本一律按「一行」算，整张表分页全偏；
@@ -547,7 +547,7 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
     expect(narrow).toBeGreaterThan(wide);
   });
 
-  it('layout 默认就带上估算器（不传 htmlMeasurer 也不退化成单行）', async () => {
+  it('layout 默认就带上估算器（不传 htmlMeasurer 也不改成单行）', async () => {
     const res = await layoutTemplate(
       {
         panels: [
@@ -593,7 +593,7 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
 
 describe('显示规则（showInPage / unShowInPage）', () => {
   /**
-   * 原版 hiprint 的两套语义：
+   * 原版 hiprint 的两套规则：
    *   - fixed / 页眉 / 页脚：每页重复，支持 first / odd / even / last / none + 隐藏规则；
    *   - 正文流：只在自己的落点页出现一次，只有 `none` 生效（getHtml 之后不 append），
    *     first / odd / even / last 被忽略 —— 正文流没有「每页重复」的概念。
@@ -616,7 +616,7 @@ describe('显示规则（showInPage / unShowInPage）', () => {
     expect(bodyEls(res)).toHaveLength(0);
   });
 
-  it.each(BODY_TYPES)('%s 正文流元素按原版语义忽略 first/odd/even/last', async (type) => {
+  it.each(BODY_TYPES)('%s 正文流元素按原版规则忽略 first/odd/even/last', async (type) => {
     for (const show of ['first', 'odd', 'even', 'last']) {
       const res = await one(type, { showInPage: show });
       expect(bodyEls(res)).toHaveLength(1);

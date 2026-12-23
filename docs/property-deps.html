@@ -96,9 +96,9 @@
       </table>
 
       <h2 id="common"><span class="num">1</span>所有元素通用</h2>
-      <p>这一组在 <code>layout</code> / <code>decorations</code> / <code>box</code> 层统一处理，与元素类型无关。</p>
+      <p>这一组在 <code>layout</code> / <code>decorations</code> / <code>box</code> 层处理，与元素类型无关。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>borderLeft</code> / <code>Top</code> / <code>Right</code> / <code>Bottom</code><span class="cn">四边框</span></td>
@@ -186,7 +186,7 @@
       <h2 id="text"><span class="num">2</span>文本 text</h2>
       <p>这个元素有两套渲染路径：文本路径与码型路径（<code>textType</code> 为 barcode / qrcode），两套读的属性集合不一样。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>hideTitle</code><span class="cn">标题显示隐藏</span></td>
@@ -239,7 +239,7 @@
       <h2 id="longtext"><span class="num">3</span>长文本 longText</h2>
       <p>长文本按行折行后分页，高度与容量互相牵动，是依赖最多的一类。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>lHeight</code><span class="cn">最低高度</span></td>
@@ -277,7 +277,7 @@
       <h2 id="table"><span class="num">4</span>表格 table（元素级）</h2>
       <p>表格的属性大多围绕「每页装得下多少」相互影响，判定里拿不到的前提（比如只有一页）就看不到差别。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>tableHeaderRepeat</code><span class="cn">表格头显示</span></td>
@@ -307,7 +307,7 @@
           <tr>
             <td><code>gridColumns</code><span class="cn">一行多组</span></td>
             <td>合并单元格</td>
-            <td><span class="kind path">分支</span>跨组合并会破坏 rowspan 语义，存在合并时强行退化为单组并告警——设为 2 以上也可能看不出「一行多组」。</td>
+            <td><span class="kind path">分支</span>跨组合并会破坏 rowspan 的跨行结构，存在合并时强行改成单组并告警——设为 2 以上也可能看不出「一行多组」。</td>
           </tr>
           <tr>
             <td><code>lHeight</code><span class="cn">最低高度</span></td>
@@ -330,7 +330,7 @@
       <h2 id="column"><span class="num">5</span>表格列 columns[i]</h2>
       <p>列属性写回的是 <code>options.columns[i]</code>，不是元素顶层；下面按「字段类型」「聚合类型」「对齐」分别说明。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>tableBarcodeMode</code><span class="cn">条形码格式</span></td>
@@ -369,7 +369,7 @@
           </tr>
           <tr>
             <td><code>renderFormatter</code><span class="cn">单元格渲染函数</span></td>
-            <td>行高估算与拆分策略</td>
+            <td>行高估算与拆行方式</td>
             <td><span class="kind cap">容量</span>内容高度由函数产出、无法预估，该行可能被判为不可拆；同时与 <code>rowOverflow</code> 联动（见第 4 节）。</td>
           </tr>
           <tr>
@@ -383,7 +383,7 @@
       <h2 id="code"><span class="num">6</span>条形码 / 二维码（独立元素）</h2>
       <p>与 <code>text</code> 的码型路径是两套实现：属性名不同（<code>barcodeType</code> vs <code>barcodeMode</code>），字段值空了以后往哪找的规则也不同。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>hideTitle</code><span class="cn">标题显示隐藏</span></td>
@@ -430,7 +430,7 @@
 
       <h2 id="image"><span class="num">7</span>图片 image</h2>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>src</code><span class="cn">图片地址</span></td>
@@ -458,7 +458,7 @@
       <h2 id="shape"><span class="num">8</span>线条与形状</h2>
       <p><code>hline</code> / <code>vline</code> / <code>rect</code> / <code>oval</code> 用 <code>borderStyle</code> + <code>borderWidth</code> + <code>borderColor</code> 当描边，四边 <code>border*</code> 被忽略。</p>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td><code>borderStyle</code><span class="cn">线型</span></td>
@@ -468,14 +468,14 @@
           <tr>
             <td><code>width</code> / <code>height</code><span class="cn">线长与位置</span></td>
             <td>—</td>
-            <td><span class="kind cap">容量</span>横线取 <code>width</code> 为线长、画在元素框上边缘；竖线取 <code>height</code> 为线长、画在元素框左边缘（与参照一致）。线的粗细由 <code>borderWidth</code> 决定，不是 <code>height</code> / <code>width</code>。</td>
+            <td><span class="kind cap">容量</span>横线取 <code>width</code> 为线长、画在元素框上边缘；竖线取 <code>height</code> 为线长、画在元素框左边缘。线的粗细由 <code>borderWidth</code> 决定，不是 <code>height</code> / <code>width</code>。</td>
           </tr>
         </tbody>
       </table>
 
       <h2 id="seal"><span class="num">9</span>印章 seal</h2>
       <table class="deps">
-        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>属性</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td>印章字号</td>
@@ -494,12 +494,12 @@
           </tr>
         </tbody>
       </table>
-      <p class="note">页码元素已移除，页面页码统一用面板自动页码（<code>paperNumberFormat</code> 的 <code>${paperNo}/${paperCount}</code>），见「面板」相关章节；旧模板残留的 pageNumber 元素渲染时被忽略。</p>
+      <p class="note">页码元素已移除，页面页码改用面板自动页码（<code>paperNumberFormat</code> 的 <code>${paperNo}/${paperCount}</code>），见「面板」相关章节；旧模板残留的 pageNumber 元素渲染时被忽略。</p>
 
       <h2 id="when"><span class="num">10</span>面板可见性（schema <code>when</code>）</h2>
       <p>这一层的依赖只影响面板上显不显示，值仍会写进模板、渲染仍可能读它。</p>
       <table class="deps">
-        <thead><tr><th>面板项</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
+        <thead><tr><th>面板项</th><th>受哪些属性影响</th><th>怎么生效</th></tr></thead>
         <tbody>
           <tr>
             <td>列：条形码格式 / 二维码容错率 / 单元格高度 / 显示码值</td>

@@ -203,7 +203,7 @@ const snapHalf = (v: number): number => Math.round(v * 2) / 2;
 function pruneEmptyRows(rows: ColumnRows): ColumnRows {
   const kept = rows.filter((row) => row.length > 0);
   if (!kept.length) return rows.slice(0, 1);
-  // 行少了，跨行数要跟着收敛，否则数据里会出现「跨 3 行的单元格只剩 2 行」
+  // 行少了，跨行数要跟着缩小，否则数据里会出现「跨 3 行的单元格只剩 2 行」
   return kept.map((row) => row.map((cell) => {
     const rs = Math.max(1, Math.round(num(cell.rowspan, 1)));
     return rs > kept.length ? { ...cell, rowspan: kept.length } : cell;
@@ -285,7 +285,7 @@ export function deleteColumn(rows: ColumnRows, slot: number): ColumnRows | null 
 /**
  * 在指定数据行上方/下方插入一行表头。
  * `rowspan` 传被操作单元格的跨行数：向下插入要落在它覆盖的最后一行之后，
- * 否则插进 rowspan 中间会多出一格（参照同样按选中单元格的 rowspan 计算）。
+ * 否则插进 rowspan 中间会多出一格。
  */
 export function insertRow(
   rows: ColumnRows,

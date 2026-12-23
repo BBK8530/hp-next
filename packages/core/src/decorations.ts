@@ -29,7 +29,7 @@ export function timeFormat(date: Date, format = 'YYYY-MM-DD'): string {
 }
 
 /**
- * 自动页码的默认格式。渲染侧空格式时按它兜底，属性面板用它作输入框 placeholder，
+ * 自动页码的默认格式。渲染侧格式为空时就用它，属性面板用它作输入框 placeholder，
  * 两处共用同一常量，避免默认值与提示文案漂移。
  */
 export const DEFAULT_PAGE_NUMBER_FORMAT = '${paperNo}-${paperCount}';
@@ -85,14 +85,13 @@ export interface PageNumberBox {
 
 /**
  * 计算自动页码位置：
- * - 显式 paperNumberLeft/Top 是文本**左上角**坐标（保留既有模板语义）。
+ * - 显式 paperNumberLeft/Top 是文本**左上角**坐标（沿用原有模板写法）。
  * - 未设置（含保存模板里常见的 0）时走右下角：宽度贴合文本，右边缘距右 30pt、
  *   顶距底 22pt。长格式向左延伸，不会溢出纸张右边。
- * - 任何来源的 X 都被钳在纸内：显式坐标（如拖过之后）再换成长格式时，
+ * - 任何来源的 X 都被限制在纸内：显式坐标（如拖过之后）再换成长格式时，
  *   右缘不能越出纸张；极端超长格式则从纸左缘起排。
- * - `mirror=true`（对应参照打印参数 `paperNumberToggleInEven` 的偶数页）：
- *   把正常页的页码盒水平镜像放置。显式 `paperNumberLeft` 时等价于参照的
- *   `right: paperNumberLeft`（右边缘距右 `paperNumberLeft`）；未设置时贴在距左 30pt。
+ * - `mirror=true`（偶数页）：
+ *   把正常页的页码盒水平镜像放置。显式 `paperNumberLeft` 时按右边缘距右 `paperNumberLeft` 定位；未设置时贴在距左 30pt。
  */
 export function pageNumberBox(
   panel: { paperNumberLeft?: number; paperNumberTop?: number },
@@ -104,9 +103,9 @@ export function pageNumberBox(
   const width = Math.max(10, pageNumberTextWidth(text));
   const height = 12;
   const wanted = panel.paperNumberLeft || pageW - 30 - width;
-  // 文本宽度会随格式变化；显式 X 不能让右缘跑出纸张，默认锚点也不能从左缘溢出
+  // 文本宽度会随格式变化；显式 X 不能让右缘跑出纸张，默认定位点也不能从左缘溢出
   const normalLeft = Math.max(0, Math.min(wanted, pageW - width));
-  // 镜像后仍在 [0, pageW - width] 内，无需再次钳制，但保留 Math.max 防浮点误差
+  // 镜像后仍在 [0, pageW - width] 内，无需再次限制，但保留 Math.max 防浮点误差
   const left = mirror ? Math.max(0, pageW - normalLeft - width) : normalLeft;
   const top = panel.paperNumberTop || pageH - 22;
   return { left, top, width, height };
@@ -168,7 +167,7 @@ function estimateWatermarkTextWidth(text: string, fontSize: number): number {
  *
  * 平铺单元（宽高）就是 SVG 视口，落在视口外的文字会被裁掉；水平/垂直密度
  * 设得比水印本身还小时，单个水印就会缺半截。这里按旋转后的文字外接矩形
- * 兜底：实际单元取 `max(设定密度, 外接矩形 + 余量)`，密度只会被放大而不会
+ * 实际网格取 `max(设定密度, 外接矩形 + 余量)`，密度只会被放大而不会
  * 小于完整水印，保证每个水印完整可见。
  */
 export function watermarkHtml(opts: WatermarkOptions | undefined, now: Date = new Date()): string | undefined {

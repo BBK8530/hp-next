@@ -1,7 +1,7 @@
 /**
  * 设计器演示入口：加载一个 fixture 作为初始模板，接回现有 renderTemplate 预览。
  *
- * 验收锚点：印章组件在注册表里就是 defineElement({...}) 一个对象，
+ * 验收点：印章组件在注册表里就是 defineElement({...}) 一个对象，
  * 这里不写任何「印章专用」代码，它照样出现在组件库、可拖入、改色、撤销、保存、打印。
  */
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
@@ -34,7 +34,7 @@ let lastH = 841.89;
 let lastOrient: 'portrait' | 'landscape' | undefined;
 let previewHtml = '';
 
-// 预览面板（复用现有渲染链路），挂在页面底部
+// 预览面板（复用现有渲染代码），挂在页面底部
 const previewBox = document.createElement('div');
 previewBox.style.cssText = 'position:fixed;right:0;top:0;width:min(860px,92vw);height:100vh;display:none;flex-direction:column;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12)';
 previewBox.innerHTML = `<div style="flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-bottom:1px solid #e3e6ea;flex-wrap:wrap">

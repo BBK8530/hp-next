@@ -53,7 +53,7 @@ const selVal = (label) => page.evaluate((l) => {
   return sel ? sel.value : null;
 }, label);
 
-// === 新增元素默认形态：用 designer 的 addElement 能力 ===
+// === 新增元素默认形态：用 designer 的 addElement 方法 ===
 const added = await page.evaluate(() => {
   const d = window.__designer;
   const types = ['rect', 'oval', 'table'];

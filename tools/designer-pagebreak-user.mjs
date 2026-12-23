@@ -1,6 +1,6 @@
 /**
  * 强制分页验收（用户实模板）：入库/出库两表 + 中间"文本"元素设 pageBreak。
- * 覆盖：排版层、设计器预览层、UI 改属性闭环。任一路径不产生新页即失败。
+ * 覆盖：排版层、设计器预览层、在 UI 上改属性。任一路径不产生新页即失败。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';
@@ -79,7 +79,7 @@ for (const [label, n] of [['空数据', 0], ['20 行', 20]]) {
   check(`${label}：同页内文本排在出库标题之上`, midY < outY, `文本y=${midY} 出库y=${outY}`);
 }
 
-// UI 闭环：关掉 pageBreak 导入（空数据，全在一页）→ 属性面板设「是」→ 文本被推到新的一页
+// 在 UI 上验证：关掉 pageBreak 导入（空数据，全在一页）→ 属性面板设「是」→ 文本被推到新的一页
 const uiBefore = await render(buildTpl(false), 0);
 check('UI 前：空数据不设分页文本与入库同页', pageOf(uiBefore.layout, '文本') === pageOf(uiBefore.layout, '入库明细'),
   `文本p${pageOf(uiBefore.layout, '文本')} 入库p${pageOf(uiBefore.layout, '入库明细')}`);

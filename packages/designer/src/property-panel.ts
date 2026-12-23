@@ -39,12 +39,12 @@ const TYPE_OPTION_KEYS = new Set([
 ]);
 
 /**
- * 解析「代码型属性」的读写位置：参照实现的面板读 `options[name] || printElementType[name]`，
+ * 解析「代码型属性」的读写位置：读 `options[name] || printElementType[name]`，
  * 官方模板（template3/template7/group-demo/biz-edge-dirty）把这些函数写在 `options`，
  * 而设计器自己新建的则写在 `printElementType`。
  *
  * 以「值的实际所在处」为准：哪边有值就读写哪边，两边都没有时落到 typeOptions（沿用旧约定）。
- * 不能只读 typeOptions —— 否则模板自带的合并/分组函数既回显不出来，改了也不会生效
+ * 不能只读 typeOptions —— 否则模板自带的合并/分组函数既显示不出来，改了也不会生效
  * （渲染侧 `{...typeOptions, ...options}` 是 options 优先）。
  */
 export function optionTargetOf(
@@ -87,7 +87,7 @@ export function codeChangeError(source: string): string | null {
  * 填充 <select> 的档位（元素面板与列面板共用）。
  *
  * 有 groups 时按分组渲染 <optgroup>，组内 value 引用自 control.options；
- * 未被任何组收录的档位作为裸 <option> 放在最前（参照里「默认」项就是这种）。
+ * 未被任何组收录的档位作为裸 <option> 放在最前（「默认」项就是这种）。
  * 无论是否分组，选项集合都等于 control.options，查找/写回逻辑不受影响。
  */
 function fillSelectOptions(sel: HTMLSelectElement, control: Extract<Control, { type: 'select' }>): void {
@@ -126,7 +126,7 @@ function fillSelectOptions(sel: HTMLSelectElement, control: Extract<Control, { t
  * - title 保留函数签名，鼠标悬停可见
  * - 双击输入框且当前为空时，把示例函数填入并触发 change 走正常校验与写回；
  *   非空时不覆盖，避免误改用户已写的代码。
- * change 监听由调用方各自绑定，这里只负责填入后 dispatch，保证撤销语义一致。
+ * change 监听由调用方各自绑定，这里只负责填入后 dispatch，保证撤销行为一致。
  */
 function applyCodeExample(ta: HTMLTextAreaElement, key: string, signature: string): void {
   const example = codeExample(key);
@@ -154,7 +154,7 @@ const ROW_COMPONENT_KINDS: ReadonlySet<string> = new Set([
   'coordinate', 'widthHeight', 'dataType', 'optionsGroup',
 ]);
 
-/** 「数据类型 = 日期时间」时的格式候选，与参照面板的下拉逐项一致 */
+/** 「数据类型 = 日期时间」时的格式候选 */
 const DATETIME_FORMATS: readonly string[] = [
   'M/d', 'MM/dd', 'yy/M/d', 'yy/MM/dd', 'yyyy/M/d', 'yyyy/MM/dd',
   'yy/M/d H:m', 'yy/M/d H:m:s', 'yy/M/d HH:mm', 'yy/M/d HH:mm:ss',
@@ -172,7 +172,7 @@ const DATETIME_FORMATS: readonly string[] = [
  * 下拉框写回的值：按控件声明的 `valueType` 转成真类型。
  *
  * `<option value>` 只能是字符串，但 `是/否`、`显示/隐藏` 这类档位在模板里存的是
- * JSON 布尔（参照的 `getValue` 也是返回 true）。不转的话 `'false'` 是字符串真值，
+ * JSON 布尔（true）。不转的话 `'false'` 是字符串真值，
  * 渲染侧 `!o.hideTitle` 会把它当成「隐藏」，选显示和隐藏都变成隐藏。
  */
 function selectCommitValue(
@@ -336,7 +336,7 @@ const TYPE_HINTS: Readonly<Record<string, HintMap>> = {
   },
   // 长文本：盒高默认跟内容一样高，上下对齐要先撑高（设置「最低高度」）才看得出来
   longText: {
-    lineHeight: '留空时固定 9.75pt（与参照 print-lock.css 一致），不随「字体大小」变化；要调行高需显式选档位。',
+    lineHeight: '留空时固定 9.75pt，不随「字体大小」变化；要调行高需显式选档位。',
     textContentVerticalAlign: '「高」比文字实际占用的高度大时，才看得出「垂直居中」或「底部」的效果；长文本默认和内容一样高，把「最低高度」调大后才有区别。',
   },
   // 表格元素：testData 是 JSON 行数据，和单值文本不同
@@ -819,7 +819,7 @@ function declaredKeys(nodes: SchemaNode[]): Set<string> {
 
 /**
  * 字段字典项：`field` 是数据 key（写进模板的值），`text` 是面板上显示的名字。
- * 与参照的 `{ field, text }` 结构一致。
+ * 结构：`{ field, text }`。
  */
 export interface FieldOption {
   field: string;
@@ -854,7 +854,7 @@ export interface PropertyPanelOptions {
    * 字段名控件的候选。
    *
    * 传字符串数组时显示的就是 key；传字典项时下拉显示 `text`、写回 `field`，
-   * 「字段名」下拉因此可以是中文名（参照的模板字段字典就是这个结构）。
+   * 「字段名」下拉因此可以是中文名（模板字段字典就是这个结构）。
    */
   dataFields: Array<string | FieldOption>;
   /** 字体候选列表，font 控件用 datalist 呈现 */
@@ -873,7 +873,7 @@ export interface PropertyPanelOptions {
   onImageError?: (error: unknown) => void;
   /** 属性面板删除按钮 -> 交给画布执行（负责选中态与相邻选中） */
   onDelete?: (handle: ElementHandle) => void;
-  /** 多选批量改属性：外层用 MultiSetOptionCommand 落盘 */
+  /** 多选批量改属性：外层用 MultiSetOptionCommand 保存 */
   onBatchChange?: (key: string, value: unknown, target: OptionTarget) => void;
   /** number 输入过程中轻量预览画布（不写文档、不进撤销栈） */
   onLivePreview?: (key: string, value: number) => void;
@@ -911,7 +911,7 @@ export class PropertyPanel {
       ? (handle.length ? nextAll[nextAll.length - 1]! : null)
       : handle;
 
-    // 同一批元素重复 show（属性写回、拖动/缩放落盘都经 doc.onChange 走到这里）时
+    // 同一批元素重复 show（属性写回、拖动/缩放保存都经 doc.onChange 走到这里）时
     // 保留 Tab 与列选中；只在选中集合真的变了才重置，否则改个属性就被甩回第 0 个 Tab。
     const prev = new Set(this.currentAll.map((h) => h.element));
     const same =
@@ -943,7 +943,7 @@ export class PropertyPanel {
    */
   selectColumnCell(cell: TableHeaderCell | null): void {
     this.selectedCell = cell;
-    // 列 Tab 恒显：取消单元格选择只清空焦点，不切换 Tab（与参照一致）。
+    // 列 Tab 恒显：取消单元格选择只清空焦点，不切换 Tab。
     this.notifyColumnFocus();
     this.render();
   }
@@ -1041,9 +1041,8 @@ export class PropertyPanel {
 
     if (tabsNode) {
       // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab。
-      // 「列」Tab 与参照一致：表格选中后恒显，焦点移到数据格/换列/删列都不消失。
-      // 参照 option panel 的 filter 是 `item.list.length || idx == 2 && customOptionsInput`，
-      // 而表格的「列」tab 配了 columns 列编辑器（list 非空），因此恒显示；
+      // 「列」Tab：表格选中后恒显，焦点移到数据格/换列/删列都不消失。
+      // 表格的「列」tab 配了 columns 列编辑器（list 非空），因此恒显示；
       // 没选中单元格时列属性区自身显示占位提示（见 columnPropsOf）。
       const allTabs = tabsNode.children;
       const visible = allTabs.map((tab, i) => ({ tab, i }));
@@ -1068,7 +1067,7 @@ export class PropertyPanel {
 
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body hp-designer-grid';
-      // 位置坐标/宽高大小由元素 schema 声明（参照把它们放在「基础」Tab 首屏），
+      // 位置坐标/宽高大小由元素 schema 声明（放在「基础」Tab 首屏），
       // 元素自己没声明时才补上默认字段；旋转角度在「样式」Tab，不再是「高级」里的独立项。
       const tab = allTabs[active]!;
       const declared = declaredKeys(allTabs.flatMap((t) => t.children));
@@ -1133,7 +1132,7 @@ export class PropertyPanel {
       const n = Number(wm[key]);
       return Number.isFinite(n) ? n : fallback;
     };
-    // 水印颜色（fillStyle）拆成 #rrggbb + 透明度百分比，供原生拾色器与透明度输入回显
+    // 水印颜色（fillStyle）拆成 #rrggbb + 透明度百分比，供原生拾色器与透明度输入显示
     const parseWmColor = (raw: string): { hex: string; alphaPct: number } => {
       const s = raw.trim();
       const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(s);
@@ -1148,12 +1147,12 @@ export class PropertyPanel {
       return { hex: '#b8b8b8', alphaPct: 30 };
     };
     const wmColor = parseWmColor(wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'));
-    // 与参照设计器一致：水印数值用滑块（range）+ 当前值显示
+    // 水印数值用滑块（range）+ 当前值显示
     const rangeRow = (key: string, label: string, value: number, min: number, max: number, suffix = '') => {
       const v = Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : min;
       return `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-range"><input type="range" min="${min}" max="${max}" step="1" value="${v}" data-wm-key="${key}"><span data-wm-show="${key}" data-wm-suffix="${suffix}">${v}${suffix ? ` ${suffix}` : ''}</span></div></div>`;
     };
-    // 与参照设计器一致：字体颜色用拾色器（含透明度）
+    // 字体颜色用拾色器（含透明度）
     const colorRow = `<div class="hp-designer-field"><label>字体颜色</label><div class="hp-designer-color">
         <input type="color" data-wm-color value="${wmColor.hex}">
         <input type="number" min="0" max="100" step="1" data-wm-alpha value="${wmColor.alphaPct}"><span>%</span>
@@ -1167,7 +1166,7 @@ export class PropertyPanel {
       `<div class="hp-designer-field"${title ? ` title="${escapeText(title)}"` : ''}><label${title ? ` title="${escapeText(title)}"` : ''}>${label}</label><select data-panel-key="${key}" data-panel-kind="string">
         ${options.map(([v, t]) => `<option value="${escapeText(v)}"${value === v ? ' selected' : ''}>${escapeText(t)}</option>`).join('')}
       </select></div>`;
-    // 与参照设计器一致：标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
+    // 标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
     const showNumberRow = (value: string) => {
       const hidden = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label>显示页码</label><select data-panel-key="paperNumberDisabled">
@@ -1175,7 +1174,7 @@ export class PropertyPanel {
         <option value="1"${hidden ? ' selected' : ''}>隐藏</option>
       </select></div>`;
     };
-    // 与参照设计器一致：标签「页码续排」，选项「续排 / 重排」（写回仍是 paperNumberContinue 布尔值）
+    // 标签「页码续排」，选项「续排 / 重排」（写回仍是 paperNumberContinue 布尔值）
     const contRow = (value: string) => {
       const reset = value === 'false' || value === '0' || value === 'reset';
       return `<div class="hp-designer-field"><label>页码续排</label><select data-panel-key="paperNumberContinue">
@@ -1183,7 +1182,7 @@ export class PropertyPanel {
         <option value="0"${reset ? ' selected' : ''}>重排</option>
       </select></div>`;
     };
-    // 偶数页页码切换（参照为打印参数 paperNumberToggleInEven，这里同时提供面板开关并存进面板字段）
+    // 偶数页页码切换：同时提供面板开关并存进面板字段
     const evenRow = (value: string) => {
       const on = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label>偶数页切换</label><select data-panel-key="paperNumberToggleInEven">
@@ -1191,12 +1190,12 @@ export class PropertyPanel {
         <option value="1"${on ? ' selected' : ''}>是</option>
       </select></div>`;
     };
-    // 水印时间：参照是勾选框
+    // 水印时间：勾选框
     const checkRow = (key: string, label: string, value: string) => {
       const checked = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-wm-key="${key}"${checked ? ' checked' : ''} style="width:16px;height:16px;margin:0;flex:0 0 auto">${label}</label></div>`;
     };
-    // 时间格式选项与参照设计器一致；空串表示默认 YYYY-MM-DD HH:mm
+    // 时间格式选项；空串表示默认 YYYY-MM-DD HH:mm
     const TIME_FORMATS = ['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD HH:mm', 'YYYY-MM-DD HH', 'YYYY-MM-DD', 'YYYY-MMMM', 'YYYY-MM', 'YYYY'];
     const formatRow = (value: string) =>
       `<div class="hp-designer-field"><label>时间格式</label><select data-wm-key="format">
@@ -1308,7 +1307,7 @@ export class PropertyPanel {
         const key = input.dataset.wmKey!;
         let value = parse(input, key);
         if (value === undefined) return;
-        // fontSize 以 CSS 长度字符串存储（如 '14px'），与参照模板一致
+        // fontSize 以 CSS 长度字符串存储（如 '14px'）
         if (key === 'fontSize') value = `${value}px`;
         this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
           watermarkOptions: { ...wm, [key]: value },
@@ -1475,7 +1474,7 @@ export class PropertyPanel {
     if (kind === 'transform') return this.transformControl(node, handle);
     if (kind === 'dataType') return this.dataTypeControl(node, handle);
     if (kind === 'optionsGroup') {
-      // 参照里「边框设置」只是本 Tab 的小节标题，具体属性紧随其后
+      // 「边框设置」只是本 Tab 的小节标题，具体属性紧随其后
       const section = document.createElement('div');
       section.className = 'hp-designer-field is-row hp-designer-section';
       const lab = document.createElement('label');
@@ -1597,7 +1596,7 @@ export class PropertyPanel {
 
   /** 数据类型：{ dataType, format } 结构化写回，格式候选随类型切换 */
   /**
-   * 数据类型 + 格式：两项各占半列，横行并排（参照里是一个整行容器内并排两个
+   * 数据类型 + 格式：两项各占半列，横行并排（一个整行容器内并排两个
    * `hiprint-option-item`，各自带 label）。外层用 display:contents 让两个 field
    * 直接成为栅格的单元，不额外产生一层盒子。
    */
@@ -1626,7 +1625,7 @@ export class PropertyPanel {
     let commit = () => {};
 
     /**
-     * 格式控件随数据类型切换，与参照一致：
+     * 格式控件随数据类型切换：
      *   日期时间 → 下拉（预设日期格式）；布尔 → 文本框（true:false）；默认 → 只有「默认」的下拉
      * 下拉统一包成 decorateSelect（wrapper 上代理 .value），布尔分支保持 input。
      */
@@ -1700,7 +1699,7 @@ export class PropertyPanel {
     batch = false,
   ): HTMLElement {
     // 与 bagOf 同源：值在 options 就写回 options（template7 等官方模板），
-    // 值在 printElementType 才写 typeOptions。否则回显出来的函数一编辑就写错地方。
+    // 值在 printElementType 才写 typeOptions。否则显示出来的函数一编辑就写错地方。
     const target: OptionTarget = optionTargetOf(handle.element, key);
     const commit = (v: unknown) => {
       if (batch) {
@@ -1792,7 +1791,7 @@ export class PropertyPanel {
         input.addEventListener('change', () => {
           let n = Number(input.value);
           if (input.value === '') {
-            // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（参照 getValue 空返回 undefined）
+            // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（清空返回 undefined）
             if (live) this.opts.onCancelPreview?.();
             else commit(undefined);
             return;
@@ -1802,7 +1801,7 @@ export class PropertyPanel {
             return;
           }
           // 面板直接输入旋转角同样受「不允许越界」约束：按当前元素外接框夹到纸内，
-          // 输入框回显实际生效角度（起始已越界时保持原角度）。
+          // 输入框显示实际生效角度（起始已越界时保持原角度）。
           if (key === 'rotate' && !batch && !this.doc.willOutOfBounds) {
             const o = handle.element.options as Record<string, unknown>;
             const numOf = (k: string, d: number): number => {
@@ -1883,7 +1882,7 @@ export class PropertyPanel {
         return wrap;
       }
       case 'font': {
-        // 参照实现的字体是下拉：候选来自宿主注册的字体列表，未注册时退回内置的宋体/微软雅黑
+        // 字体是下拉：候选来自宿主注册的字体列表，未注册时退回内置的宋体/微软雅黑
         const fonts = this.opts.fontList?.length ? this.opts.fontList : ['SimSun', 'Microsoft YaHei'];
         const cur = value === undefined || value === null ? '' : String(value);
         const sel = document.createElement('select');
@@ -1980,7 +1979,7 @@ export class PropertyPanel {
       }
     }
     const selected = Array.isArray(value) ? value.map(String) : [];
-    // 模板里已选但当前候选外的字段补一项，避免回显时消失、一改就被清空
+    // 模板里已选但当前候选外的字段补一项，避免显示时消失、一改就被清空
     for (const f of selected) if (!seen.has(f)) add(f);
 
     const labelMode = control.labelMode ?? 'both';
@@ -2185,7 +2184,7 @@ export class PropertyPanel {
     wrap.appendChild(list);
 
     /**
-     * 添加列按钮：与画布右键菜单「向右方插入列」同一语义（插到选中列右侧、
+     * 添加列按钮：与画布右键菜单「向右方插入列」同一做法（插到选中列右侧、
      * 无选中追加末尾），给习惯在属性面板操作的用户留一个入口。
      * 新列结构：title/field 留空、width 继承相邻列、
      * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
@@ -2331,7 +2330,7 @@ export class PropertyPanel {
         }
         input.addEventListener('change', () => {
           const n = Number(input.value);
-          // 清空写 undefined 回默认（参照 getValue 空返回 undefined），不再直接忽略
+          // 清空写 undefined 回默认（清空返回 undefined），不再直接忽略
           if (input.value === '') { commit(undefined); return; }
           if (!Number.isFinite(n)) return;
           commit(n);
@@ -2578,7 +2577,7 @@ export const PROPS_CSS = `
 .hp-designer-multi-opt-label { color: #24292f; }
 .hp-designer-multi-opt-key { color: #8b949e; font-size: 11px; margin-left: 4px;
   font-family: ui-monospace, Menlo, Consolas, monospace; }
-/* 原生 select 单选下拉：隐藏原生控件（保留 DOM 语义给验收脚本），用同款浮层呈现选项 */
+/* 原生 select 单选下拉：隐藏原生控件（保留 DOM 结构给验收脚本），用同款浮层呈现选项 */
 .hp-designer-select { width: 100%; }
 .hp-designer-native-select { position: absolute; width: 1px; height: 1px; opacity: 0;
   pointer-events: none; overflow: hidden; }

@@ -234,9 +234,9 @@ describe('设计器文档与命令栈', () => {
     expect(codeChangeError('function (')).not.toBeNull();
   });
 
-  it('代码型属性读写位置：options 有值优先 options（template7 的合并函数回显）', () => {
+  it('代码型属性读写位置：options 有值优先 options（template7 的合并函数显示）', () => {
     // template7/template3 把 rowsColumnsMerge 写在 options；只认 printElementType 会
-    // 既回显不出来、改了也不生效（渲染侧 options 优先）。
+    // 既显示不出来、改了也不生效（渲染侧 options 优先）。
     const tpl7 = {
       options: { rowsColumnsMerge: '(row) => [1, 1]', groupFormatter: '(g) => "G"' },
       printElementType: { type: 'table' },
@@ -497,7 +497,7 @@ describe('新元素注册即可被设计器渲染（验收点）', () => {
   });
 });
 
-describe('内置元素的设计器元数据契约', () => {
+describe('内置元素的设计器元数据规则', () => {
   // 设计器通用性的前提：每种元素都得有 name / schema（哪怕平铺），
   // 否则属性面板只剩公共布局组，用户无法编辑该元素特有属性。
   // 曾漏掉 vline/rect/oval 的 schema，这里钉死防回归。
@@ -1085,7 +1085,7 @@ describe('O2 纸张命令', () => {
   });
 });
 
-// 工具栏纸张下拉只能按尺寸回显（模板不存 paperType）：
+// 工具栏纸张下拉只能按尺寸显示（模板不存 paperType）：
 // 正向 / 横向 / 自定义 / 浮点误差 / 脏值 五种情况都要能给出确定结果。
 describe('matchPaperPreset 尺寸反查预设', () => {
   it('正向尺寸命中对应预设', () => {
@@ -1723,7 +1723,7 @@ describe('拖动方向（axis）', () => {
 // ---------------------------------------------------------------------------
 // 原版两个开关：element.options.draggable 与 template.willOutOfBounds
 // ---------------------------------------------------------------------------
-describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
+describe('逐元素可拖动 / 越界开关（按原版规则）', () => {
   const panel = { width: 210, height: 297 }; // mm
   const ptW = 210 * 72 / 25.4;
   const ptH = 297 * 72 / 25.4;
@@ -1781,7 +1781,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(withinPaper({ ...r, top: ptH - 49 }, panel)).toBe(false);
   });
 
-  it('settleRect：允许越界时原样返回；禁止越界时钳到纸边（不弹回）', () => {
+  it('settleRect：允许越界时原样返回；禁止越界时限制到纸边（不弹回）', () => {
     const from = { left: 10, top: 10, width: 100, height: 50 };
     const outside = { left: -20, top: 10, width: 100, height: 50 };
     expect(settleRect(outside, from, true, panel)).toBe(outside);
@@ -1813,7 +1813,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(clampGroupDelta(0, -100, rects, panel)).toEqual({ dx: 0, dy: -60 }); // 上边界：甲贴 0
     expect(clampGroupDelta(500, 0, rects, panel).dx).toBeCloseTo(ptW - 320, 5); // 右边界：乙右缘贴纸宽
     expect(clampGroupDelta(0, 1000, rects, panel).dy).toBeCloseTo(ptH - 150, 5); // 下边界：乙下缘贴纸高
-    // 纸内移动不钳制
+    // 纸内移动不做限制
     expect(clampGroupDelta(30, 20, rects, panel)).toEqual({ dx: 30, dy: 20 });
     // 整组比纸还宽：可位移区间为空时，包围盒左边贴 0（不反向甩出）
     const wide = [
@@ -1825,7 +1825,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
     expect(clampGroupDelta(5, 6, [], panel)).toEqual({ dx: 5, dy: 6 });
   });
 
-  it('settleRect 缩放：只钳被拖的边，对边不动', () => {
+  it('settleRect 缩放：只限制被拖的边，对边不动', () => {
     // 拖右边超出纸宽：宽度收到纸边，left 不变
     const e = settleRect({ left: ptW - 60, top: 10, width: 100, height: 50 }, { left: 0, top: 0, width: 0, height: 0 }, false, panel, 'e');
     expect(e.left).toBe(ptW - 60);
@@ -1916,12 +1916,12 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 页眉线 / 页脚线拖动落点钳制（对齐原版 bundle 8597-8612）
+// 页眉线 / 页脚线拖动落点限制（对齐原版 bundle 8597-8612）
 // ---------------------------------------------------------------------------
-describe('页眉/页脚线拖动钳制', () => {
+describe('页眉/页脚线拖动限制', () => {
   const panel = { width: 210, height: 297, paperHeader: 49.5, paperFooter: 780 };
 
-  it('页眉线：正常落点原样返回，<0 钳到 0，>=页脚 钳到 footer-10', () => {
+  it('页眉线：正常落点原样返回，<0 限制到 0，>=页脚 限制到 footer-10', () => {
     expect(clampLineTop('header', 60, panel)).toBe(60);
     expect(clampLineTop('header', -5, panel)).toBe(0);
     expect(clampLineTop('header', 0, panel)).toBe(0);
@@ -1929,17 +1929,17 @@ describe('页眉/页脚线拖动钳制', () => {
     expect(clampLineTop('header', 900, panel)).toBe(770);
   });
 
-  it('页脚线：正常落点原样返回，<=页眉 钳到 header+10', () => {
+  it('页脚线：正常落点原样返回，<=页眉 限制到 header+10', () => {
     expect(clampLineTop('footer', 750, panel)).toBe(750);
     expect(clampLineTop('footer', 49.5, panel)).toBe(59.5);
     expect(clampLineTop('footer', 0, panel)).toBe(59.5);
   });
 
-  it('两线依次落盘后仍保留 >=10pt 内容区间', () => {
-    // 页眉先拖到页脚下方 → 钳到 footer-10 并落盘
+  it('两线依次保存后仍保留 >=10pt 内容区间', () => {
+    // 页眉先拖到页脚下方 → 限制到 footer-10 并保存
     const header = clampLineTop('header', 1000, panel);
     const moved = { ...panel, paperHeader: header };
-    // 页脚随后拖到页眉处 → 用更新后的 paperHeader 钳到 +10
+    // 页脚随后拖到页眉处 → 用更新后的 paperHeader 限制到 +10
     const footer = clampLineTop('footer', header, moved);
     expect(footer - header).toBeGreaterThanOrEqual(10);
   });
@@ -2486,7 +2486,7 @@ describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () =
     expect(settleRotatedResize(wanted, start, 'e', rotation, true, panel)).toBe(wanted);
   });
 
-  it('settleRotatedMove / clampRotatedRectToPaper：旋转元素移动被外接框钳在纸内', () => {
+  it('settleRotatedMove / clampRotatedRectToPaper：旋转元素移动被外接框限制在纸内', () => {
     const panel = { width: 210, height: 297 };
     const rotation = 30;
     const rect = { left: -80, top: -80, width: 160, height: 60 };
@@ -2499,7 +2499,7 @@ describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () =
     expect(cy - ey).toBeGreaterThanOrEqual(-1e-6);
     // 允许越界原样返回
     expect(settleRotatedMove(rect, rotation, true, panel)).toBe(rect);
-    // 未旋转沿用四边钳制
+    // 未旋转沿用四条边分别限制
     expect(settleRotatedMove({ left: -10, top: 100, width: 50, height: 30 }, 0, false, panel))
       .toEqual({ left: 0, top: 100, width: 50, height: 30 });
     // AABB 比纸还大时居中，不发生 NaN
@@ -2518,7 +2518,7 @@ describe('旋转手柄：禁止越界时按旋转后外接框限角', () => {
     expect(rotationFitsPaper(rect, 90, panel)).toBe(false);
   });
 
-  it('clampRotationToPaper：候选可放行时原样返回（允许越界语义不受影响）', () => {
+  it('clampRotationToPaper：候选可放行时原样返回（允许越界的行为不变）', () => {
     const inside = { left: 250, top: 350, width: 100, height: 50 };
     expect(clampRotationToPaper(inside, 45, 0, panel)).toBe(45);
     expect(clampRotationToPaper(inside, 137, 120, panel)).toBe(137);

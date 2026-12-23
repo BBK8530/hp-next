@@ -1,5 +1,5 @@
 /**
- * 元素插件契约 —— 整个重构的价值就在这里。
+ * 元素插件接口。
  *
  * 一个自定义元素由四样东西组成：一个对象、一个 render 纯函数、一个 schema 数组，
  * 以及可选的 paginate（需要跨页时）。render 返回 HTML 字符串
@@ -34,7 +34,7 @@ export type Control =
       /**
        * 可选分组展示：每组按 `values` 引用上面 `options` 里的 value，渲染成 <optgroup>。
        * 不在任何组里的 option 会作为裸 <option> 排在最前面（如「默认(Code 128)」）。
-       * 只影响 UI 分组，不参与写回——barcodeType 的 90+ 档位靠它对照参照的分组。
+       * 只影响 UI 分组，不参与写回。
        */
       groups?: Array<{ label: string; values: Array<string | number> }>;
       /**
@@ -60,7 +60,7 @@ export type Control =
    * - `key`：只写 value（如 dept）；
    * - `label`：只写 label（如「部门」）；
    * - `both`（默认）：`label（value）`。
-   * 没有 label 的候选项一律退化为 value。
+   * 没有 label 的候选项一律改成 value。
    */
   | {
       type: 'field-multi-select';
@@ -111,14 +111,14 @@ export interface RenderContext {
    * `groupFields` / `groupFormatter` / `groupFooterFormatter` 挂在这里，而不是 `options`。
    */
   typeOptions?: Record<string, unknown>;
-  /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
+  /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素要自备备用算法。 */
   measureHtml?: (html: string, width: number, fontSize?: number, lineHeight?: number) => number | undefined;
   /**
    * 设计态画布渲染（打印/预览不设置）。
    *
    * 元素可用它保留「仅供编辑」的结构：例如表格 `tableHeaderRepeat:'none'` 在打印时
    * 不输出 thead，但设计态必须保留表头，用户才能点选列、右键列菜单、拖列宽。
-   * 参照实现同样在设计态保留表头（getTableHtml 里只有 isNotDesign 才移除）。
+   * 设计态保留表头，打印有数据时才移除。
    */
   design?: boolean;
   /**
@@ -132,7 +132,7 @@ export interface RenderContext {
    * 逐行测量表格高度（pt），顺序与 `tbody > tr` 一致。
    *
    * 传进去的表格必须是**没有写死 height** 的那一版 —— 这一版只用来量，不用于输出。
-   * Node 环境为 undefined，表格必须退化为 `行数 × lineHeight + cellExtra` 估算。
+   * Node 环境为 undefined，表格必须改成 `行数 × lineHeight + cellExtra` 估算。
    */
   measureRows?: (tableHtml: string, width: number, fontSize?: number) => number[] | undefined;
 }
@@ -179,7 +179,7 @@ export interface ElementSegment {
   /**
    * 该片段的排版占位高度，pt。
    *
-   * 与 `height` 分离是为了对齐参照：长文本的「最低高度 lHeight」抬高的是
+   * 与 `height` 分离：长文本的「最低高度 lHeight」抬高的是
    * `printLine`（后续元素的落点、页底判断），而元素自身盒子仍由内容自然撑开、
    * 不写 height / min-height。不填时等同 `height`（绝大多数元素两种高度一致）。
    */
@@ -187,7 +187,7 @@ export interface ElementSegment {
   /**
    * 该页的告警（如「单行高于整页，已溢出」）。
    * 元素自己最清楚哪一行排不下，由它报出来，core 只负责汇总到 layout 结果里，
-   * 这样既不用 core 理解表格语义，也不会出现「静默溢出」。
+   * 这样既不用 core 理解表格规则，也不会出现「静默溢出」。
    */
   warnings?: string[];
 }
@@ -215,7 +215,7 @@ export interface ElementDefinition {
    * 跨页分段。两档容量必须分开给：
    *   usableHeight        首页可用高度（= 页脚 − 元素起点）
    *   continuationHeight  续页可用高度（= 页脚 − 页眉），续页从 paperHeader 开始。
-   * 不给 continuationHeight 时退化为与首页相同。
+   * 不给 continuationHeight 时改成与首页相同。
    */
   paginate?: (
     ctx: RenderContext,

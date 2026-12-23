@@ -26,7 +26,7 @@ export interface ElementBoxExtra {
   /** 追加内联样式（分号前不要带前导 ;） */
   style?: string;
   /**
-   * 不写 height：参照里长文本打印态外层不写 height，由内容自然撑开。
+   * 不写 height：长文本打印态外层不写 height，由内容自然撑开。
    * 仅打印态启用；设计器画布保持写 height（拖动把手要改它）。
    */
   noHeight?: boolean;

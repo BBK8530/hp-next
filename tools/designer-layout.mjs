@@ -1,5 +1,5 @@
 /**
- * 布局端到端验收：多页缩略条可收起/展开、工具栏窄屏换行不压缩按钮。
+ * 布局完整流程验收：多页缩略条可收起/展开、工具栏窄屏换行不压缩按钮。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';

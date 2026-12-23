@@ -3,7 +3,7 @@
  *
  * 回归的 bug：元素先被放到纸外（允许越界开启），关闭「允许越界」后再执行对齐/分散/等距，
  * 旋转元素仍会有一部分露在纸外——settlePoints 之前统一用 settleRect（只看未旋转矩形），
- * 没有按旋转后外接矩形约束。现在与拖动/微调同口径走 settleRotatedMove。
+ * 没有按旋转后外接矩形约束。现在与拖动/微调同一规则走 settleRotatedMove。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';
@@ -129,7 +129,7 @@ for (const [act, label] of [['al', '左对齐'], ['at', '顶对齐'], ['ar', '�
   check(`旋转30°·贴边起手·${label}：外接框不越界`, allInside(after), fmt(after));
 }
 
-// ——— 4. 未旋转回归：纸外元素对齐/分散/等距仍被钳回纸内，右对齐语义保持 ———
+// ——— 4. 未旋转回归：纸外元素对齐/分散/等距仍被退回纸内，右对齐行为保持 ———
 for (const [act, label] of OPS) {
   const els = [mk(-120, -80), mk(700, 900), mk(-30, 300)];
   await load(els);
@@ -144,7 +144,7 @@ for (const [act, label] of OPS) {
   }
 }
 
-// ——— 5. 未旋转·纸内水平等距：锚点与 10pt 间距不变（现有语义不被破坏） ———
+// ——— 5. 未旋转·纸内水平等距：基准格与 10pt 间距不变（现有行为不变） ———
 await load([mk(50, 100, 60, 30), mk(200, 160, 60, 30), mk(400, 220, 60, 30)]);
 await runOp('sh');
 {
@@ -154,12 +154,12 @@ await runOp('sh');
     JSON.stringify(xs));
 }
 
-// ——— 6. 允许越界=true：操作结果不被强行钳回（默认行为不变） ———
+// ——— 6. 允许越界=true：操作结果不被强行退回（默认行为不变） ———
 await load([mk(-120, 100, 100, 40, 30), mk(-40, 100, 100, 40, 30)], { toggleOff: false });
 await runOp('al');
 {
   const after = await boxes();
-  check('允许越界=true·旋转30°·左对齐：保持越界结果（不钳制）',
+  check('允许越界=true·旋转30°·左对齐：保持越界结果（不做限制）',
     after.options.every((o) => Math.abs(o.left - (-120)) < 1) && after.items.some((it) => it.left < -5),
     JSON.stringify(after.options.map((o) => o.left)));
 }

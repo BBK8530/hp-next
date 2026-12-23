@@ -3,8 +3,8 @@
  *
  * 把每页 HTML 光栅化成图，再塞进 PDF。
  * 优点是实现简单、渲染与屏幕完全一致；代价是 **PDF 里的文字不可选中/不可搜索**，
- * 放大后会发虚（本质是图片）。矢量 PDF 作为增强方案另行实现，届时
- * 元素契约需要新增 `drawToPdf` 能力。
+ * 放大后会发虚（本质是图片）。矢量 PDF 另行实现，届时
+ * 元素接口要新增 `drawToPdf` 方法。
  */
 import { BASE_CSS } from './index.js';
 import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
@@ -58,7 +58,7 @@ export interface PdfResult {
   pages: number;
   /** 因超出画布上限而被自动降采样的页码（1-based） */
   clampedPages: number[];
-  /** 其它提示（如大文档自动降倍率），用于回显给用户 */
+  /** 其它提示（如大文档自动降倍率），用于显示给用户 */
   notes: string[];
 }
 
@@ -86,7 +86,7 @@ function ensureHost(): HTMLElement {
  * 这里统一改 PDF 离屏 DOM：
  *  1. 每行只保留「左边 + 上边」两个方向的边框（内部线只画一次）；
  *  2. 表格最右列补右边、最后一行补下边，外框不丢；
- *  3. 行线不再放在 `<tr>` 上，避免穿透合并单元格文字。
+ *  3. 行线不再放在 `<tr>` 上，避免压到合并单元格里的文字。
  * 只改 PDF 输出用的 DOM，不改 renderHTML 的 HTML，避免影响 golden/浏览器打印。
  */
 function normalizeTableBordersForPdf(root: HTMLElement): void {

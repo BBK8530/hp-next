@@ -31,9 +31,9 @@ function styleOf(ctx: RenderContext): TextStyle & {
     letterSpacing: num(o.letterSpacing, 0),
     /**
      * 行高：显式声明优先，否则固定 9.75pt。
-     * 参照 print-lock.css 的 .hiprint-printElement-longText 默认写死 line-height:9.75pt，
+     * 默认写死 line-height:9.75pt，
      * 不随 font-size 缩放；未显式设 lineHeight 时改字号只改字形大小，行距保持不变。
-     * 分页按浏览器实际内容高度（即该行高）切分，故行高口径同时决定渲染与分页。
+     * 分页按浏览器实际内容高度（即该行高）切分，故行高规则同时决定渲染与分页。
      */
     lineHeight: declaredLine > 0 ? declaredLine : 9.75,
     color: String(o.color ?? '#000000'),
@@ -42,7 +42,7 @@ function styleOf(ctx: RenderContext): TextStyle & {
 }
 
 /**
- * 缩进 span：参照无论有没有缩进都在每段首输出一个 long-text-indent span，
+ * 缩进 span：无论有没有缩进，都在每段首输出一个 long-text-indent span，
  * 有缩进时带 margin-left:Npt（证据：compare/legacy/vendor/vue-plugin-hiprint.js
  * 的 getPaperHtmlResult 把 "<br/>"+getLongTextIndent() 插进字符序列）。
  */
@@ -60,7 +60,7 @@ interface LongTextLine {
 
 /**
  * 按 measurer 折行。行文本用于分页容量计算；paraStart 标记段落首行，
- * 供输出时还原成参照的「<br> 分段 + indent span」结构。
+ * 供输出时还原成「<br> 分段 + indent span」结构。
  */
 function wrapLongLines(
   text: string,
@@ -83,8 +83,8 @@ function wrapLongLines(
 }
 
 /**
- * 把折行后的行序列还原成参照结构：段首放 indent span，段间用 <br>。
- * 段内多个折行会被重新拼成一段连续文本，交给浏览器自然折行——这正是参照行为。
+ * 把折行后的行序列还原成输出结构：段首放 indent span，段间用 <br>。
+ * 段内多个折行会被重新拼成一段连续文本，交给浏览器自然折行。
  */
 function linesHtml(lines: LongTextLine[], indent: number): string {
   let html = '';
@@ -133,11 +133,10 @@ function shell(
   st: ReturnType<typeof styleOf>,
   inner: string,
 ): string {
-  // 参照结构：内容 div 是 height:100%;width:100%，打印态不写 overflow（内容
-  // 自然撑开、由浏览器折行）；设计态才 overflow:hidden —— 参照里这条来自
-  // print-lock.css 的 .design 规则，本工程没有 .design class，改由内联在
-  // ctx.design 时写出，保证拖动高度仍裁切可见行。
-  // 上下对齐：与文本元素同口径（默认/空 顶部对齐，middle 居中，bottom 底部）。
+  // 内容 div 是 height:100%;width:100%，打印态不写 overflow（内容
+  // 自然撑开、由浏览器折行）；设计态才 overflow:hidden，在 ctx.design 时内联写出，
+  // 保证拖动高度仍裁切可见行。
+  // 上下对齐：与文本元素同一规则（默认/空 顶部对齐，middle 居中，bottom 底部）。
   const vAlign = String(ctx.options.textContentVerticalAlign ?? '');
   const vertical = vAlign === 'middle'
     ? 'display:flex;flex-direction:column;justify-content:center;'
@@ -146,12 +145,12 @@ function shell(
       : '';
   const overflow = ctx.design ? 'overflow:hidden;' : '';
   const ls = st.letterSpacing && st.letterSpacing > 0 ? `letter-spacing:${st.letterSpacing}pt;` : '';
-  // 两端对齐：参照对 justify 同时补 text-align-last 与 text-justify，让最后一行
+  // 两端对齐：justify 同时补 text-align-last 与 text-justify，让最后一行
   // 也拉满。长文本段内是 JS 预折行后交给浏览器自然折行，缺这两条时最后一行不撑开。
   const isJustify = st.align === 'justify';
   const justifyCss = isJustify ? 'text-align-last:justify;text-justify:distribute-all-lines;' : '';
-  // 断词对标参照 print-lock.css 的 .hiprint-printElement-longText-content：按字符断行。
-  // 段内文本原样交给浏览器折行，必须与参照同为 break-all，否则英文/数字串断行点不同。
+  // 断词：按字符断行。
+  // 段内文本用 break-all 交给浏览器折行，避免英文/数字串断行点不一致。
   return `<div style="width:100%;height:100%;${overflow}${vertical}font-size:${st.fontSize}pt;font-family:${st.cssFont};font-weight:${st.fontWeight ?? 400};color:${st.color};text-align:${st.align};${justifyCss}line-height:${st.lineHeight}pt;word-wrap:break-word;word-break:break-all;${ls}${ctx.style}">${inner}</div>`;
 }
 
@@ -294,7 +293,7 @@ export const longTextElement = defineElement({
     const st = styleOf(ctx);
     const text = textOf(ctx);
     const indent = indentOf(ctx);
-    // 参照：设计态把全部内容生成到 DOM（不按 height 截断），靠浏览器自然折行，
+    // 设计态把全部内容生成到 DOM（不按 height 截断），靠浏览器自然折行，
     // 可见行数由外层盒高（options.height）+ shell 在 design 时的 overflow:hidden 裁切。
     // 所以高度把手可拖动、改高度即改变可见行数；lHeight 不参与设计态。
     const lines = wrapLongLines(text, st, Math.max(1, ctx.width as number), indent, ctx.measurer);
@@ -332,12 +331,11 @@ export const longTextElement = defineElement({
     }
 
     return pages.map((seg, idx) => {
-      // 输出参照结构：段首 indent span + <br> 分段，段内交给浏览器自然折行。
+      // 输出结构：段首 indent span + <br> 分段，段内交给浏览器自然折行。
       // 每段的行序列可能从折行中间开始（paraStart=false），此时不补 indent span，
-      // 与参照 getStringBySpecificHeight 的切分点语义一致。
       const html = linesHtml(seg, indent);
       // 浏览器里按真实 DOM 量高度：canvas 估算与浏览器折行在临界处可能差 1 行，
-      // 少算一行会让占位高度偏小、后续元素（如哨兵文字）整体上移。参照同样按实际 DOM 高度定位。
+      // 少算一行会让占位高度偏小、后续元素（如哨兵文字）整体上移，按实际 DOM 高度定位。
       const contentH =
         ctx.measureHtml?.(html, width, st.fontSize, st.lineHeight) ??
         seg.length * st.lineHeight;

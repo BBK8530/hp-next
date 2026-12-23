@@ -1,5 +1,5 @@
 /**
- * 多页缩略条端到端验收：增页 / 切页 / 页面隔离 / 删页 / 撤销。
+ * 多页缩略条完整流程验收：增页 / 切页 / 页面隔离 / 删页 / 撤销。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';

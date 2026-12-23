@@ -1,8 +1,8 @@
 /**
- * 验收「分组字段下拉多选控件」（方案 B：触发器 + 挂 body 浮层）：
+ * 验收「分组字段下拉多选控件」（做法 B：触发器 + 挂 body 浮层）：
  *  1. 高级 tab 出现下拉触发器，显示「中文（key）」（labelMode=both）
  *  2. 点触发器展开浮层，候选来自当前表格列字段（dept/team/name/amount）
- *  3. 已选字段回显（groupFields=dept/team）
+ *  3. 已选字段显示（groupFields=dept/team）
  *  4. 浮层勾选写回 groupFields，并清掉互斥的 groupFieldsFormatter
  *  5. 点外部 / Esc 关闭浮层
  *  6. 签名提示为真实参数
@@ -103,7 +103,7 @@ const pop = await readPop();
 report('点触发器展开浮层', pop.open, JSON.stringify(pop));
 report('候选来自表格列字段', JSON.stringify(pop.options) === JSON.stringify(['dept', 'team', 'name', 'amount']), `options=${pop.options.join(',')}`);
 report('候选项中文+key 分层显示', !!pop.parts?.find((p) => p.name === '部门' && p.key === 'dept'), `parts=${JSON.stringify(pop.parts)}`);
-report('已选字段回显（dept/team）', JSON.stringify(pop.checked) === JSON.stringify(['dept', 'team']), `checked=${pop.checked.join(',')}`);
+report('已选字段显示（dept/team）', JSON.stringify(pop.checked) === JSON.stringify(['dept', 'team']), `checked=${pop.checked.join(',')}`);
 report('浮层挂在 body 上（不被面板裁切）', await page.evaluate(() => document.querySelector('.hp-designer-multi-pop')?.parentElement === document.body));
 
 // 点外部关闭浮层（关闭逻辑监听 mousedown，需派发真实 mousedown 而非 click）

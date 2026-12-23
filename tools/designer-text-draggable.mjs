@@ -58,7 +58,7 @@ await page.click('.hp-designer-props .hp-designer-field input[type="checkbox"]')
 await sleep(200);
 let stored = await page.evaluate(() => window.__designer.template.panels[0].printElements[0].options.draggable);
 f = await field();
-check('关闭开关写回 options.draggable=false 且回显未勾选', stored === false && f.checked === false, `stored=${stored} checked=${f.checked}`);
+check('关闭开关写回 options.draggable=false 且显示未勾选', stored === false && f.checked === false, `stored=${stored} checked=${f.checked}`);
 
 // 锁定后真实拖动不移动
 const before = await page.evaluate(() => ({ left: window.__designer.template.panels[0].printElements[0].options.left, top: window.__designer.template.panels[0].printElements[0].options.top }));
@@ -74,14 +74,14 @@ await sleep(180);
 const after = await page.evaluate(() => ({ left: window.__designer.template.panels[0].printElements[0].options.left, top: window.__designer.template.panels[0].printElements[0].options.top }));
 check('允许拖动=否时文本元素不能被拖动', after.left === before.left && after.top === before.top, JSON.stringify({ before, after }));
 
-// 撤销一次恢复 true 并回显勾选
+// 撤销一次恢复 true 并显示勾选
 await page.keyboard.down('Control');
 await page.keyboard.press('z');
 await page.keyboard.up('Control');
 await sleep(220);
 f = await field();
 const restored = await page.evaluate(() => window.__designer.template.panels[0].printElements[0].options.draggable);
-check('撤销恢复允许拖动（true 且回显勾选）', restored !== false && f.checked === true, `stored=${restored} checked=${f.checked}`);
+check('撤销恢复允许拖动（true 且显示勾选）', restored !== false && f.checked === true, `stored=${restored} checked=${f.checked}`);
 
 check('无页面异常', errors.length === 0, errors.slice(0, 2).join(' | '));
 await browser.close();

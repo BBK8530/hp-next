@@ -1,9 +1,9 @@
 /**
- * 参照侧属性在本工程的落点声明。
+ * 兼容属性在本工程的落点声明。
  *
  * 属性分两类：
  *   - 真实字段：schema field，写进 element.options，由渲染层读取；
- *   - 复合控件：参照面板把一个控件拆成多个 key（如 coordinate 写 left/top），
+ *   - 复合控件：一个控件拆成多个 key（如 coordinate 写 left/top），
  *     本工程用 custom 节点声明该 key，面板据此显示对应的编辑入口说明。
  *
  * 注入集中在 compatSchema() 一处，避免每个元素文件重复同一批兼容性声明。
@@ -24,14 +24,14 @@ const optionsGroup: SchemaNode = {
   kind: 'custom', key: 'optionsGroup', label: '边框设置', component: { kind: 'optionsGroup' },
 };
 
-/** 数据类型：参照写 { dataType, format }，本工程渲染层按同样结构读取 */
+/** 数据类型：{ dataType, format }，渲染层按此结构读取 */
 const dataType: SchemaNode = {
   kind: 'custom', key: 'dataType', label: '数据类型', component: { kind: 'dataType' },
 };
 
 /**
  * 旋转放「样式」Tab；允许拖动放「高级」Tab 末尾（元素自己已声明时不重复注入）。
- * 旧模板里的 transform 只由渲染侧兜底读取；印章是新增元素，不兼容旧 rotation。两者都不再进入面板。
+ * 旧模板里的 transform 只由渲染侧按旧字段读取；印章是新增元素，不兼容旧 rotation。两者都不再进入面板。
  */
 const rotate: SchemaNode = {
   kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 },
@@ -91,7 +91,7 @@ interface Compat {
 const COMMON: Compat = {
   basic: [coordinate, widthHeight],
   // 旋转入口只在「样式」Tab 出现一次（rotate）；旧模板里的 transform 仍由
-  // 渲染侧兜底读取，但不再给面板重复一个「旋转角度」控件。
+  // 渲染侧按旧字段读取，但不再给面板重复一个「旋转角度」控件。
   style: [rotate],
   advanced: [draggable],
 };
@@ -106,7 +106,7 @@ const LINE_COMPAT: Compat = COMMON;
  * 表格：不提供旋转。
  *
  * 表格是分页排版的内容块，外壳旋转后会让表头/续页/分页位置与打印框错位，
- * 参照实现也没有这个能力。样式页与高级页的旋转控件都不注入；
+ * 样式页与高级页的旋转控件都不注入；
  * 画布与打印侧还会主动忽略旧模板里残留的这两个字段（见 canvas/rotateOf）。
  */
 const TABLE_COMPAT: Compat = { ...COMMON, style: [], advanced: [axis, draggable] };

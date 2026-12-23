@@ -43,7 +43,7 @@ describe('元素内部代码通道', () => {
     expect(html).toContain('<b>20|乙|1</b>');
   });
 
-  it('renderFormatter 抛错时降级为纯文本，不中断整张表', async () => {
+  it('renderFormatter 抛错时改成纯文本，不中断整张表', async () => {
     const t = panel([
       tableEl({
         columns: [[{ title: '值', field: 'v', width: 200, checked: true, renderFormatter: 'function(){ throw new Error("x") }' }]],
@@ -97,9 +97,9 @@ describe('rowsColumnsMerge（0 = 被合并）', () => {
     expect(spans).toEqual([3, 3]);
   });
 
-  it('合并块比整页还高时降级按行切：rowspan 截断到页边界，但一行都不丢', async () => {
+  it('合并块比整页还高时改成按行切：rowspan 截断到页边界，但一行都不丢', async () => {
     // 页高 60pt、元素 top=20、表头 20pt → 首页只剩 20pt，续页 40pt；
-    // 3 行 × 15.6pt = 46.8pt 的合并块任何一页都装不下，必须降级。
+    // 3 行 × 15.6pt = 46.8pt 的合并块任何一页都装不下，必须拆开处理。
     const { tpl, data } = mkTable({}, 6, 60);
     const res = await layoutTemplate(tpl, data, {});
     expect(res.pages.length).toBeGreaterThan(1);
@@ -143,7 +143,7 @@ describe('多行表头', () => {
   });
 });
 
-describe('超高行的处理策略', () => {
+describe('超高行的处理方式', () => {
   const mkRows = (footer: number, extra: Record<string, unknown> = {}) =>
     panel(
       [
@@ -439,7 +439,7 @@ describe('超高行的处理策略', () => {
     // 面向非技术用户：不出现内部术语与 pt 单位
     expect(res.warnings[0]).not.toMatch(/renderFormatter|pt|溢出/);
     expect(res.warnings[0]).toMatch(/厘米|毫米/);
-    // 用元素标题口径指代元素（类型中文名 + 字段名），不暴露 panel[0] / 0:5 这类内部 key
+    // 用元素标题来指代元素（类型中文名 + 字段名），不暴露 panel[0] / 0:5 这类内部 key
     expect(res.warnings[0]).toMatch(/^表格（rows）：/);
     expect(res.warnings[0]).not.toContain('panel[');
     expect(res.warnings[0]).not.toContain('0:3');
@@ -608,7 +608,7 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(res2.pages[0]!.elements[0]!.html).toContain('background:#f0f0f0');
   });
 
-  it('barcode 列输出矢量 SVG，且不再降级为文本', async () => {
+  it('barcode 列输出矢量 SVG，且不再退回文本', async () => {
     const res = await mk([
       { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode', barcodeType: 'code128' },
     ]);
@@ -673,7 +673,7 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(boxH).toBeGreaterThan(40);
   });
 
-  it('条码列 tableColumnHeight 无单位值按 px 换算（参照写进 SVG height 属性的口径）', async () => {
+  it('条码列 tableColumnHeight 无单位值按 px 换算（参照写进 SVG height 属性的换算规则）', async () => {
     // 参照 `.attr("height", t.tableColumnHeight || "30pt")`：无单位 "30" 被浏览器
     // 当成 30px = 22.5pt；带 pt 后缀才是 22.5pt 的 4/3。此前一律按 pt 处理，
     // 导致 biz-payslip 这类显式写 "30" 的模板条码行高偏高 7.5pt。
@@ -1016,7 +1016,7 @@ describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () 
     const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
     expect(th).toContain('background:#e8e8e8');
     expect(th).toContain('font-weight:400');
-    // 表尾同口径（参照 tableTarget td 同样是 400）
+    // 表尾按同样规则（参照 tableTarget td 同样是 400）
     expect(h).toContain('font-weight:400');
   });
 });
@@ -1188,7 +1188,7 @@ describe('一行多组（gridColumns）', () => {
     expect(html).not.toContain('margin-left:-0pt');
   });
 
-  it('与合并单元格冲突时退化为单组并告警', async () => {
+  it('与合并单元格冲突时改成单组并告警', async () => {
     const res = await mk({
       gridColumns: 3,
       rowsColumnsMerge: 'function(row, col, colIndex, rowIndex){ return colIndex === 0 && rowIndex === 0 ? [2, 1] : [1, 1] }',
@@ -1212,7 +1212,7 @@ describe('一行多组的分页容量', () => {
    * 两种方向的每页容量不同：
    *   顺序填充 → 每列各自能撑到 cap，一页最多 n×cap
    *   横排     → n 列共享一份 cap（各列约 cap/n）
-   * 早期版本按横排语义分页，所以「顺序填充」下数据永远只进第一列。
+   * 早期版本按横排规则分页，所以「顺序填充」下数据永远只进第一列。
    */
   // 单列一页约 40 行（可用高 ~740pt / 每行 ~18.5pt）：
   // 顺序填充 3 列 → 一页 120 行；横排 3 列 → 一页 40 行

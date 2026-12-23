@@ -6,8 +6,8 @@
  *    选择（含框选）不受影响，锁定元素照样能进选区、改属性，只是整组移动时留在原位。
  *
  * 2) template.willOutOfBounds（默认 false）→ 禁止元素超出纸张。
- *    =false 时由 settleRect 把落点**钳到纸边**：元素停在边界上、可沿边滑动，
- *    不再整次拒绝（旧实现越界即 return 回原位，手感是「弹回去」）。
+ *    =false 时由 settleRect 把落点**限制到纸边**：元素停在边界上、可沿边滑动，
+ *    不再整次拒绝，而是限制到纸内。
  *    判定用的是「(a) 元素左上角、(b) 纸张宽高」和元素当前 width/height。
  */
 import { mmToPt } from '@hp/core';
@@ -91,16 +91,16 @@ export function withinPaper(rect: Rect, panel: Panel): boolean {
 }
 
 /**
- * 越界策略：willOutOfBounds=true 时不处理边界（允许越界）；
- * =false 时把落点**钳到纸边**，元素停在边界上、可沿边滑动。
+ * 越界处理：willOutOfBounds=true 时不处理边界（允许越界）；
+ * =false 时把落点**限制到纸边**，元素停在边界上、可沿边滑动。
  *
  * - 移动 / 对齐（不传 dir）：位置夹在 [0, 纸宽 - 宽] × [0, 纸高 - 高]；
  *   元素本身比纸还大时只保证左上角不外露（left/top 取 0）。
- * - 缩放（传手把方向 dir）：只钳**被拖动的那条边**，对边固定不动 ——
+ * - 缩放（传手把方向 dir）：只限制**被拖动的那条边**，对边固定不动 ——
  *   否则拖右下角时元素会被整体推回去，表现为「缩到边界跳一下」。
- *   宽高随被钳的边一起收，不会为负。
+ *   宽高随被限制的那条边一起收，不会为负。
  *
- * 第 2 个参数 from 保留在签名里只为既有调用兼容：钳制只依赖候选矩形自身，
+ * 第 2 个参数 from 保留在签名里只为既有调用兼容：限制只依赖候选矩形自身，
  * 不再需要「越界就回到原矩形」。
  */
 export function settleRect(
@@ -143,7 +143,7 @@ export function settleRect(
  * 多选整组平移的边界约束（willOutOfBounds=false）。
  *
  * 整组必须保持相对位置，不能对每个元素各自 settleRect：否则碰边的元素停下、
- * 其余元素继续移动，整组会被压扁/重叠（且是否压扁取决于锚点在不在移动方向最外侧）。
+ * 其余元素继续移动，整组会被压扁/重叠（且是否压扁取决于基准点在不在移动方向最外侧）。
  * 这里把所有可移动元素的原矩形取并集，按整组包围盒的四条边统一约束位移：
  * 任一元素碰边即整组停下，仍可沿边滑动。
  *
@@ -192,10 +192,10 @@ export function clampGroupDelta(
 }
 
 /**
- * 页眉线 / 页脚线拖动后的落点钳制：
- *   - 页眉：n >= paperFooter 时 n = paperFooter - 10；再钳到 >= 0
+ * 页眉线 / 页脚线拖动后的落点限制：
+ *   - 页眉：n >= paperFooter 时 n = paperFooter - 10；再限制到 >= 0
  *   - 页脚：n <= paperHeader 时 n = paperHeader + 10（无上限）
- * 两条线始终保留至少 10pt 的内容区间；未设置的另一条用纸张高度兜底。
+ * 两条线始终保留至少 10pt 的内容区间；未设置的另一条按纸张高度算。
  */
 export function clampLineTop(
   which: 'header' | 'footer',
@@ -249,14 +249,14 @@ function resizeAnchorSigns(dir: string): { sx: number; sy: number } {
   };
 }
 
-/** 缩放前 from 盒的锚点（旋转后的页面坐标） */
+/** 缩放前 from 盒的基准点（旋转后的页面坐标） */
 function resizeAnchorPoint(from: Rect, dir: string, deg: number): { x: number; y: number } {
   const { sx, sy } = resizeAnchorSigns(dir);
   const off = rotateVec((sx * from.width) / 2, (sy * from.height) / 2, deg);
   return { x: from.left + from.width / 2 + off.x, y: from.top + from.height / 2 + off.y };
 }
 
-/** 已知固定锚点与世界尺寸 w/h，反算旋转盒的轴对齐 left/top */
+/** 已知固定基准点与世界尺寸 w/h，反算旋转盒的轴对齐 left/top */
 function rectFromAnchor(
   anchor: { x: number; y: number },
   w: number,
@@ -299,7 +299,7 @@ export function resizeRotatedRect(
   return rectFromAnchor(resizeAnchorPoint(from, dir, rotation), w, h, dir, rotation);
 }
 
-/** 旋转元素落盘量化：被拖方向取 0.5pt，对边锚点保持不动，再裁掉浮点尾巴 */
+/** 旋转元素保存取整：被拖方向取 0.5pt，对边基准点保持不动，再裁掉浮点尾巴 */
 export function quantizeRotatedResize(
   rect: Rect,
   from: Rect,
@@ -351,7 +351,7 @@ export function clampRotatedRectToPaper(rect: Rect, rotation: number, panel: Pan
   return { ...rect, left: rect.left + dx, top: rect.top + dy };
 }
 
-/** 单元素移动越界约束（旋转元素用外接矩形判定；未旋转语义与 settleRect 相同） */
+/** 单元素移动越界约束（旋转元素用外接矩形判定；未旋转时与 settleRect 规则相同） */
 export function settleRotatedMove(
   rect: Rect,
   rotation: number,
@@ -365,7 +365,7 @@ export function settleRotatedMove(
 
 /**
  * 旋转元素的缩放越界约束（willOutOfBounds=false）：
- * 对边锚点不动、只把尺寸从 from 向目标值收敛，直到旋转后的 AABB 四边都在纸内。
+ * 对边基准点不动、只把尺寸从 from 向目标值缩小，直到旋转后的 AABB 四边都在纸内。
  * 四条边界关于宽高都是线性的，因此沿 from→目标 的比例 λ 可直接解析求出。
  */
 export function settleRotatedResize(

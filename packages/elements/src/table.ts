@@ -42,12 +42,10 @@ const num = (v: unknown, d: number) => {
 };
 
 /**
- * 条码列的 `tableColumnHeight` 要按参照口径换算成 pt。
+ * 条码列的 `tableColumnHeight` 换算成 pt。
  *
- * 参照是 `.attr("height", t.tableColumnHeight || "30pt")`：直接写进 SVG 的
- * `height` 属性。带 `pt` 后缀或缺省时是 pt；模板里常见的无单位值（如 `"30"`）
- * 会被浏览器当成 30px = 22.5pt。若按 pt 处理，带该属性的列就会偏高 7.5pt。
- * 注意二维码列不走这里：参照对二维码是 `parseInt(...) + "pt"`，无单位值就是 pt。
+ * 缺省 30pt；带 `pt` 后缀时按 pt 取，无单位值（如 `"30"`）按 px 换算成 22.5pt。
+ * 注意二维码列不走这里：二维码列的无单位值直接按 pt 处理。
  */
 const barcodeHeightPt = (v: unknown, defaultPt: number) => {
   if (v === undefined || v === null || v === '') return defaultPt;
@@ -58,7 +56,7 @@ const barcodeHeightPt = (v: unknown, defaultPt: number) => {
 };
 
 /**
- * 单元格/表头的水平对齐样式。参照的对齐工具在 justify 时还会补
+ * 单元格/表头的水平对齐样式。justify 时还要补
  * text-align-last 与 text-justify：只写 text-align:justify 时最后一行
  * （短文本就是唯一一行）不会被拉开，视觉上仍贴左，等于没生效。
  */
@@ -134,7 +132,7 @@ interface ColDef {
   /** 自定义汇总单元格（返回 HTML） */
   tableSummaryFormatter?: string;
   tableSummaryText?: string;
-  /** 列级数字转中文大写/金额，0-7 档；作用于表尾聚合数值（参照 column.upperCase） */
+  /** 列级数字转中文大写/金额，0-7 档；作用于表尾聚合数值 */
   upperCase?: string;
 }
 
@@ -181,7 +179,7 @@ interface Metrics {
   bodyRowFixed: number | null;
   /**
    * 表尾（tfoot 汇总行）的高度：`max(18, 一行文字)`。
-   * 表尾不吃 `tableBodyRowHeight`，固定用 18pt 兜底。
+   * 表尾不吃 `tableBodyRowHeight`，固定按 18pt 算。
    */
   footerRow: number;
 }
@@ -201,8 +199,8 @@ function metricsOf(
   const cellExtra = padY * 2 + CELL_BORDER + SUBPIXEL_GUARD;
   /**
    * 表头行高：显式声明（headerHeight / tableHeaderRowHeight）时直接用声明值，
-   * CSS `height` 小于内容最小高度时浏览器会自然撑开（参照同，6pt 实测 14px）。
-   * 未声明时才按 18pt 兜底（参照 print-lock.css `td { height: 18pt }`）。
+   * CSS `height` 小于内容最小高度时浏览器会自然撑开（6pt 实测 14px）。
+   * 未声明时才按 18pt 算。
    */
   const explicitHeader = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0));
   const perRow = explicitHeader > 0 ? explicitHeader : Math.max(ROW_MIN, lineHeight + cellExtra);
@@ -216,7 +214,7 @@ function metricsOf(
      *
      * `bodyRowFixed` 非空表示模板显式声明了 `tableBodyRowHeight`。
      * 此时在所有单元格填好之后把声明高度写到每个 td 上，条码/图片撑出多少都不改变它：
-     * 声明值就是最终行高，与内容无关（小于内容最小高度时浏览器自然撑开，参照同）。
+     * 声明值就是最终行高，与内容无关（小于内容最小高度时浏览器自然撑开）。
      *
      * 没声明时才由内容决定：条码列的 30pt + 上下 margin 5×2 = 40pt。
      */
@@ -286,7 +284,7 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     def: c,
     field: c.field,
     width: num(c.width, 0),
-    // 列 align 优先；未设时用表格级 textAlign 兜底
+    // 列 align 优先；未设时用表格级 textAlign 补上
     align: String(c.align ?? defaultAlign),
     halign: String(c.halign || c.align || 'left'),
     vAlign: String(c.vAlign ?? 'middle'),
@@ -304,8 +302,8 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
   /**
    * 列宽归一化。
    *
-   * 宽为 0/未设的列先按均分兜底，再整体按比例缩放到表格宽度。
-   * 这一步必须兜底：合并表头里 `rowspan` 的独立列常常没写 width，
+   * 宽为 0/未设的列先平分宽度，再整体按比例缩放到表格宽度。
+   * 这一步必须先补宽度：合并表头里 `rowspan` 的独立列常常没写 width，
    * 若直接按 0 参与归一化，该列 colgroup 会是 0pt——表头宽度 0，
    * 设计器里点不到（命中落在元素外），打印出来也是一列空白。
    */
@@ -381,10 +379,8 @@ function paintCell(
   rows: Record<string, unknown>[],
   /**
    * 一行多组（gridColumns>1）时开启「浏览器自然折行」：不预插 <br>、给 td 加
-   * word-break:break-all，让浏览器按实际列宽折行撑高。对齐参照 print-lock.css
-   * 的 `table-layout:auto + word-break:break-all` 模型——参照连单字/数字格也被
-   * 同行最高格撑高，单元格不拥挤、有留白。本工程若预插 <br>，测量层按 pt 预算
-   * 会少折行（grid2 里 28px vs 参照 40px），内容挤在一起。
+   * word-break:break-all，让浏览器按实际列宽折行撑高，同行按最高格撑高，
+   * 单元格不拥挤、有留白。若预插 <br>，测量层按 pt 预算会少折行，内容挤在一起。
    */
   naturalWrap = false,
 ): CellPaint {
@@ -412,7 +408,7 @@ function paintCell(
   if (slot.textType === 'image') {
     const src = String(rawValue ?? '');
     /**
-     * 图片列高度：参照把 `<img height="tableColumnHeight || 50pt">` 写进单元格，
+     * 图片列高度：图片按 `tableColumnHeight || 50pt` 定高，
      * 缺省 50pt；行高仍不小于文字行高。
      */
     const imgH = Math.max(m.lineHeight + m.cellExtra, num(slot.def?.tableColumnHeight, 50));
@@ -429,7 +425,7 @@ function paintCell(
     /**
      * 设计态占位行（默认 testData 是 `[{}]`，码列值全空）：不渲染码尺寸。
      * 否则码列会用本体+留白+码值行的固定高度（如 49.75pt）把空行撑到 50pt，
-     * 而参照设计态是紧凑占位行。按普通文字空行占位，行高回落到正文最小高。
+     * 设计态用紧凑占位行。按普通文字空行占位，行高回落到正文最小高。
      * 设计态填了真实 testData 时 text 非空，仍走下面的正常码渲染。
      */
     if (ctx.design === true && text === '') {
@@ -439,13 +435,13 @@ function paintCell(
     const isQr = slot.textType === 'qrcode';
     const showPlain = !!d?.showCodeTitle;
     /**
-     * 条码列（参照 `.hibarcode_imgcode`）：
+     * 条码列：
      *   `height = tableColumnHeight || "30pt"`（写进 SVG height 属性，
      *   无单位值按 px 解析）、`margin: 5pt 10pt`、
      *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
      * 所以**行高 = 本体高 + 5×2**，不是本体高本身；margin 计入行高。
      *
-     * 二维码列（参照 `.hiqrcode_imgcode`）：
+     * 二维码列：
      *   边长取 `min(tableColumnHeight || 20, 列宽 || 20)`，`margin: 2pt 0pt`，
      *   显示码值时文字在图形下方另占一行，不压缩二维码本身。
      *   所以行高 = 边长 + 2×2（有码值文字再加一行文字高）。
@@ -456,7 +452,7 @@ function paintCell(
     // 留白放进元素框：条码左右各 10pt / 上下各 5pt，二维码上下各 2pt（左右靠居中）。
     const insetX = isQr ? 0 : 10;
     const insetY = isQr ? 2 : 5;
-    // 码值文字行高按参照口径：参照的码值 div 没有显式 line-height，取浏览器
+    // 码值文字行高按浏览器 normal（码值 div 没有显式 line-height），
     // normal（Chrome 下 ≈ 字号 × 0.975），不是表格的 lineHeight（9.75/9 倍，
     // 会把行高多算约 1pt）。用具名常量锁住这个实测比例，避免散落魔数。
     const CODE_TITLE_LINE_RATIO = 9.75 / 10;
@@ -484,7 +480,7 @@ function paintCell(
       hideTitle: !showPlain,
       autoWidth: false,
       // 条码左右留白走 padding，宽度必须跟着减，不然图案被拉伸；
-      // 二维码列参照是块级 div 铺满单元格、SVG width=100% 横向拉伸（高度仍按边长），
+      // 二维码列用块级 div 铺满单元格、SVG width=100% 横向拉伸（高度仍按边长），
       // 所以要给满单元格宽度，不能按边长给成正方形（那是对独立二维码元素的行为）。
       width: isQr
         ? Math.max(1, slot.width - padX * 2)
@@ -492,7 +488,7 @@ function paintCell(
       height: boxH,
       insetX,
       insetY,
-      // 码值文字行高按参照口径（≈字号），覆盖 renderCodeView 的 lineHeight/fontSize*1.5；
+      // 码值文字行高按 ≈字号，覆盖 renderCodeView 的 lineHeight/fontSize*1.5；
       // 符号本体仍按净高渲染，不再被多扣一行。
       lineHeight: m.lineHeight,
       titleLineOverride: codeTitleLine,
@@ -538,7 +534,7 @@ function paintCell(
           return { html, height: cellH, lines: [], splittable: false, style };
         }
       } catch {
-        // 降级为纯文本
+        // 改成纯文本
       }
     }
   }
@@ -547,7 +543,7 @@ function paintCell(
   const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - padX * 2), ctx.measurer);
   const lines = wrapped.length ? wrapped : [''];
   if (naturalWrap) {
-    // 对齐参照：文本原样交给浏览器，配 break-all 按实际列宽折行；行高交给
+    // 文本原样交给浏览器，配 break-all 按实际列宽折行；行高交给
     // measureRows 量最终 HTML（td height 是最小值，浏览器取 max(声明, 内容)）回填。
     // lines 仍保留预估值供分页拆行使用，因此这里只改 html 与 style。
     const breakAll = 'word-break:break-all;word-wrap:break-word';
@@ -609,7 +605,7 @@ interface GroupPlan {
   rows: Record<string, unknown>[];
   /**
    * 该组在「重排后的内部行数组」里的起始下标。
-   * 注意不是源数据下标 —— 分组会把交错的源行按组重排（groupBy 语义），
+   * 注意不是源数据下标 —— 分组会把交错的源行按组重排（groupBy 规则），
    * 所以内部顺序与源顺序不同，两者必须分开记（踩过：按源下标取，行内容串组）。
    */
   offset: number;
@@ -858,7 +854,7 @@ function rowBlocks(vrows: VRow[]): number[][] {
 /**
  * 行/表级边框：8 种取值（见 tableHeaderBorder 等控件），
  * 实现方式是按取值给 `<tr>` 挂不同 class（`tableTarget-border-all/left/tb/...`）。
- * 实现上直接生成内联样式，语义一一对应。
+ * 实现上直接生成内联样式，含义一一对应。
  *
  * 关键分工：**横线归行（tr 的上下边）、竖线归单元格（td 的左右边）**，
  * 交叉点交给 `border-collapse: collapse` 合并，因此可以表达
@@ -879,12 +875,12 @@ function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
   const pad = gutter > 0 ? `padding-left:${gutter}pt;padding-right:${gutter}pt;` : '';
   // 外层宽度扩 2×gutter 再用负 margin 抵消：子项 1/N 才等于 (W+2g)/N，
-  // 扣掉左右 padding 后表格宽 (W-2g(N-1))/N，相邻组间隔 2×gutter、总宽仍为 W（参照同）。
+  // 扣掉左右 padding 后表格宽 (W-2g(N-1))/N，相邻组间隔 2×gutter、总宽仍为 W。
   const outer = gutter > 0
     ? `width:calc(100% + ${2 * gutter}pt);margin-left:-${gutter}pt;margin-right:-${gutter}pt;`
     : '';
   // 不要给列容器加 overflow:hidden：小表的 table 是 100% 宽 + 自身 border，
-  // 右边缘会超出容器 1px，hidden 会把右侧竖线裁掉（参照的 hi-grid-col 也没有 overflow）。
+  // 右边缘会超出容器 1px，hidden 会把右侧竖线裁掉（这一列不设 overflow）。
   // 表格自己有 table-layout:fixed 约束宽度，不会溢出到相邻组。
   const cols = parts
     .map((html) => `<div style="width:${width}%;box-sizing:border-box;${pad}">${html}</div>`)
@@ -930,7 +926,7 @@ interface SummaryCell {
 /**
  * 汇总行（tfoot）。
  *
- * 统计语义：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
+ * 统计规则：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
  * 数字按 tableSummaryNumFormat（默认 2）位小数，默认标题「计数:」「合计:」等，
  * tableSummaryFormatter(column, values, rows, index) 可整格接管。
  */
@@ -946,7 +942,7 @@ function buildSummary(
   const cells: SummaryCell[] = [];
   const totalColumns = slots.length;
   // 已被前一个聚合单元格跨列覆盖到的位置（不含），对应列不再单独输出单元格，
-  // 与表体的 colspan 语义一致；否则跨列会让表尾总列数超出表格列数，后面的单元格溢到表格外。
+  // 与表体的 colspan 规则一致；否则跨列会让表尾总列数超出表格列数，后面的单元格溢到表格外。
   let coveredUntil = 0;
   for (let si = 0; si < totalColumns; si++) {
     if (si < coveredUntil) continue;
@@ -976,7 +972,7 @@ function buildSummary(
     };
 
     // 默认聚合：自定义函数缺席或返回空时都走这里，保证「透明示例函数」等同于没配函数
-    // upperCase 只作用于数值部分（参照 hinnn.toUpperCase），标题与 text 分支不加转换
+    // upperCase 只作用于数值部分，标题与 text 分支不加转换
     const upper = (v: string | number) => applyUpperCase(def.upperCase, v);
     const defaultSummary = () => {
       const total = fieldData.reduce((a, b) => a + b, 0);
@@ -1029,7 +1025,7 @@ function buildSummary(
 }
 
 /**
- * 调一次 footerFormatter。pageIndex 语义：
+ * 调一次 footerFormatter。pageIndex 的含义：
  *   - 表尾每页显示时，传当前页（0-based）；
  *   - 表尾只在末页显示（tableFooterRepeat='last'）时，中间页不回调（传 undefined）。
  */
@@ -1106,7 +1102,7 @@ function tfootHtml(
    */
   const base =
     `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;height:${ROW_MIN}pt;` +
-    // 参照表尾同样是 tableTarget td，实测字重 400（不是 700）
+    // 表尾字重 400（不是 700）
     `box-sizing:border-box;font-weight:400;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
@@ -1135,18 +1131,18 @@ function theadHtml(
     headerFontWeight?: string;
     /**
      * 表头是否作为设计器交互入口：默认 true 输出 `<th data-col>`。
-     * 一行多组时只有第一组可交互（参照 `setHitable` 只取 `:eq(0) thead`），
+     * 一行多组时只有第一组可交互（只认第一组表头），
      * 其余组传 false，输出等价样式的 `<td>`（不带 data-col），
      * 设计器所有表头入口都只认 `th`，这样其余组天然不可选列/拖列宽/右键菜单/双击编辑。
      */
     interactive?: boolean;
     /**
-     * 「表格头显示=不显示」的设计态标记：参照 getHtml 在 design 且 tableHeaderRepeat='none'
-     * 时保留 thead 并把 thead / thead tr 背景设为 firebrick、th 透明透出红色，
+     * 「表格头显示=不显示」的设计态标记：design 且 tableHeaderRepeat='none' 时
+     * 保留 thead 并把 thead / thead tr 背景设为 firebrick、th 透明透出红色，
      * 提醒用户这段表头打印时不会出现。打印态走 remove(thead)，不带此标记。
      */
     hiddenMark?: boolean;
-    /** 列未设 halign/align 时的兜底对齐（取表格级 textAlign，参照由 table 继承） */
+    /** 列未设 halign/align 时的默认对齐（取表格级 textAlign） */
     defaultAlign?: string;
   } = {},
 ): string {
@@ -1154,13 +1150,7 @@ function theadHtml(
   const interactive = opts.interactive !== false;
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
   /**
-   * 表头字重默认 400（普通）。
-   *
-   * 参照 print-lock.css 有 `.hiprint-printElement-table thead { font-weight:700 }`，
-   * 但真实预览的表格只有 `hiprint-printElement-tableTarget` 类，那条规则不命中；
-   * 实际生效的是 `.hiprint-printElement-tableTarget td { font-weight:normal }`。
-   * 真实浏览器量测：参照表头文字 400，我们此前写死 700，比参照粗一档。
-   * 模板可用 tableHeaderFontWeight 显式覆盖。
+   * 表头字重默认 400（普通），模板可用 tableHeaderFontWeight 显式覆盖。
    */
   const hfw = opts.headerFontWeight ?? '400';
   /**
@@ -1170,11 +1160,11 @@ function theadHtml(
   const bg = opts.background ?? '#e8e8e8';
   /**
    * 表头单元格样式。
-   * 水平对齐取 halign，没有时取 align，都没有则左对齐（参照 `t.halign || t.align`）；
+   * 水平对齐取 halign，没有时取 align，都没有则左对齐（按 halign || align）；
    * 垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
    * `height` 显式给 18pt：`th` 不匹配 `td { height: 18pt }` 那条规则。
-   * hiddenMark 设计态下 th 背景透明，透出 tr 的 firebrick（与参照 DOM 一致）。
+   * hiddenMark 设计态下 th 背景透明，透出 tr 的 firebrick。
    */
   const perRow = m.headerHeight / Math.max(1, headerRows.length);
   const thBaseOf = (c: ColDef) => {
@@ -1222,7 +1212,7 @@ function theadHtml(
 
 /**
  * 表尾模式（设计态与打印态共用，避免两处判断漂移）：
- *   'no'   → 不出表尾（参照 getTableHtml 里 `"no" == tableFooterRepeat` 连 thead 一起就不插 tfoot）
+ *   'no'   → 不出表尾
  *   'last' → 只在最后一页出，统计全量数据（总计）
  *   其它    → 每页都出，统计当页数据（小计）—— 默认
  * `tableSummaryScope:'all'` 是 'last' 的等价写法。
@@ -1384,7 +1374,7 @@ function build(ctx: RenderContext) {
   const padX = declaredPad ?? 4;
   const padY = declaredPad ?? 0;
   const fontSize = num(o.fontSize, 9);
-  // 表格级默认对齐：列没设 align 时兜底
+  // 表格级默认对齐：列没设 align 时按表格默认
   const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
   // 表格数据源只接受数组；字符串/数字/对象等非数组当空数组处理。
   const fieldValue = getField(ctx.data, o.field as string);
@@ -1408,7 +1398,7 @@ function build(ctx: RenderContext) {
    * 所以**列宽必须按 1/N 算**，否则 colgroup 会按整宽分配、后几列被挤出可视区
    * （踩过：表头只剩第一列）。
    *
-   * 合并单元格跨组会破坏 rowspan 语义，所以先探一次合并情况；有合并就退化为单组。
+   * 合并单元格跨组会破坏 rowspan 跨行结构，所以先探一次合并情况；有合并就改成单组。
    * 探测只在设置了 gridColumns 时发生，不影响默认路径。
    */
   let gridN = 1;
@@ -1486,7 +1476,7 @@ function build(ctx: RenderContext) {
       }
       rowHeights[gi] = h;
     }
-    // 组内合并行的高度补偿（只在组内累加，跨组不串）
+    // 组内合并行的加高（只在组内累加，跨组不串）
     for (let li = 0; li < slice.length; li++) {
       for (let ci = 0; ci < slots.length; ci++) {
         const span = g[li]![ci]!;
@@ -1515,7 +1505,7 @@ function build(ctx: RenderContext) {
   }
 
   // stylerHeader(column) -> CSS
-  // 参照侧每列独立调用 getHeaderStyler：只有写了函数的列拿到样式，
+  // 每列独立调用 getHeaderStyler：只有写了函数的列拿到样式，
   // 未配置或函数报错的列保持默认（空样式）。不能让上一列的结果串下来。
   const headerStyles: string[] = [];
   for (const slot of slots) {
@@ -1539,7 +1529,7 @@ function build(ctx: RenderContext) {
   /**
    * 表格脚函数（footerFormatter）：
    *   footerFormatter(options, rows, data, pageData, pageIndex) -> '<tr>…</tr>'
-   * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，退化为一行。
+   * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，改成一行。
    */
   const footerFn = typeof o.footerFormatter === 'string' ? ctx.compile?.(o.footerFormatter) : undefined;
   let footerExtraH = 0;
@@ -1657,7 +1647,7 @@ function build(ctx: RenderContext) {
     headerRows,
     slots,
     m,
-    // 设计态 render 与打印态 paginate 共用同一份「能否拆多组」判定（含合并单元格降级），
+    // 设计态 render 与打印态 paginate 共用同一份「能否拆多组」判定（含合并单元格退回单组），
     // 避免两处各算一遍 gridN 出现漂移。
     gridN,
     grid,
@@ -1711,7 +1701,7 @@ export const tableElement = defineElement({
      */
     fontSize: 9,
     borderColor: '#000000',
-    // 参照新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 兜底为每页显示），
+    // 新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 默认每页显示），
     // 写 'true' 会落在档位之外导致面板显示「true（自定义）」
     // 超高行默认整行优先（对应 CSS break-inside: avoid），只有超过一整页才拆
     rowOverflow: 'avoid',
@@ -1737,7 +1727,7 @@ export const tableElement = defineElement({
             },
             // 表头是**四态**（每页 / 首页 / 不显示），不是开关：
             // 渲染侧按 'page' / 'first' / 'none' 分流，开关只能给出 true/false，
-            // 「不显示」这一档根本无法表达。参照实现同样是下拉。
+            // 「不显示」这一档根本无法表达，因此也用下拉。
             {
               kind: 'field', key: 'tableHeaderRepeat', label: '表格头显示',
               control: {
@@ -1783,7 +1773,7 @@ export const tableElement = defineElement({
             },
             {
               kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' },
-              // 参照 TablePrintElement.filterOptionItems：列列表只在「表格可编辑且表头单层」时出现。
+              // 列列表只在「表格可编辑且表头单层」时出现。
               // editable 取 printElementType.editable（缺省 true）；表头单层指 columns 只有一行数组
               // （兼容单层一维写法），多行/合并表头无法用扁平列列表表达，改由点击表头在「列」Tab 编辑。
               when: (o) => {
@@ -1960,9 +1950,9 @@ export const tableElement = defineElement({
     const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
     const tableOpts = {
       // 'none' = 打印有数据时不出表头（见 paginate 里的三态说明）；
-      // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽（参照同）
+      // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽
       showHeader: ctx.design === true || String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
-      // 设计态 + 'none' 时把表头标成 firebrick（参照 getHtml 同款），提示打印时这段表头不出现
+      // 设计态 + 'none' 时把表头标成 firebrick，提示打印时这段表头不出现
       hiddenMark: ctx.design === true && String(ctx.options.tableHeaderRepeat ?? 'true') === 'none',
       fontSize: b.fontSize,
       padX: b.padX,
@@ -1973,7 +1963,7 @@ export const tableElement = defineElement({
       borderOpts: b.borderOpts,
       defaultAlign: b.defaultAlign,
       summary: b.hasSummary ? b.summaryFor(b.rows) : null,
-      // 设计态也要尊重 tableFooterRepeat:'no'（参照 getTableHtml 不区分设计/打印，
+      // 设计态也要尊重 tableFooterRepeat:'no'（不区分设计/打印，
       // 'no' 时连 tfoot 都不插）。只有 hasSummary/footerFn 而漏判模式，会让设计态
       // 错误地多出一条汇总行，与打印态不一致。
       showFooter: footerModeOf(ctx.options) !== 'no' && (b.hasSummary || !!b.footerFn),
@@ -1983,7 +1973,7 @@ export const tableElement = defineElement({
     let table: string;
     let bodyH: number;
     if (gridN > 1) {
-      // 设计态也拆多组（参照 getHtml 不区分设计/打印，都走 createGridColumnsStructure）。
+      // 设计态也拆多组（不区分设计/打印，都走 createGridColumnsStructure）。
       // 把行分到 N 组：默认顺序填充全塞第一组（其余组只剩表头），横排时按行号轮流。
       const parts: number[][] = Array.from({ length: gridN }, () => []);
       vrows.forEach((_, i) => parts[sequential ? 0 : i % gridN]!.push(i));
@@ -1992,18 +1982,18 @@ export const tableElement = defineElement({
         parts.map((idx, gi) =>
           tableHtml(b.slots, vrows, idx, b.headerRows, {
             ...tableOpts,
-            // 只有第一组表头作为设计器交互入口（参照 setHitable 只取 `:eq(0) thead`）：
+            // 只有第一组表头作为设计器交互入口（只认第一组表头）：
             // 其余组输出 <td>，不带 data-col，设计器选列/拖列宽/右键/双击编辑都不命中。
             interactiveHeader: gi === 0,
           }),
         ),
         gutter,
       );
-      // 多组时一页高度取最高的那一组，不是所有组之和（与 paginate 的 bodyHPerGroup 同口径）
+      // 多组时一页高度取最高的那一组，不是所有组之和（与 paginate 的 bodyHPerGroup 同一算法）
       bodyH = Math.max(...parts.map((g) => g.reduce((s, vi) => s + vrows[vi]!.height, 0)));
     } else {
       /**
-       * 一行数据都没有时补一行空白占位（参照设计态不填 field 也有一行空 td）。
+       * 一行数据都没有时补一行空白占位（不填 field 时也给一行空 td）。
        * 用 tableHtml 的 padRows 生成 `<td>&nbsp;</td>`，与打印态空数据分支同款。
        */
       const blankPad = vrows.length === 0 ? 1 : 0;
@@ -2070,11 +2060,11 @@ export const tableElement = defineElement({
             : contH;
       const withHeader = showHeaderAtAll && (i === 0 || repeatHeader);
       // 表格外框（border-collapse 下的 0.75pt/1px）也算进真实盒子高度，
-      // 否则容量刚好卡在整行倍数上时会多挤进一行、越过页脚线（与参照逐行 outerHeight 试探不一致）
+      // 否则容量刚好卡在整行倍数上时会多挤进一行、越过页脚线
       return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve - b.frameH);
     };
     const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve - b.frameH);
-    /** 超高行策略：`avoid` 整行优先（默认）；`auto` 当前页放不下就拆 */
+    /** 超高行处理方式：`avoid` 整行优先（默认）；`auto` 当前页放不下就拆 */
     const rowOverflow = String(ctx.options.rowOverflow ?? 'avoid') === 'auto' ? 'auto' : 'avoid';
     /** 每页最大行数（maxRows）：既是分页上限，也是自动补行的上限 */
     const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
@@ -2082,8 +2072,8 @@ export const tableElement = defineElement({
     const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
 
     /**
-     * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 语义，
-     * 所以有合并时退化为单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
+     * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 跨行结构，
+     * 所以有合并时改成单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
      */
     let gridN = gridColumnsOf(ctx.options);
     // 注意别叫 warnings：下面每页的告警也叫 warnings，会遮蔽掉这一条（踩过）
@@ -2104,7 +2094,7 @@ export const tableElement = defineElement({
 
     if (!vrows.length) {
       /**
-       * 没有数据行时表体正常不渲染空行（与参照一致）。
+       * 没有数据行时表体正常不渲染空行。
        * 只有显式开启 autoCompletion 才按声明高度补空行——那是另一回事。
        */
       const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
@@ -2201,7 +2191,7 @@ export const tableElement = defineElement({
     const gutter = Math.max(0, num(ctx.options.gridColumnsGutter ?? ctx.typeOptions?.gridColumnsGutter, 0));
 
     /**
-     * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
+     * 合并块整块不拆页；块比一页还高时改成按行切，由 tableHtml 在页边界
      * 截断 rowspan 并补续接单元格。
      */
     const pages: number[][] = [];
@@ -2324,7 +2314,7 @@ export const tableElement = defineElement({
         if (maxRows && cur.length + block.length > maxRows) flush();
         put(block, blockH);
       } else {
-        // 整块比一页还高：退化为逐行放置
+        // 整块比一页还高：改成逐行放置
         for (const vi of block) {
           const rh = vrows[vi]!.height;
           if (cur.length && colUsed[nextCol()]! + rh > capAt(pageIdx) + 1e-6) {

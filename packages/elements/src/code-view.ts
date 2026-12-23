@@ -6,7 +6,7 @@
  *   - 格式属性：`barcodeMode`（text 元素）/ `barcodeType`（barcode 控件）
  *   - 颜色属性：`color`（text 元素）/ `barColor`（控件）
  *   - 明文位置：JsBarcode 的 displayValue / bwip 的 includetext / 独立 div
- * 优先级统一为「专属属性优先，回落到通用属性」。
+ * 优先级是「专属属性优先，通用属性补上」。
  */
 import { escapeHtml } from '@hp/core';
 import { codeSvg, ecLevelOf, isMatrixCode } from './codes.js';
@@ -15,7 +15,7 @@ export interface CodeViewInput {
   /** 码值 */
   text: string;
   kind: 'barcode' | 'qrcode';
-  /** 符号体系（barcodeMode / barcodeType / qrcodeType） */
+  /** 符号类型（barcodeMode / barcodeType / qrcodeType） */
   symbology?: string;
   /** barWidth，默认 1 */
   scale?: number;
@@ -36,7 +36,7 @@ export interface CodeViewInput {
   height: number;
   /**
    * 元素框四周留白（pt）。表格列条码传左右 10 / 上下 5，
-   * 对齐参照 `margin:5pt 10pt`；其它调用方不传，行为不变。
+   * 按 `margin:5pt 10pt` 留白；其它调用方不传，行为不变。
    */
   insetX?: number;
   insetY?: number;
@@ -46,13 +46,13 @@ export interface CodeViewInput {
   fontSize?: number;
   lineHeight?: number;
   /**
-   * 码值文字行的行高覆盖（pt）。表格列用参照口径（≈字号，浏览器 normal 行高）
+   * 码值文字行的行高覆盖（pt）。表格列按 ≈字号（浏览器 normal 行高）
    * 而非表格的 lineHeight，避免行高被多算。未给时走 lineHeight/fontSize*1.5。
    */
   titleLineOverride?: number;
   /**
    * 二维码用宽高独立尺寸（表格列）：div 铺满单元格宽，但符号本体仍按
-   * SVG 默认 `xMidYMid meet` 等比居中、左右自然留白（参照口径）。
+   * SVG 默认 `xMidYMid meet` 等比居中、左右自然留白。
    * 独立二维码元素仍是正方形，不传此参数。
    */
   qrStretch?: boolean;
@@ -86,10 +86,10 @@ export function isAutoWidth(v: unknown): boolean {
 }
 
 /**
- * 生成失败时的降级提示。与参照 hiprint 一致：只给固定文案，不把原值拼进去。
+ * 生成失败时的提示：只给固定文案，不把原值拼进去。
  * 否则超长值（如 N-08 的 5000 字符）会把提示淹没，观感就是直接显示原文，
- * 还可能把提示框撑破。overflow:hidden 兜底防止任何残留长内容溢出。
- * 文案按参照 i18n 区分：条码「此格式不支持该文本」，二维码「二维码生成失败」。
+ * 还可能把提示框撑破。overflow:hidden 防止任何残留长内容溢出。
+ * 文案按元素类型区分：条码「此格式不支持该文本」，二维码「二维码生成失败」。
  */
 function fail(style: string, box: string, message = '此格式不支持该文本'): string {
   return `<div style="${box};display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${style}">${message}</div>`;
@@ -143,7 +143,7 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
    */
   const plainInDiv = i.kind === 'qrcode' || isMatrixCode(i.symbology) || (i.barTextMode ?? 'text') === 'text';
   /**
-   * 四周留白（pt）：表格列条码用 10/5，对齐参照 `margin:5pt 10pt`。
+   * 四周留白（pt）：表格列条码用 10/5，即 `margin:5pt 10pt`。
    * 留白算在元素框内，符号本体只能拿剩余高度；容器用 padding 承载留白，
    * content-box 下 padding 会额外加宽，所以配 box-sizing:border-box。
    */

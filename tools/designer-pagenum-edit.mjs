@@ -122,7 +122,7 @@ const redone = await info();
 check('重做：恢复拖动后位置', redone.modelLeft === after.modelLeft && redone.modelTop === after.modelTop,
   `(${redone.modelLeft},${redone.modelTop})`);
 
-// 单击 / 双击语义仍在
+// 单击 / 双击行为不变
 await load('');
 await page.evaluate(() => {
   const n = document.querySelector('.hp-designer-pagenum');

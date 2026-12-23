@@ -95,7 +95,7 @@ export class SetColumnsCommand implements Command {
     private to: unknown,
   ) {}
 
-  /** groupFields 写回的 bag：哪个上面有值就写哪个（参照 TYPE_OPTION_KEYS 的分流） */
+  /** groupFields 写回的 bag：哪个上面有值就写哪个 */
   private findGroupFieldsBag(): Record<string, unknown> | null {
     const opts = this.element.options as Record<string, unknown>;
     if (opts.groupFields !== undefined) return opts;
@@ -329,8 +329,8 @@ export class SetWillOutOfBoundsCommand implements Command {
 }
 
 /**
- * 视图缩放：进撤销栈，但只改画布 transform 与工具栏回显，不写模板。
- * 连续点 +/− 在合并窗口内算一步（与拖动/输入的合并语义一致）。
+ * 视图缩放：进撤销栈，但只改画布 transform 与工具栏显示，不写模板。
+ * 连续点 +/− 在合并窗口内算一步（与拖动/输入的合并规则一致）。
  */
 export class SetZoomCommand implements Command {
   readonly label = '缩放';
@@ -740,7 +740,7 @@ export class CopyElementsCommand implements Command {
  * 清空一页或多页的元素，撤销恢复。元素对象引用原样保存，撤销后 key 不变。
  *
  * 只动 printElements：页眉线 / 页脚线 / 页码（位置、页码格式、显示页码、页码续排）/ 水印 /
- * 纸张宽高与 rotate 一律保留 —— 「清空本页」与「清空全部」在语义上都只是清元素，
+ * 纸张宽高与 rotate 一律保留 —— 「清空本页」与「清空全部」都只是清元素，
  * 清完仍然是一张「配置好、只是还没放东西」的纸。页数也不变（清空全部不会把多页
  * 模板合成一页），所以各页自己的配置都还在，切页即可继续排版。
  */
@@ -790,7 +790,7 @@ export class ReplaceDocumentCommand implements Command {
 
   /**
    * 整份模板已替换：撤销回到旧模板、重做回到新模板，统一落到新文档第一页。
-   * 只返回首页引用而不是整个数组 —— 若返回全部页，当前索引钳制后仍落在新文档某页上，
+   * 只返回首页引用而不是整个数组 —— 若返回全部页，当前索引纠正后仍落在新文档某页上，
    * 会被「当前页在受影响范围内就不跳」的规则挡掉，无法回到第一页。
    */
   affectedPanels(direction?: 'undo' | 'redo'): Panel[] {

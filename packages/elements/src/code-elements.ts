@@ -12,11 +12,11 @@ import {
 } from './legacy-controls.js';
 
 /**
- * 条码 / 二维码类型的档位表，与参照设计器逐项对齐。
+ * 条码 / 二维码类型的档位表。
  *
  * value 就是 bwip-js 的 bcid（已实测 4.11.4 全部支持）。分组只影响面板展示：
  * 顶层「默认」项不在任何 group 里，渲染时会作为裸 <option> 排在最前。
- * 注意这里刻意保留参照的分类口径：2D 码（Data Matrix / PDF417 / Aztec 等）
+ * 分类方式：2D 码（Data Matrix / PDF417 / Aztec 等）
  * 归在二维码类型，一维码与 GS1 复合码归在条码类型。
  */
 const BARCODE_TYPE_OPTIONS = [
@@ -193,8 +193,7 @@ export const barcodeElement = defineElement({
             },
             { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
             {
-              // 参照 getValue 返回字符串 "true"/"false"（t || void 0），不是 boolean。
-              // 不设 valueType，让面板写字符串，旧引擎（=== "true"）才能识别。
+              // 面板写字符串 "true"/"false"，不设 valueType。
               kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
               control: {
                 type: 'select', options: [
@@ -321,7 +320,7 @@ export const barcodeElement = defineElement({
     const view = renderCodeView({
       text: valueText(ctx),
       kind: 'barcode',
-      // 空串=「默认」（参照默认项 value=""），回落 code128
+      // 空串=「默认」，回落 code128
       symbology: String(o.barcodeType || 'code128'),
       scale: num(o.barWidth, 1),
       barcolor: o.barColor === undefined ? undefined : String(o.barColor),
@@ -482,7 +481,7 @@ export const qrcodeElement = defineElement({
     const view = renderCodeView({
       text: valueText(ctx),
       kind: 'qrcode',
-      // 空串=「默认」（参照默认项 value=""），回落 qrcode
+      // 空串=「默认」，回落 qrcode
       symbology: String(o.qrcodeType || 'qrcode'),
       barcolor: o.barColor === undefined ? undefined : String(o.barColor),
       level: o.qrCodeLevel,

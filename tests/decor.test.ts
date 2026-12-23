@@ -307,7 +307,7 @@ describe('元素旋转', () => {
     expect(vline.rotate).toBeUndefined();
   });
 
-  it('普通元素 rotate 优先、transform 兜底（面板唯一入口 rotate）', async () => {
+  it('普通元素 rotate 优先、transform 备用（面板唯一入口 rotate）', async () => {
     const res = await layoutTemplate(
       onePanel([
         { options: { left: 40, top: 100, width: 120, height: 40, rotate: 30, transform: 15 }, printElementType: { type: 'rect' } },
@@ -317,7 +317,7 @@ describe('元素旋转', () => {
       {},
     );
     const rects = res.pages[0]!.elements.filter((e) => e.type === 'rect');
-    // 同时存在时面板写入的 rotate 胜出；只有旧 transform 时仍兜底，旧数据不丢旋转。
+    // 同时存在时面板写入的 rotate 胜出；只有旧 transform 时仍按旧值处理，旧数据不丢旋转。
     expect(rects[0]!.rotate).toBe(30);
     expect(rects[1]!.rotate).toBe(25);
     // 显式 rotate=0 也算有效值：覆盖旧 transform，面板把旋转改回 0 后不会弹回旧角度。

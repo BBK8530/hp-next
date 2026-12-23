@@ -1,5 +1,5 @@
 /**
- * 设计器增强功能端到端验收（puppeteer）。
+ * 设计器增强功能完整流程验收（puppeteer）。
  * 覆盖对照表 P0/P1/P2 新增：多选对齐/分布/间距、键盘微调、复制粘贴、
  * 纸张预设/旋转、网格/标尺、导入/清空、setConfig、图片回调。
  */
@@ -92,7 +92,7 @@ try {
   await page.click('[data-act="dh"]');
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
-  // 拒绝语义：本就在纸内的元素不会被推出左边界；已越界的保持原位
+  // 拒绝规则：本就在纸内的元素不会被推出左边界；已越界的保持原位
   report('关闭越界后分散不产生新的越界元素', pos.every((p, i) => p.left >= 0 || posBeforeReject[i].left < 0),
     `min left = ${Math.min(...pos.map((p) => p.left))}`);
   await page.evaluate(() => window.__designer.setWillOutOfBounds(true));

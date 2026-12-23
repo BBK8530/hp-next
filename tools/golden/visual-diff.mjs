@@ -139,7 +139,7 @@ async function extractLines(page, selector) {
 /**
  * 逐页像素 diff。
  *
- * 同尺寸页直接叠；页高不同（参照实现 1119px vs 本工程 1123px，差在页容器边框口径）
+ * 同尺寸页直接叠；页高不同（参照实现 1119px vs 本工程 1123px，差在页容器边框的算法）
  * 时用白底补齐再比 —— 打印纸本来就是白的，补白不会掩盖内容差异。
  */
 async function comparePagePixels(page, aBuf, bBuf, { tolerance = CHANNEL_TOLERANCE } = {}) {
@@ -234,7 +234,7 @@ async function comparePagePixels(page, aBuf, bBuf, { tolerance = CHANNEL_TOLERAN
 /**
  * 文本内容比对（按页）。
  *
- * 口径：**这一页上的字，一个不多一个不少**。
+ * 标准：**这一页上的字，一个不多一个不少**。
  *
  * 为什么按「字符多重集」而不是按行/按顺序比：
  *   - 按行比：换行位置由字体度量决定，两套实现差 0.1pt 就换行不同，

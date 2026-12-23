@@ -1,5 +1,5 @@
 /**
- * 页面级装饰端到端验收：页眉/页脚线、自动页码双击、页面设置面板、水印。
+ * 页面级装饰完整流程验收：页眉/页脚线、自动页码双击、页面设置面板、水印。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';

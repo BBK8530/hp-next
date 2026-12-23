@@ -95,17 +95,17 @@ export interface LayoutOptions {
   runner?: CodeRunner;
   registry?: ElementRegistry;
   measurer?: TextMeasurer;
-  /** 任意 HTML 的高度测量能力；不传则元素内部的 renderFormatter 只能降级估算 */
+  /** 任意 HTML 的高度测量函数；不传则元素内部的 renderFormatter 只能改用估算 */
   htmlMeasurer?: HtmlMeasurer;
   /**
-   * 偶数页页码切换（对应参照设计器的打印参数 `paperNumberToggleInEven`）。
+   * 偶数页页码切换：开启后偶数页页码水平镜像到右侧。
    *
    * 未传时读取面板字段 `panel.paperNumberToggleInEven`（属性面板可设置）；
    * 开启后页码为偶数的页按 `paperNumberLeft` 从右侧定位，与奇数页形成左右镜像（书刊装订常见排版）；默认关闭。
    */
   paperNumberToggleInEven?: boolean;
   /* ---- 以下为页面设置属性的打印参数覆盖（未传时读取面板字段） ---- */
-  /** pt，页面内容整体偏移（参照打印参数 leftOffset / topOffset） */
+  /** pt，页面内容整体偏移 */
   leftOffset?: number;
   topOffset?: number;
   /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页 */
@@ -411,8 +411,7 @@ export async function layoutTemplate(
 
     const bodyOrder = zones.map((z, idx) => (z === 'body' ? idx : -1)).filter((idx) => idx >= 0);
     /**
-     * 正文流按**视觉位置**而非数组添加顺序处理 —— 与参照实现 hiprint 的
-     * `orderPrintElements()`（先 left、再 top 稳定排序）一致。
+     * 正文流按**视觉位置**而非数组添加顺序处理（先 top、再 left 稳定排序）。
      *
      * 设计器里元素是「后加的排在数组末尾」，但作者可能把它拖到中间位置。
      * 若按数组顺序排版，这个后加元素会在所有元素之后才处理：
@@ -421,7 +420,7 @@ export async function layoutTemplate(
      * 典型：入库表(top56)、出库表(top332)、后加的「文本」(top197, pageBreak)，
      * 期望文本在第一个表格后触发分页，按数组顺序却跑到两个表格之后。
      *
-     * 这里只排序「处理顺序」，元素本身仍用原始索引 ei 作 key，不影响引用与回显。
+     * 这里只排序「处理顺序」，元素本身仍用原始索引 ei 作 key，不影响引用与显示。
      */
     bodyOrder.sort((a, b) => {
       const ea = els[a]!, eb = els[b]!;
@@ -493,8 +492,7 @@ export async function layoutTemplate(
       /**
        * 强制分页（面板「强制分页」，模板键 `pageBreak`）。
        *
-       * 参照实现（hiprint legacy）的顺序是：先让元素按正常流落位（可能已经因溢出
-       * 自己换过页），再在它前面 unshift 一个空页、把元素顶到 paperHeader。
+       * 先让元素按正常流落位（可能已经因溢出自己换过页），再在它前面插入一个空页、把元素顶到 paperHeader。
        * 也就是说 pageBreak 的空页和自然换页是**叠加**的。
        *
        * 因此这里不能在循环开头就 breakPage() —— 那会先把 delta 重置使 y=bodyTop，
@@ -524,7 +522,7 @@ export async function layoutTemplate(
         firstYOf.set(key, y);
         if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
         prevBox = { top: declaredTop, height: declaredH };
-        warnings.push(`未注册的元素类型 "${type}"，已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已显示占位块`);
         continue;
       }
 
@@ -618,7 +616,7 @@ export async function layoutTemplate(
       const def = registry.get(type);
       if (!def) {
         segments.set(key, [{ html: placeholderHtml(type), height: pt(Math.max(numOr(el.options.height, 1), 1)) }]);
-        warnings.push(`未注册的元素类型 "${type}"，已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已显示占位块`);
         continue;
       }
       const ctx = buildCtx(el, key, def, env);
@@ -663,8 +661,8 @@ export async function layoutTemplate(
         } satisfies LayoutPage;
 
         // 第一遍：算出本页每个可见元素的分段与 y，正文底边用来决定不分页时的增长量。
-        // 输出顺序按参照 orderPrintElements() 的视觉位置（先 top、再 left 稳定排序），
-        // 保证叠放元素谁盖住谁与参照一致（DOM 中后出现的盖住先出现的）。
+        // 输出顺序按视觉位置（先 top、再 left 稳定排序），
+        // DOM 中后出现的元素盖住先出现的。
         const placed: Array<{ ei: number; y: number; seg: ElementSegment }> = [];
         const outputOrder = els.map((_, i) => i).sort((a, b) => {
           const ea = els[a]!, eb = els[b]!;
@@ -718,7 +716,6 @@ export async function layoutTemplate(
          *
          * 正文越过页脚边界后，页脚带元素和自动页码整体跟着下移同样的距离，
          * 原纸张底部的留白（height - paperFooter）保持不变，避免正文和页脚/页码重叠。
-         * 参照实现只拉高纸张，页脚和页码仍留在原坐标，会被正文盖住。
          */
         const shift =
           pageless && bodyBottomOnPage > (footer as number)
@@ -757,7 +754,7 @@ export async function layoutTemplate(
             ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
           });
           // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断。
-          // 用占位高度（含 lHeight），对齐参照按 printLine 增长面板高度。
+          // 用占位高度（含 lHeight）增长面板高度。
           pageBottom = Math.max(pageBottom, y + ((seg.flowHeight ?? seg.height) as number));
         }
 
@@ -774,7 +771,7 @@ export async function layoutTemplate(
 
     const baseBuilt = buildPanelPages(basePageCount);
     let finalPageCount = basePageCount;
-    // 尾页页尾：末页内容底边超过阈值则再加一页（参照 lastPaperFooter）
+    // 尾页页尾：末页内容底边超过阈值则再加一页
     if (
       lastPaperFooter !== undefined &&
       Number.isFinite(Number(lastPaperFooter)) &&
@@ -782,7 +779,7 @@ export async function layoutTemplate(
     ) {
       finalPageCount += 1;
     }
-    // 打印规则：保持奇数 / 保持偶数页（参照 panelPaperRule）
+    // 打印规则：保持奇数 / 保持偶数页
     if (panelPaperRule === 'odd' && finalPageCount % 2 === 0) finalPageCount += 1;
     if (panelPaperRule === 'even' && finalPageCount % 2 === 1) finalPageCount += 1;
     const built = finalPageCount === basePageCount ? baseBuilt : buildPanelPages(finalPageCount);
@@ -836,7 +833,7 @@ export async function layoutTemplate(
     const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
     // 设计器与打印共用同一套定位/宽度计算，所见即所得。
     // 0 等于「未设置」：右下角、宽度贴合文本、右边缘距右 30pt，长格式向左延伸不溢出纸张。
-    // 偶数页切换对应参照打印参数 paperNumberToggleInEven：页码为偶数的页改从右侧定位。
+    // 偶数页切换：页码为偶数的页改从右侧定位。
     // 打印参数优先，未传时读取属性面板写入的面板字段。
     const toggleInEven = opts.paperNumberToggleInEven ?? panel.paperNumberToggleInEven;
     const mirror = Boolean(toggleInEven) && pg.pageNumber % 2 === 0;
@@ -869,7 +866,7 @@ export async function layoutTemplate(
 /**
  * 「显示规则 / 隐藏规则」判定。
  *
- * 语义（`pageIndex` 从 0 起）：
+ * 含义（`pageIndex` 从 0 起）：
  *   showInPage = 'none'   → 始终隐藏
  *   showInPage = 'first'  → 第一页
  *   showInPage = 'odd'    → 第 1、3、5… 页（0-based 偶数下标）
@@ -912,8 +909,7 @@ export function elementBoxStyleOf(
   const own = typeof options.fontFamily === 'string' ? options.fontFamily.trim() : '';
   const font = `font-family:${own || 'inherit'}`;
   /**
-   * 椭圆的外框也要带圆角：参照实现把背景色和 border-radius:50% 放在同一个元素上，
-   * 背景只填椭圆内部。本工程外框承载背景色、内层 div 承载边框和圆角，
+   * 椭圆的外框也要带圆角：外框承载背景色、内层 div 承载边框和圆角，
    * 外框不加圆角就会把整个矩形涂满。外框补上圆角后背景才被裁成椭圆。
    */
   const ovalClip = type === 'oval' ? 'border-radius:50%' : '';
@@ -986,7 +982,7 @@ function numOr(v: unknown, fallback: number): number {
 /**
  * 元素旋转角度：画布、属性面板与打印/PDF 共用这一规则（单一来源，避免两边漂移）。
  *
- * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
+ * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位。
  *   旧模板残留的 rotate / transform 一律忽略（画布与打印都不转）。
  * - 横线/竖线只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
  *   会出现「画布是平的、打印是斜的」。

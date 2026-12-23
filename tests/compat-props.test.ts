@@ -132,7 +132,7 @@ describe('参照侧属性在本工程的落点', () => {
   });
 
   it('文本上下对齐缺失或为空时顶部对齐，middle/bottom 才居中/底部', async () => {
-    // 参照里「默认」不加垂直对齐样式（顶部）；过去缺失时兜底成 middle（居中），口径不一致。
+    // 参照里「默认」不加垂直对齐样式（顶部）；过去缺失时当成 middle（居中），和参照不一致。
     const missing = await htmlOf(el({ title: '甲' }));
     const empty = await htmlOf(el({ title: '甲', textContentVerticalAlign: '' }));
     const middle = await htmlOf(el({ title: '甲', textContentVerticalAlign: 'middle' }));

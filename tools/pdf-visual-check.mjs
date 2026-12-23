@@ -1,10 +1,10 @@
 /**
  * 矢量 PDF 视觉回归：不只验证「文字写进了文本层」，还要验证「PDF 阅读器画面里真的有字」。
  *
- * 现行字体策略：矢量 PDF 默认不嵌字形，使用系统字体 + UniGB-UCS2-H 编码。
+ * 现行字体做法：矢量 PDF 默认不嵌字形，使用系统字体 + UniGB-UCS2-H 编码。
  * pdfjs（Node）没有系统字体，渲染不出中文；因此：
  *   - 画面/墨迹：用真实 Chrome 内置 PDF 阅读器（PDFium）逐页截图分析；
- *   - 文字层：直接解析未压缩内容流里的 Tm/Tj（UTF-16BE hex），核对锚点位置，
+ *   - 文字层：直接解析未压缩内容流里的 Tm/Tj（UTF-16BE hex），核对参照文字位置，
  *     并确认字体字典带 UniGB-UCS2-H 与 ToUnicode、内容流里无 0000 缺字占位；
  *   - 图形/图片：继续用 pdfjs 的 operatorList 做路径、f* 填充、图片比例检查。
  *
@@ -70,7 +70,7 @@ async function pageInkRatio(pngBuffer) {
 
 /** 解析未压缩内容流里的文字：1 0 0 1 x y Tm <hex> Tj（hex 为 UTF-16BE 码元）。
  *  旋转元素的分组用 q / <a b c d e f> cm / Q 包裹，Tm 在局部坐标里；
- *  这里跟踪 cm 矩阵把文字原点换算回页面坐标，锚点 Y 才能和 DOM 对上。 */
+ *  这里跟踪 cm 矩阵把文字原点换算回页面坐标，参照文字的 Y 才能和 DOM 对上。 */
 function extractTextRuns(latin) {
   const runs = [];
   const ident = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
@@ -123,10 +123,10 @@ try {
       htmlMeasurer: new DomHtmlMeasurer(fx.json?.extendCss), extendCss: fx.json?.extendCss,
     });
     const pan = fx.json.panels[0];
-    // 先在临时 DOM 上量锚点文字的真实 y（pt，原点左下）。renderVectorPdf 会清空
+    // 先在临时 DOM 上量参照文字的真实 y（pt，原点左下）。renderVectorPdf 会清空
     // 它自己的 host，所以必须在调用前测。回归：曾多翻转一次 Y 导致整页上下颠倒，
     // 但文本提取和墨迹占比都正常，只有位置核对能抓到。
-    // 通用锚点：取 DOM 第一页里 y 最大（最靠上）和最小（最靠下）的若干独特文字。
+    // 通用参照：取 DOM 第一页里 y 最大（最靠上）和最小（最靠下）的若干独特文字。
     // 不写死具体文字，任意模板都能验证"上下没颠倒"。
     const anchors = [];
     const probe = document.createElement('div');
@@ -156,7 +156,7 @@ try {
 
     // 采集图形统计：DOM 里有 SVG path / img，PDF 里必须有对应图元。
     // 回归：(1) SVG 的 Y 变换因运算符优先级 bug 把路径压成横线；(2) 图片
-    // data:image/svg+xml 被当 JPEG 嵌入导致解码失败。两者文字/锚点都正常。
+    // data:image/svg+xml 被当 JPEG 嵌入导致解码失败。两者文字/位置都正常。
     const gp = document.createElement('div');
     gp.style.cssText = 'position:fixed;left:-10000px;top:0';
     gp.innerHTML = `<style>${res.css}</style>${res.html}`;
@@ -268,7 +268,7 @@ if (doc.numPages !== pageCountExpected) {
 for (const { index, shot } of viewerShots) {
   const { ratio } = await pageInkRatio(shot);
   // 阈值只抓「整片空白」（如中文整页消失）。尾部签字页本就稀疏（~0.4%），属正常；
-  // 布局上下颠倒与否由后面的内容流锚点 Y 核对。
+  // 布局上下颠倒与否由后面的内容流里参照文字的 Y 核对。
   if (ratio < 0.002) problems.push(`第 ${index} 页墨迹占比 ${(ratio * 100).toFixed(2)}%，疑似整页空白`);
   console.log(`第 ${index} 页（Chrome 阅读器）：墨迹 ${(ratio * 100).toFixed(2)}% → ${path.join(OUT, `page-${index}.png`)}`);
 }
@@ -297,7 +297,7 @@ if (expectedGraphics?.images > 0) {
 
 // SVG 路径健康度：DOM 里有 SVG 图形，PDF 的路径点必须有足够的 y 跨度。
 // 回归：SVG Y 变换写成 `(vb.height || sr.height - y)` 时 y 被 || 吃掉，
-// 所有路径点压成同一 y —— 条码只剩横线、二维码消失，但文字/锚点仍过关。
+// 所有路径点压成同一 y —— 条码只剩横线、二维码消失，但文字/位置仍过关。
 if (expectedGraphics?.svgPaths > 4) {
   // 统计「单个路径操作内部有垂直跨度」的数量。压平 bug 时每个条码竖线两端
   // y 相同，该值骤降（codes-demo 好版本 87 / 坏版本 29），比全局 y 集合更灵敏。
@@ -339,7 +339,7 @@ if (expectedGraphics?.svgPaths > 4) {
 
 // 图片比例核对：contain/cover/none 必须保持原始宽高比，fill 才允许拉伸。
 // 回归：抄录器曾把图片按 CSS 盒尺寸直接画（w 0 0 h cm），2:1 图塞进 1:1 盒子被压扁，
-// 而图片解码、墨迹占比、文字锚点全部正常 —— 只有核对绘制矩阵能抓到。
+// 而图片解码、墨迹占比、文字和位置全部正常 —— 只有核对绘制矩阵能抓到。
 if (expectedGraphics?.imageFits?.length) {
   const fits = expectedGraphics.imageFits;
   let idx = 0;
@@ -380,7 +380,7 @@ if (!/\/Encoding \/UniGB-UCS2-H/.test(latinBytes)) problems.push('字体缺少 U
 if (!/\/ToUnicode/.test(latinBytes)) problems.push('字体缺少 ToUnicode（文本不可复制 / 搜索）');
 if (/\/FontFile2/.test(latinBytes)) problems.push('默认矢量 PDF 不应内嵌字体子集（FontFile2）');
 
-// 从 DOM 锚点里取最靠上和最靠下的各 2 个（通用，不写死文字）。
+// 从 DOM 参照文字里取最靠上和最靠下的各 2 个（通用，不写死文字）。
 // 优先取 ≥8 字的独特文本；全是短单元格的模板（如 template7）退而取 ≥4 字。
 const sorted = [...expectedAnchors].sort((a, b) => b.y - a.y);
 let edge = [sorted[0], sorted[1], sorted[sorted.length - 2], sorted[sorted.length - 1]]
@@ -398,19 +398,19 @@ for (const pick of edge) {
     match = runs.find((r) => r.text.includes(short));
   }
   if (!match) {
-    console.log(`  锚点「${pick.text.slice(0, 16)}」在内容流文本里未匹配（跳过）`);
+    console.log(`  参照文字「${pick.text.slice(0, 16)}」在内容流文本里未匹配（跳过）`);
     continue;
   }
   checked++;
   const actual = match.y; // PDF y，原点左下
   const diff = Math.abs(actual - pick.y);
   if (diff > 15) {
-    problems.push(`锚点「${pick.text.slice(0, 16)}」Y 偏差 ${diff.toFixed(1)}pt（DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标错位`);
+    problems.push(`参照文字「${pick.text.slice(0, 16)}」Y 偏差 ${diff.toFixed(1)}pt（DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)}）——疑似上下翻转或坐标错位`);
   } else {
-    console.log(`锚点「${pick.text.slice(0, 16)}」Y 对齐：DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
+    console.log(`参照文字「${pick.text.slice(0, 16)}」Y 对齐：DOM ${pick.y.toFixed(1)} / PDF ${actual.toFixed(1)} pt`);
   }
 }
-if (checked === 0) problems.push('没有任何锚点能在内容流文本里匹配，无法核对位置');
+if (checked === 0) problems.push('没有任何参照文字能在内容流文本里匹配，无法核对位置');
 if (problems.length) {
   console.error('PDF 视觉检查失败：\n- ' + problems.join('\n- '));
   process.exit(1);

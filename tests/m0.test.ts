@@ -58,7 +58,7 @@ describe('代码型属性（formatter / styler）', () => {
     expect(res.codeErrors).toHaveLength(0);
   });
 
-  it('formatter 抛错时记录到具体元素，渲染继续降级为原始值', async () => {
+  it('formatter 抛错时记录到具体元素，渲染继续显示原始值', async () => {
     const t = tpl([
       {
         options: { left: 10, top: 10, width: 100, height: 20, field: 'n', formatter: 'function () { throw new Error("boom") }' },
@@ -153,7 +153,7 @@ describe('代码型属性（formatter / styler）', () => {
   });
 });
 
-describe('元素插件契约', () => {
+describe('元素插件接口', () => {
   it('印章组件：不继承任何内部类即可渲染', async () => {
     const t = tpl([
       {
@@ -167,7 +167,7 @@ describe('元素插件契约', () => {
     expect(res.html).toContain('合同专用章');
   });
 
-  it('未注册类型降级为占位块并给出警告，不抛异常', async () => {
+  it('未注册类型显示占位块并给出警告，不抛异常', async () => {
     const t = tpl([{ options: { left: 0, top: 0, width: 50, height: 20 }, printElementType: { type: 'not-exist' } }]);
     const res = await renderTemplate(t, {});
     expect(res.warnings.some((w) => w.includes('未注册'))).toBe(true);

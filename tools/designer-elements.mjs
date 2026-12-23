@@ -1,9 +1,9 @@
 /**
- * 设计器「全元素类型」端到端验收。
+ * 设计器「全元素类型」完整流程验收。
  * 遍历注册表里每一种元素，逐一验证设计器的通用性：
  *   1. 组件库出现该类型
  *   2. 拖入新增成功、自动选中
- *   3. 设计态渲染不报错、不出现「渲染失败/未支持/异步元素」兜底
+ *   3. 设计态渲染不报错、不出现「渲染失败/未支持/异步元素」占位提示
  *   4. 属性面板正确显示类型名，且除公共布局组外有该元素自己的 schema 字段
  *   5. 改一个属性 -> 写回模板 JSON -> 撤销恢复
  *   6. 删除 -> 撤销恢复
@@ -52,7 +52,7 @@ try {
   await page.goto(URL, { waitUntil: 'networkidle0' });
 
   const count = () => page.$$eval('.hp-designer-layer .hp-el', (els) => els.length);
-  // 组件库只支持拖入新增：用合成 DragEvent + DataTransfer 走真实的 dragstart -> drop 链路
+  // 组件库只支持拖入新增：用合成 DragEvent + DataTransfer 走真实的 dragstart -> drop 流程
   const dropPalette = async (type) => {
     await page.evaluate((t) => {
       const item = document.querySelector(`.hp-designer-palette-item[data-type="${t}"]`);
@@ -102,7 +102,7 @@ try {
     });
     if (!inner || inner.length < 5) issues.push('渲染内容为空');
     if (/渲染失败|未支持：|异步元素|渲染出错/.test(inner)) {
-      issues.push('出现渲染兜底: ' + inner.replace(/<[^>]*>/g, '').slice(0, 60));
+      issues.push('出现渲染占位提示: ' + inner.replace(/<[^>]*>/g, '').slice(0, 60));
     }
 
     // 属性面板：除通用几何控件（位置坐标/宽高大小）外，应有元素自己的 schema 字段。
@@ -118,7 +118,7 @@ try {
     });
     if (customFields === 0) issues.push('无自定义 schema 字段');
 
-    // 改公共布局字段 X -> 写回模板 -> 撤销恢复（所有元素都有，验证通用写回链路）
+    // 改公共布局字段 X -> 写回模板 -> 撤销恢复（所有元素都有，验证通用写回流程）
     const tmpl = await page.evaluate(() => {
       const t = window.__designerTemplate;
       if (!t) return null;

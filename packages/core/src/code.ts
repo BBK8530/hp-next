@@ -11,7 +11,7 @@
 export type CompiledFn = (...args: unknown[]) => unknown;
 
 /**
- * 代码型属性返回值归一化：formatter 允许返回 DOM 节点（参照模板常见做法），
+ * 代码型属性返回值归一化：formatter 允许返回 DOM 节点，
  * 统一取 outerHTML 变成字符串后再交给元素渲染，避免 String(node) 得到
  * `[object HTMLSpanElement]`。打印态与画布态必须共用这一份，否则同一函数
  * 在预览和打印里表现不一致。
@@ -37,7 +37,7 @@ export interface CompileResult {
 }
 
 /**
- * 主 realm 编译。源码本身是函数表达式，编译后语义不变；
+ * 主 realm 编译。源码本身是函数表达式，编译后行为不变；
  * 用 new Function 构造，因此不捕获外层闭包（n / t / e / this）。
  */
 export function compileSync(source: string): CompileResult {
@@ -143,7 +143,7 @@ const CODE_KEY_SET = new Set<string>(CODE_OPTION_KEYS);
  * 为什么需要它：表格的 `renderFormatter` / `rowsColumnsMerge` 挂在 `columns[][]` 里，
  * 不是元素顶层 options，元素级预取看不到。但它们的参数（value,row,index,options）
  * 只有元素自己知道，core 不该替它构造调用点。
- * 折中方案：core 只负责**批量编译**（一次往返），元素在 render 里通过 ctx.compile
+ * 折中做法：core 只负责**批量编译**（一次往返），元素在 render 里通过 ctx.compile
  * 同步取用已编译好的函数并自己决定传什么参数 —— 新增代码型属性不再需要改 core。
  */
 export function collectCodeSources(node: unknown, out: Set<string> = new Set()): Set<string> {

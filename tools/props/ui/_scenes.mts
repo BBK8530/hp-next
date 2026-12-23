@@ -212,7 +212,7 @@ export const SCENES: Record<string, Scene> = {
   html: {
     options: { left: 20, top: 20, width: 200, height: 100, content: HTML_PROBE, field: 'html' },
     printData: { ...DATA, html: HTML_PROBE },
-    note: 'HTML 元素用 formatter/field 取值，content 兜底参照侧；放大到 200x100 让几何/旋转可见',
+    note: 'HTML 元素用 formatter/field 取值，参照侧用 content 补上；放大到 200x100 让几何/旋转可见',
     byKey: {
       // field 扰动会换成 name/sn/... 等标量字段；参照侧 content 不变、本工程侧换成标量文本，
       // 会造成假差异。让所有候选字段都等于 HTML_PROBE，保证两端内容一致。
@@ -226,11 +226,11 @@ const forPage = (s: Scene): Scene => ({ ...s, byKey: { ...PAGE_BY_KEY, ...(s.byK
 for (const t of Object.keys(SCENES)) SCENES[t] = forPage(SCENES[t]!);
 
 /**
- * 已知「参照实现有 bug、本工程语义正确」的场景。
+ * 已知「参照实现有 bug、本工程的做法正确」的场景。
  *
  * 这类场景像素差异可能极小（元素在整页上占比低），会被整页像素阈值漏判成 ok。
- * 但语义上两端行为确实不同，报告必须如实标为差异并写明原因——不靠放大像素比例
- * （那会误报条码/二维码/线类的已知亚像素差），而是用显式语义断言。
+ * 但含义上两端表现确实不同，报告必须如实标为差异并写明原因——不靠放大像素比例
+ * （那会误报条码/二维码/线类的已知亚像素差），而是用显式按含义判断。
  * 判定在 _core.mts 的 testOne 里：命中后强制 status=diff，detail 附原因。
  */
 export interface KnownDiff {
@@ -245,13 +245,13 @@ export const KNOWN_DIFF: KnownDiff[] = [
   {
     key: 'showInPage',
     match: (v) => v === 'none',
-    reason: '参照 showInPage() 只判断 first/odd/even/last，漏了 none，fixed 元素每页重复渲染；本工程按面板标签"始终隐藏"语义隐藏。属参照实现问题，本工程语义正确。',
+    reason: '参照 showInPage() 只判断 first/odd/even/last，漏了 none，fixed 元素每页重复渲染；本工程按面板标签"始终隐藏"来隐藏。属参照实现问题，本工程的做法正确。',
   },
   {
     key: 'autoCompletion',
     match: (v) => v === 'false',
     type: 'table',
-    reason: '参照用 t && options.autoCompletion 做 truthy 判断，字符串 "false" 被当真值补满行；本工程严格解析布尔。属参照实现问题，本工程语义正确。',
+    reason: '参照用 t && options.autoCompletion 做 truthy 判断，字符串 "false" 被当真值补满行；本工程严格解析布尔。属参照实现问题，本工程的做法正确。',
   },
 ];
 
@@ -260,7 +260,7 @@ export const SKIP: Record<string, string> = {
   axis: '设计器拖拽方向约束，不进渲染',
   draggable: '设计器交互属性，不进渲染',
   __columnProps: '列属性编辑器的内部哨兵，不是真实模板字段',
-  testData: '设计器预览专用：仅在无打印数据时兜底，渲染期不读（与旧引擎一致）',
+  testData: '设计器预览专用：仅在无打印数据时用测试数据，渲染期不读（与旧引擎一致）',
 };
 
 export function contextFromWhen(when?: string): Record<string, unknown> {
@@ -507,7 +507,7 @@ function aidFor(key: string, type: string): VisualAid | undefined {
   const list = (VISUAL_AID as VisualAidWithKey[]).filter((a) =>
     a.key === key && (!a.type || a.type === type) && (!a.types || a.types.includes(type)));
   if (!list.length) return undefined;
-  // 合并同 key 的多条（目前每条 key 唯一，保留扩展能力）
+  // 合并同 key 的多条（目前每条 key 唯一，保留扩展余地）
   return list.reduce((acc, a) => ({
     options: { ...acc.options, ...a.options },
     printData: { ...acc.printData, ...a.printData },

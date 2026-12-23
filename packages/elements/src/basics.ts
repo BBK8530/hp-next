@@ -10,7 +10,7 @@ export const imageElement = defineElement({
   type: 'image',
   name: '图片',
   group: '基础',
-  // 参照图片默认不设 object-fit（即 fill 拉伸填满）；显式设 fit 才写 object-fit
+  // 图片默认不设 object-fit（即 fill 拉伸填满）；显式设 fit 才写 object-fit
   defaultOptions: {},
   schema: [
     // 3 Tab：基础 / 样式 / 高级
@@ -131,7 +131,7 @@ export const imageElement = defineElement({
       return { html: `<div style="width:100%;height:100%;border:1px dashed #bbb;color:#999;font-size:8pt;display:flex;align-items:center;justify-content:center">无图片</div>` };
     }
     const fit = String(o.fit ?? '');
-    // 参照仅在 options.fit 存在时写 object-fit，默认留空由浏览器按 fill 处理
+    // 仅在 options.fit 存在时写 object-fit，默认留空由浏览器按 fill 处理
     const fitCss = fit ? `object-fit:${fit};` : '';
     // borderRadius 是图片圆角（pt）
     const radius = n(o.borderRadius, 0);
@@ -225,7 +225,7 @@ export const lineElement = defineElement({
   ],
   render(ctx: RenderContext) {
     const o = ctx.options;
-    // 参照：横线画在元素框上边缘（border-top），不做中点偏移
+    // 横线画在元素框上边缘（border-top），不做中点偏移
     return {
       html: `<div style="width:100%;height:100%;box-sizing:border-box;${border(String(o.borderStyle ?? 'solid'), n(o.borderWidth, 0.75), String(o.borderColor ?? '#000'), 'top')};${ctx.style}"></div>`,
     };
@@ -322,7 +322,7 @@ export const rectElement = defineElement({
   type: 'rect',
   name: '矩形',
   group: '基础',
-  // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
+  // rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
   // 本引擎渲染时用 n(...,1) 补默认值，保持视觉一致，只是模板 JSON 不再显式写该键
   defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
@@ -413,7 +413,7 @@ export const ovalElement = defineElement({
   type: 'oval',
   name: '椭圆',
   group: '基础',
-  // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
+  // rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
   // 本引擎渲染时用 n(...,1) 补默认值，保持视觉一致，只是模板 JSON 不再显式写该键
   defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
