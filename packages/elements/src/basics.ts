@@ -1,5 +1,5 @@
 import { defineElement, escapeHtml, type RenderContext, type SchemaNode } from '@hp/core';
-import { borderStyleOptions, fitOptions } from './legacy-controls.js';
+import { borderStyleOptions, borderWidthOptions, fitOptions } from './legacy-controls.js';
 
 const n = (v: unknown, d: number) => {
   const x = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -106,18 +106,24 @@ export const imageElement = defineElement({
     const o = ctx.options;
     /**
      * 图片地址支持静态 src 与字段绑定两条路：绑了字段就用字段值，没绑就用 src。
-     * formatter 对两种情况都生效，是取值的最后一道处理。
+     * formatter 对两种情况都生效，是同步取值的最后一道处理。
+     *
+     * `resolveImageSrc` 异步解析出的地址优先级最高（已取代原始地址，不再重复套 formatter）；
+     * 钩子未配置或解析失败时，自动改用下面的同步方式。
      */
-    const bound = typeof o.field === 'string' && o.field.trim() !== '';
-    let src = bound ? String(ctx.value ?? '') : String(o.src ?? '');
-    if (!bound) {
-      // 绑了字段时，layout 的预取阶段已经把 formatter 应用过一次，这里不能再套一遍
-      const fn = typeof o.formatter === 'string' ? ctx.compile?.(o.formatter) : undefined;
-      if (fn) {
-        try {
-          src = String(fn(o.src ?? '', o, ctx.data) ?? src);
-        } catch {
-          /* 格式化失败就退回原始 src，不阻断打印 */
+    let src = ctx.resolvedImageSrc ?? '';
+    if (!src) {
+      const bound = typeof o.field === 'string' && o.field.trim() !== '';
+      src = bound ? String(ctx.value ?? '') : String(o.src ?? '');
+      if (!bound) {
+        // 绑了字段时，layout 的预取阶段已经把 formatter 应用过一次，这里不能再套一遍
+        const fn = typeof o.formatter === 'string' ? ctx.compile?.(o.formatter) : undefined;
+        if (fn) {
+          try {
+            src = String(fn(o.src ?? '', o, ctx.data) ?? src);
+          } catch {
+            /* 格式化失败就退回原始 src，不阻断打印 */
+          }
         }
       }
     }
@@ -183,7 +189,7 @@ export const lineElement = defineElement({
           children: [
             {
               kind: 'field', key: 'borderWidth', label: '线宽',
-              control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
+              control: { type: 'select', options: borderWidthOptions },
             },
             { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
@@ -269,7 +275,7 @@ export const vlineElement = defineElement({
           children: [
             {
               kind: 'field', key: 'borderWidth', label: '线宽',
-              control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
+              control: { type: 'select', options: borderWidthOptions },
             },
             { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
             { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
@@ -317,7 +323,7 @@ export const rectElement = defineElement({
   name: '矩形',
   group: '基础',
   // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
-  // 本引擎渲染兜底 n(...,1) 保持视觉一致，只是模板 JSON 不再显式写该键
+  // 本引擎渲染时用 n(...,1) 补默认值，保持视觉一致，只是模板 JSON 不再显式写该键
   defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
     // 3 Tab：基础 / 样式 / 高级
@@ -356,11 +362,11 @@ export const rectElement = defineElement({
           title: '样式',
           children: [
             {
-              kind: 'field', key: 'borderWidth', label: '边框大小',
-              control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
+              kind: 'field', key: 'borderWidth', label: '线宽',
+              control: { type: 'select', options: borderWidthOptions },
             },
-            { kind: 'field', key: 'borderStyle', label: '边框样式', control: { type: 'select', options: borderStyleOptions } },
-            { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -408,7 +414,7 @@ export const ovalElement = defineElement({
   name: '椭圆',
   group: '基础',
   // 参照 rect/oval 默认不写 borderWidth（undefined），渲染交给 CSS 默认；
-  // 本引擎渲染兜底 n(...,1) 保持视觉一致，只是模板 JSON 不再显式写该键
+  // 本引擎渲染时用 n(...,1) 补默认值，保持视觉一致，只是模板 JSON 不再显式写该键
   defaultOptions: { borderStyle: 'solid', borderColor: '#000000' },
   schema: [
     // 3 Tab：基础 / 样式 / 高级
@@ -447,11 +453,11 @@ export const ovalElement = defineElement({
           title: '样式',
           children: [
             {
-              kind: 'field', key: 'borderWidth', label: '边框大小',
-              control: { type: 'number', suffix: 'pt', min: 0.1, max: 10, step: 0.25 },
+              kind: 'field', key: 'borderWidth', label: '线宽',
+              control: { type: 'select', options: borderWidthOptions },
             },
-            { kind: 'field', key: 'borderStyle', label: '边框样式', control: { type: 'select', options: borderStyleOptions } },
-            { kind: 'field', key: 'borderColor', label: '边框颜色', control: { type: 'color' } },
+            { kind: 'field', key: 'borderStyle', label: '样式', control: { type: 'select', options: borderStyleOptions } },
+            { kind: 'field', key: 'borderColor', label: '颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
           ],
@@ -495,7 +501,7 @@ export const ovalElement = defineElement({
 });
 
 /**
- * html 元素：万能兜底。
+ * html 元素：什么都能装的备选。
  * value 来自 field 或 formatter —— formatter 返回的字符串/DOM 节点在 layout 阶段已经归一化，
  * 这里按「受信任 HTML」直接插入。
  */

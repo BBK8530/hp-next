@@ -470,7 +470,7 @@ describe('resize 吸附：锚定对边，位置不漂移', () => {
   });
 });
 
-describe('新元素注册即可被设计器渲染（验收锚点）', () => {
+describe('新元素注册即可被设计器渲染（验收点）', () => {
   it('注册一个自定义元素后，单元素渲染不需要改设计器代码', async () => {
     defineElement({
       type: '__test_custom',
@@ -587,14 +587,14 @@ describe('内置元素的设计器元数据契约', () => {
     }
   });
 
-  it('rect/oval 默认不写 borderWidth（参照 undefined，渲染兜底保持视觉）', () => {
+  it('rect/oval 默认不写 borderWidth（参照 undefined，渲染时补默认值）', () => {
     for (const t of ['rect', 'oval']) {
       const defs = defaultRegistry.get(t)!.defaultOptions ?? {};
       expect(defs, `${t} 默认不应显式写 borderWidth`).not.toHaveProperty('borderWidth');
     }
   });
 
-  it('表格默认不写 tableHeaderRepeat（参照缺省，渲染兜底每页显示）', () => {
+  it('表格默认不写 tableHeaderRepeat（参照缺省，渲染时默认每页显示）', () => {
     const defs = defaultRegistry.get('table')!.defaultOptions ?? {};
     expect(defs).not.toHaveProperty('tableHeaderRepeat');
   });
@@ -778,7 +778,7 @@ describe('内置元素的设计器元数据契约', () => {
   });
 
   it('同一 key 的标签在各元素间一致（参照本身按场景分文案的除外）', () => {
-    // 参照实现里这几项按元素换文案：线元素用线宽/样式/颜色，面状元素用边框大小/边框样式/边框颜色
+    // 参照实现里这几项按元素换文案：hline/vline/rect/oval 用线宽/样式/颜色，其余元素用边框大小/边框样式/边框颜色
     const SCENE = new Set(['borderWidth', 'borderStyle', 'borderColor']);
     // 本工程扩展元素（参照无同类型）：印章的 color 是印泥颜色，不跟字体颜色统一
     const byKey = new Map<string, Map<string, string[]>>();
@@ -820,14 +820,22 @@ describe('内置元素的设计器元数据契约', () => {
       walk2(defaultRegistry.get(type)!.schema ?? []);
       return out;
     };
-    for (const t of ['hline', 'vline']) {
+    for (const t of ['hline', 'vline', 'rect', 'oval']) {
       expect(labelOf(t, 'borderWidth'), `${t} 线宽文案`).toEqual(['线宽']);
       expect(labelOf(t, 'borderStyle'), `${t} 线型文案`).toEqual(['样式']);
+      expect(labelOf(t, 'borderColor'), `${t} 颜色文案`).toEqual(['颜色']);
     }
-    for (const t of ['rect', 'oval', 'text', 'longText']) {
+    for (const t of ['text', 'longText']) {
       expect(labelOf(t, 'borderWidth'), `${t} 边框大小文案`).toEqual(['边框大小']);
     }
     expect(labelOf('seal', 'color'), '印章印泥颜色文案').toEqual(['印泥颜色']);
+
+    // 参照这四元素的「线宽」都是 select 下拉：默认 / 0.75~6.75pt（步长 0.75）
+    const refWidthValues = ['', '0.75', '1.5', '2.25', '3', '3.75', '4.5', '5.25', '6', '6.75'];
+    for (const t of ['hline', 'vline', 'rect', 'oval']) {
+      expect(controlOf(t, 'borderWidth')?.type, `${t} 线宽控件类型`).toBe('select');
+      expect(selectValues(t, 'borderWidth'), `${t} 线宽档位`).toEqual(refWidthValues);
+    }
   });
 
   it('高级 Tab 里若有允许拖动，必须排在末尾', () => {
@@ -1795,7 +1803,7 @@ describe('逐元素可拖动 / 越界开关（对齐原版语义）', () => {
   });
 
   it('clampGroupDelta：多选整组按包围盒统一约束位移（四边一致、保持刚体）', () => {
-    // 两个元素：甲在左上、乙在右下；无论哪个当锚点，同一鼠标位移都应收敛到同一整组位移
+    // 两个元素：甲在左上、乙在右下；无论哪个当基准格，同一鼠标位移都应得到同一整组位移
     const rects = [
       { left: 40, top: 60, width: 120, height: 30 },
       { left: 200, top: 120, width: 120, height: 30 },
@@ -1960,7 +1968,7 @@ describe('设计态画布取值：绑定字段/testdata 对齐旧版 design()', 
     expect(r.html).not.toContain('黄磊');
   });
 
-  it('改 testData 后重新渲染即时反映（同一次编辑链路）', () => {
+  it('改 testData 后重新渲染即时反映（同一次编辑流程）', () => {
     const el = {
       options: { left: 0, top: 0, width: 120, height: 14, field: 'name', testData: '甲', title: '姓名' },
       printElementType: { type: 'text' },
@@ -2442,7 +2450,7 @@ describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () =
     expect(a1.y).toBeCloseTo(a0.y, 5);
   });
 
-  it('quantizeRotatedResize：被拖尺寸取 0.5pt，对边锚点仍保持不动', () => {
+  it('quantizeRotatedResize：被拖尺寸取 0.5pt，对边基准点仍保持不动', () => {
     const rotation = 30;
     const desired = resizeRotatedRect(from, 'e', worldVec(30.3, 0, rotation).x, worldVec(30.3, 0, rotation).y, rotation);
     const q = quantizeRotatedResize(desired, from, 'e', rotation);
@@ -2454,7 +2462,7 @@ describe('旋转元素：局部轴缩放与旋转后外接框越界约束', () =
     expect(a1.y).toBeCloseTo(a0.y, 3);
   });
 
-  it('settleRotatedResize：禁止越界时按旋转后 AABB 收敛尺寸，四边都不出纸', () => {
+  it('settleRotatedResize：禁止越界时按旋转后 AABB 把尺寸缩到纸内，四边都不出纸', () => {
     const panel = { width: 210, height: 297 };
     const ptW = (210 * 72) / 25.4;
     const ptH = (297 * 72) / 25.4;
@@ -2696,7 +2704,7 @@ describe('属性面板：属性名旁的悬浮提示', () => {
       ['src', '字段名'],
       ['fit', '无图片'],
       ['borderStyle', '线宽', 'hline'],
-      ['borderStyle', '边框大小', 'rect'],
+      ['borderStyle', '线宽', 'rect'],
     ];
     for (const [key, word, type, ctx] of cases) {
       expect(hintOf(field(key, key), type, ctx), `${key} 应有提示`).toContain(word);
@@ -2708,7 +2716,7 @@ describe('属性面板：属性名旁的悬浮提示', () => {
     expect(hint).toContain('字段名');
     expect(hint).toContain('画布');
     expect(hint).toContain('打印');
-    // 表格的测试数据是 JSON 行数组，不再套用码型元素的兜底说明。
+    // 表格的测试数据是 JSON 行数组，不再套用码型元素的取值说明。
     const tableHint = hintOf(field('testData', '测试数据'), 'table')!;
     expect(tableHint).toContain('JSON');
     expect(tableHint).not.toContain('条形码');
@@ -2751,7 +2759,7 @@ describe('属性面板：属性名旁的悬浮提示', () => {
     expect(hintOf(hide, 'barcode')).toBeUndefined();
     expect(hintOf(hide, 'qrcode')).toBeUndefined();
 
-    // 码元素按「字段值 → 测试数据 → 标题」兜底，标题不显示为前缀；
+    // 码元素按「字段值 → 测试数据 → 标题」依次取，标题不显示为前缀；
     // 行高留空是 1.5 倍（文本元素才是 1.083 倍）。
     expect(hintOf(field('title', '标题'), 'barcode')).toContain('条形码');
     expect(hintOf(field('title', '标题'), 'qrcode')).toContain('二维码');
@@ -2808,14 +2816,21 @@ describe('属性面板：属性名旁的悬浮提示', () => {
   });
 
   it('提示与源码一致：显示规则、表格列与描边的实际条件', () => {
-    // 只有「显示规则=首页」忽略隐藏规则；偶数页仍受隐藏尾页影响。
-    expect(hintOf(field('showInPage', '显示规则'))).not.toContain('偶数页时');
+    // visibleInPage：显示规则=首页/偶数页忽略隐藏规则；奇数页只受隐藏首页影响，尾页受隐藏尾页影响。
     expect(hintOf(field('showInPage', '显示规则'))).toContain('隐藏规则');
+    expect(hintOf(field('showInPage', '显示规则'))).toContain('偶数页');
+    expect(hintOf(field('unShowInPage', '隐藏规则'))).toContain('只认「首页」「尾页」');
+    // 长文本行高留空固定 9.75pt，不随字号变化；文本类按字号 × 1.083。
+    expect(hintOf(field('lineHeight', '字体行高'), 'longText')).toContain('9.75pt');
+    expect(hintOf(field('lineHeight', '字体行高'), 'text')).toContain('1.083');
+    // 表头两处对齐都默认时跟随表格左右对齐（默认左对齐），不是居中。
+    expect(col('halign')).toContain('默认左对齐');
+    expect(col('halign')).not.toContain('都选「默认」时居中');
     // 描边三项按元素类型使用面板上的真实中文名。
     expect(hintOf(field('borderStyle', '样式'), 'vline')).toContain('线宽');
     expect(hintOf(field('borderStyle', '样式'), 'vline')).not.toContain('边框大小');
-    expect(hintOf(field('borderStyle', '样式'), 'oval')).toContain('边框大小');
-    expect(hintOf(field('borderStyle', '样式'), 'oval')).not.toContain('线宽');
+    expect(hintOf(field('borderStyle', '样式'), 'oval')).toContain('线宽');
+    expect(hintOf(field('borderStyle', '样式'), 'oval')).not.toContain('边框大小');
     // 图片/HTML 的格式化目标不同。
     expect(hintOf(field('formatter', '格式化函数'), 'image')).toContain('图片地址');
     expect(hintOf(field('formatter', '格式化函数'), 'html')).toContain('显示内容');

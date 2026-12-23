@@ -73,6 +73,24 @@ export interface LayoutPage {
   orient?: 'portrait' | 'landscape';
 }
 
+/** 异步解析图片地址时传入的上下文（模板保存的是 ID / 相对路径等非直链地址） */
+export interface ResolveImageSrcContext {
+  /** 模板里的原始图片元素，调用方不要修改它 */
+  element: PrintElement;
+  /** 合并元素类型默认值后的 options */
+  options: Record<string, unknown>;
+  /** 本次渲染的打印数据 */
+  data: PrintData;
+  /** 元素 key（`${panelIndex}:${elementIndex}`） */
+  key: string;
+  /** 所在面板下标 */
+  panelIndex: number;
+  /** 是否绑定了 field */
+  bound: boolean;
+  /** formatter（若有）之后、解析之前的原始地址 */
+  raw: string;
+}
+
 export interface LayoutOptions {
   runner?: CodeRunner;
   registry?: ElementRegistry;
@@ -102,6 +120,22 @@ export interface LayoutOptions {
   panelLayoutOptions?: PanelLayoutOptions;
   /** 尾页页尾阈值（pt） */
   lastPaperFooter?: number;
+  /**
+   * 异步解析图片地址（例如模板或打印数据里只存资源 ID，渲染时再换取临时签名 URL）。
+   *
+   * 调用时机：同步 `formatter` 执行之后、分页与元素渲染之前。
+   * - `raw` 是取到的原始地址（绑定字段时为 formatter 后的字段值，否则为 `options.src` 经 formatter 后的值）；
+   * - 返回地址字符串即写进 `<img src>`，不再二次套 formatter；
+   * - 返回 `undefined` / `null` / 空串或抛错时回退原始地址，并把失败记入 `warnings`，不阻断打印；
+   * - 相同 `raw` 只解析一次并并发执行，结果复用到所有引用该地址的图片元素。
+   *
+   * 若解析出的地址跨域且要导出 PDF，建议由本钩子直接返回 dataURL 或带 CORS 的地址，
+   * 否则光栅化 PDF 时画布会被污染而回退原图。
+   */
+  resolveImageSrc?: (
+    raw: string,
+    ctx: ResolveImageSrcContext,
+  ) => string | undefined | null | Promise<string | undefined | null>;
 }
 
 export interface LayoutResult {
@@ -121,7 +155,7 @@ interface CallSite {
 }
 
 /**
- * 告警里指代元素：与元素标题同口径 —— `options.title` → `printElementType.title` → 注册类型中文名，
+ * 告警里指代元素：与元素标题用同一种取法 —— `options.title` → `printElementType.title` → 注册类型中文名，
  * 有字段名时以 `（field）` 补充（如「表格（items）」）。
  */
 function warningElementLabel(el: PrintElement, def: ElementDefinition | undefined): string {
@@ -141,7 +175,7 @@ export async function layoutTemplate(
   const runner = opts.runner ?? new InlineRunner();
   const measurer = opts.measurer ?? new ApproxMeasurer();
   /**
-   * 没有 DOM 时（Node / 打印服务端）也要给一个量 HTML 的兜底，
+   * 没有 DOM 时（Node / 打印服务端）也要准备一个量 HTML 的办法，
    * 否则 `renderFormatter` 返回的自定义 HTML 一律按一行算，整张表的分页全偏。
    * 调用方显式传 `DomHtmlMeasurer` 时以传入的为准。
    */
@@ -166,7 +200,7 @@ export async function layoutTemplate(
       }
       if (typeof el.options.styler === 'string' && el.options.styler.trim()) {
         // styler 的参数依次是 value / options / $el / templateData。
-        // 渲染链路不提供活 DOM，第 3 参传 undefined，第 4 参传模板数据。
+        // 渲染时不提供活 DOM，第 3 参传 undefined，第 4 参传模板数据。
         sites.push({ key, prop: 'styler', src: el.options.styler, args: [raw, el.options, undefined, data] });
       }
       collectCodeSources(el.options, innerSources);
@@ -188,12 +222,15 @@ export async function layoutTemplate(
 
   const formatted = new Map<string, unknown>();
   const styleByKey = new Map<string, string>();
+  /** 异步解析成功的图片地址，按元素 key 存；仅图片元素读取 */
+  const resolvedImageSrc = new Map<string, string>();
   const env = {
     measurer,
     htmlMeasurer,
     data,
     formatted,
     styleByKey,
+    resolvedImageSrc,
     compile: (src: string) => fnBySource.get(src),
     /** 当前面板的字体（元素未设 fontFamily 时，测量要用它而不是通用 sans-serif） */
     panelFontFamily: undefined as string | undefined,
@@ -209,6 +246,66 @@ export async function layoutTemplate(
     } catch (e) {
       codeErrors.push({ key: site.key, prop: site.prop, error: (e as Error).message });
     }
+  }
+
+  // ---------- pass 0.5：异步解析图片地址（去重 + 并发，失败回退原值） ----------
+  if (opts.resolveImageSrc) {
+    const imageDef = registry.get('image');
+    /** 相同原始地址只解析一次，结果回填给所有引用它的元素 */
+    const byRaw = new Map<string, ResolveImageSrcContext[]>();
+    panels.forEach((panel, pi) => {
+      (panel.printElements ?? []).forEach((el, ei) => {
+        if (el.printElementType?.type !== 'image') return;
+        const key = `${pi}:${ei}`;
+        const bound = typeof el.options.field === 'string' && el.options.field.trim() !== '';
+        let raw: string;
+        if (bound) {
+          // 绑定字段时 pass 0 已应用 formatter（见 sites 收集）
+          const v = formatted.has(key) ? formatted.get(key) : getField(data, el.options.field);
+          raw = v === undefined || v === null ? '' : String(v);
+        } else {
+          let src = el.options.src === undefined || el.options.src === null ? '' : String(el.options.src);
+          const fn = typeof el.options.formatter === 'string' ? fnBySource.get(el.options.formatter) : undefined;
+          if (fn) {
+            try {
+              const out = normalizeCodeValue(fn(el.options.src ?? '', el.options, data));
+              if (out !== undefined && out !== null) src = String(out);
+            } catch {
+              // 与 imageElement.render 一致：formatter 失败保留原 src
+            }
+          }
+          raw = src;
+        }
+        if (!raw) return;
+        const ctx: ResolveImageSrcContext = {
+          element: el,
+          options: { ...(imageDef?.defaultOptions ?? {}), ...el.options },
+          data,
+          key,
+          panelIndex: pi,
+          bound,
+          raw,
+        };
+        const list = byRaw.get(raw) ?? [];
+        list.push(ctx);
+        byRaw.set(raw, list);
+      });
+    });
+
+    await Promise.all(
+      [...byRaw.entries()].map(async ([raw, list]) => {
+        try {
+          const out = await opts.resolveImageSrc!(raw, list[0]!);
+          if (typeof out === 'string' && out.trim()) {
+            for (const c of list) resolvedImageSrc.set(c.key, out.trim());
+          } else {
+            warnings.push(`图片地址 "${raw}" 异步解析未返回地址，已回退原始值`);
+          }
+        } catch (e) {
+          warnings.push(`图片地址 "${raw}" 异步解析失败：${(e as Error).message}，已回退原始值`);
+        }
+      }),
+    );
   }
 
   // ---------- pass 1 / 2：分段 -> 拼页 ----------
@@ -387,7 +484,7 @@ export async function layoutTemplate(
       const nextTop = nextEi === undefined ? NaN : numOr(els[nextEi]!.options.top, 0);
       const sideBySideWithNext = Number.isFinite(nextTop) && nextTop >= declaredTop && nextTop < declaredTop + Math.max(declaredH, 1);
 
-      /** 掉页：整块挪到下一页顶部，本元素成为新的锚点 */
+      /** 掉页：整块挪到下一页顶部，本元素成为新的分页起点 */
       const breakPage = () => {
         cursorPage += 1;
         delta = bodyTop - declaredTop;
@@ -838,6 +935,7 @@ function buildCtx(
     data: PrintData;
     formatted: Map<string, unknown>;
     styleByKey: Map<string, string>;
+    resolvedImageSrc: Map<string, string>;
     compile: (src: string) => ((...args: unknown[]) => unknown) | undefined;
     panelFontFamily?: string;
   },
@@ -860,6 +958,7 @@ function buildCtx(
     width: pt(numOr(el.options.width, 100)),
     height: pt(numOr(el.options.height, 20)),
     style: baseStyle,
+    resolvedImageSrc: env.resolvedImageSrc.get(key),
     fontFamily: ownFont || env.panelFontFamily || undefined,
     typeOptions: el.printElementType,
     measurer: env.measurer,
@@ -885,14 +984,14 @@ function numOr(v: unknown, fallback: number): number {
 }
 
 /**
- * 元素旋转角度：画布、属性面板与打印/PDF 共用这一口径（单一来源，避免两边漂移）。
+ * 元素旋转角度：画布、属性面板与打印/PDF 共用这一规则（单一来源，避免两边漂移）。
  *
  * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
  *   旧模板残留的 rotate / transform 一律忽略（画布与打印都不转）。
  * - 横线/竖线只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
  *   会出现「画布是平的、打印是斜的」。
  * - 其它元素：rotate 有效时优先（显式写 0 也算有效，用于覆盖旧 transform 实现「取消旋转」）；
- *   只有 rotate 缺失/无效时才用旧模板的 transform 兜底，旧数据不丢旋转。
+ *   只有 rotate 缺失/无效时才用旧模板的 transform 补上，旧数据不丢旋转。
  */
 export function elementRotateOf(o: Record<string, unknown>, type = ''): number {
   if (type === 'table') return 0;

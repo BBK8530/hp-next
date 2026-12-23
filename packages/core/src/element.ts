@@ -122,6 +122,13 @@ export interface RenderContext {
    */
   design?: boolean;
   /**
+   * 异步解析后的图片地址（由 `layoutTemplate` 的 `resolveImageSrc` 钩子写入）。
+   *
+   * 仅图片元素使用，存在时优先于绑定字段值、`options.src` 与同步 `formatter` 结果；
+   * 设计态画布不设置该字段。
+   */
+  resolvedImageSrc?: string;
+  /**
    * 逐行测量表格高度（pt），顺序与 `tbody > tr` 一致。
    *
    * 传进去的表格必须是**没有写死 height** 的那一版 —— 这一版只用来量，不用于输出。
@@ -195,7 +202,7 @@ export interface ElementDefinition {
    * 从组件库拖入画布时的初始尺寸（pt）。
    *
    * 设计器不硬编码任何元素尺寸——新增元素只要在这里声明，拖入即得到正确的外框。
-   * 不填时设计器按 type 用一套兜底尺寸，但自定义组件建议显式给出。
+   * 不填时设计器按 type 给一套默认尺寸，但自定义组件建议显式给出。
    */
   defaultSize?: { width: number; height: number };
   schema?: SchemaNode[];
