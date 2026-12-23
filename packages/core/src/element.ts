@@ -112,7 +112,7 @@ export interface RenderContext {
    */
   typeOptions?: Record<string, unknown>;
   /** 测量任意 HTML 的高度（pt）。Node 环境为 undefined，元素必须自备降级。 */
-  measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
+  measureHtml?: (html: string, width: number, fontSize?: number, lineHeight?: number) => number | undefined;
   /**
    * 设计态画布渲染（打印/预览不设置）。
    *

@@ -191,7 +191,7 @@ export interface HtmlMeasurer {
    * 不传时用宿主文档默认字体，和真实渲染（面板字体 / 元素字体）不一致，
    * 量出来的高度会系统性偏差（template4 差 48pt）。
    */
-  height(html: string, width: number, fontSize?: number, fontFamily?: string): Pt | undefined;
+  height(html: string, width: number, fontSize?: number, fontFamily?: string, lineHeight?: number): Pt | undefined;
   /**
    * 量一整张表里**每一行**的实际高度（pt），顺序与 `tbody > tr` 一致。
    *
@@ -252,7 +252,7 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     return host;
   }
 
-  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string, lineHeight?: number): Pt | undefined {
     const host = this.ensureHost();
     if (!host) return undefined;
     const box = document.createElement('div');
@@ -267,9 +267,9 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
      * 比例也必须用 {@link LINE_RATIO}：写 1.35 时 template4 的 renderFormatter 单元格
      * 每行虚高 2.4pt，24 行差出 58pt，整张表被顶到下一页。
      */
-    const lineHeight = fontSize * LINE_RATIO;
+    const lh = lineHeight && lineHeight > 0 ? lineHeight : fontSize * LINE_RATIO;
     box.style.cssText =
-      `width:${width}pt;font-size:${fontSize}pt;line-height:${lineHeight}pt;box-sizing:border-box;` +
+      `width:${width}pt;font-size:${fontSize}pt;line-height:${lh}pt;box-sizing:border-box;` +
       (fontFamily ? `font-family:${fontFamily};` : '');
     box.innerHTML = html;
     host.appendChild(box);
@@ -368,13 +368,13 @@ export class TextHtmlMeasurer implements HtmlMeasurer {
   readonly kind = 'text-estimate';
   constructor(private readonly measurer: TextMeasurer) {}
 
-  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string, lineHeight?: number): Pt | undefined {
     const text = htmlToText(html);
     if (!text) return 0 as Pt;
     const style = { fontSize, ...(fontFamily ? { fontFamily } : {}) };
     const lines = text
       .split('\n')
       .flatMap((seg) => (seg ? wrapLines(seg, style, Math.max(1, width), this.measurer) : ['']));
-    return (lines.length * lineHeightOf(style)) as Pt;
+    return (lines.length * (lineHeight && lineHeight > 0 ? lineHeight : lineHeightOf(style))) as Pt;
   }
 }

@@ -112,6 +112,33 @@ describe('行高 / 字间距的单位是 pt', () => {
     expect(await one({ letterSpacing: 1.5 })).toContain('letter-spacing:1.5pt');
   });
 
+  it('longText 未设 lineHeight 时固定 9.75pt，不随 fontSize 缩放', async () => {
+    const render = async (options: Record<string, unknown>) => {
+      const res = await layoutTemplate(
+        {
+          panels: [
+            {
+              index: 0,
+              width: 210,
+              height: 297,
+              paperHeader: 0,
+              paperFooter: 780,
+              printElements: [
+                { options: { left: 20, top: 20, width: 200, height: 60, field: 'v', ...options }, printElementType: { type: 'longText' } },
+              ],
+            },
+          ],
+        } as Template,
+        { v: '甲乙丙' },
+      );
+      return res.pages[0]!.elements[0]!.html;
+    };
+    expect(await render({ fontSize: 6 })).toContain('font-size:6pt;');
+    expect(await render({ fontSize: 6 })).toContain('line-height:9.75pt;');
+    expect(await render({ fontSize: 14.25 })).toContain('line-height:9.75pt;');
+    expect(await render({ fontSize: 6, lineHeight: 13 })).toContain('line-height:13pt;');
+  });
+
   it('longText 也把字间距写进样式（否则算得宽、排得窄）', async () => {
     const res = await layoutTemplate(
       {

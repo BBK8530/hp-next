@@ -1,4 +1,4 @@
-import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, LINE_RATIO, type RenderContext, type TextStyle } from '@hp/core';
+import { defineElement, elementTitle, escapeHtml, wrapLines, paginateLines, pt, type RenderContext, type TextStyle } from '@hp/core';
 import { fontSizeOptions, fontWeightOptions, letterSpacingOptions, lineHeightOptions, longTextIndentOptions, textAlignOptions } from './legacy-controls.js';
 
 const num = (v: unknown, d: number) => {
@@ -30,9 +30,12 @@ function styleOf(ctx: RenderContext): TextStyle & {
     fontWeight: o.fontWeight as string | number | undefined,
     letterSpacing: num(o.letterSpacing, 0),
     /**
-     * 行高：显式声明优先，否则按 9.75pt / 9pt 比例计算。
+     * 行高：显式声明优先，否则固定 9.75pt。
+     * 参照 print-lock.css 的 .hiprint-printElement-longText 默认写死 line-height:9.75pt，
+     * 不随 font-size 缩放；未显式设 lineHeight 时改字号只改字形大小，行距保持不变。
+     * 分页按浏览器实际内容高度（即该行高）切分，故行高口径同时决定渲染与分页。
      */
-    lineHeight: declaredLine > 0 ? declaredLine : fontSize * LINE_RATIO,
+    lineHeight: declaredLine > 0 ? declaredLine : 9.75,
     color: String(o.color ?? '#000000'),
     align: String(o.textAlign ?? 'left'),
   };
@@ -162,7 +165,7 @@ export const longTextElement = defineElement({
   group: '基础',
   /**
    * 字号 9pt / 行高 9.75pt：长文本的默认值。
-   * 行高按 9.75/9 的比例跟着字号走。
+   * 行高未显式设置时固定 9.75pt，不随字号缩放。
    */
   defaultOptions: { fontSize: 9, textAlign: 'left', color: '#000000' },
   schema: [
@@ -333,7 +336,11 @@ export const longTextElement = defineElement({
       // 每段的行序列可能从折行中间开始（paraStart=false），此时不补 indent span，
       // 与参照 getStringBySpecificHeight 的切分点语义一致。
       const html = linesHtml(seg, indent);
-      const contentH = seg.length * st.lineHeight;
+      // 浏览器里按真实 DOM 量高度：canvas 估算与浏览器折行在临界处可能差 1 行，
+      // 少算一行会让占位高度偏小、后续元素（如哨兵文字）整体上移。参照同样按实际 DOM 高度定位。
+      const contentH =
+        ctx.measureHtml?.(html, width, st.fontSize, st.lineHeight) ??
+        seg.length * st.lineHeight;
       const isLast = idx === pages.length - 1;
       return {
         html: shell(ctx, st, html),

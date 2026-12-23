@@ -865,9 +865,9 @@ function buildCtx(
     measurer: env.measurer,
     compile: env.compile,
     measureHtml: env.htmlMeasurer
-      ? (html: string, width: number, fontSize?: number) => {
+      ? (html: string, width: number, fontSize?: number, lineHeight?: number) => {
           // 带上解析后的字体：字体不同 → 折行不同 → 高度不同
-          const h = env.htmlMeasurer!.height(html, width, fontSize, ownFont || env.panelFontFamily);
+          const h = env.htmlMeasurer!.height(html, width, fontSize, ownFont || env.panelFontFamily, lineHeight);
           return h === undefined ? undefined : (h as number);
         }
       : undefined,
