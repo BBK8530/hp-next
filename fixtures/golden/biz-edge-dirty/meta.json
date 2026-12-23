@@ -1,0 +1,13 @@
+{
+  "id": "biz-edge-dirty",
+  "name": "业务模拟 · 空表与脏数据边界",
+  "generatedAt": "2026-12-23T13:58:34.561Z",
+  "ok": true,
+  "htmlBytes": 14630,
+  "elements": 83,
+  "papers": 2,
+  "size": {
+    "width": 794,
+    "height": 1118
+  }
+}

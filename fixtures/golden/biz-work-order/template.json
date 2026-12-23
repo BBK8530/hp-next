@@ -1,0 +1,433 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "width": 210,
+      "height": 296.6,
+      "paperHeader": 28,
+      "paperFooter": 796,
+      "printElements": [
+        {
+          "options": {
+            "left": 20,
+            "top": 32,
+            "width": 400,
+            "height": 24,
+            "title": "生产工单",
+            "fontSize": 16,
+            "fontWeight": "700",
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 60,
+            "width": 400,
+            "height": 16,
+            "field": "orderNo",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 430,
+            "top": 32,
+            "width": 130,
+            "height": 44,
+            "title": "受控文件\n禁止复印",
+            "fontSize": 8,
+            "textAlign": "center",
+            "color": "#c0392b",
+            "transform": 0
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 78,
+            "width": 555,
+            "height": 16,
+            "field": "product",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 100,
+            "width": 555,
+            "height": 6
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 108,
+            "width": 468,
+            "height": 260,
+            "field": "steps",
+            "columns": [
+              [
+                {
+                  "title": "工序号",
+                  "field": "",
+                  "width": 43.422680412371136,
+                  "checked": true,
+                  "columnId": "工序号",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "sequence",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "工序名称",
+                  "field": "step",
+                  "width": 96.49484536082474,
+                  "checked": true,
+                  "columnId": "step",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "设备",
+                  "field": "machine",
+                  "width": 86.84536082474227,
+                  "checked": true,
+                  "columnId": "machine",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "工时(h)",
+                  "field": "hours",
+                  "width": 77.19587628865979,
+                  "checked": true,
+                  "columnId": "hours",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "操作者",
+                  "field": "operator",
+                  "width": 77.19587628865979,
+                  "checked": true,
+                  "columnId": "operator",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "状态",
+                  "field": "status",
+                  "width": 86.84536082474227,
+                  "checked": true,
+                  "columnId": "status",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "last",
+            "tableHeaderRowHeight": 20,
+            "tableBodyRowHeight": 20
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 500,
+            "top": 380,
+            "width": 90,
+            "height": 20,
+            "title": "首件必检",
+            "fontSize": 11,
+            "fontWeight": "700",
+            "textAlign": "center",
+            "transform": 90
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 380,
+            "width": 460,
+            "height": 90,
+            "field": "note",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 486,
+            "width": 555,
+            "height": 70,
+            "borderStyle": "solid",
+            "borderWidth": 0.75,
+            "borderColor": "#999999"
+          },
+          "printElementType": {
+            "type": "rect",
+            "title": "矩形"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 492,
+            "width": 535,
+            "height": 16,
+            "title": "工艺要求",
+            "fontSize": 9,
+            "fontWeight": "700",
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 30,
+            "top": 510,
+            "width": 535,
+            "height": 40,
+            "field": "tech",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "name": 2,
+      "width": 148,
+      "height": 210,
+      "paperHeader": 24,
+      "paperFooter": 566,
+      "printElements": [
+        {
+          "options": {
+            "left": 16,
+            "top": 28,
+            "width": 380,
+            "height": 20,
+            "title": "流转卡",
+            "fontSize": 13,
+            "fontWeight": "700",
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 16,
+            "top": 52,
+            "width": 380,
+            "height": 14,
+            "field": "orderNo",
+            "fontSize": 8,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 16,
+            "top": 70,
+            "width": 380,
+            "height": 300,
+            "field": "steps",
+            "columns": [
+              [
+                {
+                  "title": "工序",
+                  "field": "step",
+                  "width": 120,
+                  "checked": true,
+                  "columnId": "step",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "设备",
+                  "field": "machine",
+                  "width": 90,
+                  "checked": true,
+                  "columnId": "machine",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "操作者",
+                  "field": "operator",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "operator",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "状态",
+                  "field": "status",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "status",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "no",
+            "tableHeaderRowHeight": 18,
+            "tableBodyRowHeight": 20
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 16,
+            "top": 390,
+            "width": 380,
+            "height": 14,
+            "title": "每完成一道工序须由操作者签字并注明完成时间。",
+            "fontSize": 7,
+            "textAlign": "left",
+            "color": "#666666"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        }
+      ]
+    }
+  ]
+}

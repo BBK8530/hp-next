@@ -1,0 +1,421 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "width": 100,
+      "height": 150,
+      "paperHeader": 14,
+      "paperFooter": 412,
+      "paperNumberDisabled": true,
+      "printElements": [
+        {
+          "options": {
+            "left": 12,
+            "top": 16,
+            "width": 200,
+            "height": 16,
+            "title": "寄件联 · 存根",
+            "fontSize": 8,
+            "textAlign": "left",
+            "color": "#777777"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 34,
+            "width": 260,
+            "height": 46,
+            "field": "waybillNo",
+            "barTextMode": "svg",
+            "barAutoWidth": "true",
+            "barWidth": 2,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "barcode",
+            "title": "条形码"
+          }
+        },
+        {
+          "options": {
+            "left": 220,
+            "top": 86,
+            "width": 52,
+            "height": 52,
+            "field": "waybillNo",
+            "qrCodeLevel": 2
+          },
+          "printElementType": {
+            "type": "qrcode",
+            "title": "二维码"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 88,
+            "width": 200,
+            "height": 50,
+            "field": "addr",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 146,
+            "width": 240,
+            "height": 150,
+            "field": "items",
+            "columns": [
+              [
+                {
+                  "title": "品名",
+                  "field": "name",
+                  "width": 110,
+                  "checked": true,
+                  "columnId": "name",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "数量",
+                  "field": "qty",
+                  "width": 45,
+                  "checked": true,
+                  "columnId": "qty",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "条码",
+                  "field": "code",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "code",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": 40,
+                  "tableTextType": "barcode",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "",
+                  "showCodeTitle": true
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "no",
+            "tableHeaderRowHeight": 18,
+            "tableBodyRowHeight": 44
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 306,
+            "width": 260,
+            "height": 34,
+            "field": "note",
+            "fontSize": 7
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 348,
+            "width": 260,
+            "height": 4
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 354,
+            "width": 260,
+            "height": 14,
+            "title": "签收人：________________  签收时间：__________",
+            "fontSize": 8,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 376,
+            "width": 260,
+            "height": 14,
+            "title": "客服电话 400-820-1234  |  运单查询 www.example.com",
+            "fontSize": 7,
+            "textAlign": "center",
+            "color": "#666666"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        }
+      ],
+      "paperNumberLeft": 200,
+      "paperNumberTop": 400,
+      "paperNumberContinue": true,
+      "watermarkOptions": {
+        "content": "内部资料 请勿外传",
+        "fillStyle": "rgba(200, 60, 60, 0.18)",
+        "fontSize": "12px",
+        "rotate": 28,
+        "width": 150,
+        "height": 110,
+        "timestamp": false
+      }
+    },
+    {
+      "index": 1,
+      "name": 2,
+      "width": 100,
+      "height": 150,
+      "paperHeader": 14,
+      "paperFooter": 412,
+      "paperNumberDisabled": true,
+      "printElements": [
+        {
+          "options": {
+            "left": 12,
+            "top": 16,
+            "width": 200,
+            "height": 16,
+            "title": "收件联 · 随货",
+            "fontSize": 8,
+            "textAlign": "left",
+            "color": "#777777"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 34,
+            "width": 260,
+            "height": 46,
+            "field": "waybillNo",
+            "barTextMode": "svg",
+            "barAutoWidth": "true",
+            "barWidth": 2,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "barcode",
+            "title": "条形码"
+          }
+        },
+        {
+          "options": {
+            "left": 220,
+            "top": 86,
+            "width": 52,
+            "height": 52,
+            "field": "waybillNo",
+            "qrCodeLevel": 2
+          },
+          "printElementType": {
+            "type": "qrcode",
+            "title": "二维码"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 88,
+            "width": 200,
+            "height": 50,
+            "field": "addr",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 146,
+            "width": 240,
+            "height": 150,
+            "field": "items",
+            "columns": [
+              [
+                {
+                  "title": "品名",
+                  "field": "name",
+                  "width": 110,
+                  "checked": true,
+                  "columnId": "name",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "数量",
+                  "field": "qty",
+                  "width": 45,
+                  "checked": true,
+                  "columnId": "qty",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "条码",
+                  "field": "code",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "code",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": 40,
+                  "tableTextType": "barcode",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "",
+                  "showCodeTitle": true
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "no",
+            "tableHeaderRowHeight": 18,
+            "tableBodyRowHeight": 44
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 306,
+            "width": 260,
+            "height": 34,
+            "field": "note",
+            "fontSize": 7
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 348,
+            "width": 260,
+            "height": 4
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 354,
+            "width": 260,
+            "height": 14,
+            "title": "签收人：________________  签收时间：__________",
+            "fontSize": 8,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 12,
+            "top": 376,
+            "width": 260,
+            "height": 14,
+            "title": "客服电话 400-820-1234  |  运单查询 www.example.com",
+            "fontSize": 7,
+            "textAlign": "center",
+            "color": "#666666"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        }
+      ],
+      "paperNumberLeft": 200,
+      "paperNumberTop": 400,
+      "paperNumberContinue": true
+    }
+  ]
+}

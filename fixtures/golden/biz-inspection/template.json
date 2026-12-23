@@ -1,0 +1,304 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "width": 210,
+      "height": 296.6,
+      "paperHeader": 26,
+      "firstPaperFooter": 780,
+      "oddPaperFooter": 795,
+      "evenPaperFooter": 785,
+      "paperFooter": 800,
+      "printElements": [
+        {
+          "options": {
+            "left": 20,
+            "top": 30,
+            "width": 360,
+            "height": 24,
+            "title": "产品质量检验报告",
+            "fontSize": 16,
+            "fontWeight": "700",
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 500,
+            "top": 28,
+            "width": 75,
+            "height": 28,
+            "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            "fit": "contain"
+          },
+          "printElementType": {
+            "type": "image",
+            "title": "图片"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 60,
+            "width": 555,
+            "height": 6
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 66,
+            "width": 275,
+            "height": 16,
+            "field": "head1",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 300,
+            "top": 66,
+            "width": 275,
+            "height": 16,
+            "field": "head2",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 84,
+            "width": 275,
+            "height": 16,
+            "field": "head3",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 300,
+            "top": 84,
+            "width": 275,
+            "height": 16,
+            "field": "head4",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 108,
+            "width": 555,
+            "height": 150,
+            "field": "body",
+            "fontSize": 9,
+            "lHeight": 120,
+            "leftSpaceRemoved": false
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 268,
+            "width": 555,
+            "height": 320,
+            "field": "rows",
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "field": "",
+                  "width": 40,
+                  "checked": true,
+                  "columnId": "序号",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "sequence",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "检验项目",
+                  "field": "item",
+                  "width": 120,
+                  "checked": true,
+                  "columnId": "item",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "标准值",
+                  "field": "std",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "std",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "实测值",
+                  "field": "actual",
+                  "width": 85,
+                  "checked": true,
+                  "columnId": "actual",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "检具",
+                  "field": "tool",
+                  "width": 105,
+                  "checked": true,
+                  "columnId": "tool",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "判定",
+                  "field": "ok",
+                  "width": 120,
+                  "checked": true,
+                  "columnId": "ok",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "no",
+            "tableHeaderRowHeight": 24,
+            "tableBodyRowHeight": 20,
+            "tableHeaderFontSize": 10,
+            "tableHeaderFontWeight": "700",
+            "rowStyler": "function(row, options){ if (row.ok === \"不合格\") { return { color: \"#c0392b\" } } return {} }"
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 600,
+            "width": 555,
+            "height": 120,
+            "field": "conclusion",
+            "fontSize": 9
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 730,
+            "width": 250,
+            "height": 16,
+            "title": "检验员：____________",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 305,
+            "top": 730,
+            "width": 270,
+            "height": 16,
+            "title": "审核：____________",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        }
+      ]
+    }
+  ]
+}

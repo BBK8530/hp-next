@@ -1,0 +1,224 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "width": 210,
+      "height": 296.6,
+      "paperHeader": 28,
+      "paperFooter": 800,
+      "printElements": [
+        {
+          "options": {
+            "left": 20,
+            "top": 32,
+            "width": 555,
+            "height": 24,
+            "title": "2026 年 11 月 员工工资明细表",
+            "fontSize": 15,
+            "fontWeight": "700",
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 60,
+            "width": 555,
+            "height": 14,
+            "title": "编制单位：杭州云枢智能科技有限公司    币种：人民币（元）",
+            "fontSize": 8,
+            "textAlign": "center",
+            "color": "#555555"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 82,
+            "width": 555,
+            "height": 620,
+            "field": "rows",
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "field": "",
+                  "width": 35.52,
+                  "checked": true,
+                  "columnId": "序号",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "sequence",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "工号",
+                  "field": "empNo",
+                  "width": 62.160000000000004,
+                  "checked": true,
+                  "columnId": "empNo",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "姓名",
+                  "field": "name",
+                  "width": 62.160000000000004,
+                  "checked": true,
+                  "columnId": "name",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "部门",
+                  "field": "dept",
+                  "width": 71.04,
+                  "checked": true,
+                  "columnId": "dept",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "基本工资",
+                  "field": "base",
+                  "width": 79.91999999999999,
+                  "checked": true,
+                  "columnId": "base",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "sum",
+                  "tableSummaryNumFormat": "2"
+                },
+                {
+                  "title": "绩效奖金",
+                  "field": "bonus",
+                  "width": 79.91999999999999,
+                  "checked": true,
+                  "columnId": "bonus",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "sum",
+                  "tableSummaryNumFormat": "2"
+                },
+                {
+                  "title": "代扣款项",
+                  "field": "deduct",
+                  "width": 79.91999999999999,
+                  "checked": true,
+                  "columnId": "deduct",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "sum",
+                  "tableSummaryNumFormat": "2"
+                },
+                {
+                  "title": "实发工资",
+                  "field": "net",
+                  "width": 84.36,
+                  "checked": true,
+                  "columnId": "net",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "sum",
+                  "tableSummaryNumFormat": "2"
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "last",
+            "tableHeaderRowHeight": 22,
+            "tableBodyRowHeight": 20,
+            "maxRows": 12,
+            "autoCompletion": true,
+            "lHeight": 560
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 730,
+            "width": 555,
+            "height": 40,
+            "field": "note",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        }
+      ]
+    }
+  ]
+}

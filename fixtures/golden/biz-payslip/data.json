@@ -1,0 +1,455 @@
+{
+  "rows": [
+    {
+      "seq": 1,
+      "empNo": "E1001",
+      "name": "张伟",
+      "dept": "生产部",
+      "base": 8184,
+      "bonus": 1220,
+      "deduct": 705,
+      "net": 8699
+    },
+    {
+      "seq": 2,
+      "empNo": "E1002",
+      "name": "王芳",
+      "dept": "质检部",
+      "base": 9059,
+      "bonus": 1607,
+      "deduct": 632,
+      "net": 10034
+    },
+    {
+      "seq": 3,
+      "empNo": "E1003",
+      "name": "李娜",
+      "dept": "仓储部",
+      "base": 5897,
+      "bonus": 2245,
+      "deduct": 717,
+      "net": 7425
+    },
+    {
+      "seq": 4,
+      "empNo": "E1004",
+      "name": "刘洋",
+      "dept": "销售部",
+      "base": 8754,
+      "bonus": 1490,
+      "deduct": 555,
+      "net": 9689
+    },
+    {
+      "seq": 5,
+      "empNo": "E1005",
+      "name": "陈静",
+      "dept": "生产部",
+      "base": 8638,
+      "bonus": 910,
+      "deduct": 713,
+      "net": 8835
+    },
+    {
+      "seq": 6,
+      "empNo": "E1006",
+      "name": "杨帆",
+      "dept": "质检部",
+      "base": 6254,
+      "bonus": 388,
+      "deduct": 217,
+      "net": 6425
+    },
+    {
+      "seq": 7,
+      "empNo": "E1007",
+      "name": "赵磊",
+      "dept": "仓储部",
+      "base": 5889,
+      "bonus": 181,
+      "deduct": 623,
+      "net": 5447
+    },
+    {
+      "seq": 8,
+      "empNo": "E1008",
+      "name": "黄敏",
+      "dept": "销售部",
+      "base": 8058,
+      "bonus": 2133,
+      "deduct": 70,
+      "net": 10121
+    },
+    {
+      "seq": 9,
+      "empNo": "E1009",
+      "name": "周涛",
+      "dept": "生产部",
+      "base": 6899,
+      "bonus": 163,
+      "deduct": 588,
+      "net": 6474
+    },
+    {
+      "seq": 10,
+      "empNo": "E1010",
+      "name": "吴倩",
+      "dept": "质检部",
+      "base": 6420,
+      "bonus": 177,
+      "deduct": 244,
+      "net": 6353
+    },
+    {
+      "seq": 11,
+      "empNo": "E1011",
+      "name": "徐强",
+      "dept": "仓储部",
+      "base": 8543,
+      "bonus": 2092,
+      "deduct": 104,
+      "net": 10531
+    },
+    {
+      "seq": 12,
+      "empNo": "E1012",
+      "name": "孙丽",
+      "dept": "销售部",
+      "base": 6363,
+      "bonus": 658,
+      "deduct": 870,
+      "net": 6151
+    },
+    {
+      "seq": 13,
+      "empNo": "E1013",
+      "name": "张伟",
+      "dept": "生产部",
+      "base": 9391,
+      "bonus": 2149,
+      "deduct": 172,
+      "net": 11368
+    },
+    {
+      "seq": 14,
+      "empNo": "E1014",
+      "name": "王芳",
+      "dept": "质检部",
+      "base": 7550,
+      "bonus": 767,
+      "deduct": 540,
+      "net": 7777
+    },
+    {
+      "seq": 15,
+      "empNo": "E1015",
+      "name": "李娜",
+      "dept": "仓储部",
+      "base": 5295,
+      "bonus": 1931,
+      "deduct": 294,
+      "net": 6932
+    },
+    {
+      "seq": 16,
+      "empNo": "E1016",
+      "name": "刘洋",
+      "dept": "销售部",
+      "base": 6417,
+      "bonus": 2518,
+      "deduct": 654,
+      "net": 8281
+    },
+    {
+      "seq": 17,
+      "empNo": "E1017",
+      "name": "陈静",
+      "dept": "生产部",
+      "base": 8942,
+      "bonus": 990,
+      "deduct": 604,
+      "net": 9328
+    },
+    {
+      "seq": 18,
+      "empNo": "E1018",
+      "name": "杨帆",
+      "dept": "质检部",
+      "base": 5253,
+      "bonus": 839,
+      "deduct": 409,
+      "net": 5683
+    },
+    {
+      "seq": 19,
+      "empNo": "E1019",
+      "name": "赵磊",
+      "dept": "仓储部",
+      "base": 9435,
+      "bonus": 566,
+      "deduct": 487,
+      "net": 9514
+    },
+    {
+      "seq": 20,
+      "empNo": "E1020",
+      "name": "黄敏",
+      "dept": "销售部",
+      "base": 7939,
+      "bonus": 2236,
+      "deduct": 818,
+      "net": 9357
+    },
+    {
+      "seq": 21,
+      "empNo": "E1021",
+      "name": "周涛",
+      "dept": "生产部",
+      "base": 9425,
+      "bonus": 1303,
+      "deduct": 260,
+      "net": 10468
+    },
+    {
+      "seq": 22,
+      "empNo": "E1022",
+      "name": "吴倩",
+      "dept": "质检部",
+      "base": 5668,
+      "bonus": 1405,
+      "deduct": 90,
+      "net": 6983
+    },
+    {
+      "seq": 23,
+      "empNo": "E1023",
+      "name": "徐强",
+      "dept": "仓储部",
+      "base": 5898,
+      "bonus": 951,
+      "deduct": 296,
+      "net": 6553
+    },
+    {
+      "seq": 24,
+      "empNo": "E1024",
+      "name": "孙丽",
+      "dept": "销售部",
+      "base": 7732,
+      "bonus": 1771,
+      "deduct": 134,
+      "net": 9369
+    },
+    {
+      "seq": 25,
+      "empNo": "E1025",
+      "name": "张伟",
+      "dept": "生产部",
+      "base": 8588,
+      "bonus": 1218,
+      "deduct": 500,
+      "net": 9306
+    },
+    {
+      "seq": 26,
+      "empNo": "E1026",
+      "name": "王芳",
+      "dept": "质检部",
+      "base": 8448,
+      "bonus": 567,
+      "deduct": 499,
+      "net": 8516
+    },
+    {
+      "seq": 27,
+      "empNo": "E1027",
+      "name": "李娜",
+      "dept": "仓储部",
+      "base": 8866,
+      "bonus": 725,
+      "deduct": 556,
+      "net": 9035
+    },
+    {
+      "seq": 28,
+      "empNo": "E1028",
+      "name": "刘洋",
+      "dept": "销售部",
+      "base": 7524,
+      "bonus": 2387,
+      "deduct": 145,
+      "net": 9766
+    },
+    {
+      "seq": 29,
+      "empNo": "E1029",
+      "name": "陈静",
+      "dept": "生产部",
+      "base": 5922,
+      "bonus": 1733,
+      "deduct": 744,
+      "net": 6911
+    },
+    {
+      "seq": 30,
+      "empNo": "E1030",
+      "name": "杨帆",
+      "dept": "质检部",
+      "base": 6846,
+      "bonus": 1985,
+      "deduct": 287,
+      "net": 8544
+    },
+    {
+      "seq": 31,
+      "empNo": "E1031",
+      "name": "赵磊",
+      "dept": "仓储部",
+      "base": 8687,
+      "bonus": 2501,
+      "deduct": 613,
+      "net": 10575
+    },
+    {
+      "seq": 32,
+      "empNo": "E1032",
+      "name": "黄敏",
+      "dept": "销售部",
+      "base": 7017,
+      "bonus": 534,
+      "deduct": 280,
+      "net": 7271
+    },
+    {
+      "seq": 33,
+      "empNo": "E1033",
+      "name": "周涛",
+      "dept": "生产部",
+      "base": 4966,
+      "bonus": 1882,
+      "deduct": 409,
+      "net": 6439
+    },
+    {
+      "seq": 34,
+      "empNo": "E1034",
+      "name": "吴倩",
+      "dept": "质检部",
+      "base": 6463,
+      "bonus": 277,
+      "deduct": 271,
+      "net": 6469
+    },
+    {
+      "seq": 35,
+      "empNo": "E1035",
+      "name": "徐强",
+      "dept": "仓储部",
+      "base": 6934,
+      "bonus": 371,
+      "deduct": 625,
+      "net": 6680
+    },
+    {
+      "seq": 36,
+      "empNo": "E1036",
+      "name": "孙丽",
+      "dept": "销售部",
+      "base": 7753,
+      "bonus": 706,
+      "deduct": 496,
+      "net": 7963
+    },
+    {
+      "seq": 37,
+      "empNo": "E1037",
+      "name": "张伟",
+      "dept": "生产部",
+      "base": 6680,
+      "bonus": 2283,
+      "deduct": 265,
+      "net": 8698
+    },
+    {
+      "seq": 38,
+      "empNo": "E1038",
+      "name": "王芳",
+      "dept": "质检部",
+      "base": 8280,
+      "bonus": 847,
+      "deduct": 310,
+      "net": 8817
+    },
+    {
+      "seq": 39,
+      "empNo": "E1039",
+      "name": "李娜",
+      "dept": "仓储部",
+      "base": 6933,
+      "bonus": 602,
+      "deduct": 673,
+      "net": 6862
+    },
+    {
+      "seq": 40,
+      "empNo": "E1040",
+      "name": "刘洋",
+      "dept": "销售部",
+      "base": 7889,
+      "bonus": 1677,
+      "deduct": 702,
+      "net": 8864
+    },
+    {
+      "seq": 41,
+      "empNo": "E1041",
+      "name": "陈静",
+      "dept": "生产部",
+      "base": 7492,
+      "bonus": 1252,
+      "deduct": 492,
+      "net": 8252
+    },
+    {
+      "seq": 42,
+      "empNo": "E1042",
+      "name": "杨帆",
+      "dept": "质检部",
+      "base": 6934,
+      "bonus": 2263,
+      "deduct": 35,
+      "net": 9162
+    },
+    {
+      "seq": 43,
+      "empNo": "E1043",
+      "name": "赵磊",
+      "dept": "仓储部",
+      "base": 5155,
+      "bonus": 2543,
+      "deduct": 362,
+      "net": 7336
+    },
+    {
+      "seq": 44,
+      "empNo": "E1044",
+      "name": "黄敏",
+      "dept": "销售部",
+      "base": 5661,
+      "bonus": 1588,
+      "deduct": 810,
+      "net": 6439
+    },
+    {
+      "seq": 45,
+      "empNo": "E1045",
+      "name": "周涛",
+      "dept": "生产部",
+      "base": 6460,
+      "bonus": 2128,
+      "deduct": 167,
+      "net": 8421
+    }
+  ],
+  "note": "注：1) 本表为税前工资，个人所得税由公司代扣代缴；2) 绩效奖金按 11 月考核结果核发，如有异议请于 12 月 15 日前向人力资源部提出；3) 工资发放日为每月 15 日，遇节假日顺延。"
+}

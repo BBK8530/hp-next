@@ -1,0 +1,13 @@
+{
+  "id": "biz-waybill",
+  "name": "业务模拟 · 快递面单（双联）",
+  "generatedAt": "2026-12-23T13:58:39.508Z",
+  "ok": true,
+  "htmlBytes": 73635,
+  "elements": 110,
+  "papers": 8,
+  "size": {
+    "width": 378,
+    "height": 2253
+  }
+}
