@@ -109,7 +109,7 @@ const bmHtml = await page.evaluate(() => {
   return el ? el.innerHTML : '';
 });
 const vb = bmHtml.match(/viewBox="0 0 (\d+)/);
-report('UPC 写出后渲染为 upca（viewBox 96，非 code128 的 101）', bmHtml.includes('<svg') && !bmHtml.includes('码生成失败') && vb?.[1] === '96', `viewBox宽=${vb?.[1]}`);
+report('UPC 写出后渲染为 upca（viewBox 96，非 code128 的 101）', bmHtml.includes('<svg') && !bmHtml.includes('此格式不支持该文本') && vb?.[1] === '96', `viewBox宽=${vb?.[1]}`);
 
 report('无页面异常', errors.length === 0, errors.slice(0, 2).join('；'));
 console.log(`\n${pass}/${pass + fail} 通过`);

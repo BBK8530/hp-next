@@ -60,7 +60,7 @@ describe('打印格式切换', () => {
     const r = await htmlOf(
       textEl({ textType: 'qrcode', title: 'https://example.com/a', barcodeMode: 'code128' }),
     );
-    expect(r.html).not.toMatch(/码生成失败/);
+    expect(r.html).not.toMatch(/二维码生成失败/);
     const vb = r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
     expect(vb).not.toBeNull();
     // 二维码按正方形生成，条码是扁长的
@@ -263,14 +263,14 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
     });
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).toContain('<svg');
-    expect(html).not.toContain('码生成失败');
+    expect(html).not.toContain('此格式不支持该文本');
   });
 
   it('tableBarcodeMode 真的被读取（EAN-13 遇到非数字会失败）', async () => {
     const res = await layoutTemplate(panel([tableEl({ tableTextType: 'barcode', tableBarcodeMode: 'ean13' })]), {
       rows: [{ code: 'abc' }],
     });
-    expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
+    expect(res.pages[0]!.elements[0]!.html).toContain('此格式不支持该文本');
   });
 
   it('二维码列的单元格高度读取 tableColumnHeight（参照缺省 20pt）', async () => {
@@ -506,10 +506,10 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
   it('默认空串回落正确：条码→code128、二维码→正方形 QR（不是一维码）', async () => {
     const b = await htmlOfCode('barcode', {}, 'HP-0001');
     expect(b).toContain('<svg');
-    expect(b).not.toContain('码生成失败');
+    expect(b).not.toContain('此格式不支持该文本');
     const q = await htmlOfCode('qrcode', {}, 'https://example.com/a');
     expect(q).toContain('<svg');
-    expect(q).not.toContain('码生成失败');
+    expect(q).not.toContain('二维码生成失败');
     const vb = q.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
     expect(vb).not.toBeNull();
     expect(Number(vb![1]) / Number(vb![2])).toBeCloseTo(1, 0); // 正方形=真二维码
@@ -527,7 +527,7 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     for (const [bcid, text] of cases) {
       const h = await htmlOfCode('barcode', { barcodeType: bcid }, text);
       expect(h, `${bcid} 应编出 SVG`).toContain('<svg');
-      expect(h, `${bcid} 不应降级`).not.toContain('码生成失败');
+      expect(h, `${bcid} 不应降级`).not.toContain('此格式不支持该文本');
     }
   });
 
@@ -535,7 +535,7 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     // azteccode 传 eclevel 会抛 invalidOptionType —— 白名单应挡住
     const h = await htmlOfCode('qrcode', { qrcodeType: 'azteccode', qrCodeLevel: 2 }, 'Aztec sample');
     expect(h).toContain('<svg');
-    expect(h).not.toContain('码生成失败');
+    expect(h).not.toContain('二维码生成失败');
   });
 });
 

@@ -730,7 +730,7 @@ describe('条码 / 二维码元素', () => {
    *
    * 旧引擎 `updateTargetText()` 对空值就是 `a.html("")`（条码控件走 bwip 抛错才报红）。
    * 印刷场景里数据缺失很常见，红框/提示文字会被真的印到纸上，所以这里选择留白。
-   * 真正的编码错误（如 CODE39 遇到不支持的字符）仍然输出「码生成失败」。
+   * 真正的编码错误（如 CODE39 遇到不支持的字符）仍然输出「此格式不支持该文本」。
    */
   it('空值输出空白容器，不把警告印到纸上', async () => {
     const res = await layoutTemplate(
@@ -744,7 +744,7 @@ describe('条码 / 二维码元素', () => {
     );
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).not.toContain('<svg');
-    expect(html).not.toContain('码生成失败');
+    expect(html).not.toContain('此格式不支持该文本');
   });
 
   it('编码失败时才给红色提示（CODE39 不支持的字符）', async () => {
@@ -757,7 +757,7 @@ describe('条码 / 二维码元素', () => {
       ]),
       { code: '中文不支持的字符' },
     );
-    expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
+    expect(res.pages[0]!.elements[0]!.html).toContain('此格式不支持该文本');
   });
 });
 

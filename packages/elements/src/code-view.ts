@@ -87,11 +87,12 @@ export function isAutoWidth(v: unknown): boolean {
 
 /**
  * 生成失败时的降级提示。与参照 hiprint 一致：只给固定文案，不把原值拼进去。
- * 否则超长值（如 N-08 的 5000 字符）会把「码生成失败」淹没，观感就是直接显示原文，
+ * 否则超长值（如 N-08 的 5000 字符）会把提示淹没，观感就是直接显示原文，
  * 还可能把提示框撑破。overflow:hidden 兜底防止任何残留长内容溢出。
+ * 文案按参照 i18n 区分：条码「此格式不支持该文本」，二维码「二维码生成失败」。
  */
-function fail(style: string, box: string): string {
-  return `<div style="${box};display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${style}">码生成失败</div>`;
+function fail(style: string, box: string, message = '此格式不支持该文本'): string {
+  return `<div style="${box};display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:7pt;color:#c0392b;border:0.5pt dashed #c0392b;${style}">${message}</div>`;
 }
 
 /**
@@ -182,7 +183,7 @@ export function renderCodeView(i: CodeViewInput): CodeViewResult {
       barcolor: i.barcolor,
       eclevel: ecLevelOf(i.level),
     });
-    if (!r) return { html: fail(style, box) };
+    if (!r) return { html: fail(style, box, '二维码生成失败') };
     const label = i.label ?? '';
     /**
      * codeSvg 默认给条码用 `preserveAspectRatio="none"` 硬拉伸铺满宽度；
