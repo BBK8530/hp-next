@@ -103,6 +103,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     printData: { ...baseScene.printData, ...(opts.sceneOverride?.printData ?? {}) },
     typeOptions: { ...baseScene.typeOptions, ...(opts.sceneOverride?.typeOptions ?? {}) },
     byKey: { ...baseScene.byKey, ...(opts.sceneOverride?.byKey ?? {}) },
+    keepInOptions: opts.sceneOverride?.keepInOptions ?? baseScene.keepInOptions,
   };
   const OUT = path.join(OUT_BASE, opts.out ?? type);
   const name = opts.out ?? type; // 报告/日志显示名（page-lines 用 out 区分载体元素）
@@ -249,7 +250,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     }
     for (const v of variants) {
       const options = { ...sc.options, ...ctx, [key]: v.value };
-      await testOne(key, p.label, p.tab, p.control.type, options, String(v.value).slice(0, 30), v.why, sc.note ?? '', paperFooter, sc.typeOptions, undefined, sc);
+      await testOne(key, p.label, p.tab, p.control.type, options, String(v.value).slice(0, 30), v.why, sc.note ?? '', paperFooter, sc.typeOptions, undefined, sc, sc.keepInOptions);
     }
     const last = results.filter((r) => r.key === key).slice(-1)[0]!;
     console.log(`[${name}] ${key}  像素差异=${last.ratio == null ? 'n/a' : (last.ratio * 100).toFixed(2) + '%'}  → ${last.status}  (${variants.length} 值)`);
@@ -377,7 +378,7 @@ img{max-width:340px;max-height:240px;border:1px solid var(--line);background:#ff
 .lb-cap{flex:none;padding:6px 10px;font-size:12px;color:#ddd;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.1)}
 .lb-cap.diff{color:#f87171}
 .lb-view{flex:1;min-height:0;overflow:hidden;position:relative;display:flex;align-items:flex-start;justify-content:flex-start}
-.lb-img{max-width:100%;max-height:100%;border:0;background:#fff;user-select:none;cursor:grab;will-change:transform;transform-origin:0 0;flex:none}
+.lb-img{display:block;max-width:none;max-height:none;border:0;background:#fff;user-select:none;cursor:grab;will-change:transform;transform-origin:0 0;flex:none}
 .lb-img.drag{cursor:grabbing}
 .lb-empty{margin:auto;color:#777;font-size:12px}
 .lb-thumbs{display:flex;gap:8px;justify-content:center;padding:8px 16px 2px;flex:none;overflow-x:auto}
@@ -397,13 +398,13 @@ ${cards}
     <div class="lb-ctrls">
       <button id="lb-copy" type="button" class="copy-fix" data-fix="" title="复制当前场景的模板配置与测试数据（JSON），手动复现">复制复现配置</button>
       <span class="lb-sep"></span><button id="lb-prev" title="上一场景 (←)">‹</button><span id="lb-count"></span><button id="lb-next" title="下一场景 (→)">›</button>
-      <span class="lb-sep"></span><button id="lb-out" title="缩小 (-)">−</button><span id="lb-zoom"></span><button id="lb-in" title="放大 (+)">+</button><button id="lb-fit" title="复位 (0)">⤢</button>
+      <span class="lb-sep"></span><button id="lb-out" title="缩小 (-)">−</button><span id="lb-zoom"></span><button id="lb-in" title="放大 (+)">+</button><button id="lb-fit" title="按宽度铺满 (0)">⤢</button><button id="lb-100" title="原尺寸 1:1 (1)">1:1</button>
       <span class="lb-sep"></span><button id="lb-close" title="关闭 (ESC)">✕</button>
     </div>
   </div>
   <div class="lb-grid" id="lb-grid"></div>
   <div class="lb-thumbs" id="lb-thumbs"></div>
-  <div class="lb-hint">参照 / 本工程 / 差异图三张同步缩放平移 · 滚轮或按钮缩放 · 拖拽平移 · 双击复位 · 点缩略图或 ← → 切场景 · ESC 关闭</div>
+  <div class="lb-hint">参照 / 本工程 / 差异图按宽度铺满、上下拖动查看 · 滚轮或按钮缩放 · 1:1 原尺寸 · 双击按宽度复位 · 点缩略图或 ← → 切场景 · ESC 关闭</div>
 </div>
 <script>
 (function(){
@@ -441,7 +442,14 @@ ${cards}
   });
   function applyZoom(){imgs.forEach(function(im){if(im)im.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';});zoom.textContent=Math.round(scale*100)+'%';}
   function zoomAt(factor,ax,ay){var px=(ax-tx)/scale,py=(ay-ty)/scale;scale=Math.max(.5,Math.min(8,scale*factor));tx=ax-px*scale;ty=ay-py*scale;applyZoom();}
-  function fit(){scale=1;tx=0;ty=0;applyZoom();}
+  // 按栏宽铺满：不按整页高度压缩，竖向超出部分由拖动查看（三栏同步平移）
+  function fit(){
+    var first=imgs.filter(Boolean)[0];
+    var vw=first&&first.parentElement?first.parentElement.clientWidth:0;
+    var nw=first&&first.naturalWidth?first.naturalWidth:0;
+    scale=(vw&&nw)?vw/nw:1;
+    tx=0;ty=0;applyZoom();
+  }
   function show(i){
     if(!order.length)return;cur=(i+order.length)%order.length;
     var g=order[cur],info=groups[g];
@@ -465,10 +473,12 @@ ${cards}
       else{var empty=document.createElement('div');empty.className='lb-empty';empty.textContent='（无）';view.appendChild(empty);imgs[slot[0]]=null;}
       stage.appendChild(cap);stage.appendChild(view);grid.appendChild(stage);
     });
+    var snap=cur;
+    imgs.forEach(function(pic){if(pic&&!pic.complete)pic.onload=function(){if(cur===snap)fit();};});
     fit();thumbs.innerHTML='';
     order.forEach(function(g2,k){var rep=groups[g2].items[0];var t=document.createElement('img');t.src=rep.src;t.alt=groups[g2].scene;t.className=(k===cur?'act':'');(function(kk){t.onclick=function(){show(kk);};})(k);thumbs.appendChild(t);});
   }
-  function open(im){if(!order.length)collect();var g=im.getAttribute('data-group');show(order.indexOf(g));lb.classList.add('on');document.body.style.overflow='hidden';}
+  function open(im){if(!order.length)collect();var g=im.getAttribute('data-group');lb.classList.add('on');document.body.style.overflow='hidden';show(order.indexOf(g));}
   function close(){lb.classList.remove('on');document.body.style.overflow='';grid.innerHTML='';imgs=[];fit();}
   document.addEventListener('click',function(e){var t=e.target;if(t&&t.classList&&t.classList.contains('zoomable'))open(t);});
   document.getElementById('lb-close').onclick=close;
@@ -477,13 +487,14 @@ ${cards}
   document.getElementById('lb-out').onclick=function(){zoomAt(.8,40,40)};
   document.getElementById('lb-in').onclick=function(){zoomAt(1.25,40,40)};
   document.getElementById('lb-fit').onclick=fit;
+  document.getElementById('lb-100').onclick=function(){scale=1;tx=0;ty=0;applyZoom();};
   lb.addEventListener('click',function(e){if(e.target===lb)close();});
   grid.addEventListener('dblclick',fit);
   grid.addEventListener('mousedown',function(e){if(!e.target.classList||!e.target.classList.contains('lb-img'))return;dragging=true;sx=e.clientX-tx;sy=e.clientY-ty;imgs.forEach(function(im){if(im)im.classList.add('drag');});e.preventDefault();});
   document.addEventListener('mousemove',function(e){mx=e.clientX;my=e.clientY;if(dragging){tx=e.clientX-sx;ty=e.clientY-sy;applyZoom();}});
   document.addEventListener('mouseup',function(){dragging=false;imgs.forEach(function(im){if(im)im.classList.remove('drag');});});
   grid.addEventListener('wheel',function(e){e.preventDefault();zoomAt(e.deltaY<0?1.25:.8,mx,my);},{passive:false});
-  document.addEventListener('keydown',function(e){if(!lb.classList.contains('on'))return;if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(cur-1);else if(e.key==='ArrowRight')show(cur+1);else if(e.key==='+'||e.key==='=')zoomAt(1.25,40,40);else if(e.key==='-')zoomAt(.8,40,40);else if(e.key==='0')fit();});
+  document.addEventListener('keydown',function(e){if(!lb.classList.contains('on'))return;if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(cur-1);else if(e.key==='ArrowRight')show(cur+1);else if(e.key==='+'||e.key==='=')zoomAt(1.25,40,40);else if(e.key==='-')zoomAt(.8,40,40);else if(e.key==='0')fit();else if(e.key==='1'){scale=1;tx=0;ty=0;applyZoom();}});
   collect();
 })();
 </script>

@@ -17,12 +17,15 @@ export interface Scene {
   panel?: Record<string, unknown>;
   extra?: Array<{ type: string; options: Record<string, unknown> }>;
   after?: Array<{ type: string; options: Record<string, unknown> }>;
+  /** 显式保留在 options 中的 key（不搬到 printElementType） */
+  keepInOptions?: string[];
   byKey?: Record<string, {
     options?: Record<string, unknown>;
     printData?: Record<string, unknown>;
     typeOptions?: Record<string, unknown>;
     panel?: Record<string, unknown>;
     paperFooter?: number;
+    keepInOptions?: string[];
     extra?: Array<{ type: string; options: Record<string, unknown> }>;
     after?: Array<{ type: string; options: Record<string, unknown> }>;
   }>;
@@ -162,9 +165,13 @@ export const SCENES: Record<string, Scene> = {
       gridColumnsGutter: { options: { gridColumns: 3, width: 420 } },
       gridColumnsFooterFormatter: { options: { gridColumns: 3, width: 420, columns: COLS_SUM } },
       rowsColumnsMerge: { printData: { ...DATA, table: GROUP_DATA }, typeOptions: GROUP_TYPE },
+      // 合并探针与 clean 开关都写在 options（设计器保存模板、参照实际读取的位置），
+      // 只让 groupFields 留在 printElementType
       rowsColumnsMergeClean: {
         paperFooter: 70, printData: { ...DATA, table: GROUP_DATA.slice(0, 8) },
-        typeOptions: { ...GROUP_TYPE, rowsColumnsMerge: 'function(row, col, ci, ri){ return ci === 0 && ri === 0 ? [6, 1] : (ci === 0 ? [0, 0] : [1, 1]) }' },
+        options: { rowsColumnsMerge: 'function(row, col, ci, ri){ return ci === 0 && ri === 0 ? [6, 1] : (ci === 0 ? [0, 0] : [1, 1]) }' },
+        keepInOptions: ['rowsColumnsMerge'],
+        typeOptions: GROUP_TYPE,
       },
       groupFieldsFormatter: {
         printData: { ...DATA, table: GROUP_DATA },
@@ -521,6 +528,7 @@ export function sceneFor(scene: Scene, key: string, type?: string): { sc: Scene;
     panel: { ...scene.panel, ...(aid?.panel ?? {}), ...(over?.panel ?? {}) },
     extra: over?.extra ?? aid?.extra ?? scene.extra,
     after: over?.after ?? aid?.after ?? scene.after,
+    keepInOptions: over?.keepInOptions ?? scene.keepInOptions,
   };
   if (!over) return { sc: merged, paperFooter: 840 };
   return { sc: merged, paperFooter: over.paperFooter ?? 840 };
