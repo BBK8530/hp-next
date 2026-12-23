@@ -156,9 +156,9 @@ export function handlesForType(type: string | undefined): HandleDir[] {
 }
 
 /**
- * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一口径：
+ * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一规则：
  * 直接复用 core 的 elementRotateOf（与打印/PDF 同源）——
- * 表格恒为 0；横线/竖线只认 rotate；其它元素 rotate 有效优先、旧模板 transform 兜底。
+ * 表格恒为 0；横线/竖线只认 rotate；其它元素 rotate 有效优先、旧模板 transform 补上。
  * 选中框和手柄必须跟元素用同一个角度，否则手柄会停在未旋转的矩形角上。
  */
 function elementRotate(el: PrintElement): number {
@@ -188,7 +188,7 @@ export interface CanvasOptions {
   panelIndex: number;
   zoom: number;
   fontFamily?: string;
-  /** 文本测量器：与打印/预览共用同一套量宽口径（浏览器下 CanvasMeasurer） */
+  /** 文本测量器：与打印/预览共用同一套量宽规则（浏览器下 CanvasMeasurer） */
   measurer?: TextMeasurer;
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
 }
@@ -218,7 +218,7 @@ interface DragState {
   reflowKey?: string;
   /** 吸附滞回状态（上一帧吸附住的线）；新拖动时重置 */
   snapState?: SnapSession;
-  /** 速度门控：测速锚点与最近一次估算速度（CSS px/ms） */
+  /** 速度门控：测速基准点与最近一次估算速度（CSS px/ms） */
   speedAnchor?: { x: number; y: number; t: number };
   speed?: number;
 }
@@ -464,7 +464,7 @@ export class DesignerCanvas {
 
   /**
    * 拖入新增的公共实现：以画布 pt 坐标 (x, y) 为中心放入元素。
-   * 尺寸来自元素定义的 defaultSize（没有才用兜底表），落点做半 pt 对齐。
+   * 尺寸来自元素定义的 defaultSize（没有才用默认尺寸表），落点做半 pt 对齐。
    */
   addElement(type: string, x: number, y: number): void {
     const panel = this.doc.panelAt(this.panelIndex);
@@ -488,7 +488,7 @@ export class DesignerCanvas {
     this.select(this.doc.handleOf(element) ?? null);
   }
 
-  /** 元素新增尺寸：自定义组件声明的 defaultSize 优先，否则用兜底表 */
+  /** 元素新增尺寸：自定义组件声明的 defaultSize 优先，否则用默认尺寸表 */
   private defaultSizeOf(type: string): { width: number; height: number } {
     const def = this.opts.registry.get(type);
     return def?.defaultSize ?? FALLBACK_SIZE[type] ?? { width: 120, height: 40 };
@@ -884,7 +884,7 @@ export class DesignerCanvas {
     // 随后读取写回后的值，属性面板与导出的 JSON 天然同步。
     writeBackAutoWidth(el, r.width);
     const o = el.options;
-    // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 口径
+    // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 规则
     const rot = elementRotate(el);
     const box = {
       type: r.type,
@@ -993,7 +993,7 @@ export class DesignerCanvas {
       this.paintColumnSelection();
       return;
     }
-    // 面板回传的单个单元格：与当前锚点一致时保留已有的矩形多选，避免把拖选范围打回单格
+    // 面板回传的单个单元格：与当前基准格一致时保留已有的矩形多选，避免把拖选范围打回单格
     const same = this.cellSel?.key === key
       && this.cellSel.anchor.row === cell.row
       && this.cellSel.anchor.col === cell.col;
@@ -1014,8 +1014,8 @@ export class DesignerCanvas {
   /**
    * 结构性操作（插/删行、插/删列、合并、解开）之后重置表头选择。
    *
-   * 不能复用 `setSelectedColumn`：它为了不打断拖选，锚点相同时会保留旧矩形。
-   * 操作之后锚点往往没变（比如「解开」），但矩形已经变了；插列还会让锚点整体右移。
+   * 不能复用 `setSelectedColumn`：它为了不打断拖选，基准格相同时会保留旧矩形。
+   * 操作之后基准格往往没变（比如「解开」），但矩形已经变了；插列还会让基准格整体右移。
    * 保留旧矩形会让下一次右键被当成「多选」——所有插入/删除项全灰。
    */
   private resetColumnSelection(key: string, cell: TableHeaderCell | null): void {
@@ -1083,7 +1083,7 @@ export class DesignerCanvas {
       case 'insertColumn': {
         const before = op.side === 'left' ? anchor.slot : anchor.slot + anchor.colspan;
         rows = insertColumn(rows, before);
-        // 向左插：新单元格落在锚点前面，锚点整体右移一位；向右插锚点不动
+        // 向左插：新单元格落在基准格前面，基准格整体右移一位；向右插基准格不动
         select = { row: anchor.row, col: op.side === 'left' ? anchor.col + 1 : anchor.col };
         break;
       }
@@ -1126,7 +1126,7 @@ export class DesignerCanvas {
       fromColumnRows(rows, t.nested),
     ));
     if (keepSelection) {
-      // 结构没变，直接按原锚点回填（setSelectedColumn 在锚点相同时会保住多选矩形）
+      // 结构没变，直接按原基准格回填（setSelectedColumn 在基准格相同时会保住多选矩形）
       this.cellDrag = null;
       this.paintColumnSelection();
       this.onColumnSelect?.({ ...sel.anchor });
@@ -1344,7 +1344,7 @@ export class DesignerCanvas {
         const nextCol: Record<string, unknown> = { ...col, title };
         if (field !== undefined) {
           // 只有明确给了字段（下拉选择 / `列名#字段`）才动 field，
-          // 并同步 columnId，与列属性面板的写回口径保持一致
+          // 并同步 columnId，与列属性面板的写回规则保持一致
           if (nextField === undefined) {
             delete nextCol.field;
             delete nextCol.columnId;
@@ -1473,7 +1473,7 @@ export class DesignerCanvas {
       const handle = this.doc.findByKey(box.dataset.key!);
       if (handle) return handle;
     }
-    // elementsFromPoint 未命中时按几何兜底
+    // elementsFromPoint 未命中时按位置关系补找
     let fallback: ElementHandle | null = null;
     for (const box of Array.from(this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el[data-key]'))) {
       const r = box.getBoundingClientRect();
@@ -1662,7 +1662,7 @@ export class DesignerCanvas {
     });
 
     // 自动页码：拖动改位置；单击进页面设置，双击切换显示/隐藏。
-    // mousedown 必须 stopPropagation，否则会穿透到 pageEl 触发框选/取消选中；
+    // mousedown 必须 stopPropagation，否则会传到 pageEl 触发框选/取消选中；
     // 但也因此不会走空白点击的 select(null)，必须在这里主动取消元素选中：
     // 否则属性面板虽切到页面设置，canvas.selection 仍留着旧元素，拖动页码落盘后
     // 重新 syncProps 会把面板顶回旧元素属性，后续 Ctrl/⌘ 框选也会把旧元素带进多选。
@@ -1751,7 +1751,7 @@ export class DesignerCanvas {
     bindLine(this.footerLineEl, 'footer');
 
     // 点击画布空白处取消选中 + 拖拽框选起点。
-    // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会穿透
+    // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会传到下层
     // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
     this.pageEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // 右键留给 contextmenu
@@ -2158,7 +2158,7 @@ export class DesignerCanvas {
         : settleRect(moved, f, allowOutOfBounds, panel);
     } else if (rot) {
       // 缩放：先把页面位移投影到元素局部轴（单边手柄只改一个局部尺寸），
-      // 对边/对角在世界坐标固定；禁止越界时再按旋转后的外接矩形收敛尺寸
+      // 对边/对角在世界坐标固定；禁止越界时再按旋转后的外接矩形把尺寸缩到纸内
       rect = resizeRotatedRect(f, mode, dx, dy, rot);
       if (!allowOutOfBounds) rect = settleRotatedResize(rect, f, mode, rot, false, panel);
     } else {
@@ -2239,7 +2239,7 @@ export class DesignerCanvas {
     if (this.drag.multiFrom && this.drag.multiCurrent) {
       // 多选：按主选中的实际位移（含吸附）整体平移其余元素。
       // 禁止越界时按整组包围盒统一钳制位移（见 clampGroupDelta），
-      // 不能再对单个元素各自 settleRect —— 否则锚点/非锚点谁先碰边结果不同，
+      // 不能再对单个元素各自 settleRect —— 否则基准格/非基准格谁先碰边结果不同，
       // 会让整组在左/上边界被压扁重叠、右/下边界却正常。
       const movable = this.selection.filter((h) => isDraggable(h.element.options));
       let mdx = rect.left - f.left;
@@ -2258,8 +2258,8 @@ export class DesignerCanvas {
         width: r.width,
         height: r.height,
       }));
-      // 整组被边界钳住时，锚点的实际落点也要跟着改成整组位移后的位置，
-      // 否则 drag.current 仍是锚点单独钳制的结果，会触发无位移的假命令/错位预览
+      // 整组被边界钳住时，基准格的实际落点也要跟着改成整组位移后的位置，
+      // 否则 drag.current 仍是基准格单独钳制的结果，会触发无位移的假命令/错位预览
       const anchorIdx = movable.findIndex((h) => h.element === this.drag!.handle.element);
       const anchorRect = anchorIdx >= 0 ? this.drag.multiCurrent[anchorIdx] : undefined;
       if (anchorRect) {
@@ -2394,7 +2394,7 @@ export class DesignerCanvas {
     if (mode === 'move') {
       commitRect = quantizeMoveRect(current, from, snappedX, snappedY);
       if (multiFrom && multiCurrent && multiFrom.length > 1) {
-        // 整组按锚点量化后的实际位移平移，保持刚体相对位置不变
+        // 整组按基准格量化后的实际位移平移，保持刚体相对位置不变
         const mdx = commitRect.left - from.left;
         const mdy = commitRect.top - from.top;
         commitMulti = multiFrom.map((r) => ({
@@ -2408,7 +2408,7 @@ export class DesignerCanvas {
       const rot = elementRotate(handle.element);
       if (rot) {
         commitRect = quantizeRotatedResize(current, from, mode, rot);
-        // 量化到 0.5pt 可能把尺寸抬出纸边 0.25pt：落盘前再按旋转 AABB 收敛一次
+        // 量化到 0.5pt 可能把尺寸抬出纸边 0.25pt：落盘前再按旋转 AABB 缩一次
         if (!this.doc.willOutOfBounds) {
           commitRect = settleRotatedResize(commitRect, from, mode, rot, false, handle.panel);
         }
@@ -2634,7 +2634,7 @@ export class DesignerCanvas {
 
   /**
    * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时钳到纸内。
-   * 旋转元素按旋转后外接矩形约束（与拖动/微调同一口径），否则对齐/分散/等距后
+   * 旋转元素按旋转后外接矩形约束（与拖动/微调同一规则），否则对齐/分散/等距后
    * 旋转角会让四角伸出纸外。同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
    */
   private settlePoints(
@@ -2836,10 +2836,10 @@ function num(v: unknown, fallback: number): number {
 
 /** 设计器专用样式（与打印 BASE_CSS 叠加注入） */
 export const DESIGNER_CSS = `
-.hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 24px; }
+.hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 0 0 16px; }
 .hp-designer-pages { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-end; gap: 10px;
   overflow-x: auto; padding: 8px 0 12px; margin-bottom: 16px; background: #eceff3; border-bottom: 1px solid #d7dce3; }
-.hp-designer-pages.is-collapsed { align-items: center; padding: 5px 0; margin-bottom: 6px; gap: 8px; }
+.hp-designer-pages.is-collapsed { align-items: center; padding: 5px; margin-bottom: 6px; gap: 8px; }
 .hp-designer-pages-toggle { flex: 0 0 auto; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid #d7dce3;
   border-radius: 4px; background: #fff; color: #4b5563; cursor: pointer; white-space: nowrap; }
 .hp-designer-pages-toggle:hover { border-color: #1f6feb; color: #1f6feb; }

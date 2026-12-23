@@ -38,7 +38,7 @@ export class ElementList {
   private query = '';
   /** 视图状态：默认收起，不占用右侧属性面板的垂直空间 */
   private collapsed = true;
-  /** Shift 连选的锚点：可见行下标，筛选变化后作废 */
+  /** Shift 连选的基准行：可见行下标，筛选变化后作废 */
   private anchor = -1;
   private selected = new Set<PrintElement>();
   private fieldText = new Map<string, string>();
@@ -229,6 +229,8 @@ export class ElementList {
 export const ELEMENT_LIST_CSS = `
 .hp-designer-right { flex: 0 0 260px; display: flex; flex-direction: column; min-height: 0;
   background: #fff; border-left: 1px solid #e3e6ea; }
+/* 宽屏给属性面板更多空间，窄屏保持 260px 让出画布宽度 */
+@media (min-width: 1280px) { .hp-designer-right { flex-basis: 320px; } }
 .hp-designer-right > .hp-designer-props { width: auto; flex: 1 1 auto; min-height: 0; border-left: 0; }
 .hp-el-list { flex: 0 0 auto; border-bottom: 1px solid #e3e6ea; }
 .hp-el-list.collapsed .hp-el-list-body { display: none; }

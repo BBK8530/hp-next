@@ -29,8 +29,8 @@ import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 import type { TableHeaderCell } from './canvas.js';
 
-/** 下拉浮层宽度上限：比属性面板略宽，长文案到此为止再靠 scrollWidth 换行/滚动 */
-const DROPDOWN_MAX_WIDTH = 320;
+/** 下拉浮层宽度上限：比宽屏属性面板（320px）略宽，长文案到此为止再靠 scrollWidth 换行/滚动 */
+const DROPDOWN_MAX_WIDTH = 360;
 
 /** 少数属性（如分组/合并函数）既可能写在 printElementType 上，也可能写在 options 上 */
 const TYPE_OPTION_KEYS = new Set([
@@ -76,7 +76,7 @@ const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
 /**
  * code 控件写回前的校验：返回 null 表示允许写回，返回字符串是错误提示。
  * 空串是合法的「清空函数」——compileSync('') 会报 empty source，但删除格式化函数
- * 应当被允许（渲染侧对空函数有 () => undefined 兜底），所以此处放行。
+ * 应当被允许（渲染侧对空函数有 () => undefined 的默认处理），所以此处放行。
  */
 export function codeChangeError(source: string): string | null {
   if (source.trim() === '') return null;
@@ -203,7 +203,7 @@ export function isFullRowNode(node: SchemaNode): boolean {
 }
 
 /**
- * 通用几何兜底：位置/尺寸是复合控件（两输入框 + 同步锁），旋转与允许拖动是普通字段。
+ * 通用几何字段：位置/尺寸是复合控件（两输入框 + 同步锁），旋转与允许拖动是普通字段。
  * 内置元素在包内 schema 里已声明同 key 的控件，这里只补没声明的元素。
  */
 const GEOMETRY_NODES: SchemaNode[] = [
@@ -258,7 +258,7 @@ const QR_VERTICAL_ALIGN_HINT =
 const CODE_HIDE_TITLE_HINT =
   '「打印类型」为条形码或二维码时，控制图案下方的码值文字显不显示，不需要先填「字段名」。';
 const LINE_BORDER_HINT = '线条的粗细、虚实和颜色用「线宽」「样式」「颜色」设置，没填的项用默认值。';
-const SHAPE_BORDER_HINT = '矩形和椭圆的边框用「边框大小」「边框样式」「边框颜色」设置，没填的项用默认值。';
+const SHAPE_BORDER_HINT = '矩形和椭圆的边框用「线宽」「样式」「颜色」设置，没填的项用默认值。';
 
 /**
  * 属性中文名旁的悬浮提示。优先取 schema 自带的 `hint`，没写时按 key 补内置文案。
@@ -272,8 +272,8 @@ const SHAPE_BORDER_HINT = '矩形和椭圆的边框用「边框大小」「边�
  */
 const KEY_HINTS: HintMap = {
   // 与「位置固定」「显示规则」相关
-  showInPage: '选「始终隐藏」时所有元素都会隐藏；选首页、奇数页、偶数页、尾页时，只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素只在自己的那一页出现，这些选项不起作用。同时设置了「隐藏规则」时，只有选「首页」会让隐藏规则失效，选其他页时仍按隐藏规则去掉首页或尾页。',
-  unShowInPage: '只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素不起作用；只有「首页」「尾页」两个选项有效，且「显示规则」选「首页」时隐藏规则会失效，选其他页时仍按它去掉首页或尾页。',
+  showInPage: '选「始终隐藏」时所有元素都会隐藏；选首页、奇数页、偶数页、尾页时，只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素只在自己的那一页出现，这些选项不起作用。同时设置了「隐藏规则」时，选「首页」会让隐藏规则失效；选「奇数页」「尾页」时仍受隐藏规则影响，选「偶数页」时本身不含首页、隐藏规则无额外影响。',
+  unShowInPage: '只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素不起作用；下拉虽有「奇数页」「偶数页」，但渲染只认「首页」「尾页」两个选项。「显示规则」选「首页」或「偶数页」时隐藏规则不起作用，选「奇数页」「尾页」或留空时生效。',
   pageBreak: '只对没有开启「位置固定」、也不在页眉和页脚里的元素有效：让元素从下一页顶部开始；如果它本来就已经换到下一页，前面会再多出一个空页。把面板「分页规则」设为「不分页」后不生效。',
 
   // 与字号、高度相关（普通文本 / 长文本 / 表格；码型元素由 TYPE_HINTS 覆盖）
@@ -336,6 +336,7 @@ const TYPE_HINTS: Readonly<Record<string, HintMap>> = {
   },
   // 长文本：盒高默认跟内容一样高，上下对齐要先撑高（设置「最低高度」）才看得出来
   longText: {
+    lineHeight: '留空时固定 9.75pt（与参照 print-lock.css 一致），不随「字体大小」变化；要调行高需显式选档位。',
     textContentVerticalAlign: '「高」比文字实际占用的高度大时，才看得出「垂直居中」或「底部」的效果；长文本默认和内容一样高，把「最低高度」调大后才有区别。',
   },
   // 表格元素：testData 是 JSON 行数据，和单值文本不同
@@ -371,7 +372,7 @@ const TYPE_HINTS: Readonly<Record<string, HintMap>> = {
   html: {
     formatter: '填了「字段名」时改写字段值；没填「字段名」时，函数返回的内容就是显示内容。',
   },
-  // 线条与矩形/椭圆的边框控件名称不同
+  // 线条与矩形/椭圆的边框标签已统一为「线宽 / 样式 / 颜色」，提示按线与面分别说明
   hline: { borderStyle: LINE_BORDER_HINT },
   vline: { borderStyle: LINE_BORDER_HINT },
   rect: { borderStyle: SHAPE_BORDER_HINT },
@@ -406,7 +407,7 @@ const COLUMN_HINTS: HintMap = {
   tableSummaryAlign: '有列设置了「底部聚合类型」或「底部聚合格式化函数」时，表格底部才会出现汇总行，这一项也才用得上。',
   tableSummaryNumFormat: '只对「底部聚合类型」自带的计数、求和、平均、最小、最大结果有效；「底部聚合格式化函数」返回了内容时不起作用。',
   tableSummaryFormatter: '这里填了函数后，即使「底部聚合类型」没选，表格底部也会出现汇总行；函数没有返回内容时，按「底部聚合类型」自带的结果显示。',
-  halign: '选「默认」时跟随「单元格左右对齐」；两处都选「默认」时居中。',
+  halign: '选「默认」时跟随「单元格左右对齐」；两处都选「默认」时跟随表格的「左右对齐」（默认左对齐）。',
   formatter2: (ctx) => {
     const t = columnTypeOf(ctx);
     if (t === 'text') {
@@ -434,7 +435,7 @@ export function hintOf(node: SchemaNode, type?: string, ctx: HintContext = {}): 
   /**
    * 用 hasOwnProperty 而非真值判断：
    *   - 空串是「此类型明确无提示」的标记，不能回退到通用文案；
-   *   - 函数返回 undefined 表示当前条件下不覆盖，继续走通用兜底。
+   *   - 函数返回 undefined 表示当前条件下不覆盖，继续走通用规则。
    */
   const pick = (map: HintMap | undefined): { hit: boolean; value?: string } => {
     if (!map || !Object.prototype.hasOwnProperty.call(map, node.key)) return { hit: false };
@@ -456,7 +457,7 @@ export function hintOf(node: SchemaNode, type?: string, ctx: HintContext = {}): 
 }
 
 /**
- * 悬浮提示层挂在 body 上而非面板内 —— 面板只有 260px 宽且 `overflow:auto`，
+ * 悬浮提示层挂在 body 上而非面板内 —— 面板窄屏 260px / 宽屏 320px 且 `overflow:auto`，
  * 用绝对定位的气泡会被裁掉。固定定位后按图标位置居中，并夹在视口内。
  */
 let hintTip: HTMLDivElement | undefined;
@@ -488,7 +489,7 @@ function hideHintTip(): void {
 }
 
 /**
- * 通用下拉多选浮层。面板只有 260px 宽且 `overflow:auto`，浮层若放在面板内会被裁掉，
+ * 通用下拉多选浮层。面板窄屏 260px / 宽屏 320px 且 `overflow:auto`，浮层若放在面板内会被裁掉，
  * 因此和 hint 一样挂到 body 上用 fixed 定位（见 .hp-designer-multi-pop）。
  * 模块级单例：同一时刻只开一个，切 Tab / 重绘 / 点外部 / Esc 都会关闭。
  */
@@ -1068,7 +1069,7 @@ export class PropertyPanel {
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body hp-designer-grid';
       // 位置坐标/宽高大小由元素 schema 声明（参照把它们放在「基础」Tab 首屏），
-      // 元素自己没声明时才兜底补上；旋转角度在「样式」Tab，不再是「高级」里的独立项。
+      // 元素自己没声明时才补上默认字段；旋转角度在「样式」Tab，不再是「高级」里的独立项。
       const tab = allTabs[active]!;
       const declared = declaredKeys(allTabs.flatMap((t) => t.children));
       const leading: SchemaNode[] = [];
@@ -1421,7 +1422,7 @@ export class PropertyPanel {
     const bag = this.bagOf(handle, node.key);
     let value = bag[node.key];
     if (node.key === 'rotate') {
-      // 旧模板没有 rotate、只有 transform 时，按画布/打印同一口径兜底显示；
+      // 旧模板没有 rotate、只有 transform 时，按画布/打印同一规则显示；
       // 一旦在面板编辑就写 rotate，之后以 rotate 为准。
       value = elementRotateOf(handle.element.options, String(handle.element.printElementType?.type ?? ''));
     }
@@ -2476,6 +2477,8 @@ export function deleteTableColumn(
 
 export const PROPS_CSS = `
 .hp-designer-props { width: 260px; flex: 0 0 260px; overflow: auto; padding: 10px; background: #fff; border-left: 1px solid #e3e6ea; font-size: 12px; }
+/* 宽屏 320px / 窄屏 260px（与 ELEMENT_LIST_CSS 的 .hp-designer-right 同步） */
+@media (min-width: 1280px) { .hp-designer-props { width: 320px; flex-basis: 320px; } }
 .hp-designer-pane-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
 .hp-designer-props-empty { color: #9aa4b2; padding: 24px 8px; text-align: center; }
 /* 元素类型徽章：跟在「属性」标题后面，比原来下一行的灰色小字更醒目 */
