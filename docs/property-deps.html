@@ -32,8 +32,6 @@
     <nav>
       <a href="development.html">开发上手</a>
       <a href="usage.html">使用指南</a>
-      <a href="replacement-checklist.html">能力差距清单</a>
-      <a href="property-compare.html">属性对照清单</a>
       <a href="property-handbook.html">属性速查手册</a>
       <a href="property-deps.html" class="active">属性依赖清单</a>
       <a href="manual-test-cases.html">手动测试用例</a>
@@ -71,7 +69,7 @@
       </header>
 
       <div class="stat">
-        <div><b>72</b>条依赖关系</div>
+        <div><b>73</b>条依赖关系</div>
         <div><b>10</b>个分组</div>
         <div><b>5</b>类影响方式</div>
         <div><b>2</b>条代码层结论</div>
@@ -82,7 +80,8 @@
         每条依赖都标了影响类型，配色与下表一致。「判定方式」一列来自实际渲染代码，
         不是推断：<code>packages/core/src/layout.ts</code>（分区、分页、可见性）、
         <code>packages/core/src/decorations.ts</code>（外框样式）、
-        <code>packages/core/src/box.ts</code>（旋转与盒模型），以及
+        <code>packages/core/src/box.ts</code>（旋转与盒模型）、
+        <code>packages/core/src/measure.ts</code>（默认行高系数），以及
         <code>packages/elements/src/*.ts</code> 各元素的 <code>render</code> 与 <code>paginate</code>。
       </p>
       <table>
@@ -129,17 +128,17 @@
           <tr>
             <td><code>showInPage</code><span class="cn">显示规则</span></td>
             <td><code>unShowInPage</code>、总页数</td>
-            <td><span class="kind path">分支</span><code>first</code>/<code>even</code>/<code>last</code> 分支直接返回，<code>unShowInPage</code> 被忽略；只有 <code>odd</code> 与「空」两种情况会用到 <code>unShowInPage</code>。总页数为 1 时 first / last / odd 结果重合。</td>
+            <td><span class="kind path">分支</span><code>none</code> 直接隐藏；<code>first</code> / <code>even</code> 分支直接返回，<code>unShowInPage</code> 被忽略；<code>odd</code> 受 <code>unShowInPage='first'</code> 影响，<code>last</code> 受 <code>unShowInPage='last'</code> 影响；「默认」则同时受隐藏规则的首页/尾页判定影响。总页数为 1 时 first / last / odd 结果重合。</td>
           </tr>
           <tr>
             <td><code>unShowInPage</code><span class="cn">隐藏规则</span></td>
             <td><code>showInPage</code></td>
-            <td><span class="kind path">分支</span>同上，被 <code>showInPage</code> 的非空分支压制；<code>showInPage='last'</code> 搭配 <code>unShowInPage='last'</code> 会得到「永不显示」。</td>
+            <td><span class="kind path">分支</span>同上，<code>showInPage='first'</code> 与 <code>'even'</code> 时不起作用；<code>showInPage='odd'</code> 只认 <code>'first'</code>，<code>showInPage='last'</code> 只认 <code>'last'</code>。因此 <code>showInPage='last'</code> 搭配 <code>unShowInPage='last'</code> 会得到「永不显示」。</td>
           </tr>
           <tr>
             <td><code>formatter</code><span class="cn">格式化函数</span></td>
-            <td><code>field</code></td>
-            <td><span class="kind val">取值</span>先在 layout 预取阶段按 <code>field</code> 取值、再过 formatter，结果成为元素看到的值。<code>image</code> 是唯一例外：未绑字段时在 render 里对 <code>src</code> 再套一次。</td>
+            <td><code>field</code>（图片还受 <code>resolveImageSrc</code> 影响）</td>
+            <td><span class="kind val">取值</span>先在 layout 预取阶段按 <code>field</code> 取值、再过 formatter，结果成为元素看到的值。<code>image</code> 比较特殊：未绑字段时在 render 里还会对 <code>src</code> 再套一次；若宿主配置了 <code>resolveImageSrc</code> 且成功返回地址，则以异步解析结果为准，不再二次套 formatter（见第 7 节）。</td>
           </tr>
           <tr>
             <td><code>styler</code><span class="cn">样式函数</span></td>
@@ -222,12 +221,12 @@
           <tr>
             <td><code>lineHeight</code><span class="cn">字体行高</span></td>
             <td><code>fontSize</code></td>
-            <td><span class="kind val">取值</span>未设时按 <code>fontSize × 1.083</code> 计算，所以调字号会连带调行高；行高与字号一起决定折行与是否裁切（内容区 <code>overflow: hidden</code>）。</td>
+            <td><span class="kind val">取值</span>面板为 pt 档位下拉（6–36pt）；未设时按 <code>fontSize × 9.75/9</code>（≈1.083）推导，所以调字号会连带调行高；行高与字号一起决定折行与是否裁切（内容区 <code>overflow: hidden</code>）。</td>
           </tr>
           <tr>
             <td><code>textAlign</code><span class="cn">左右对齐</span></td>
             <td>—</td>
-            <td><span class="kind css">覆盖</span>同时驱动 <code>text-align</code> 与 flex 的 <code>justify-content</code>；为空时两处取值不一致，文字可能贴左但仍按左对齐排版。</td>
+            <td><span class="kind css">覆盖</span>默认 <code>left</code>，同时驱动 <code>text-align</code> 与 flex 的 <code>justify-content</code>（left/默认 → flex-start、center → center、right → flex-end）；选 <code>justify</code> 时另给文字 span 加 <code>text-align-last:justify</code> 拉满整行。</td>
           </tr>
           <tr>
             <td><code>textContentVerticalAlign</code><span class="cn">垂直对齐</span></td>
@@ -244,13 +243,13 @@
         <tbody>
           <tr>
             <td><code>lHeight</code><span class="cn">最低高度</span></td>
-            <td>内容实际高度、是否分页</td>
-            <td><span class="kind cap">容量</span>只在内容较少且单页时作为下限（取 <code>max(内容高度, lHeight)</code>）；一旦分页，说明内容已超过它，该值被忽略。</td>
+            <td>末页内容实际高度</td>
+            <td><span class="kind cap">容量</span>不参与分页容量计算；只在分页结果的最后一页作为 <code>flowHeight</code> 下限（取 <code>max(真实 DOM 高度, lHeight)</code>），用来撑住后续元素的位置。设计态不读该值。</td>
           </tr>
           <tr>
             <td><code>height</code> 的截断效果</td>
-            <td><code>lineHeight</code></td>
-            <td><span class="kind cap">容量</span>单页渲染时可见行数上限 = <code>height / lineHeight</code>，超出部分被裁掉；行高变化会改变这个上限。</td>
+            <td>设计/打印态、<code>lineHeight</code></td>
+            <td><span class="kind cap">容量</span>设计态只有 <code>overflow: hidden</code> 裁切，可见行数由盒高与行高决定；打印态不写 overflow，按真实 DOM 高度与可用高度分页，每页行数上限 = <code>floor(可用高度 / lineHeight)</code>。<code>lineHeight</code> 默认固定 9.75pt，不随字号缩放。</td>
           </tr>
           <tr>
             <td>折行结果</td>
@@ -292,8 +291,8 @@
           </tr>
           <tr>
             <td><code>rowOverflow</code><span class="cn">超高行</span></td>
-            <td>列上的 <code>renderFormatter</code></td>
-            <td><span class="kind path">分支</span>含渲染函数的单元格无法按行拆分，即使选了切分也会退化为 <code>warn</code>（整行独占一页并告警）。</td>
+            <td>合并单元格、列上的 <code>renderFormatter</code>、图片/码列</td>
+            <td><span class="kind path">分支</span>含合并单元格或不可拆内容（图片、条码/二维码、<code>renderFormatter</code>）的行不能按文本行切分。<code>avoid</code>（默认）整行优先：当前页放不下但整行能放入下一页时整行换页；<code>auto</code> 放不下即按文本行拆段填满当前页。只有<strong>整行高于一整页可用高度</strong>时才整行独占一页并告警，超出纸张的底部内容会被裁掉。</td>
           </tr>
           <tr>
             <td><code>autoCompletion</code><span class="cn">自动补全</span></td>
@@ -329,7 +328,7 @@
       </table>
 
       <h2 id="column"><span class="num">5</span>表格列 columns[i]</h2>
-      <p>列属性写回的是 <code>options.columns[i]</code>，不是元素顶层；下面 6 项在面板上按「字段类型」隐显。</p>
+      <p>列属性写回的是 <code>options.columns[i]</code>，不是元素顶层；下面按「字段类型」「聚合类型」「对齐」分别说明。</p>
       <table class="deps">
         <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
         <tbody>
@@ -345,8 +344,8 @@
           </tr>
           <tr>
             <td><code>tableColumnHeight</code><span class="cn">单元格高度</span></td>
-            <td><code>tableTextType</code> ∈ {barcode, qrcode, image}</td>
-            <td><span class="kind cap">容量</span>只有码列与图片列用它，格高取 <code>max(行高 + 内边距, 该值)</code>（缺省 30）；文本列设了也不读。</td>
+            <td><code>tableTextType</code> ∈ {barcode, qrcode, image}、列宽</td>
+            <td><span class="kind cap">容量</span>只有码列与图片列用它，且缺省值按列类型不同：图片 50pt（<code>max(行高+内边距, 该值)</code>）、条码 30pt（无单位值按 px 解析成 pt，再加上下各 5pt 留白）、二维码 20pt（边长取 <code>min(该值, 列宽)</code>，再加上下各 2pt 留白与码值文字行）；文本列设了也不读。</td>
           </tr>
           <tr>
             <td><code>showCodeTitle</code><span class="cn">显示码值</span></td>
@@ -365,8 +364,8 @@
           </tr>
           <tr>
             <td><code>halign</code><span class="cn">表格头左右对齐</span></td>
-            <td><code>align</code></td>
-            <td><span class="kind css">覆盖</span>取值 <code>halign ?? align ?? center</code>：选「默认」时才看 <code>align</code>，两者都空则居中。</td>
+            <td><code>align</code>、表格级 <code>textAlign</code></td>
+            <td><span class="kind css">覆盖</span>取值 <code>halign || align || 表格级 textAlign || 'left'</code>：选「默认」时才看 <code>align</code>，两处都空则跟随表格「左右对齐」（新建表格默认左对齐，不是居中）。</td>
           </tr>
           <tr>
             <td><code>renderFormatter</code><span class="cn">单元格渲染函数</span></td>
@@ -382,7 +381,7 @@
       </table>
 
       <h2 id="code"><span class="num">6</span>条形码 / 二维码（独立元素）</h2>
-      <p>与 <code>text</code> 的码型路径是两套实现：属性名不同（<code>barcodeType</code> vs <code>barcodeMode</code>），取值穿透规则也不同。</p>
+      <p>与 <code>text</code> 的码型路径是两套实现：属性名不同（<code>barcodeType</code> vs <code>barcodeMode</code>），字段值空了以后往哪找的规则也不同。</p>
       <table class="deps">
         <thead><tr><th>属性</th><th>受哪些属性影响</th><th>机制</th></tr></thead>
         <tbody>
@@ -424,7 +423,7 @@
           <tr>
             <td><code>testData</code><span class="cn">测试数据</span></td>
             <td><code>field</code>、值的空串判定</td>
-            <td><span class="kind val">取值</span>源码是 <code>ctx.value || testData || title</code>：绑了字段优先用字段值，<strong>空串会继续往前穿透</strong>到 testData、再到 title。</td>
+            <td><span class="kind val">取值</span>源码是 <code>ctx.value || testData || title</code>：绑了字段优先用字段值，<strong>字段值是空串时还会继续找</strong> testData，再找 title。</td>
           </tr>
         </tbody>
       </table>
@@ -435,13 +434,18 @@
         <tbody>
           <tr>
             <td><code>src</code><span class="cn">图片地址</span></td>
-            <td><code>field</code></td>
-            <td><span class="kind val">取值</span>绑了字段就用字段值覆盖静态 <code>src</code>；字段值为空则渲染成「无图片」占位。</td>
+            <td><code>field</code>、<code>resolveImageSrc</code></td>
+            <td><span class="kind val">取值</span>绑了字段就用字段值覆盖静态 <code>src</code>；宿主传入 <code>resolveImageSrc</code> 且解析成功时再被异步结果覆盖；最终仍为空则渲染成「无图片」占位。</td>
           </tr>
           <tr>
             <td><code>formatter</code><span class="cn">格式化函数</span></td>
-            <td><code>field</code></td>
-            <td><span class="kind path">分支</span>绑字段时在 layout 预取阶段已应用一次，render 里不再套第二遍；未绑字段时才在 render 里对 <code>src</code> 应用。</td>
+            <td><code>field</code>、<code>resolveImageSrc</code></td>
+            <td><span class="kind path">分支</span>绑字段时在 layout 预取阶段已应用一次，render 里不再套第二遍；未绑字段时才在 render 里对 <code>src</code> 应用。<code>resolveImageSrc</code> 拿的是 formatter 之后的 raw，成功返回后直接写 <code>&lt;img src&gt;</code>，不再二次套用 formatter。</td>
+          </tr>
+          <tr>
+            <td><code>resolveImageSrc</code><span class="cn">异步地址解析钩子（渲染选项）</span></td>
+            <td><code>src</code>、<code>field</code>、<code>formatter</code></td>
+            <td><span class="kind val">取值</span>非模板属性，由 <code>renderTemplate(..., { resolveImageSrc })</code> 传入；在 pass 0 同步 formatter 之后按 raw 去重并发解析，把资源 ID 换成签名 URL 等异步地址。返回空值或报错时，就按原来的方式直接取地址，并记一条警告。</td>
           </tr>
           <tr>
             <td><code>fit</code>、<code>borderRadius</code><span class="cn">填充方式 / 圆角</span></td>
@@ -459,12 +463,12 @@
           <tr>
             <td><code>borderStyle</code><span class="cn">线型</span></td>
             <td><code>borderWidth</code>、<code>borderColor</code></td>
-            <td><span class="kind css">覆盖</span>三者共同构成描边；改颜色或粗细都要有线型才画得出线，缺一项就是默认值兜底。</td>
+            <td><span class="kind css">覆盖</span>三者共同构成描边；改颜色或粗细都要有线型才画得出线，缺哪一项就用那一项的默认值。</td>
           </tr>
           <tr>
             <td><code>width</code> / <code>height</code><span class="cn">线长与位置</span></td>
             <td>—</td>
-            <td><span class="kind cap">容量</span>横线取 <code>width</code> 为线长、靠 <code>translateY(50%)</code> 放在垂直中点；竖线相反。线的粗细由 <code>borderWidth</code> 决定，不是 <code>height</code>。</td>
+            <td><span class="kind cap">容量</span>横线取 <code>width</code> 为线长、画在元素框上边缘；竖线取 <code>height</code> 为线长、画在元素框左边缘（与参照一致）。线的粗细由 <code>borderWidth</code> 决定，不是 <code>height</code> / <code>width</code>。</td>
           </tr>
         </tbody>
       </table>
@@ -475,8 +479,8 @@
         <tbody>
           <tr>
             <td>印章字号</td>
-            <td><code>text</code> 字数</td>
-            <td><span class="kind val">取值</span>没有字号控件：环形文字 &gt;14 字用 9pt、&gt;9 字用 11pt、其余 13pt；改字数会连带改字号。</td>
+            <td><code>text</code> 字数（环形弧长）</td>
+            <td><span class="kind val">取值</span>没有字号控件：按上半圆弧长 <code>π×37</code> 平分字数再乘 0.9 取整，限制在 4–9pt；字数越多字号越小，改字数会连带改字号。</td>
           </tr>
           <tr>
             <td><code>color</code><span class="cn">印泥颜色</span></td>
@@ -513,6 +517,16 @@
             <td><span class="kind show">可见</span>只有开了多组才出现。</td>
           </tr>
           <tr>
+            <td>表格：「列」列表编辑入口</td>
+            <td><code>editable</code>、<code>columns</code> 是否单层</td>
+            <td><span class="kind show">可见</span><code>editable === false</code>、无列或多层/合并表头时隐藏，改由点击表头在「列」Tab 编辑。</td>
+          </tr>
+          <tr>
+            <td>表格：分组字段（多选）</td>
+            <td><code>groupFieldsFormatter</code></td>
+            <td><span class="kind show">可见</span>写了分组字段函数时隐藏，两者互斥；多选字段会清空函数。</td>
+          </tr>
+          <tr>
             <td>条形码：条码文本模式</td>
             <td><code>hideTitle</code></td>
             <td><span class="kind show">可见</span>隐藏明文后该控件消失。</td>
@@ -531,12 +545,12 @@
       <div class="callout tip">
         <span class="t">1. testData 只影响设计态预览</span>
         设计器画布只取 <code>options.testData</code>（<code>designer/src/render.ts</code>），
-        打印链路用的是 <code>printData</code>。所以设计态看着有值、导出却是空，通常是这里的问题；
+        打印时用的是 <code>printData</code>。所以设计态看着有值、导出却是空，通常是这里的问题；
         唯一例外是 <code>text</code> 的码型路径，它会把 <code>testData</code> 当码值来源。
       </div>
 
       <div class="callout danger">
-        <span class="t">2. 同一个空值，两种穿透规则</span>
+        <span class="t">2. 同一个空值，两种取法</span>
         <code>text</code> 码型取 <code>raw ?? testData ?? title</code>：字段值是空串时<strong>不会</strong>退回 testData。
         独立 <code>barcode</code>/<code>qrcode</code> 元素取 <code>ctx.value || testData || title</code>：空串<strong>会</strong>继续往前找。
         同一份模板换个元素类型，码值可能不同。

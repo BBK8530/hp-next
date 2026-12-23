@@ -297,7 +297,7 @@ for each panel（按 index 顺序）:
 3. distribute(heights, usableHeight) → pageRanges[]         // 纯数学，可单测
 4. renderPage(range) → html                                 // 每页重复 thead
 ```
-第 3 步是**纯数组计算**，不碰 DOM —— 这是旧引擎最大的可测性缺口，也是合并单元格跨页唯一能收敛的地方。
+第 3 步是**纯数组计算**，不碰 DOM —— 这是旧引擎最大的可测性缺口，也是合并单元格跨页唯一能处理好的地方。
 
 ### 4.4 测量：三层能力，能量就不要猜
 
@@ -305,7 +305,7 @@ for each panel（按 index 顺序）:
 纯数学估算又会在页边界上系统性偏移（所以不准）。折中的做法是把测量拆成三层能力，
 由调用方注入，元素只声明"我需要量什么"：
 
-| 能力 | 接口 | 浏览器实现 | Node 兜底 | 用在 |
+| 能力 | 接口 | 浏览器实现 | Node 备用算法 | 用在 |
 |---|---|---|---|---|
 | 单行文本宽度 | `TextMeasurer.width` | `CanvasMeasurer`（canvas.measureText） | `ApproxMeasurer`（按字符类别估） | 折行决策 |
 | 任意 HTML 高度 | `HtmlMeasurer.height` | `DomHtmlMeasurer`（离屏容器 + `getBoundingClientRect`） | `TextHtmlMeasurer`（剥标签后折行累加） | `renderFormatter` / 组头组尾 |
@@ -319,9 +319,9 @@ for each panel（按 index 顺序）:
 2. **常量必须来自「真实输出的那个媒体」**。行高、默认字号都曾被写成拍脑袋的倍数/固定值
    （1.35、8pt、12pt）：8pt 是自己编的；12pt 是照 **screen** 下的继承值反推的 ——
    而用户拿到的纸面是 **print** 媒体下的 9pt / 9.75pt / `td{height:18pt}`。
-   现在默认值统一取 `LINE_RATIO` 与 9pt，且 `npm run golden:*` 整条链路都跑在 print 下。
+   现在默认值统一取 `LINE_RATIO` 与 9pt，且 `npm run golden:*` 整套检查都跑在 print 下。
    注意反面教训：后来试过「量 `normal` 的自然行高」，量出 12.8pt，比旧引擎的 9.75pt 还偏 ——
-   **别用「量出来的」替代「旧引擎写死的」，两者口径不同。**
+   **别用「量出来的」替代「旧引擎写死的」，两者规则不同。**
 
 ---
 
@@ -332,7 +332,7 @@ for each panel（按 index 顺序）:
 | **浏览器打印** | `pages[] → 单个 HTML（含 `@page{size:...;margin:0}` + `page-break-after`）→ iframe.srcdoc → print()` | 不再依赖页面里挂 `print-lock.css`；CSS 由库自带并内联 |
 | **PDF（光栅，已实现）** | `pages[] → html2canvas → JPEG → jsPDF`，逐页光栅化 | 与屏幕像素一致；文字不可选中。已做画布上限防护与大文档自动降采样 |
 
-> **socket 静默打印（`electron-hiprint`）不做** —— 当前项目没有用到这条链路。
+> **socket 静默打印（`electron-hiprint`）不做** —— 当前项目没有用到这个流程。
 > 如果将来需要，实现方式是 `pages[] → HTML 字符串 → socket.emit('news', { html, templateId, printer })`，
 > 协议与旧版一致、客户端不用改；`pages[]` 里已经是自包含 HTML，不需要为此改动引擎。
 
@@ -493,7 +493,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 
 1. 只读兼容（已完成）：能打开、能打印所有存量模板。
 2. 写回兼容（**暂不需要**）：只有引入新模型时才有意义。
-3. 完全等价（不做）：不追求与旧引擎像素一致，允许 0.5~1pt 差异，以黄金样本 + 人工抽检兜底。
+3. 完全等价（不做）：不追求与旧引擎像素一致，允许 0.5~1pt 差异，用黄金样本加人工抽检把关。
 
 ---
 
@@ -503,12 +503,12 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 |---|---|---|
 | **M0** 1 周 | monorepo + `core` 契约 + `defineElement` + 单个 `text` 元素 + `render-html` 跑通 | `data → HTML` 端到端可打印 |
 | **M1** 2 周 | 布局引擎 + 分页（文本跨页、按行分页、表头重复、页码、多面板） | 纯函数级单测覆盖分页；黄金样本 HTML 结构 diff 通过率 > 90% |
-| **M2** 3 周 | 设计器最小闭环：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）端到端可用**——这是本项目的验收锚点 |
+| **M2** 3 周 | 设计器基本流程：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）端到端可用**——这是本项目的验收点 |
 | **M3** 1 周 | 输出通道：iframe 打印 + 光栅 PDF（socket 静默打印不做，见 §5） | 浏览器打印成功；PDF 页数与页面数严格一致 |
 | **M4** 3 周 | 内置元素补齐：table 高级（合并/分组/小计/一行多组）、图片、条码、二维码、线/形、HTML、水印 | 旧模板样本 100% 可渲染 |
 | **M5** 2 周 | 迁移与灰度：埋点与告警、插件开发指南、灰度开关、存量模板回归（legacy adapter 与 `WorkerRunner` 已裁，见 PLAN） | 存量模板抽样 50 个无阻断问题 |
 
-> 真实工期对单人是 **3.5~4 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素兜底。
+> 真实工期对单人是 **3.5~4 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素顶上。
 
 ---
 
@@ -519,8 +519,8 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | 表格分页边界条件失控 | 高 | 两阶段算法 + 把 CHANGELOG 里每条 fix 转成 fixture 用例（60 KB changelog 是免费的用例库） |
 | 两套引擎输出不一致导致迁移阻塞 | 高 | 黄金样本库（Phase 0 必做）+ 只承诺结构等价不承诺像素等价 |
 | 设计器交互细节做不全（吸附/多选/标尺） | 中 | M2 只做"能用的 6 个交互"，其余按用户反馈补；先有垂直切片再谈完备 |
-| 自定义组件的 HTML 无法矢量化 PDF | 中 | PDF 分级降级（矢量优先，HTML 光栅兜底），并在插件文档里标注 |
-| 工期被"补齐 11 种元素"拖垮 | 高 | 内置元素与自定义组件**用同一套契约**，先把 `html` 元素做扎实作为万能兜底 |
+| 自定义组件的 HTML 无法矢量化 PDF | 中 | PDF 分级降级（矢量优先，HTML 转成图片顶上），并在插件文档里标注 |
+| 工期被"补齐 11 种元素"拖垮 | 高 | 内置元素与自定义组件**用同一套契约**，先把 `html` 元素做扎实作为通用备选 |
 
 ---
 
@@ -545,9 +545,9 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 ## 13. 下一步（建议立即做的一件事）
 
 **先做 M0 的"契约验证"**：不写设计器、不写表格，只做
-`defineElement(seal) → layout → renderHTML → 浏览器打印` 这一条 30 行的链路。
+`defineElement(seal) → layout → renderHTML → 浏览器打印` 这一条 30 行的流程。
 
-如果这条链路在半天内能跑通，说明契约成立，值得投 M1/M2；
+如果这条流程在半天内能跑通，说明这套接口能用，值得投 M1/M2；
 如果跑不通（比如量测、单位、打印 CSS 有硬阻碍），**在花 3 个月之前就该发现**。
 
 这是整个方案里成本最低、信息量最大的一步。

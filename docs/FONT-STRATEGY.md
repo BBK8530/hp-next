@@ -16,11 +16,11 @@
 
 - 元素属性面板 `packages/designer/src/property-panel.ts` 的 `case 'font'`：下拉固定为「默认 / 宋体 SimSun / 微软雅黑 Microsoft YaHei」，支持宿主通过 `createDesigner({ fontList })` 或 `setFontList()` 覆盖；模板里已有但不在候选中的值会补一项。
 - 页面设置里的「字体」是另一套硬编码的 `selectRow`（同样只有默认 / 宋体 / 微软雅黑），没有复用 `fontList`。
-- 目前没有任何 `@font-face` / webfont 加载逻辑；模板的 `extendCss` 理论上可写 `@font-face`，但没有字体资源、加载等待与失败兜底。
+- 目前没有任何 `@font-face` / webfont 加载逻辑；模板的 `extendCss` 理论上可写 `@font-face`，但没有字体资源、加载等待与失败处理。
 
-### 1.3 导出链路与字体的关系
+### 1.3 导出方式和字体的关系
 
-| 链路 | 字体来源 | 跨机器风险 |
+| 方式 | 字体来源 | 跨机器风险 |
 |---|---|---|
 | 浏览器打印 | 当前机器本地字体 + 页面里已加载的 webfont | 机器缺字体则回退替代 |
 | 光栅 PDF（`render-html/src/pdf.ts`，html2canvas 逐页光栅） | 当前机器浏览器字体；一旦光栅化字形就固化进图片 | 生成时缺字体 → 错误字形被固化；文字不可选中 |
@@ -41,7 +41,7 @@
 | 方案 | 做法 | 优点 | 缺点 |
 |---|---|---|---|
 | A. 字体别名 + 跨平台回退栈（必做） | 逻辑字体名解析为 CSS 字体栈，按平台列等价字体 | 改动小、立即消除方块/白选；模板向后兼容 | 不同平台字形/字宽仍有细微差异，跨平台像素级一致做不到 |
-| B. 内置/托管开源中文字体（推荐主线） | 引入 OFL 字体（如 Noto Sans SC / Noto Serif SC），woff2 分片按需加载；设计器和渲染页共用 | 所有平台字形完全一致；开源可分发；可进 PDF 嵌入链路 | 字体体积/首屏加载；需等待 `document.fonts` 就绪再测量和出 PDF；需托管与缓存 |
+| B. 内置/托管开源中文字体（推荐主线） | 引入 OFL 字体（如 Noto Sans SC / Noto Serif SC），woff2 分片按需加载；设计器和渲染页共用 | 所有平台字形完全一致；开源可分发；可嵌入 PDF | 字体体积/首屏加载；需等待 `document.fonts` 就绪再测量和出 PDF；需托管与缓存 |
 | C. 模板内嵌字体文件 | 模板 JSON 带 base64/资源引用 | 模板自包含、离线可还原 | JSON 膨胀；授权限制（微软雅黑/宋体不可随模板分发）；管理复杂，不推荐默认开启 |
 | D. 仅 PDF 嵌入子集 | 导出时按用到的字符裁剪字体并内嵌 | PDF 视觉与可搜索性都可保证 | 只解决 PDF，不解决设计器预览和浏览器打印；需 Node/服务端或 WASM 子集工具 |
 | E. 不做，只提示缺失 | 字体下拉标出「本机可能没有」，让用户自己换 | 成本最低 | 用户仍需自己理解与替换，模板仍不可移植 |
@@ -103,7 +103,7 @@
 - **矢量 PDF**：
   - 当前默认系统字体模式（`embedGlyphs: false`）不嵌字形，依赖阅读器本机字体，跨平台无法保证；
   - 要保证交付一致，需要走 `embedGlyphs: true`：补齐 `fontSubset` + `glyphMap` 的生成能力（Node 侧可用 fontkit 做子集划分与宽度表；浏览器侧可评估 harfbuzzjs/opentype.js，或由服务端生成 PDF）；
-  - 若短期内不做子集化，可明确产品口径：矢量 PDF 用于「文字可选中/搜索」，版式保真以光栅 PDF 或字体就绪后的打印为准，并在导出时提示该差异。
+  - 若短期内不做子集化，可明确保证范围：矢量 PDF 用于「文字可选中/搜索」，版式保真以光栅 PDF 或字体就绪后的打印为准，并在导出时提示该差异。
 - **服务端渲染**：容器镜像里显式安装与 webfont 同版本的 Noto CJK 字体包（如 `fonts-noto-cjk`），固定版本，避免「本机能跑、服务器丢字」。
 
 ## 4. 模板存储格式建议
@@ -121,7 +121,7 @@
 | P0 | 导出/PDF 使用解析后的字体栈 | `render-html/src/index.ts`、`render-html/src/pdf-vector.ts` |
 | P1 | 内置开源字体（woff2 分片）+ `@font-face` + 预加载/就绪等待 | 设计器样式与 `renderHTML` CSS、`renderTemplate` 的字体等待；`extendCss` 也可复用 |
 | P1 | 字体加载失败提示、分组下拉、内置字体标记 | `designer/src/property-panel.ts`、宿主页面 |
-| P2 | 矢量 PDF 子集嵌入或明确保真口径；服务端字体安装清单 | `render-html/src/pdf-vector.ts`、部署脚本/镜像 |
+| P2 | 矢量 PDF 子集嵌入或明确保真标准；服务端字体安装清单 | `render-html/src/pdf-vector.ts`、部署脚本/镜像 |
 
 ## 6. 验收清单
 

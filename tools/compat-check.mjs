@@ -3,7 +3,7 @@
  *
  * 覆盖两类风险：
  *   1. 页面入口：导航页、设计器、文档页、参照设计器加载无脚本/资源错误；
- *   2. 核心链路：设计器加载样本、组件库拖入与撤销、属性面板、预览渲染、
+ *   2. 核心流程：设计器加载样本、组件库拖入与撤销、属性面板、预览渲染、
  *      光栅 PDF 与矢量 PDF 导出在当前浏览器下真实可用。
  *
  * 用法：
@@ -56,8 +56,6 @@ const pages = [
   ['属性速查', '/docs/property-handbook.html'],
   ['开发上手', '/docs/development.html'],
   ['手动测试用例', '/docs/manual-test-cases.html'],
-  ['能力清单', '/docs/replacement-checklist.html'],
-  ['属性对照', '/docs/property-compare.html'],
   ['属性依赖', '/docs/property-deps.html'],
   ['参照设计器', '/compare/legacy-designer.html'],
 ];

@@ -65,7 +65,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `transform` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 旋转 |
 | `zIndex` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 层级（默认按 JSON 顺序叠放） |
 | `borderLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四边独立边框（值为 solid/dashed/dotted） |
-| `borderWidth` / `borderColor` | ✅ | ✅ | ✅ | — | ✅ | ✅ | ✅ | 边框宽/色（0.75/1.5/2.25/3/3.75） |
+| `borderWidth` / `borderColor` | ✅ | ✅ | ✅ | — | ✅ | ✅ | ✅ | 边框宽/色（下拉 0.75–6.75pt，步长 0.75；线/形元素标签为「线宽 / 颜色」） |
 | `borderStyle` | — | — | — | — | ✅ | — | — | 线/形元素的线型；旧引擎只在 hline/vline/rect/oval 上提供 |
 | `contentPaddingLeft/Top/Right/Bottom` | ✅ | ✅ | ✅ | — | — | ✅ | ✅ | 四向内边距 |
 | `borderRadius` | — | ✅ | — | — | — | — | — | 图片圆角 |
@@ -80,7 +80,7 @@ e % 2 === 1  → evenPaperFooter  ?? paperFooter        // 全局第 2/4/6… �
 | `includeText` | ✅ | — | — | — | — | ✅ | — | 我们早期加的别名，等价于 `!hideTitle` |
 | `longTextIndent` | — | — | ✅ | — | — | — | — | 段首缩进（参照 text-indent 语义）：每段首输出 `<span class="long-text-indent" style="margin-left:Npt">`，段内由浏览器自然折行；档位 6~36pt（step 0.75）写 number |
 | `leftSpaceRemoved` | — | — | ✅ | — | — | — | — | 默认移除段首空白，显式 false 才保留 |
-| `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式 |
+| `src` / `fit` | — | ✅ | — | — | — | — | — | 图片地址 / 填充方式（默认不设 `object-fit`，等同 `fill` 拉伸填满，与参照一致） |
 | `formatter` / `styler` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 代码型属性 |
 | `axis` | — | — | — | — | 🎨 | — | — | 线的方向，由元素类型决定 |
 | `pageBreak` | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 🎨 | 设计器里的强制分页标记 |
@@ -184,7 +184,7 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
   `defineElement(...)`，设计器零改动（印章组件端到端验收通过）。
 - 验收入口：`designer.html`；端到端脚本 `tools/designer-check.mjs`（11 项全绿）。
 - **全元素类型覆盖验收**：`tools/designer-elements.mjs` 遍历注册表全部 13 种元素，
-  逐一验证组件库出现、双击新增、设计态渲染无兜底、属性面板有专属 schema 字段、
+  逐一验证组件库出现、双击新增、设计态渲染正常、不出现占位提示、属性面板有专属 schema 字段、
   改 X 写回模板并撤销恢复（16 项全绿）。发现并修复：`vline` / `rect` / `oval`
   原缺 `schema`（属性面板只剩公共布局组，无法改线宽/颜色）—— 已在 `basics.ts`
   补齐边框三件套，`rect` / `oval` 另补旧引擎的 `backgroundColor` 填充色；
