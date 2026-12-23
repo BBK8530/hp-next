@@ -10,13 +10,13 @@ import { createDesigner, matchPaperPreset } from '@hp/designer';
 import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 // 手测模板放 manual-templates/：进入设计器下拉，但不参与 golden 对照（那份基线只收对照样本）
-const fixtures = import.meta.glob(['/fixtures/templates/*.json', '/fixtures/manual-templates/*.json'], { eager: true }) as Record<
+const fixtures = import.meta.glob(['../../fixtures/templates/*.json', '../../fixtures/manual-templates/*.json'], { eager: true }) as Record<
   string,
   { default: { id: string; name: string; json: Template; printData: Record<string, unknown>; extendCss?: string } }
 >;
 const list = Object.entries(fixtures)
   .filter(([p]) => !p.includes('/_'))
-  .map(([p, m]) => ({ path: p, ...m.default }))
+  .map(([p, m]) => ({ path: p.replace(/^\.\.\/\.\.\//, '/'), ...m.default }))
   .sort((a, b) => a.id.localeCompare(b.id));
 
 // 通过 ?fixture=<id> 指定要加载的模板；无参数时回退到第一项。
