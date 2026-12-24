@@ -41,6 +41,13 @@ export interface PdfOptions {
    */
   autoScale?: boolean;
   /**
+   * 把多页排进同一张画布一次性截图，再按页切开（默认开）。
+   * 每组页数按画布单边上限和面积上限动态算出来；传 false 改回逐页截图。
+   */
+  batch?: boolean;
+  /** 单张画布最多放几页，用来限制内存；不传则只按画布上限计算 */
+  maxBatchPages?: number;
+  /**
    * 页面样式，默认 `BASE_CSS`。
    *
    * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
@@ -277,47 +284,142 @@ export async function renderPdf(
     await normalizeImageFitForRasterPdf(host, scale);
 
     const clampedPages: number[] = [];
+    const useBatch = opts.batch !== false && pages.length > 1;
+    const orientation = pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait';
+    // 分组模式下把剩余页面从文档里摘出来，html2canvas 每次克隆当前组，不克隆整份文档。
+    // 摘出前先量好每页尺寸，脱离文档后 offsetWidth 会变成 0。
+    const dims = useBatch ? pages.map((p) => ({ w: p.offsetWidth || 1, h: p.offsetHeight || 1 })) : [];
+    if (useBatch) host.querySelector('.hp-root')?.remove();
 
-    for (let i = 0; i < pages.length; i++) {
-      const el = pages[i]!;
-      // 自适应倍率：保证 w*scale 与 h*scale 都不超限
-      const cw = el.offsetWidth || 1;
-      const ch = el.offsetHeight || 1;
+    let i = 0;
+    let groups = 0;
+    let maxBatch = 0;
+    while (i < pages.length) {
+      const first = pages[i]!;
+      // 自适应倍率：保证单页 w*scale 与 h*scale 都不超限
+      const cw = dims[i]?.w ?? (first.offsetWidth || 1);
+      const ch = dims[i]?.h ?? (first.offsetHeight || 1);
       const byArea = Math.sqrt(MAX_CANVAS_AREA / (cw * ch));
       const bySide = Math.min(MAX_CANVAS_SIDE / cw, MAX_CANVAS_SIDE / ch);
       const effective = Math.max(0.5, Math.min(scale, byArea, bySide));
-      if (effective < scale - 1e-6) clampedPages.push(i + 1);
+      const clamped = effective < scale - 1e-6;
 
-      const canvas = await html2canvas(el, {
-        scale: effective,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
-        width: cw,
-        height: ch,
-      });
-
-      if (i > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait');
-      pdf.addImage(
-        canvas.toDataURL('image/jpeg', quality),
-        'JPEG',
-        0,
-        0,
-        pageSize.widthPt,
-        pageSize.heightPt,
-        undefined,
-        'FAST',
+      // 按画布单边与面积上限算一组能放几页，留出少量余量防四舍五入越界
+      const pw = Math.ceil(cw * effective);
+      const ph = Math.ceil(ch * effective);
+      const cols = Math.max(1, Math.floor((MAX_CANVAS_SIDE - 2) / pw));
+      const rows = Math.max(1, Math.floor((MAX_CANVAS_SIDE - 2) / ph));
+      const byCanvasArea = Math.max(1, Math.floor((MAX_CANVAS_AREA * 0.96) / (pw * ph)));
+      const capacity = Math.min(
+        cols * rows,
+        byCanvasArea,
+        opts.maxBatchPages ?? Number.POSITIVE_INFINITY,
+        pages.length - i,
       );
+      let count = 1;
+      if (useBatch && capacity > 1) {
+        while (count < capacity && i + count < pages.length) {
+          const p = pages[i + count]!;
+          // 页尺寸不同就不并排，避免格子错位
+          if (Math.abs((dims[i + count]?.w ?? 1) - cw) > 1 || Math.abs((dims[i + count]?.h ?? 1) - ch) > 1) break;
+          count++;
+        }
+      }
 
-      // 及时释放画布：百页级文档不释放会累积成几百 MB
-      canvas.width = 0;
-      canvas.height = 0;
-      // 已处理完的页面清空 DOM，进一步压低峰值内存
-      if (pages.length > 20) el.innerHTML = '';
-      opts.onProgress?.(i + 1, pages.length);
+      let canvas: HTMLCanvasElement;
+      const batchPages = pages.slice(i, i + count);
+      let colsUsed = 1;
+      let rowsUsed = 1;
+      if (count > 1) {
+        colsUsed = Math.min(cols, count);
+        rowsUsed = Math.ceil(count / colsUsed);
+        const batchEl = document.createElement('div');
+        batchEl.style.cssText =
+          `display:grid;grid-template-columns:repeat(${colsUsed},${cw}px);` +
+          `grid-auto-rows:${ch}px;gap:0;width:${colsUsed * cw}px;height:${rowsUsed * ch}px;` +
+          `margin:0;padding:0;`;
+        for (const p of batchPages) {
+          p.style.margin = '0';
+          p.style.boxShadow = 'none';
+          batchEl.appendChild(p);
+        }
+        host.appendChild(batchEl);
+        try {
+          canvas = await html2canvas(batchEl, {
+            scale: effective,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false,
+            // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
+            width: colsUsed * cw,
+            height: rowsUsed * ch,
+          });
+        } finally {
+          batchEl.remove();
+        }
+      } else {
+        canvas = await html2canvas(first, {
+          scale: effective,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+          width: cw,
+          height: ch,
+        });
+      }
+
+      groups++;
+      if (count > maxBatch) maxBatch = count;
+      if (clamped) {
+        for (let k = i; k < i + count; k++) clampedPages.push(k + 1);
+      }
+      const cellW = Math.floor(canvas.width / colsUsed);
+      const cellH = Math.floor(canvas.height / rowsUsed);
+      const cell = count > 1 ? document.createElement('canvas') : canvas;
+      const cellCtx = count > 1 ? cell.getContext('2d') : null;
+      if (count > 1) { cell.width = cellW; cell.height = cellH; }
+
+      try {
+        for (let k = 0; k < count; k++) {
+          const globalIdx = i + k;
+          if (count > 1 && cellCtx) {
+            cellCtx.clearRect(0, 0, cellW, cellH);
+            cellCtx.drawImage(
+              canvas,
+              (k % colsUsed) * cellW,
+              Math.floor(k / colsUsed) * cellH,
+              cellW,
+              cellH,
+              0,
+              0,
+              cellW,
+              cellH,
+            );
+          }
+          if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
+          pdf.addImage(
+            cell.toDataURL('image/jpeg', quality),
+            'JPEG',
+            0,
+            0,
+            pageSize.widthPt,
+            pageSize.heightPt,
+            undefined,
+            'FAST',
+          );
+          // 已处理完的页面清空 DOM，压低峰值内存
+          if (pages.length > 20) batchPages[k]!.innerHTML = '';
+          opts.onProgress?.(globalIdx + 1, pages.length);
+        }
+      } finally {
+        if (count > 1) { cell.width = 0; cell.height = 0; }
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      i += count;
     }
 
+    if (useBatch) notes.push(`分 ${groups} 组截图，单组最多 ${maxBatch} 页`);
     return { blob: pdf.output('blob'), pages: pages.length, clampedPages, notes };
   } finally {
     host.innerHTML = '';

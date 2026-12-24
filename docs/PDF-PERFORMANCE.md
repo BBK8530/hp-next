@@ -71,16 +71,89 @@
 
 注意：200 页 / 3000 页 / 4000 页的 PDF 体积已经较大，打开和翻页也会变慢；这里的「极限」只表示本次这台机器上能生成出来，不代表阅读体验良好。
 
-## 六、慢在哪里
+## 六、分组截图优化与复测
 
-### 光栅 PDF 变慢的主因：每页都克隆整份文档
+按「画布能放几页就一次截几页」的思路改了 `packages/render-html/src/pdf.ts`：
 
-`packages/render-html/src/pdf.ts` 把所有页一次放进离屏容器，然后逐页调用 `html2canvas(el)`。html2canvas 每次都会执行 `document.documentElement.cloneNode(true)`，也就是把容器里**所有还没清掉的页**全部复制一遍。处理到第 N 页时，克隆量正比于剩余页数，所以总时间是按页数平方涨的。这与实测吻合：10 页 267ms/页，200 页 1165ms/页。
+- 先用单页的像素尺寸和倍率算出 `cols`（16384 / 单页宽）、`rows`（16384 / 单页高），再按画布面积上限 268435456 像素算出一组最多几页，取三者最小值，实际按页尺寸一致与否分组。
+- 把这一组页排进一个网格容器，只让当前组留在文档里，调用一次 `html2canvas` 截成整张画布，再按格子切成每页 JPEG 交给 `jsPDF`。
+- 新增 `batch`（默认 true）和 `maxBatchPages`（限制单组页数）两个选项，传 `batch: false` 可回到原来的逐页方式。
+- 本模板倍率 1.5 时单页 1191×1685 像素，一组最多 117 页（13 列 × 9 行），画布约 15483×15160 像素。
 
-另外两处按页重复做的多余工作：
+**画面核对**：10 页模板分别用逐页（`batch: false`）和分组（`batch: true`）生成，逐页解出每页内嵌 JPEG 比像素，最大平均像素差 0.059/255（仅 JPEG 取整差异），页数、体积一致。分组耗时 805ms，逐页 2364ms。
+
+**优化后逐档结果（光栅 PDF，300 秒上限，PDF 存在 `perf-output/batch/`）**
+
+| 页数 | 原耗时 | 优化后耗时 | 提速 | 原体积 | 优化后体积 | 分组数 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10（3 次平均） | 2672ms | 930ms | 2.9 倍 | 5.14 MB | 5.14 MB | 1 组 |
+| 50 | 19.87s | 3.59s | 5.5 倍 | 20.15 MB | 19.72 MB | 1 组 |
+| 100 | 66.15s | 6.99s | 9.5 倍 | 40.99 MB | 40.89 MB | 1 组 |
+| 150 | 138.72s | 10.54s | 13.2 倍 | 62.11 MB | 61.71 MB | 2 组 |
+| 200 | 232.92s | 14.01s | 16.6 倍 | 82.93 MB | 82.62 MB | 2 组 |
+| 250 | 超时（>300s） | 17.60s | >17 倍 | — | 103.57 MB | 3 组 |
+| 300 | — | 21.88s | — | — | 124.74 MB | 3 组 |
+| 400 | — | 27.77s | — | — | 167.30 MB | 4 组 |
+| 500 | — | 34.69s | — | — | 210.25 MB | 5 组 |
+| 600 | — | 41.96s | — | — | 253.67 MB | 6 组 |
+| 1100 | — | 80.43s | — | — | 468.19 MB | 10 组 |
+| 1200 | — | 89.87s | — | — | 511.30 MB | 11 组 |
+| 1300 | — | 超时（>300s） | — | — | — | — |
+
+耗时已变成按页数直线增长，每页约 70~75ms（倍率 1.5）。**光栅极限从 200 页提高到了 1200 页（89.87s / 511MB）**，1300 页在 300 秒超时。
+
+把单组上限压到 32 页再测 1600 页仍然超时，说明 1300 页附近的瓶颈不是单张画布，而是整份 PDF 的 JPEG 累积占用内存（1200 页已有 536MB 字节、运行时内存更高）。若要继续往上推，需要把每页图像流式写出，而不是全部攒在 `jsPDF` 里最后 `output('blob')`。
+
+## 七、流式写出：原理与实测
+
+### 原理
+
+PDF 文件是一串带编号的对象，加上末尾的交叉引用表（`xref`）。读 PDF 的软件靠 `xref` 找到每个对象在文件里的字节位置。光栅 PDF 里每页就是一张 JPEG 图，JPEG 本身已经是压缩好的字节，PDF 用 `/Filter /DCTDecode` 原样装进去即可，不需要再压缩，也不需要转成字符串。
+
+所以可以边生成边写：
+
+1. 每截完一页，把页面对象、内容流对象和这张 JPEG 的原始字节直接追加到输出流。
+2. 内存里只留「对象号 → 字节偏移」的小表，每页约 100 字节；图片字节写完就扔掉。
+3. 所有对象写完后，再补写页列表对象（2 号）、`xref` 表和 `trailer`，因为这几样需要用到全部对象的偏移。
+
+输出流可以按使用场景替换：浏览器里先用 `Uint8Array` 分片数组攒着再合成 `Blob`，或者直接交给 `FileSystemWritableFileStream` 写到磁盘；Node 里直接写文件。
+
+### 原型与画面核对
+
+`tools/stream-pdf.mjs` 的 `StreamPdfWriter` 是这个写法的参考实现，`tools/perf-stream-pdf.mjs` 用同一套 12 类元素模板、同一套分组截图（每组最多 117 页），只把「攒进 `jsPDF`」换成「按页写出」。两种接收方式：
+
+- `parts`：浏览器内把字节分片攒成数组，最后合成 `Blob` 再保存；
+- `disk`：每页 JPEG 经回调直接追加到磁盘文件，浏览器不保留已产出的 PDF 字节。
+
+10 页模板的流式版和当前分组版逐页解出内嵌 JPEG 比像素：平均差 0.0000、最大差 0，体积 5388205 字节对 5391498 字节（少 3KB，是 `jsPDF` 自身对象的开销）；`parts` 与 `disk` 输出也完全一致。
+
+### 实测（300 秒上限，PDF 存在 `perf-output/stream/`）
+
+| 页数 | `jsPDF` 攒批（现状） | 流式 `parts`：耗时 / 体积 / 浏览器堆 | 流式 `disk`：耗时 / 体积 / 浏览器堆 |
+| --- | --- | --- | --- |
+| 10 | 930ms / 5.14 MB | 921ms / 5.14 MB / 78 MB | 1092ms / 5.14 MB / 38 MB |
+| 1200 | 89.87s / 511.30 MB | — | — |
+| 1300 | 超时（>300s） | 94.09s / 581.14 MB / 2841 MB | 112.52s / 581.14 MB / 608 MB |
+| 1600 | — | 116.37s / 716.39 MB / 3292 MB | — |
+| 2000 | — | 145.61s / 896.78 MB / 4073 MB | 172.77s / 896.78 MB / 1017 MB |
+| 2500 | — | 182.73s / 1123.27 MB / 1940 MB | — |
+
+从结果能看出三点：
+
+- **流式解决的是内存和极限页数**：同样 1300 页，`jsPDF` 攒批超过 300 秒，流式 94 秒出来；光栅极限从 1200 页推到至少 2500 页（本次未再往上加压）。
+- **流式本身不提速**：每页约 70ms 都花在 `html2canvas` 截图上，写出 PDF 对象只占几秒。想再快得从截图本身下手。
+- **`parts` 并非真正边写边扔**：浏览器下载需要完整的 `Blob`，所以 2000 页堆内存仍到约 4GB；`disk` 模式边写边扔，1300 页 608MB、2000 页 1017MB，代价是本次实验每页都要跨进程传一次 base64，多了约 18% 时间。真正在浏览器里用文件流写出不会有这段传输。
+
+## 八、慢在哪里
+
+### 光栅 PDF 原来的主因：每页都克隆整份文档（已改）
+
+原来 `packages/render-html/src/pdf.ts` 把所有页一次放进离屏容器，然后逐页调用 `html2canvas(el)`。html2canvas 每次都会执行 `document.documentElement.cloneNode(true)`，也就是把容器里**所有还没清掉的页**全部复制一遍。处理到第 N 页时，克隆量正比于剩余页数，所以总时间按页数平方涨：10 页 267ms/页，200 页 1165ms/页。改成分组截图后，每次只克隆当前组，耗时变成直线。
+
+分组之后剩下的主要开销：
 
 - `normalizeImageFitForRasterPdf`（`pdf.ts:182`）遍历所有页里的每张 `img`，逐个建 canvas、转成 PNG 再改 `src` 等解码。本模板每页两张图、12 类固定元素每页重复，200 页就是 400 次重画，实际上只有 2 张不同的图。
-- `html2canvas` 光栅化后 `canvas.toDataURL('image/jpeg', quality)` 再交给 `pdf.addImage`，`jsPDF` 开着 `compress: true`，最后 `pdf.output('blob')` 还要把所有页的图元拼一遍。100 页光栅 PDF 达到 41MB，主要开销在这里。
+- `canvas.toDataURL('image/jpeg', quality)` 交给 `pdf.addImage`，`jsPDF` 开着 `compress: true`，最后 `pdf.output('blob')` 还要把所有页的图元拼一遍。1200 页光栅 PDF 达到 511MB，是 1300 页超时的直接原因。
 
 ### 矢量 PDF 的主因：逐字符量位置
 
@@ -92,31 +165,41 @@
 
 `packages/core/src/layout.ts` 的布局耗时基本与页数成正比（10 页约 172ms，含 120ms 异步图片等待；4000 页约 12s）。其中 HTML 字符串拼接会先攒出一份很大的字符串（1000 页约 67MB），再交给 PDF 函数放进 DOM，内存峰值较高。
 
-## 七、优化建议（按收益从大到小）
+## 九、优化建议
 
-1. **默认导出改用矢量 PDF**。同样 100 页，矢量 0.83s / 7MB，光栅 66s / 41MB，快 80 倍、小 6 倍，文字还能选中搜索。光栅留给确实需要「和屏幕像素一模一样」的场景。这是改动最小、收益最大的一步。
+已完成（本次）：
 
-2. **让 html2canvas 只看到当前一页**。生成光栅 PDF 时，把已经处理完的 `.hp-page` 从离屏容器里 `remove()`，而不是只清空 `innerHTML`；或者每页单独建一个只含这一页的临时文档再调用 `html2canvas`。这样文档克隆量从「剩余页数」降到常数，平方增长会变成直线增长。按当前数据推算，200 页可从 233s 降到约 40~60s。
+1. **分组截图**（`pdf.ts`）：按画布单边和面积上限动态分组，一次截图多页，只让当前组留在文档里。100 页从 66.15s 降到 6.99s，极限从 200 页提到 1200 页。
 
-3. **给图片预渲染加缓存**。`normalizeImageFitForRasterPdf` 按「图片地址 + object-fit + object-position + 盒子像素尺寸」缓存 `dataURL`，命中后直接替换 `src`。本模板 200 页能从 400 次画布重画降到 2 次；每页重复固定元素的模板收益最明显。
+已在原型中验证，可按需要接入（见第七节）：
 
-4. **矢量 PDF 复用固定元素的抄录结果**。12 类固定元素每页内容、位置完全一致，按元素 HTML 与样式做键缓存 `collectPage` 的结果，只把 Y 坐标平移到对应页，避免逐页重复量字符。
+2. **整份 PDF 流式写出**：按页把 PDF 对象写进输出流，内存只留字节偏移表。原型实测 1300 页从超时降到 94s，2500 页 183s；若要让浏览器下载也能边写边扔，需要配合 `FileSystemWritableFileStream` 之类的文件流，不能只攒 `Blob` 分片。
 
-5. **减少逐字符 Range 测量**。`collectPageInner` 可先对整个文字节点取一次 `getClientRects()` 或按行切分，再在单行内算字距，只有确实需要精确字距的混排文本才逐字符量。这一项能明显降低大文档的矢量生成时间。
+仍可继续做：
 
-6. **减少一次性大字符串**。把 `renderHTML` 的数组拼接结果与 PDF 的 DOM 装载改成按页流式处理：布局完一页就生成该页 HTML 并马上转成 PDF 内容流，处理完释放该页 DOM。能压低 4000 页级别的内存峰值，推迟或避免 5000 页时的超时。
+3. **默认导出改用矢量 PDF**。同样 100 页，矢量 0.83s / 7MB，光栅优化后 6.99s / 41MB，仍快 8.4 倍、小 6 倍，文字还能选中搜索。光栅留给必须和屏幕像素一模一样的场景。这是改动最小、收益最大的下一步。
 
-7. **光栅档位参数再调**。现在 50 页起自动把倍率从 2 降到 1.5，但对 100 页以上仍偏慢。可以按页数继续分档（如 200 页起 1.2、质量 0.85），并在界面提示清晰度变化；也可提供「按页并行 2~4 张」的选项，用内存换速度。
+4. **给图片预渲染加缓存**。`normalizeImageFitForRasterPdf` 按「图片地址 + object-fit + object-position + 盒子像素尺寸」缓存 `dataURL`，命中后直接替换 `src`。本模板 200 页能从 400 次画布重画降到 2 次。
 
-## 八、备查文件与复现
+5. **矢量 PDF 复用固定元素的抄录结果**。12 类固定元素每页内容、位置完全一致，按元素 HTML 与样式做键缓存 `collectPage` 的结果，只把 Y 坐标平移到对应页。
 
-- 所有 PDF 在 `perf-output/`，共 27 份，均验证过 `%PDF-` 文件头和实际页数（抽查 `vector-10p` 10 页、`vector-4000p` 4000 页、`raster-10p` 10 页、`raster-200p` 200 页）。
-- 测试脚本：`tools/_perf.mjs`（临时脚本，不入库），测试页 `tools/_perf.html`。
-- 原始记录：`.tmp/perf/sweep-vector.json`、`.tmp/perf/sweep-raster.json`；矢量 3000/4000/5000 页补测输出见本报告第五节。
+6. **减少逐字符 Range 测量**。`collectPageInner` 可先对整个文字节点取一次 `getClientRects()` 或按行切分，再在单行内算字距，只有确实需要精确字距的混排文本才逐字符量。
+
+7. **减少一次性大字符串**。把 `renderHTML` 的数组拼接结果与 PDF 的 DOM 装载改成按页流式处理，压低 4000 页级别的内存峰值，避免 5000 页超时。
+
+## 十、备查文件与复现
+
+- 优化前 PDF 共 27 份在 `perf-output/`，分组版 17 份在 `perf-output/batch/`，流式版 8 份在 `perf-output/stream/`，全部验证过 `%PDF-` 文件头与 `%%EOF` 结尾；抽查页数：`vector-10p` 10 页、`vector-4000p` 4000 页、`raster-10p` 10 页、`raster-200p` 200 页、`batch/raster-600p` 600 页、`batch/raster-1200p` 1200 页、`stream/stream-parts-1300p` 1300 页、`stream/stream-parts-1600p` 1600 页、`stream/stream-parts-2000p` 2000 页、`stream/stream-parts-2500p` 2500 页。
+- 测试脚本：`tools/_perf.mjs`、`tools/_perf.html`、`tools/_perf-batch-check.mjs`（临时脚本，不入库）；流式参考实现与实测脚本 `tools/stream-pdf.mjs`、`tools/perf-stream-pdf.mjs`（保留入库）。
+- 原始记录：`.tmp/perf/sweep-vector.json`、`.tmp/perf/sweep-raster.json`（优化前）、`.tmp/perf/sweep-raster-batched.json`、`.tmp/perf/probe-raster.json`（分组版）、`.tmp/perf/probe-stream-parts.json`、`.tmp/perf/probe-stream-disk.json`（流式版）；矢量 3000/4000/5000 页补测输出见本报告第五节。
 - 复现命令（需先 `npm run dev -- --host 127.0.0.1 --port 5188`）：
 
 ```bash
 node tools/_perf.mjs --mode=sweep --kind=vector --timeout=180000 --max=600
 node tools/_perf.mjs --mode=sweep --kind=raster --timeout=300000 --max=600
+node tools/_perf.mjs --mode=sweep --kind=raster --out-dir=perf-output/batch --tag=batched --timeout=300000 --max=600
 node tools/_perf.mjs --mode=probe --kind=vector --pages-list=3000,4000,5000,6000 --timeout=180000
+node tools/_perf.mjs --mode=probe --kind=raster --pages-list=1200,1300,1400,1500 --timeout=300000 --out-dir=perf-output/batch
+node tools/perf-stream-pdf.mjs --sink=parts --pages-list=1300,1600,2000,2500 --timeout=300000
+node tools/perf-stream-pdf.mjs --sink=disk --pages-list=1300,2000 --timeout=300000
 ```
