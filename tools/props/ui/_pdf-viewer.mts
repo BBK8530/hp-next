@@ -1,7 +1,7 @@
 /**
- * 三方可视化报告的放大对比视图。
- * 把同一个场景同一页的五张图放在一块可拖动、缩放的画布上，
- * 切页时五张一起换，方便放大看细节。
+ * 双端可视化报告的放大对比视图。
+ * 把同一个场景同一页的三张图放在一块可拖动、缩放的画布上，
+ * 切页时三张一起换，方便放大看细节。
  */
 
 export const VIEWER_CSS = `
@@ -48,7 +48,7 @@ export const VIEWER_HTML = `
     <span class="pv-page" id="pv-page"></span>
     <button id="pv-next">下一页</button>
     <span class="pv-spacer"></span>
-    <button id="pv-fit5">五图全览</button>
+    <button id="pv-fitall">三图全览</button>
     <button id="pv-fit1">单图展开</button>
     <button id="pv-out">缩小</button>
     <span class="pv-scale" id="pv-scale"></span>
@@ -62,8 +62,8 @@ export const VIEWER_HTML = `
 </div>
 `;
 
-const VIEWER_KEYS = ['html', 'raster', 'vector', 'diffHtmlRaster', 'diffHtmlVector'] as const;
-const VIEWER_LABELS = ['HTML 原图', '光栅原图', '矢量原图', 'HTML ↔ 光栅', 'HTML ↔ 矢量'];
+const VIEWER_KEYS = ['html', 'raster', 'diffHtmlRaster'] as const;
+const VIEWER_LABELS = ['HTML 原图', '光栅原图', 'HTML ↔ 光栅'];
 
 /** 把报告记录转成查看器用的紧凑数据，路径相对 HTML 所在目录加 base */
 export function viewerDataScript(records: any[], base: string): string {
@@ -155,7 +155,8 @@ export const VIEWER_JS = `<script>
   }
   function fitAll(){
     var sw = stage.clientWidth, sh = stage.clientHeight;
-    var totalW = cur.w * 5 + 16 * 6;
+    var n = cur.files[page-1].length;
+    var totalW = cur.w * n + 16 * (n + 1);
     scale = clamp(Math.min((sw - 32) / totalW, (sh - 32) / (cur.h + 60)), 0.05, 4);
     tx = Math.max(16, (sw - totalW * scale) / 2);
     ty = Math.max(16, (sh - (cur.h + 60) * scale) / 2);
@@ -235,7 +236,7 @@ export const VIEWER_JS = `<script>
   document.getElementById('pv-next-case').onclick = function(){ goCase(ORDER.indexOf(curId) + 1); };
   document.getElementById('pv-prev').onclick = function(){ go(page - 1); };
   document.getElementById('pv-next').onclick = function(){ go(page + 1); };
-  document.getElementById('pv-fit5').onclick = fitAll;
+  document.getElementById('pv-fitall').onclick = fitAll;
   document.getElementById('pv-fit1').onclick = function(){ focusOne(0); };
   document.getElementById('pv-in').onclick = function(){ zoomAt(1.25, stage.clientWidth/2, stage.clientHeight/2); };
   document.getElementById('pv-out').onclick = function(){ zoomAt(0.8, stage.clientWidth/2, stage.clientHeight/2); };

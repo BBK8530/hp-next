@@ -1,10 +1,10 @@
 /**
- * 按全元素 UI 测试的场景清单，生成「预览 HTML / 光栅 PDF / 矢量 PDF」三方可视化报告。
+ * 按全元素 UI 测试的场景清单，生成「预览 HTML / 光栅 PDF」两方可视化报告。
  *
  * 场景直接取自 .tmp/props-ui/<元素>/report.json 里每个属性变体记录的 fixture，
  * 与 UI 测试一一对应（13 个元素、每个元素的所有属性及其扰动值）。
- * 每个场景输出：HTML 原图、光栅原图、矢量原图、HTML↔光栅 diff、HTML↔矢量 diff。
- * 三方先对齐页数、页面尺寸和裁切起点，再出图；不统计差异数字，供肉眼判断。
+ * 每个场景输出：HTML 原图、光栅原图、HTML↔光栅 diff。
+ * 双方先对齐页数、页面尺寸和裁切起点，再出图；不统计差异数字，供肉眼判断。
  *
  * 用法（先启动 npm run dev -- --host 127.0.0.1 --port 5188，且先跑过 UI 测试）：
  *   npx vite-node tools/props/ui/pdf-ui.mts
@@ -74,9 +74,7 @@ interface UiCase {
 interface PageFiles {
   html: string;
   raster: string;
-  vector: string;
   diffHtmlRaster: string;
-  diffHtmlVector: string;
 }
 
 interface CaseRecord {
@@ -151,15 +149,13 @@ async function renderOne(browser: any, c: UiCase, rec: CaseRecord) {
   const page = await browser.newPage();
   await page.goto(`${BASE}/tools/_perf.html`, { waitUntil: 'domcontentloaded' });
   let rasterBytes = Buffer.alloc(0);
-  let vectorBytes = Buffer.alloc(0);
   await page.exposeFunction('__uiConsistencyChunk', (kind: string, b64: string) => {
     const buf = Buffer.from(b64, 'base64');
     if (kind === 'raster') rasterBytes = Buffer.concat([rasterBytes, buf]);
-    else vectorBytes = Buffer.concat([vectorBytes, buf]);
   });
   const gen = await page.evaluate(async (fixture) => {
     const imp = new Function('s', 'return import(s)') as (s: string) => Promise<any>;
-    const { renderTemplate, renderPdf, renderVectorPdf } = await imp('/packages/render-html/src/index.ts');
+    const { renderTemplate, renderPdf } = await imp('/packages/render-html/src/index.ts');
     const { CanvasMeasurer, DomHtmlMeasurer, InlineRunner } = await imp('/packages/core/src/index.ts');
     await imp('/packages/elements/src/index.ts');
     const res = await renderTemplate(fixture.json, fixture.printData, {
@@ -180,19 +176,15 @@ async function renderOne(browser: any, c: UiCase, rec: CaseRecord) {
     };
     const r = await renderPdf(res.html, size, { css: res.css });
     await save('raster', r.blob);
-    const v = await renderVectorPdf(res.html, size, { css: res.css });
-    await save('vector', v.blob);
-    return { html: res.html, css: res.css, pages: res.pages.length, size, rasterPages: r.pages, vectorPages: v.pages };
+    return { html: res.html, css: res.css, pages: res.pages.length, size, rasterPages: r.pages };
   }, c.fixture);
 
-  if (gen.pages !== gen.rasterPages || gen.pages !== gen.vectorPages) {
+  if (gen.pages !== gen.rasterPages) {
     await page.close();
-    throw new Error(`页数不同：HTML ${gen.pages} / 光栅 ${gen.rasterPages} / 矢量 ${gen.vectorPages}`);
+    throw new Error(`页数不同：HTML ${gen.pages} / 光栅 ${gen.rasterPages}`);
   }
   const rasterPdf = path.join(dir, 'raster.pdf');
-  const vectorPdf = path.join(dir, 'vector.pdf');
   await fs.writeFile(rasterPdf, rasterBytes);
-  await fs.writeFile(vectorPdf, vectorBytes);
   rec.pages = gen.pages;
 
   const W = Math.round((gen.size.widthPt * 96) / 72);
@@ -222,12 +214,8 @@ async function renderOne(browser: any, c: UiCase, rec: CaseRecord) {
   });
   if (!offset) { offset = raster.offset; offsetCache.set(cacheKey, offset); }
   rec.cropOffset = `(${offset.dx},${offset.dy})`;
-  const vector = await shootPdfPages(browser, vectorPdf, gen.vectorPages, gen.size.widthPt, gen.size.heightPt, W, H, {
-    fixedOffset: offset,
-    waitMs: WAIT_MS,
-  });
-  if (htmlShots.length !== raster.shots.length || htmlShots.length !== vector.shots.length) {
-    throw new Error(`画面页数不同：HTML ${htmlShots.length} / 光栅 ${raster.shots.length} / 矢量 ${vector.shots.length}`);
+  if (htmlShots.length !== raster.shots.length) {
+    throw new Error(`画面页数不同：HTML ${htmlShots.length} / 光栅 ${raster.shots.length}`);
   }
   const pageFiles: PageFiles[] = [];
   for (let i = 0; i < htmlShots.length; i++) {
@@ -235,17 +223,13 @@ async function renderOne(browser: any, c: UiCase, rec: CaseRecord) {
     const f: PageFiles = {
       html: `${n}/html.png`,
       raster: `${n}/raster.png`,
-      vector: `${n}/vector.png`,
       diffHtmlRaster: `${n}/diff-html-raster.png`,
-      diffHtmlVector: `${n}/diff-html-vector.png`,
     };
     const pdir = path.join(dir, String(n));
     await fs.mkdir(pdir, { recursive: true });
     await fs.writeFile(path.join(dir, f.html), htmlShots[i]!.png);
     await fs.writeFile(path.join(dir, f.raster), raster.shots[i]!.png);
-    await fs.writeFile(path.join(dir, f.vector), vector.shots[i]!.png);
     await writeDiffPng(htmlShots[i]!.png, raster.shots[i]!.png, path.join(dir, f.diffHtmlRaster), W, H);
-    await writeDiffPng(htmlShots[i]!.png, vector.shots[i]!.png, path.join(dir, f.diffHtmlVector), W, H);
     pageFiles.push(f);
   }
   rec.pageFiles = pageFiles;
@@ -315,9 +299,7 @@ function renderCard(r: CaseRecord) {
     <div class="row">
       <figure data-page="${i + 1}"><figcaption>HTML 原图</figcaption><a href="${r.id}/${f.html}" target="_blank"><img src="${r.id}/${f.html}" loading="lazy"></a></figure>
       <figure data-page="${i + 1}"><figcaption>光栅原图</figcaption><a href="${r.id}/${f.raster}" target="_blank"><img src="${r.id}/${f.raster}" loading="lazy"></a></figure>
-      <figure data-page="${i + 1}"><figcaption>矢量原图</figcaption><a href="${r.id}/${f.vector}" target="_blank"><img src="${r.id}/${f.vector}" loading="lazy"></a></figure>
       <figure data-page="${i + 1}"><figcaption>HTML ↔ 光栅</figcaption><a href="${r.id}/${f.diffHtmlRaster}" target="_blank"><img src="${r.id}/${f.diffHtmlRaster}" loading="lazy"></a></figure>
-      <figure data-page="${i + 1}"><figcaption>HTML ↔ 矢量</figcaption><a href="${r.id}/${f.diffHtmlVector}" target="_blank"><img src="${r.id}/${f.diffHtmlVector}" loading="lazy"></a></figure>
     </div></div>`).join('');
   return `<div class="case" id="${esc(r.id)}">${head}${pages}</div>`;
 }
@@ -349,10 +331,10 @@ for (const el of ELEMENTS) {
     `<div class="grp" id="k-${esc(k)}">${esc(k)} · ${esc(list[0]!.label)}（${list.length} 组）</div>` + list.map(renderCard).join('\n'),
   ).join('\n');
   const err = rs.filter((r) => r.error).length;
-  await fs.writeFile(path.join(OUT, el.key, 'index.html'), `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(el.name)} · 三方可视化</title><style>${CSS}</style></head>
+  await fs.writeFile(path.join(OUT, el.key, 'index.html'), `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(el.name)} · 双端可视化</title><style>${CSS}</style></head>
 <body><p><a href="../index.html">← 返回总览</a></p>
-<h1>${esc(el.name)}（${esc(el.key)}）· 全属性三方可视化</h1>
-<p class="lead">场景与 UI 测试一致，共 ${rs.length} 组；每组五栏：HTML 原图、光栅原图、矢量原图、HTML↔光栅、HTML↔矢量。白色表示一致，红色表示有差别。出错 ${err} 组。</p>
+<h1>${esc(el.name)}（${esc(el.key)}）· 全属性双端可视化</h1>
+<p class="lead">场景与 UI 测试一致，共 ${rs.length} 组；每组三栏：HTML 原图、光栅原图、HTML↔光栅。白色表示一致，红色表示有差别。出错 ${err} 组。</p>
 <div class="toc">${toc}</div>${body}${VIEWER_HTML}${viewerDataScript(rs, '../')}${VIEWER_JS}</body></html>`);
 }
 
@@ -366,12 +348,12 @@ const overview = ELEMENTS.map((el) => {
 <td>${esc(rs[0]!.size ?? '—')}</td></tr>`;
 }).filter(Boolean).join('');
 const errTotal = records.filter((r) => r.error).length;
-await fs.writeFile(path.join(OUT, 'index.html'), `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>全元素全属性 · 三方可视化</title><style>
+await fs.writeFile(path.join(OUT, 'index.html'), `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>全元素全属性 · 双端可视化</title><style>
 ${CSS}table{border-collapse:collapse;width:100%;max-width:900px}th,td{padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:left}
 th{color:#555;font-size:12px}td.bad{color:#b3261e;font-weight:600}small{color:#888}
 </style></head><body>
-<h1>全元素 · 全属性 三方可视化</h1>
-<p class="lead">场景直接取自全元素 UI 测试（.tmp/props-ui）的每个属性变体。每个场景按同一页数、同一页面尺寸、同一起点输出 HTML 原图、光栅原图、矢量原图，以及两种 PDF 与 HTML 原图的 diff 图，供肉眼判断。共 ${records.length} 组，出错 ${errTotal} 组，耗时 ${((Date.now() - started) / 1000).toFixed(0)}s。</p>
+<h1>全元素 · 全属性 双端可视化</h1>
+<p class="lead">场景直接取自全元素 UI 测试（.tmp/props-ui）的每个属性变体。每个场景按同一页数、同一页面尺寸、同一起点输出 HTML 原图、光栅原图，以及光栅 PDF 与 HTML 原图的 diff 图，供肉眼判断。共 ${records.length} 组，出错 ${errTotal} 组，耗时 ${((Date.now() - started) / 1000).toFixed(0)}s。</p>
 <table><thead><tr><th>元素</th><th>场景数</th><th>属性数</th><th>出错</th><th>页面尺寸</th></tr></thead><tbody>${overview}</tbody></table>
 ${VIEWER_HTML}${viewerDataScript(records, '')}${VIEWER_JS}</body></html>`);
 if (!HTML_ONLY) {
