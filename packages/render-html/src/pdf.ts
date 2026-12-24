@@ -54,6 +54,16 @@ export interface PdfOptions {
    * （`.products{display:flex}` 失效，卡片直接塌成一行行文字）。
    */
   css?: string;
+  /**
+   * 使用 html2canvas 的实验性 `foreignObjectRendering`（默认 true，由浏览器 CSS 引擎排版）。
+   *
+   * 开启后能正确还原字重、字距、text-decoration、对齐、
+   * 圆角/渐变/阴影/伪元素/object-fit 等 CanvasRenderer 不支持的样式，且更快；
+   * 代价是仅支持内联样式与内联图片（外链 CSS/字体/图片无法加载），且仍是位图输出、
+   * 文字不可选中。不同浏览器（尤其 Safari/Firefox）兼容性请以实际环境为准；
+   * 如需回退旧的 CanvasRenderer，传 `false`。
+   */
+  foreignObjectRendering?: boolean;
 }
 
 /** 大文档阈值与降采样目标倍率 */
@@ -71,17 +81,32 @@ export interface PdfResult {
 
 /** 离屏容器 id，避免与宿主样式互相污染 */
 const HOST_ID = '__hp_pdf_host__';
+const WRAPPER_ID = '__hp_pdf_host_wrap__';
 
-function ensureHost(): HTMLElement {
-  const existing = document.getElementById(HOST_ID);
-  if (existing) return existing;
+function ensureHost(foreignObject: boolean): HTMLElement {
+  // 每次重建，避免前后两次调用切换渲染模式时残留旧样式
+  document.getElementById(HOST_ID)?.remove();
+  document.getElementById(WRAPPER_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
   host.setAttribute('aria-hidden', 'true');
-  // 必须在文档流里 html2canvas 才能量到尺寸，所以用「移出视口」而不是 display:none
-  host.style.cssText =
-    'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;pointer-events:none;';
-  document.body.appendChild(host);
+  if (foreignObject) {
+    // foreignObject 渲染把克隆节点直接塞进 SVG 视口，节点自身带 left:-10000px 会整体错位。
+    // 改为让 host 位于 (0,0)，外层用 0×0 overflow:hidden 裁掉显示；外层不在克隆子树内，
+    // 因此不影响 SVG 内的坐标与样式。
+    const wrap = document.createElement('div');
+    wrap.id = WRAPPER_ID;
+    wrap.style.cssText =
+      'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1;pointer-events:none;';
+    host.style.cssText = 'background:#fff;';
+    wrap.appendChild(host);
+    document.body.appendChild(wrap);
+  } else {
+    // 必须在文档流里 html2canvas 才能量到尺寸，所以用「移出视口」而不是 display:none
+    host.style.cssText =
+      'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;pointer-events:none;';
+    document.body.appendChild(host);
+  }
   return host;
 }
 
@@ -248,10 +273,14 @@ export async function renderPdf(
   ]);
 
   const quality = opts.quality ?? 0.92;
+  const useForeignObject = opts.foreignObjectRendering !== false;
   const notes: string[] = [];
-  const host = ensureHost();
-  host.innerHTML = `<style>${opts.css ?? BASE_CSS}</style>${html}`;
-  normalizeTableBordersForPdf(host);
+  const host = ensureHost(useForeignObject);
+  // foreignObject 下由浏览器原生处理 border-collapse 与 object-fit，不需要两套补丁；
+  // 同时清掉 .hp-page 的 auto 外边距，避免 host 宽度为 0 时页面被居中到负坐标。
+  const extraCss = useForeignObject ? '\n.hp-page{margin:0}' : '';
+  host.innerHTML = `<style>${opts.css ?? BASE_CSS}${extraCss}</style>${html}`;
+  if (!useForeignObject) normalizeTableBordersForPdf(host);
 
   try {
     // 字体与图片就绪后再光栅化，否则首屏可能是空白
@@ -280,8 +309,8 @@ export async function renderPdf(
       notes.push(`${pages.length} 页大文档，已自动把光栅倍率降到 ${LARGE_DOC_SCALE}（可传 scale 覆盖）`);
     }
 
-    // html2canvas 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
-    await normalizeImageFitForRasterPdf(host, scale);
+    // CanvasRenderer 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
+    if (!useForeignObject) await normalizeImageFitForRasterPdf(host, scale);
 
     const clampedPages: number[] = [];
     const useBatch = opts.batch !== false && pages.length > 1;
@@ -350,6 +379,7 @@ export async function renderPdf(
             backgroundColor: '#ffffff',
             useCORS: true,
             logging: false,
+            foreignObjectRendering: useForeignObject,
             // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
             width: colsUsed * cw,
             height: rowsUsed * ch,
@@ -363,6 +393,7 @@ export async function renderPdf(
           backgroundColor: '#ffffff',
           useCORS: true,
           logging: false,
+          foreignObjectRendering: useForeignObject,
           width: cw,
           height: ch,
         });
@@ -423,6 +454,8 @@ export async function renderPdf(
     return { blob: pdf.output('blob'), pages: pages.length, clampedPages, notes };
   } finally {
     host.innerHTML = '';
+    host.remove();
+    document.getElementById(WRAPPER_ID)?.remove();
   }
 }
 
