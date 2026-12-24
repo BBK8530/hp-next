@@ -4,7 +4,7 @@
  * 覆盖两类风险：
  *   1. 页面入口：导航页、设计器、文档页、参照设计器加载无脚本/资源错误；
  *   2. 核心流程：设计器加载样本、组件库拖入与撤销、属性面板、预览渲染、
- *      光栅 PDF 与矢量 PDF 导出在当前浏览器下真实可用。
+ *      光栅 PDF 导出在当前浏览器下真实可用。
  *
  * 用法：
  *   npm run compat:check                      # 默认连 dev（127.0.0.1:5178）
@@ -125,11 +125,6 @@ for (const fixture of fixtures) {
   });
   report(`${fixture}：预览渲染`, stage.children >= 2 && stage.len > 500, `${stage.status} / ${stage.len} 字节`);
 
-  await page.click('[data-p="pdf-vector"]');
-  await page.waitForFunction(() => /矢量 PDF 已生成|矢量 PDF 失败/.test(document.querySelector('[data-p="status"]')?.textContent ?? ''), { timeout: 40000 });
-  const vstatus = await page.$eval('[data-p="status"]', (e) => e.textContent);
-  report(`${fixture}：矢量 PDF 导出`, /矢量 PDF 已生成/.test(vstatus), vstatus);
-
   await page.click('[data-p="pdf"]');
   await page.waitForFunction(() => /PDF 已生成/.test(document.querySelector('[data-p="status"]')?.textContent ?? ''), { timeout: 40000 });
   const rstatus = await page.$eval('[data-p="status"]', (e) => e.textContent);
@@ -139,7 +134,7 @@ for (const fixture of fixtures) {
 
 const downloads = fs.readdirSync(OUT).map((f) => ({ name: f, size: fs.statSync(path.join(OUT, f)).size }));
 const pdfs = downloads.filter((d) => /\.pdf$/i.test(d.name) && d.size > 1000);
-report('导出文件已生成', pdfs.length === fixtures.length * 2, pdfs.map((d) => `${d.name}:${Math.round(d.size / 1024)}KB`).join(', '));
+report('导出文件已生成', pdfs.length === fixtures.length, pdfs.map((d) => `${d.name}:${Math.round(d.size / 1024)}KB`).join(', '));
 report('全程无页面异常', errors.length === 0, errors.slice(0, 5).join(' | '));
 
 await browser.close();

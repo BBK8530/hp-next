@@ -7,7 +7,7 @@
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
 import '@hp/elements';
 import { createDesigner, matchPaperPreset } from '@hp/designer';
-import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
+import { downloadPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
 // 手测模板放 manual-templates/：进入设计器下拉，但不参与 golden 对照（那份基线只收对照样本）
 const fixtures = import.meta.glob(['../../fixtures/templates/*.json', '../../fixtures/manual-templates/*.json'], { eager: true }) as Record<
@@ -42,7 +42,6 @@ previewBox.innerHTML = `<div style="flex:0 0 auto;display:flex;gap:8px;align-ite
   <button data-p="close">关闭</button>
   <button data-p="print">打印</button>
   <button data-p="pdf">PDF(光栅)</button>
-  <button data-p="pdf-vector">PDF(矢量)</button>
   <span data-p="status" style="font-size:12px;color:#6b7280"></span>
 </div>
 <div style="flex:1 1 auto;min-height:0;overflow:auto;padding:12px">
@@ -186,19 +185,6 @@ previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
     status.textContent = '生成中…';
     void downloadPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, { filename: `${current.id}.pdf`, css: lastCss })
       .then(() => { status.textContent = 'PDF 已生成'; });
-  });
-});
-
-previewBox.querySelector('[data-p="pdf-vector"]')!.addEventListener('click', () => {
-  void outputWithCurrentData().then((ok) => {
-    if (!ok) return;
-    const status = previewBox.querySelector('[data-p="status"]')!;
-    status.textContent = '矢量 PDF 生成中…';
-    void downloadVectorPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, {
-      filename: `${current.id}-vector.pdf`, css: lastCss,
-    })
-      .then((r) => { status.textContent = `矢量 PDF 已生成：${r.pages} 页 / ${Math.round(r.bytes / 1024)} KB`; })
-      .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
   });
 });
 

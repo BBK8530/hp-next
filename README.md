@@ -124,7 +124,7 @@ npm run dev        # http://localhost:5178/
 - **版面一致性**：`npm run golden:check` 在同一块无头 Chrome 中对同一份输入比较几何坐标、页数与渲染层（逐页文本字符集合 + 像素差异）；需要本机有 Chrome，可用 `CHROME_PATH` 指定路径。
 - **属性矩阵**：`npm run props:matrix` 对每个「元素 × 属性」做扰动并真实渲染，确认属性既能在面板修改、渲染端也确实生效。
 - **设计器 e2e**：`tools/designer-*.mjs` 使用 `puppeteer-core` 驱动真实浏览器，覆盖布局、多页、表格操作、属性面板、JSON 查看等交互（先运行 `npm run dev`）。
-- **浏览器兼容**：最低支持 Chrome 97，站点与库的构建目标均为 `chrome97`。`npm run compat:check` 覆盖全部页面入口、组件拖入与撤销、预览渲染、光栅 / 矢量 PDF 导出；默认连开发服务，`COMPAT_BASE=http://127.0.0.1:4173` 可验证生产构建，`CHROME_PATH` 指向 Chrome 97 即可做下限回归。
+- **浏览器兼容**：最低支持 Chrome 97，站点与库的构建目标均为 `chrome97`。`npm run compat:check` 覆盖全部页面入口、组件拖入与撤销、预览渲染、光栅 PDF 导出；默认连开发服务，`COMPAT_BASE=http://127.0.0.1:4173` 可验证生产构建，`CHROME_PATH` 指向 Chrome 97 即可做下限回归。
 - **PDF 视觉校验**：`npm run pdf:visual` 将生成的矢量 PDF 逐页渲染成图片，检查文字、图形与图片是否完整。
 
 更详细的原理、判据与已知差异说明见 `docs/development.html`。

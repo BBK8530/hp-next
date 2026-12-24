@@ -191,7 +191,7 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
         <li><strong>几何回归 golden</strong>：对固定样本计算元素坐标与页数，与基线比对；坐标误差必须为 0、页数必须一致。基线资源缺失时先执行 <code>npm run golden:bundle</code>。<code>fixtures/golden/</code> 下的 <code>full.html</code> 为缓存，不是判据；<code>--from-snapshot</code> 只用于没有 Chrome 的环境。</li>
         <li><strong>属性矩阵 props</strong>：对每个元素的每项可改属性做扰动，比对 DOM、计算样式与截图，用于发现"面板可改但渲染未读取"的失效属性。</li>
         <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
-        <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅与矢量 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
+        <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
       </ul>
       <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 与 PDF 里同一个文字的 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、文字位置正确。</div>
 
