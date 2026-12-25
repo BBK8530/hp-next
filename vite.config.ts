@@ -24,7 +24,13 @@ const LEGACY_MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-const rootDir = fileURLToPath(new URL('.', import.meta.url));
+/** 浏览器直接打开的文档若不带 charset，Chrome 会按 GBK 解码中文 */
+const DOC_MIME: Record<string, string> = {
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const rootDir = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const fromRoot = (p: string) => resolve(rootDir, p);
 
 export default defineConfig({
@@ -69,6 +75,29 @@ export default defineConfig({
       configureServer(server: ViteDevServer) {
         server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
           if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+          const pathname = (req.url ?? '').split('?')[0] ?? '';
+          const mime = DOC_MIME[extname(pathname).toLowerCase()];
+          if (!mime) return next();
+          let decoded = pathname;
+          try {
+            decoded = decodeURIComponent(pathname);
+          } catch {
+            return next();
+          }
+          const file = resolve(rootDir, '.' + decoded);
+          if (!file.startsWith(rootDir + sep)) return next();
+          if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
+          res.statusCode = 200;
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Cache-Control', 'no-cache');
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          res.end(fs.readFileSync(file));
+        });
+        server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+          if (req.method !== 'GET' && req.method !== 'HEAD') return next();
           const raw = req.url ?? '';
           const pathname = raw.split('?')[0] ?? '';
           if (!pathname.startsWith('/compare/legacy/')) return next();
@@ -94,6 +123,11 @@ export default defineConfig({
       closeBundle() {
         fs.cpSync(fromRoot('fixtures/templates'), fromRoot('dist/fixtures/templates'), { recursive: true });
         fs.cpSync(fromRoot('compare/legacy'), fromRoot('dist/compare/legacy'), { recursive: true });
+        // 文档页里有指向 docs/*.md 的链接，打包时一并带出去
+        fs.mkdirSync(fromRoot('dist/docs'), { recursive: true });
+        for (const f of fs.readdirSync(fromRoot('docs'))) {
+          if (f.endsWith('.md')) fs.copyFileSync(fromRoot(`docs/${f}`), fromRoot(`dist/docs/${f}`));
+        }
       },
     },
   ],
