@@ -14,7 +14,9 @@ import {
   CanvasMeasurer,
   defaultRegistry,
   DomHtmlMeasurer,
+  Emitter,
   type ElementRegistry,
+  type EventHandler,
   type Panel,
   type Template,
   type TextMeasurer,
@@ -34,6 +36,7 @@ import {
   SetGuidesCommand,
   SetColumnsCommand,
   ReorderElementCommand,
+  type ChangeType,
   type Command,
   type GuidesState,
 } from './commands.js';
@@ -49,6 +52,7 @@ import type { ImagePickHandler } from './image-pick.js';
 import type { ImageCompressOptions } from './image-compress.js';
 import type { AlignMode, Axis } from './align.js';
 
+export type { ChangeType } from './commands.js';
 export { applySchemaOverride } from './config.js';
 export type { SchemaOverride, SchemaOverrides } from './config.js';
 export { fitImageSize, outputMimeOf, compressImageFile, DEFAULT_MAX_EDGE, DEFAULT_QUALITY } from './image-compress.js';
@@ -167,6 +171,33 @@ export interface CreateDesignerOptions extends DesignerConfig {
   actionsContainer?: HTMLElement;
 }
 
+/**
+ * 设计器实例事件。
+ *
+ * 每个实例各有自己的订阅表，不会收到别的实例的事件。
+ * 监听函数里报的错不会挡住同事件的其他监听，但会抛给触发事件的操作。
+ */
+export interface DesignerEvents {
+  /** 模板内容变了；type 说明写了什么，json 是紧凑格式，内容与 toJSON() 一致 */
+  change: { type: ChangeType; template: Template; json: string };
+  /** 选中元素变了，payload 为当前选中的元素数组 */
+  selectionchange: Template['panels'][number]['printElements'];
+  /** 当前页变了，payload 为新的页码（从 0 开始） */
+  panelchange: number;
+  /** 缩放 / 网格 / 标尺 / 允许越界开关变了，payload 是当前设置 */
+  viewchange: { zoom: number; grid: boolean; ruler: boolean; willOutOfBounds: boolean };
+  /** 撤销了一步 */
+  undo: void;
+  /** 重做了一步 */
+  redo: void;
+  /** 用户点了「预览/打印」按钮 */
+  preview: void;
+  /** 用户点了「保存 JSON」，payload 为导出的 JSON 字符串 */
+  save: string;
+  /** 出现错误，payload 与 onError 收到的相同 */
+  error: unknown;
+}
+
 export interface Designer {
   /** 当前模板（引用，实时反映编辑） */
   readonly template: Template;
@@ -227,6 +258,11 @@ export interface Designer {
   setFields(fields: readonly (string | FieldOption)[]): void;
   onDataChanged?: (type: string, json: string) => void;
   onError?: (error: unknown) => void;
+  /** 订阅实例事件，返回取消订阅函数 */
+  on<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): () => void;
+  /** 只触发一次的订阅，返回取消订阅函数 */
+  once<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): () => void;
+  off<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): void;
 }
 
 export function createDesigner(options: CreateDesignerOptions): Designer {
@@ -234,6 +270,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const zoom = options.zoom ?? 1;
   const doc = new DesignerDocument(options, registry);
   const stack = new CommandStack(doc);
+  const events = new Emitter<DesignerEvents>();
+  function reportError(e: unknown): void {
+    designer.onError?.(e);
+    events.emit('error', e);
+  }
 
   const root = document.createElement('div');
   root.className = 'hp-designer';
@@ -304,7 +345,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     schemaOverrides: overrides,
     onImageChoose: options.onImageChoose,
     imageCompressOptions: options.imageCompressOptions,
-    onImageError: (e) => designer.onError?.(e),
+    onImageError: reportError,
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;
@@ -402,8 +443,18 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     if (index >= 0 && index !== canvas.currentPanelIndex) canvas.setPanel(index);
   }
 
-  const undoOnce = (): void => { focusHistoryPage(stack.undo(), 'undo'); afterHistory(); };
-  const redoOnce = (): void => { focusHistoryPage(stack.redo(), 'redo'); afterHistory(); };
+  const undoOnce = (): void => {
+    const cmd = stack.undo();
+    focusHistoryPage(cmd, 'undo');
+    afterHistory();
+    if (cmd) events.emit('undo');
+  };
+  const redoOnce = (): void => {
+    const cmd = stack.redo();
+    focusHistoryPage(cmd, 'redo');
+    afterHistory();
+    if (cmd) events.emit('redo');
+  };
 
   /**
    * 工具栏纸张下拉显示当前面板的实际尺寸。
@@ -467,13 +518,35 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     syncViewControls();
   }
 
+  type ViewState = DesignerEvents['viewchange'];
+  function viewState(): ViewState {
+    return {
+      zoom: currentZoom,
+      grid: canvas.guides.grid,
+      ruler: canvas.guides.ruler,
+      willOutOfBounds: doc.willOutOfBounds,
+    };
+  }
+  let lastViewState: ViewState = viewState();
+  function emitViewChangeIfNeeded(): void {
+    const next = viewState();
+    if (next.zoom === lastViewState.zoom
+      && next.grid === lastViewState.grid
+      && next.ruler === lastViewState.ruler
+      && next.willOutOfBounds === lastViewState.willOutOfBounds) return;
+    lastViewState = next;
+    events.emit('viewchange', next);
+  }
+
   /**
    * 每条历史（含 silent 视图命令）执行后的收尾。
-   * silent 命令不触发 doc.emit()，所以按钮态和视图控件要在这里统一刷新。
+   * silent 命令不触发 doc.emit()，所以按钮态和视图控件要在这里一起刷新；
+   * 视图设置真变了才发 viewchange，普通文档编辑不会触发。
    */
   function afterHistory(): void {
     syncViewControls();
     refreshButtons();
+    emitViewChangeIfNeeded();
   }
 
   /**
@@ -503,14 +576,16 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   };
 
   // 文档变更 -> 重绘画布 + 属性面板 + 按钮态
-  doc.onChange((tpl) => {
+  doc.onChange((tpl, type) => {
     canvas.render();
     elements.render();
     syncProps();
     refreshButtons();
     setStatus(canvas.statusHint || '已修改');
     canvas.statusHint = '';
-    designer.onDataChanged?.('update', JSON.stringify(tpl));
+    const json = JSON.stringify(tpl);
+    designer.onDataChanged?.(type, json);
+    events.emit('change', { type, template: tpl, json });
   });
 
   // 画布选中变化 -> 属性面板（多选时显示批量面板）+ 对齐/分散按钮禁用态
@@ -518,6 +593,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     elements.syncSelection(canvas.selectedAll);
     syncProps();
     refreshActionButtons();
+    events.emit('selectionchange', designer.getSelected());
   };
   // 双向轻量预览：画布拖动回写输入框，属性面板输入回写画布 DOM。
   // 两者都不写文档、不进撤销栈；保存仍只走各自的 mouseup/change 命令。
@@ -534,6 +610,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   canvas.onPanelChange = () => {
     syncPaperSelect();
     elements.render();
+    events.emit('panelchange', canvas.currentPanelIndex);
   };
 
   // 表头右键菜单：插入/删除行、列、对齐、合并、解开
@@ -704,6 +781,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     setWillOutOfBounds: (value) => {
       if (doc.willOutOfBounds !== value) {
         stack.execute(new SetWillOutOfBoundsCommand(doc, value));
+        afterHistory();
       }
     },
     get willOutOfBounds() { return doc.willOutOfBounds; },
@@ -715,7 +793,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
         stack.execute(new ReplaceDocumentCommand(doc, tpl.panels));
         canvas.setPanel(0);
       } catch (e) {
-        designer.onError?.(e);
+        reportError(e);
       }
     },
     clear: () => {
@@ -761,7 +839,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     onDataChanged: undefined,
     onError: undefined,
     onPreview: undefined,
+    on: (event, handler) => events.on(event, handler),
+    once: (event, handler) => events.once(event, handler),
+    off: (event, handler) => events.off(event, handler),
     destroy: () => {
+      events.clear();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onCtxClose);
       window.removeEventListener('keydown', onCtxKey);
@@ -805,7 +887,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       jsonCopyBtn.textContent = '已复制';
       setTimeout(() => { jsonCopyBtn.textContent = '复制'; }, 1200);
     } catch (e) {
-      designer.onError?.(e);
+      reportError(e);
     }
   }
   actionsEl.querySelector<HTMLButtonElement>('[data-act="view-json"]')!.addEventListener('click', openJsonView);
@@ -832,9 +914,13 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', redoOnce);
   root.querySelector<HTMLButtonElement>('[data-act="zoom-in"]')!.addEventListener('click', () => designer.setZoom(currentZoom + 0.1));
   root.querySelector<HTMLButtonElement>('[data-act="zoom-out"]')!.addEventListener('click', () => designer.setZoom(currentZoom - 0.1));
-  actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => designer.onPreview?.());
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => {
+    designer.onPreview?.();
+    events.emit('preview');
+  });
   actionsEl.querySelector<HTMLButtonElement>('[data-act="save"]')!.addEventListener('click', () => {
-    const blob = new Blob([doc.toJSON()], { type: 'application/json' });
+    const json = doc.toJSON();
+    const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -842,6 +928,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     a.click();
     URL.revokeObjectURL(url);
     statusEl.textContent = '已保存';
+    events.emit('save', json);
   });
 
   // O1 对齐 / 分布 / 间距

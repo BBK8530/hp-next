@@ -6,6 +6,7 @@ export * from './code.js';
 export * from './measure.js';
 export * from './paginate.js';
 export * from './layout.js';
+export * from './events.js';
 export {
   boxStyleOf,
   DEFAULT_PAGE_NUMBER_FORMAT,

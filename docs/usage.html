@@ -234,6 +234,47 @@ d.onDataChanged = (type, json) =&gt; { <span class="cm">/* 自动保存草稿 */
       <p>工具栏「查看 JSON」以只读弹窗展示当前模板 JSON：2 空格缩进、语法分色高亮，并标注页数、元素数与字符数，内容与 <code>toJSON()</code> 一致。每个跨行的对象 / 数组行首有折叠按钮（▾ / ▸），点一下把该块收成 <code>{ … }</code> 或 <code>[ … ]</code>，内外层互不影响，可逐层折叠长模板；折叠只是查看器的显示状态，不写进数据，关闭再打开回到全展开，「复制」与「保存 JSON」始终输出完整原文。可通过「复制」取回完整原文，点遮罩或按 Esc 关闭；弹窗打开时设计器快捷键不作用于画布。该弹窗仅用于查看，不改动模板。</p>
       <p>数据流为单向：设计器仅产出模板 JSON，渲染都由 <code>renderTemplate</code> 完成。预览回调需由调用方接入：<code>d.onPreview = () =&gt; renderTemplate(d.template, data).then(show)</code>，以保证画布与打印输出共用同一套排版逻辑。</p>
 
+      <h3 id="devents">实例事件</h3>
+      <p>每个设计器实例各自有一份事件订阅，不会收到别的实例的事件。<code>d.on(事件名, 函数)</code> 返回取消订阅函数，另有 <code>d.once()</code>（只执行一次）和 <code>d.off()</code>。原来的 <code>onDataChanged</code> / <code>onError</code> / <code>onPreview</code> 照常可用，会和事件一起执行。</p>
+      <pre><code><span class="kw">const</span> off = d.on(<span class="st">'change'</span>, ({ type, template, json }) =&gt; {
+  <span class="cm">/* type 说明这次改了什么，json 是紧凑格式，内容与 d.toJSON() 相同 */</span>
+  <span class="kw">if</span> (type === <span class="st">'delete'</span>) { <span class="cm">/* ... */</span> }
+});
+d.on(<span class="st">'viewchange'</span>, (v) =&gt; { <span class="cm">/* 缩放 / 网格 / 标尺 / 允许越界变了 */</span> });
+d.on(<span class="st">'error'</span>, (e) =&gt; { <span class="cm">/* 导入坏 JSON、图片出错等 */</span> });
+off(); <span class="cm">// 不再接收 change</span></code></pre>
+      <table>
+        <thead><tr><th>事件</th><th>什么时候发生</th><th>函数收到的内容</th></tr></thead>
+        <tbody>
+          <tr><td><code>change</code></td><td>模板内容变了（编辑、撤销、重做、导入、清空）</td><td><code>{ type, template, json }</code>，type 见下表</td></tr>
+          <tr><td><code>selectionchange</code></td><td>选中元素变了</td><td>当前选中的元素数组</td></tr>
+          <tr><td><code>panelchange</code></td><td>切到另一页</td><td>新页码（从 0 开始）</td></tr>
+          <tr><td><code>viewchange</code></td><td>缩放、网格、标尺、允许越界开关变了</td><td><code>{ zoom, grid, ruler, willOutOfBounds }</code></td></tr>
+          <tr><td><code>undo</code> / <code>redo</code></td><td>撤销 / 重做了一步</td><td>无</td></tr>
+          <tr><td><code>preview</code></td><td>点了「预览/打印」按钮</td><td>无</td></tr>
+          <tr><td><code>save</code></td><td>点了「保存 JSON」按钮</td><td>导出的 JSON 字符串，与 <code>toJSON()</code> 相同</td></tr>
+          <tr><td><code>error</code></td><td>导入坏 JSON、图片出错等</td><td>错误对象，与 <code>onError</code> 收到的相同</td></tr>
+        </tbody>
+      </table>
+      <p><code>change</code> 的 <code>type</code> 取值见下表；撤销 / 重做沿用原操作的 type。拖动过程中的实时位置预览、属性输入时的画布预览只改界面，不发事件。缩放、网格、标尺、允许越界不写进模板 JSON，只发 <code>viewchange</code>，不会触发 <code>change</code> 和 <code>onDataChanged</code>。</p>
+      <table>
+        <thead><tr><th>type</th><th>哪些操作</th></tr></thead>
+        <tbody>
+          <tr><td><code>add</code></td><td>拖入元素、复制粘贴</td></tr>
+          <tr><td><code>delete</code></td><td>删元素（Delete 键、属性面板、元素列表）</td></tr>
+          <tr><td><code>move</code></td><td>拖动位置、方向键微调</td></tr>
+          <tr><td><code>resize</code></td><td>拖动 8 向缩放手柄</td></tr>
+          <tr><td><code>rotate</code></td><td>旋转元素</td></tr>
+          <tr><td><code>option</code></td><td>改元素属性、<code>updateOption()</code></td></tr>
+          <tr><td><code>table</code></td><td>表格列增删改、分组字段、表头编辑</td></tr>
+          <tr><td><code>paper</code></td><td>纸张尺寸、旋转纸张、页面设置、新增/删除页</td></tr>
+          <tr><td><code>reorder</code></td><td>元素层级上移/下移</td></tr>
+          <tr><td><code>import</code></td><td>导入模板 JSON</td></tr>
+          <tr><td><code>clear</code></td><td>清空本页、清空全部</td></tr>
+        </tbody>
+      </table>
+      <p>某个监听报错不影响同一事件的其他监听，错误会抛给触发事件的操作。<code>d.destroy()</code> 会清掉该实例的全部事件订阅。</p>
+
       <h2 id="custom"><span class="num">5</span>开发自定义元素</h2>
       <p>元素以普通对象定义，注册后自动出现在组件库中，支持拖入画布、属性编辑、撤销与打印，无需修改设计器源码。</p>
 

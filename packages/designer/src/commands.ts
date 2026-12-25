@@ -7,14 +7,30 @@
 import type { Panel, PrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
+/** 文档变更类型：随 change 事件与 onDataChanged(type, json) 一起传给调用方 */
+export type ChangeType =
+  | 'add'
+  | 'delete'
+  | 'move'
+  | 'resize'
+  | 'rotate'
+  | 'option'
+  | 'table'
+  | 'paper'
+  | 'reorder'
+  | 'import'
+  | 'clear';
+
 export interface Command {
   readonly label: string;
+  /** 本命令写入模板时属于哪类变更；silent 命令不需要 */
+  readonly changeType?: ChangeType;
   do(): void;
   undo(): void;
   /** 返回 true 表示当前命令已被合并进 this，调用方不必再压栈 */
   merge?(next: Command): boolean;
   /**
-   * 纯视图状态命令（缩放 / 网格 / 标尺）：进撤销栈，但不写模板。
+   * 纯视图或实例状态命令（缩放 / 网格 / 标尺 / 允许越界）：进撤销栈，但不写模板。
    * CommandStack 因此不触发 doc.emit()，避免误报「已修改」和多余的画布重绘。
    */
   readonly silent?: boolean;
@@ -45,6 +61,7 @@ export type OptionTarget = 'options' | 'typeOptions';
  */
 export class SetColumnOptionCommand implements Command {
   readonly label = '修改列属性';
+  readonly changeType: ChangeType = 'table';
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
@@ -84,6 +101,7 @@ export class SetColumnOptionCommand implements Command {
  */
 export class SetColumnsCommand implements Command {
   readonly label = '修改表格列';
+  readonly changeType: ChangeType = 'table';
   private groupFieldsBag: Record<string, unknown> | null = null;
   private groupFieldsFrom: unknown;
   private groupFieldsHad = false;
@@ -144,6 +162,7 @@ function columnFieldSet(columns: unknown): Set<string> {
 
 export class AddElementCommand implements Command {
   readonly label = '新增元素';
+  readonly changeType: ChangeType = 'add';
   private index = -1;
   constructor(
     private doc: DesignerDocument,
@@ -168,6 +187,7 @@ export class AddElementCommand implements Command {
 
 export class DeleteElementCommand implements Command {
   readonly label = '删除元素';
+  readonly changeType: ChangeType = 'delete';
   private index = -1;
   constructor(
     private doc: DesignerDocument,
@@ -197,6 +217,7 @@ export class DeleteElementCommand implements Command {
  */
 export class ReorderElementCommand implements Command {
   readonly label = '调整元素顺序';
+  readonly changeType: ChangeType = 'reorder';
   private from = -1;
 
   constructor(
@@ -236,6 +257,7 @@ export class ReorderElementCommand implements Command {
  */
 export class DeleteElementsCommand implements Command {
   readonly label = '删除元素';
+  readonly changeType: ChangeType = 'delete';
   private entries: Array<{ panel: Panel; element: PrintElement; index: number }> = [];
 
   constructor(
@@ -280,6 +302,7 @@ export class DeleteElementsCommand implements Command {
 /** 面板级属性（页码/水印/页眉页脚线）批量写入，撤销还原 */
 export class SetPanelOptionsCommand implements Command {
   readonly label = '修改页面设置';
+  readonly changeType: ChangeType = 'paper';
   private from: Record<string, unknown> = {};
 
   constructor(
@@ -313,6 +336,7 @@ export class SetPanelOptionsCommand implements Command {
  */
 export class SetWillOutOfBoundsCommand implements Command {
   readonly label = '修改越界设置';
+  readonly silent = true;
   private from: boolean;
   constructor(
     private doc: DesignerDocument,
@@ -380,6 +404,7 @@ export class SetGuidesCommand implements Command {
  */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';
+  readonly changeType: ChangeType = 'paper';
   private panel: Panel;
   private index: number;
   /** 新增前的基准页：撤销新增后切回这一页，而不是停在同下标的别的页 */
@@ -430,6 +455,7 @@ export class AddPanelCommand implements Command {
 /** 删除面板：至少保留一页；撤销时回到原位置 */
 export class RemovePanelCommand implements Command {
   readonly label = '删除页面';
+  readonly changeType: ChangeType = 'paper';
   private index = -1;
 
   constructor(
@@ -497,6 +523,7 @@ abstract class GeometryCommand implements Command {
 
 export class MoveCommand extends GeometryCommand {
   readonly label = '移动元素';
+  readonly changeType: ChangeType = 'move';
   protected apply(r: Rect): void {
     const o = this.element.options;
     o.left = r.left;
@@ -506,6 +533,7 @@ export class MoveCommand extends GeometryCommand {
 
 export class ResizeCommand extends GeometryCommand {
   readonly label = '缩放元素';
+  readonly changeType: ChangeType = 'resize';
   protected apply(r: Rect): void {
     const o = this.element.options;
     o.left = r.left;
@@ -522,6 +550,7 @@ export class ResizeCommand extends GeometryCommand {
  */
 export class SetGroupFieldsCommand implements Command {
   readonly label = '修改分组字段';
+  readonly changeType: ChangeType = 'table';
   private formatterFrom: unknown;
   private formatterCleared = false;
   constructor(
@@ -573,6 +602,7 @@ export class SetGroupFieldsCommand implements Command {
 
 export class SetOptionCommand implements Command {
   readonly label = '修改属性';
+  readonly changeType: ChangeType = 'option';
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
@@ -626,6 +656,7 @@ export interface MovePair {
  */
 export class MultiMoveCommand implements Command {
   readonly label = '批量移动';
+  readonly changeType: ChangeType = 'move';
   private to: Rect[];
   constructor(
     private doc: DesignerDocument,
@@ -664,6 +695,7 @@ export class MultiMoveCommand implements Command {
 /** 批量属性修改：多选后统一改一个属性（表单项、字体等） */
 export class MultiSetOptionCommand implements Command {
   readonly label = '批量修改属性';
+  readonly changeType: ChangeType = 'option';
   private to: unknown;
   private fromValues: unknown[];
   constructor(
@@ -702,6 +734,7 @@ export class MultiSetOptionCommand implements Command {
 /** 复制一批元素：深拷贝 + +10pt 错位偏移，一次撤销全部移除 */
 export class CopyElementsCommand implements Command {
   readonly label = '粘贴元素';
+  readonly changeType: ChangeType = 'add';
   private copied: PrintElement[] | null = null;
   constructor(
     private doc: DesignerDocument,
@@ -746,6 +779,7 @@ export class CopyElementsCommand implements Command {
  */
 export class ClearPanelsCommand implements Command {
   readonly label: string;
+  readonly changeType: ChangeType = 'clear';
   private panels: Panel[];
   private from: PrintElement[][];
   constructor(panels: Panel | Panel[]) {
@@ -770,6 +804,7 @@ export class ClearPanelsCommand implements Command {
 /** 整份模板替换（导入 JSON）。保存元素对象引用，撤销后 key 不变 */
 export class ReplaceDocumentCommand implements Command {
   readonly label = '替换模板';
+  readonly changeType: ChangeType = 'import';
   private fromPanels: Panel[];
   private toPanels: Panel[];
   constructor(private doc: DesignerDocument, toPanels: Panel[]) {
@@ -802,6 +837,7 @@ export class ReplaceDocumentCommand implements Command {
 /** 设置纸张宽高（mm），撤销恢复。作用于单个面板 */
 export class SetPaperCommand implements Command {
   readonly label = '设置纸张';
+  readonly changeType: ChangeType = 'paper';
   private from: { width: number; height: number };
   constructor(
     private doc: DesignerDocument,
@@ -834,6 +870,7 @@ export class SetPaperCommand implements Command {
  */
 export class RotatePaperCommand implements Command {
   readonly label = '旋转纸张';
+  readonly changeType: ChangeType = 'paper';
   private from: { width: number; height: number; rotate: boolean | undefined };
   private to: { width: number; height: number; rotate: boolean };
 
@@ -864,6 +901,7 @@ export class RotatePaperCommand implements Command {
 /** 元素旋转：属性面板 rotate 与画布旋转手柄共用，连续操作合并 */
 export class RotateCommand implements Command {
   readonly label = '旋转元素';
+  readonly changeType: ChangeType = 'rotate';
   private to: number;
   constructor(
     private doc: DesignerDocument,
@@ -909,7 +947,7 @@ export class CommandStack {
     }
     this.redoStack = [];
     this.lastAt = now;
-    if (!cmd.silent) this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
   }
 
   /** 撤销一步；返回被撤销的命令（调用方据此把画布切到受影响页） */
@@ -919,7 +957,7 @@ export class CommandStack {
     cmd.undo();
     this.redoStack.push(cmd);
     this.lastAt = 0;
-    if (!cmd.silent) this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
     return cmd;
   }
 
@@ -930,7 +968,7 @@ export class CommandStack {
     cmd.do();
     this.undoStack.push(cmd);
     this.lastAt = 0;
-    if (!cmd.silent) this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
     return cmd;
   }
 
