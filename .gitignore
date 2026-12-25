@@ -18,6 +18,10 @@ hiprint-src/
 # 智能体工程数据（含绝对路径的项目 id）
 .workbuddy/
 
+# 本地密钥，不入库
+.env
+*.miora
+
 # 杂项
 .tmp/
 .DS_Store
