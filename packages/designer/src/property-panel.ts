@@ -16,16 +16,21 @@ import {
 import {
   SetOptionCommand,
   SetColumnsCommand,
+  SetGroupFieldsCommand,
   SetPanelOptionsCommand,
   type CommandStack,
   type OptionTarget,
 } from './commands.js';
 import { applySchemaOverride, type SchemaOverrides } from './config.js';
+import { clampRotationToPaper } from './constraints.js';
 import { COLUMN_PROPS_SCHEMA } from './column-props.js';
 import { compressImageFile, type ImageCompressOptions } from './image-compress.js';
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 import type { TableHeaderCell } from './canvas.js';
+
+/** 下拉浮层宽度上限：比宽屏属性面板（320px）略宽，长文案到此为止再靠 scrollWidth 换行/滚动 */
+const DROPDOWN_MAX_WIDTH = 360;
 
 /** 少数属性（如分组/合并函数）既可能写在 printElementType 上，也可能写在 options 上 */
 const TYPE_OPTION_KEYS = new Set([
@@ -34,12 +39,12 @@ const TYPE_OPTION_KEYS = new Set([
 ]);
 
 /**
- * 解析「代码型属性」的读写位置：参照实现的面板读 `options[name] || printElementType[name]`，
+ * 解析「代码型属性」的读写位置：读 `options[name] || printElementType[name]`，
  * 官方模板（template3/template7/group-demo/biz-edge-dirty）把这些函数写在 `options`，
  * 而设计器自己新建的则写在 `printElementType`。
  *
  * 以「值的实际所在处」为准：哪边有值就读写哪边，两边都没有时落到 typeOptions（沿用旧约定）。
- * 不能只读 typeOptions —— 否则模板自带的合并/分组函数既回显不出来，改了也不会生效
+ * 不能只读 typeOptions —— 否则模板自带的合并/分组函数既显示不出来，改了也不会生效
  * （渲染侧 `{...typeOptions, ...options}` 是 options 优先）。
  */
 export function optionTargetOf(
@@ -71,7 +76,7 @@ const LIVE_GEOMETRY_KEYS: ReadonlySet<string> = new Set([
 /**
  * code 控件写回前的校验：返回 null 表示允许写回，返回字符串是错误提示。
  * 空串是合法的「清空函数」——compileSync('') 会报 empty source，但删除格式化函数
- * 应当被允许（渲染侧对空函数有 () => undefined 兜底），所以此处放行。
+ * 应当被允许（渲染侧对空函数有 () => undefined 的默认处理），所以此处放行。
  */
 export function codeChangeError(source: string): string | null {
   if (source.trim() === '') return null;
@@ -82,7 +87,7 @@ export function codeChangeError(source: string): string | null {
  * 填充 <select> 的档位（元素面板与列面板共用）。
  *
  * 有 groups 时按分组渲染 <optgroup>，组内 value 引用自 control.options；
- * 未被任何组收录的档位作为裸 <option> 放在最前（参照里「默认」项就是这种）。
+ * 未被任何组收录的档位作为裸 <option> 放在最前（「默认」项就是这种）。
  * 无论是否分组，选项集合都等于 control.options，查找/写回逻辑不受影响。
  */
 function fillSelectOptions(sel: HTMLSelectElement, control: Extract<Control, { type: 'select' }>): void {
@@ -121,7 +126,7 @@ function fillSelectOptions(sel: HTMLSelectElement, control: Extract<Control, { t
  * - title 保留函数签名，鼠标悬停可见
  * - 双击输入框且当前为空时，把示例函数填入并触发 change 走正常校验与写回；
  *   非空时不覆盖，避免误改用户已写的代码。
- * change 监听由调用方各自绑定，这里只负责填入后 dispatch，保证撤销语义一致。
+ * change 监听由调用方各自绑定，这里只负责填入后 dispatch，保证撤销行为一致。
  */
 function applyCodeExample(ta: HTMLTextAreaElement, key: string, signature: string): void {
   const example = codeExample(key);
@@ -139,7 +144,7 @@ function applyCodeExample(ta: HTMLTextAreaElement, key: string, signature: strin
  * 判据是控件本身能不能压缩到半个面板宽 —— 多行、长文本、复合输入都不行。
  */
 const ROW_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  'textarea', 'field-picker', 'code', 'columns-editor', 'column-props',
+  'textarea', 'field-picker', 'field-multi-select', 'code', 'columns-editor', 'column-props',
   'table', 'seal', 'image', 'html', 'barcode', 'qrcode', 'rect', 'oval', 'hline', 'vline',
 ]);
 
@@ -149,7 +154,7 @@ const ROW_COMPONENT_KINDS: ReadonlySet<string> = new Set([
   'coordinate', 'widthHeight', 'dataType', 'optionsGroup',
 ]);
 
-/** 「数据类型 = 日期时间」时的格式候选，与参照面板的下拉逐项一致 */
+/** 「数据类型 = 日期时间」时的格式候选 */
 const DATETIME_FORMATS: readonly string[] = [
   'M/d', 'MM/dd', 'yy/M/d', 'yy/MM/dd', 'yyyy/M/d', 'yyyy/MM/dd',
   'yy/M/d H:m', 'yy/M/d H:m:s', 'yy/M/d HH:mm', 'yy/M/d HH:mm:ss',
@@ -167,7 +172,7 @@ const DATETIME_FORMATS: readonly string[] = [
  * 下拉框写回的值：按控件声明的 `valueType` 转成真类型。
  *
  * `<option value>` 只能是字符串，但 `是/否`、`显示/隐藏` 这类档位在模板里存的是
- * JSON 布尔（参照的 `getValue` 也是返回 true）。不转的话 `'false'` 是字符串真值，
+ * JSON 布尔（true）。不转的话 `'false'` 是字符串真值，
  * 渲染侧 `!o.hideTitle` 会把它当成「隐藏」，选显示和隐藏都变成隐藏。
  */
 function selectCommitValue(
@@ -198,7 +203,7 @@ export function isFullRowNode(node: SchemaNode): boolean {
 }
 
 /**
- * 通用几何兜底：位置/尺寸是复合控件（两输入框 + 同步锁），旋转与允许拖动是普通字段。
+ * 通用几何字段：位置/尺寸是复合控件（两输入框 + 同步锁），旋转与允许拖动是普通字段。
  * 内置元素在包内 schema 里已声明同 key 的控件，这里只补没声明的元素。
  */
 const GEOMETRY_NODES: SchemaNode[] = [
@@ -209,6 +214,594 @@ const MOTION_NODES: SchemaNode[] = [
   { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
   { kind: 'field', key: 'draggable', label: '允许拖动', control: { type: 'switch', defaultOn: true } },
 ];
+
+type HintText = string | ((ctx: HintContext) => string | undefined);
+type HintMap = Readonly<Record<string, HintText>>;
+
+/** 提示按当前取值切换时需要的最小上下文 */
+export interface HintContext {
+  /** 元素面板：options 与 printElementType 合并后的属性，用于判断打印类型等条件 */
+  options?: Record<string, unknown>;
+  /** 列属性面板：当前正在编辑的列定义 */
+  column?: Record<string, unknown>;
+}
+
+const COLUMN_TYPE_LABEL: Readonly<Record<string, string>> = {
+  sequence: '序号',
+  barcode: '条形码',
+  qrcode: '二维码',
+  image: '图片',
+};
+
+/** 文本元素的打印类型：默认（空）按普通文本处理 */
+function textModeOf(ctx: HintContext): string {
+  const t = String(ctx.options?.textType ?? '');
+  return t === '' || t === 'text' ? 'text' : t;
+}
+function isCodeText(ctx: HintContext): boolean {
+  const t = textModeOf(ctx);
+  return t === 'barcode' || t === 'qrcode';
+}
+/** 表格列的字段类型：默认（空）按文本列处理 */
+function columnTypeOf(ctx: HintContext): string {
+  const t = String(ctx.column?.tableTextType ?? '');
+  return t === '' || t === 'text' ? 'text' : t;
+}
+
+const CODE_LINE_HINT = '显示码值文字时才有用；留空时按「字体大小」的 1.5 倍计算。';
+const CODE_TEST_DATA_HINT =
+  '用文本画条形码或二维码时，优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。';
+const CODE_FORMATTER_HINT =
+  '用来改写「字段名」取到的码值；没填「字段名」时，函数返回的内容也能作为码值。';
+const QR_VERTICAL_ALIGN_HINT =
+  '「高」比二维码图案连同下方文字的高度大时，才看得出「垂直居中」或「底部」的效果；差不多高时，三种选项看起来一样。';
+const CODE_HIDE_TITLE_HINT =
+  '「打印类型」为条形码或二维码时，控制图案下方的码值文字显不显示，不需要先填「字段名」。';
+const LINE_BORDER_HINT = '线条的粗细、虚实和颜色用「线宽」「样式」「颜色」设置，没填的项用默认值。';
+const SHAPE_BORDER_HINT = '矩形和椭圆的边框用「线宽」「样式」「颜色」设置，没填的项用默认值。';
+
+/**
+ * 属性中文名旁的悬浮提示。优先取 schema 自带的 `hint`，没写时按 key 补内置文案。
+ *
+ * 只收录「本属性的生效取决于另一个属性取值」的情况 —— 改了没反应，
+ * 是因为依赖的那个属性没配对。纯行为说明（如 rotate 不改变布局）不收，
+ * 那是在解释属性本身，不是属性之间的关联。
+ *
+ * 这里只放各元素类型行为一致的通用文案；因元素类型而异的在 TYPE_HINTS 覆盖，
+ * 表格列的文案统一放在 COLUMN_HINTS（按当前列的字段类型等条件切换）。
+ */
+const KEY_HINTS: HintMap = {
+  // 与「位置固定」「显示规则」相关
+  showInPage: '选「始终隐藏」时所有元素都会隐藏；选首页、奇数页、偶数页、尾页时，只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素只在自己的那一页出现，这些选项不起作用。同时设置了「隐藏规则」时，选「首页」会让隐藏规则失效；选「奇数页」「尾页」时仍受隐藏规则影响，选「偶数页」时本身不含首页、隐藏规则无额外影响。',
+  unShowInPage: '只对每页都会出现的元素有效（开启了「位置固定」，或放在页眉、页脚里的元素），其他元素不起作用；下拉虽有「奇数页」「偶数页」，但渲染只认「首页」「尾页」两个选项。「显示规则」选「首页」或「偶数页」时隐藏规则不起作用，选「奇数页」「尾页」或留空时生效。',
+  pageBreak: '只对没有开启「位置固定」、也不在页眉和页脚里的元素有效：让元素从下一页顶部开始；如果它本来就已经换到下一页，前面会再多出一个空页。把面板「分页规则」设为「不分页」后不生效。',
+
+  // 与字号、高度相关（普通文本 / 长文本 / 表格；码型元素由 TYPE_HINTS 覆盖）
+  lineHeight: '留空时按「字体大小」的 1.083 倍左右计算，改了字号行高也会跟着变。',
+  textContentVerticalAlign: '「高」比文字实际占用的高度大时，才看得出「垂直居中」或「底部」的效果；差不多高时，三种选项看起来一样。',
+
+  // 与字段绑定相关
+  title: '填了「字段名」后，它作为内容前面的标题（显示成“标题：内容”）；没填「字段名」时，这里填的文字就是实际显示的内容。',
+  testData: '填了「字段名」后，画布上用它代替真实数据来预览，打印时优先用真实数据。',
+  formatter: '用来改写「字段名」取到的内容。',
+  styler: '这里返回的样式会盖过同一元素上「颜色」「字体大小」等面板里的设置。',
+  hideTitle: '要先填「字段名」才有用：此时「标题」是内容前面的前缀，隐藏的只是这段前缀；没填「字段名」时，「标题」本身就是显示的内容，这个开关不起作用。',
+
+  // 条码 / 二维码（条码与二维码行为相同的部分）
+  barWidth: '按所选倍数调整条形码的宽窄；「条码自动增宽」是另一项设置，只在条形码原来的宽度超出元素时把元素加宽。',
+  barAutoWidth: '条形码原来的宽度超出元素宽度时，会把元素加宽到刚好放下；「条码宽度」也会改变条形码的宽度。',
+  barColor: '条形码或二维码图案的颜色；下方文字的颜色由「字体颜色」控制。',
+
+  // 表格元素级
+  tableFooterRepeat: '有列设置了「底部聚合类型」或「底部聚合格式化函数」，或者设置了「表格脚函数」时，表格底部才会出现表尾；三者都没有时这一项不起作用。',
+  rowOverflow: '默认「整页优先」：这一行当前页放不下、但下一页能完整放下时，会整行移到下一页，页底留白属正常；只有整行超过一张纸的高度才拆开。选「填满页面」时，当前页放不下就立即拆开接排到下一页，页面更满，但同一行内容可能分在两页。',
+  autoCompletion: '按每页剩余的高度补空行，补到这一页填满为止；补多少行受「每页最大行数」限制，没有数据时也会补。',
+  maxRows: '每页最多放多少行，补出来的空行也算在内；不填或填 0 表示不限制。',
+  gridColumns: '表格里有合并单元格时，会退回成一组并给出提示，这时选成「一行二列」或更多列也看不出效果。',
+
+  // 图片
+  src: '填了「字段名」后，字段里的图片地址会代替这里填的地址；字段没有值时显示「无图片」占位框，不会退回用这里填的地址。',
+  fit: '没有可显示的图片、只出现「无图片」占位框时，这个缩放方式看不出效果。',
+  borderRadius: '没有可显示的图片、只出现「无图片」占位框时，圆角看不出效果。',
+};
+
+/**
+ * 按元素类型（printElementType.type）覆盖 KEY_HINTS。
+ * 空串表示此类型下该属性明确无提示，不回退到通用文案；
+ * 函数返回 undefined 表示「当前条件下沿用 KEY_HINTS」，返回空串表示当前条件下不显示提示。
+ */
+const TYPE_HINTS: Readonly<Record<string, HintMap>> = {
+  // 文本元素：部分属性的行为取决于「打印类型」（普通文本 / 条形码 / 二维码）
+  text: {
+    lineHeight: (ctx) => (isCodeText(ctx) ? CODE_LINE_HINT : undefined),
+    textContentVerticalAlign: (ctx) => {
+      if (!isCodeText(ctx)) return undefined;
+      return textModeOf(ctx) === 'qrcode' ? QR_VERTICAL_ALIGN_HINT : '';
+    },
+    testData: (ctx) => (isCodeText(ctx) ? CODE_TEST_DATA_HINT : undefined),
+    formatter: (ctx) => (isCodeText(ctx) ? CODE_FORMATTER_HINT : undefined),
+    hideTitle: (ctx) => (isCodeText(ctx) ? CODE_HIDE_TITLE_HINT : undefined),
+    upperCase: (ctx) =>
+      isCodeText(ctx)
+        ? '「打印类型」选为条形码或二维码时不会转换内容。'
+        : '把「格式化函数」处理后的内容转成中文大写或金额写法，不是数字就原样显示。',
+    barcodeMode: '只有「打印类型」选为条形码时才有效；选文本或二维码时不使用这一项。',
+    barWidth:
+      '只有「打印类型」选为条形码时才有效；按所选倍数调整条形码的宽窄；「条码自动增宽」是另一项设置，只在原来的宽度超出元素时把元素加宽。',
+    barAutoWidth:
+      '只有「打印类型」选为条形码时才有效；原来的宽度超出元素宽度时，会把元素加宽到刚好放下；「条码宽度」也会改变条形码的宽度。',
+    barTextMode:
+      '只有「打印类型」选为条形码时才有用；显示码值时，决定文字是另起一行还是画进图案里；「标题显示隐藏」设为「隐藏」时码值文字不显示，这一项也看不出效果。',
+    qrCodeLevel: '只有「打印类型」选为二维码时才有效；选文本或条形码时不使用这一项。',
+  },
+  // 长文本：盒高默认跟内容一样高，上下对齐要先撑高（设置「最低高度」）才看得出来
+  longText: {
+    lineHeight: '留空时固定 9.75pt，不随「字体大小」变化；要调行高需显式选档位。',
+    textContentVerticalAlign: '「高」比文字实际占用的高度大时，才看得出「垂直居中」或「底部」的效果；长文本默认和内容一样高，把「最低高度」调大后才有区别。',
+  },
+  // 表格元素：testData 是 JSON 行数据，和单值文本不同
+  table: {
+    title: '',
+    testData: '填了「字段名」后，画布上用它代替真实数据来预览表格内容，需要填 JSON 数组；打印时使用真实数据。',
+  },
+  // 条码/二维码的「标题显示隐藏」独立控制明文显隐，不依赖面板上任何可见属性。
+  // 渲染层的 includeText 只是旧模板 JSON 的兼容别名，面板没有对应控件、用户无从操作，
+  // 在提示里点明它只会让人困惑。空串表示此类型下该属性明确无提示，不回退到通用文案。
+  barcode: {
+    hideTitle: '',
+    title: '不会显示在内容前面；「字段名」对应的字段值和「测试数据」都没有内容时，用这里填的文字生成条形码。',
+    testData: '生成条形码时优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。',
+    lineHeight: CODE_LINE_HINT,
+    // 条形码符号始终撑满元素高度，上下对齐不会产生可见变化
+    textContentVerticalAlign: '',
+    barTextMode: '把「标题显示隐藏」设为「隐藏」后这一项会消失；显示码值时，决定码值文字是另起一行还是画进图案里。',
+    formatter: CODE_FORMATTER_HINT,
+  },
+  qrcode: {
+    hideTitle: '',
+    title: '显示下方文字时，它作为“标题:”加在内容前面；「字段名」对应的字段值和「测试数据」都没有内容时，也用它生成二维码。',
+    testData: '生成二维码时优先用「字段名」对应的字段值；字段没有值，就依次改用「测试数据」和「标题」，画布和打印都按这个顺序。',
+    lineHeight: CODE_LINE_HINT,
+    textContentVerticalAlign: QR_VERTICAL_ALIGN_HINT,
+    qrCodeLevel: '所选的「二维码类型」支持容错率时才有效，Aztec、汉信码等类型不支持。',
+    formatter: CODE_FORMATTER_HINT,
+  },
+  image: {
+    formatter: '填了「字段名」时改写字段值；没填「字段名」时改写的是「图片地址」。',
+  },
+  html: {
+    formatter: '填了「字段名」时改写字段值；没填「字段名」时，函数返回的内容就是显示内容。',
+  },
+  // 线条与矩形/椭圆的边框标签已统一为「线宽 / 样式 / 颜色」，提示按线与面分别说明
+  hline: { borderStyle: LINE_BORDER_HINT },
+  vline: { borderStyle: LINE_BORDER_HINT },
+  rect: { borderStyle: SHAPE_BORDER_HINT },
+  oval: { borderStyle: SHAPE_BORDER_HINT },
+};
+
+/**
+ * 表格列属性（列属性面板传入 column 上下文）。
+ * 同一条提示里不再混写多种列类型的分支：按当前列的「字段类型」等条件只给相关说明。
+ */
+const COLUMN_HINTS: HintMap = {
+  // 列标题是表头文字，不依赖字段绑定，没有条件生效关系
+  title: '',
+  tableBarcodeMode: '不选时先用模板里已存的条码格式，都没有就用 CODE128A。',
+  tableQRCodeLevel: '所选的二维码格式不支持容错率时（如 Aztec、汉信码），选了也不起作用。',
+  tableColumnHeight: (ctx) => {
+    switch (columnTypeOf(ctx)) {
+      case 'barcode':
+        return '条形码列不填时按 30 算，图案上下还各留 5pt；整行高度至少和文字行高一样。';
+      case 'qrcode':
+        return '二维码列不填时按 20 算，显示大小不会超过列宽，图案上下还各留 2pt；整行高度至少和文字行高一样。';
+      case 'image':
+        return '图片列不填时按 50 算；整行高度至少和文字行高一样。';
+      default:
+        return '用来设定单元格里图案或图片的高度。';
+    }
+  },
+  showCodeTitle: '控制图案下方的码值文字显不显示；和元素上的「标题显示隐藏」没有关系。',
+  tableSummaryText: '「底部聚合类型」选为「文本」时，这里填的内容就是该列在汇总行里显示的文字。',
+  tableSummaryTitle: '「底部聚合类型」选计数、求和、平均、最小、最大时，决定结果前的“计数:”这类标题显不显示；选「文本」时不起作用。如果「底部聚合格式化函数」返回了内容，整个单元格以函数返回的内容为准。',
+  tableSummaryColspan: '有列设置了「底部聚合类型」或「底部聚合格式化函数」时，表格底部才会出现汇总行，这一项也才用得上；填小于 1 的数按 1 算，超过后面剩余列数时按剩余列数算，被跨过去的列不再单独显示聚合内容。',
+  tableSummaryAlign: '有列设置了「底部聚合类型」或「底部聚合格式化函数」时，表格底部才会出现汇总行，这一项也才用得上。',
+  tableSummaryNumFormat: '只对「底部聚合类型」自带的计数、求和、平均、最小、最大结果有效；「底部聚合格式化函数」返回了内容时不起作用。',
+  tableSummaryFormatter: '这里填了函数后，即使「底部聚合类型」没选，表格底部也会出现汇总行；函数没有返回内容时，按「底部聚合类型」自带的结果显示。',
+  halign: '选「默认」时跟随「单元格左右对齐」；两处都选「默认」时跟随表格的「左右对齐」（默认左对齐）。',
+  formatter2: (ctx) => {
+    const t = columnTypeOf(ctx);
+    if (t === 'text') {
+      return '只对文本单元格生效；在「单元格渲染函数」之前执行，处理后的内容会再交给渲染函数。';
+    }
+    const label = COLUMN_TYPE_LABEL[t];
+    return label ? `「字段类型」为${label}时不执行这个函数。` : undefined;
+  },
+  styler2: '给单元格加样式，各种类型的列都生效；函数里的第一个参数是「字段名」对应的原始内容，不是行号。',
+  upperCase: '只对「底部聚合类型」选计数、求和、平均、最小、最大算出的数字生效；标题、文本和自定义格式化函数的结果都不转换。',
+};
+
+/** 取字段的悬浮提示文案；没有则返回 undefined（不渲染提示图标） */
+export function hintOf(node: SchemaNode, type?: string, ctx: HintContext = {}): string | undefined {
+  if (node.kind !== 'field' && node.kind !== 'custom') return undefined;
+  // schema 自带的 hint 优先：静态字符串直接用；函数则按当前属性上下文动态生成，
+  // 传进去的 Record 与 `when` 同源（元素面板是 options/type/bag 合并，列面板是 column）。
+  const ownCtx: Record<string, unknown> = ctx.column
+    ? { ...ctx.column }
+    : { ...(ctx.options ?? {}) };
+  const raw = typeof node.hint === 'function' ? node.hint(ownCtx) : node.hint;
+  const own = raw?.trim();
+  if (own) return own;
+
+  /**
+   * 用 hasOwnProperty 而非真值判断：
+   *   - 空串是「此类型明确无提示」的标记，不能回退到通用文案；
+   *   - 函数返回 undefined 表示当前条件下不覆盖，继续走通用规则。
+   */
+  const pick = (map: HintMap | undefined): { hit: boolean; value?: string } => {
+    if (!map || !Object.prototype.hasOwnProperty.call(map, node.key)) return { hit: false };
+    const entry = map[node.key];
+    const raw = typeof entry === 'function' ? entry(ctx) : entry;
+    if (raw === undefined) return { hit: false };
+    return { hit: true, value: raw || undefined };
+  };
+
+  // 列属性面板只看 COLUMN_HINTS：同一 key（如 title / upperCase）在元素和列上的含义不同
+  if (ctx.column) {
+    const col = pick(COLUMN_HINTS);
+    if (col.hit) return col.value;
+  } else if (type) {
+    const typed = pick(TYPE_HINTS[type]);
+    if (typed.hit) return typed.value;
+  }
+  return pick(KEY_HINTS).value;
+}
+
+/**
+ * 悬浮提示层挂在 body 上而非面板内 —— 面板窄屏 260px / 宽屏 320px 且 `overflow:auto`，
+ * 用绝对定位的气泡会被裁掉。固定定位后按图标位置居中，并夹在视口内。
+ */
+let hintTip: HTMLDivElement | undefined;
+function showHintTip(anchor: HTMLElement, text: string): void {
+  if (!hintTip) {
+    hintTip = document.createElement('div');
+    hintTip.className = 'hp-designer-hint-tip';
+    document.body.appendChild(hintTip);
+  }
+  hintTip.textContent = text;
+  hintTip.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = hintTip.offsetWidth;
+  const h = hintTip.offsetHeight;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+  // 优先显示在图标上方；上方空间不够时才回退到下方
+  const above = r.top - h - 6;
+  const below = r.bottom + 6;
+  const placeAbove = above >= 8;
+  const top = placeAbove
+    ? above
+    : (below + h <= window.innerHeight - 8 ? below : Math.max(8, window.innerHeight - h - 8));
+  hintTip.dataset.placement = placeAbove ? 'top' : 'bottom';
+  hintTip.style.left = `${left}px`;
+  hintTip.style.top = `${top}px`;
+}
+function hideHintTip(): void {
+  if (hintTip) hintTip.hidden = true;
+}
+
+/**
+ * 通用下拉多选浮层。面板窄屏 260px / 宽屏 320px 且 `overflow:auto`，浮层若放在面板内会被裁掉，
+ * 因此和 hint 一样挂到 body 上用 fixed 定位（见 .hp-designer-multi-pop）。
+ * 模块级单例：同一时刻只开一个，切 Tab / 重绘 / 点外部 / Esc 都会关闭。
+ */
+interface MultiCheckOption { value: string; label?: string }
+let multiPop: HTMLDivElement | undefined;
+let multiPopClose: (() => void) | undefined;
+function closeMultiPop(): void {
+  multiPopClose?.();
+}
+function multiOptionText(o: MultiCheckOption, mode: 'key' | 'label' | 'both'): string {
+  const label = o.label?.trim() || o.value;
+  if (!label || label === o.value) return o.value;
+  if (mode === 'key') return o.value;
+  if (mode === 'label') return label;
+  return `${label}（${o.value}）`;
+}
+/** 浮层项的富文本：中文主色、key 灰色小字分层，比触发器纯文本更清晰 */
+function multiOptionNode(o: MultiCheckOption, mode: 'key' | 'label' | 'both'): HTMLElement {
+  const wrap = document.createElement('span');
+  const label = o.label?.trim() || o.value;
+  if (mode === 'key' || !label || label === o.value) {
+    wrap.className = 'hp-designer-multi-opt-key';
+    wrap.textContent = o.value;
+    return wrap;
+  }
+  if (mode === 'label') { wrap.textContent = label; return wrap; }
+  const name = document.createElement('span');
+  name.className = 'hp-designer-multi-opt-label';
+  name.textContent = label;
+  const key = document.createElement('span');
+  key.className = 'hp-designer-multi-opt-key';
+  key.textContent = o.value;
+  wrap.append(name, key);
+  return wrap;
+}
+
+/**
+ * 通用下拉多选控件。
+ * - options：候选项（value 写回 string[]；label 仅显示；缺 label 时显示 value）
+ * - selected：当前已选 value
+ * - labelMode：key / label / both
+ * - commit：勾选变化后写回（由调用方决定命令与互斥）
+ * - emptyText：候选项为空时的占位文案
+ * 返回触发器按钮；浮层按需挂到 body，不随面板 innerHTML 重建而残留。
+ */
+function dropdownMultiSelectOf(
+  options: MultiCheckOption[],
+  selected: string[],
+  labelMode: 'key' | 'label' | 'both',
+  commit: (next: string[]) => void,
+  emptyText: string,
+  placeholder = '请选择',
+): HTMLElement {
+  const selectedSet = new Set(selected);
+  // 多选交互：勾选期间只改浮层内的选中态，不立即 commit —— commit 会触发面板
+  // render() 重建 DOM，浮层随之被关掉，点一下就收起，没法连续勾多个。
+  // 关闭浮层时若选择有变化再一次性提交（一次撤销记录对应一次完整多选）。
+  let dirty = false;
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'hp-designer-multi-trigger';
+
+  const refreshTrigger = () => {
+    const chosen = options.filter((o) => selectedSet.has(o.value));
+    const text = chosen.length
+      ? chosen.map((o) => multiOptionText(o, labelMode)).join('、')
+      : placeholder;
+    trigger.textContent = text;
+    trigger.title = text;
+    trigger.classList.toggle('is-empty', chosen.length === 0);
+  };
+  refreshTrigger();
+
+  const teardown = () => {
+    // 先摘监听、清引用，再提交：提交会触发 render()→closeMultiPop()，
+    // 此时 multiPopClose 已清空，不会递归进入 teardown。
+    document.removeEventListener('mousedown', onDocDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('scroll', onViewportChange, true);
+    window.removeEventListener('resize', onViewportChange);
+    multiPop?.remove();
+    multiPop = undefined;
+    multiPopClose = undefined;
+    trigger.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (dirty) {
+      dirty = false;
+      commit([...selectedSet]);
+    }
+  };
+  const place = () => {
+    if (!multiPop) return;
+    const r = trigger.getBoundingClientRect();
+    // 宽度自适应：下限=触发器宽度，内容更长时撑开，但设上限防止超长文案撑爆浮层
+    multiPop.style.width = 'auto';
+    const items = [...multiPop.querySelectorAll('.hp-designer-multi-pop-item')] as HTMLElement[];
+    const contentW = items.reduce((m, it) => Math.max(m, it.scrollWidth), 0);
+    const maxW = Math.min(DROPDOWN_MAX_WIDTH, window.innerWidth - 16);
+    const w = Math.max(r.width, Math.min(contentW + 24, maxW));
+    multiPop.style.width = `${w}px`;
+    const ph = multiPop.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const below = r.bottom + 4;
+    const top = below + ph <= window.innerHeight - 8
+      ? below
+      : Math.max(8, r.top - ph - 4);
+    multiPop.style.left = `${left}px`;
+    multiPop.style.top = `${top}px`;
+  };
+  const onDocDown = (e: MouseEvent) => {
+    if (multiPop && !multiPop.contains(e.target as Node) && !trigger.contains(e.target as Node)) {
+      teardown();
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') teardown();
+  };
+  const onViewportChange = () => place();
+
+  trigger.addEventListener('click', () => {
+    if (multiPop) { teardown(); return; }
+    closeMultiPop();
+    const pop = document.createElement('div');
+    pop.className = 'hp-designer-multi-pop';
+    if (!options.length) {
+      const tip = document.createElement('div');
+      tip.className = 'hp-designer-field-multi-empty';
+      tip.textContent = emptyText;
+      pop.appendChild(tip);
+    }
+    for (const o of options) {
+      const label = document.createElement('label');
+      label.className = 'hp-designer-field-multi-item hp-designer-multi-pop-item';
+      if (selectedSet.has(o.value)) label.classList.add('is-checked');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = o.value;
+      cb.checked = selectedSet.has(o.value);
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedSet.add(o.value); else selectedSet.delete(o.value);
+        label.classList.toggle('is-checked', cb.checked);
+        dirty = true;
+        refreshTrigger();
+        // 不 commit、不 teardown：保持浮层打开，允许连续勾选多个
+      });
+      label.appendChild(cb);
+      label.appendChild(multiOptionNode(o, labelMode));
+      pop.appendChild(label);
+    }
+    document.body.appendChild(pop);
+    multiPop = pop;
+    multiPopClose = teardown;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
+  });
+  return trigger;
+}
+
+/**
+ * 把原生 <select> 装饰成自定义浮层下拉（选项样式与多选浮层一致）。
+ * 原生 select 保留在 DOM 中（视觉隐藏）：所有依赖 .value/.options/change 的
+ * 验收脚本与命令逻辑照常工作；wrapper 上代理 value 读写，调用方无需改动。
+ * 浮层挂 body + fixed，绕开面板 overflow:auto 裁切，与多选共用单例（同时只开一个）。
+ */
+function decorateSelect(sel: HTMLSelectElement, placeholder = '请选择'): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'hp-designer-select';
+  sel.classList.add('hp-designer-native-select');
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'hp-designer-multi-trigger hp-designer-select-trigger';
+
+  const syncTrigger = () => {
+    const opt = sel.selectedOptions[0];
+    const text = opt ? (opt.textContent ?? opt.value) : '';
+    trigger.textContent = text || placeholder;
+    trigger.title = text;
+    trigger.classList.toggle('is-empty', !text);
+  };
+  syncTrigger();
+  // 外部脚本改 sel.value + 派发 change 时同步触发器文案
+  sel.addEventListener('change', syncTrigger);
+  // 让调用方读 wrapper.value 等价于读原生 select（dataTypeControl 等处依赖）
+  Object.defineProperty(wrap, 'value', {
+    get: () => sel.value,
+    set: (v: string) => { sel.value = v; syncTrigger(); },
+    configurable: true,
+  });
+
+  let pop: HTMLDivElement | undefined;
+  const teardown = () => {
+    document.removeEventListener('mousedown', onDocDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('scroll', onViewportChange, true);
+    window.removeEventListener('resize', onViewportChange);
+    // 必须在清空 pop 之前判断单例归属：先 pop=undefined 会让 multiPop===pop 恒为假，
+    // 导致 multiPop 残留指向已移除的浮层，下一次点其他下拉被 `if (multiPop)` 吃掉。
+    if (multiPop === pop) {
+      multiPop = undefined;
+      multiPopClose = undefined;
+    }
+    pop?.remove();
+    pop = undefined;
+    trigger.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+  };
+  const place = () => {
+    if (!pop) return;
+    const r = trigger.getBoundingClientRect();
+    // 宽度自适应：下限=触发器宽度，内容更长时撑开，但设上限防止超长文案撑爆浮层。
+    // 先取消固定宽度量出内容自然宽度，再定宽定位。
+    pop.style.width = 'auto';
+    const items = [...pop.querySelectorAll('.hp-designer-multi-pop-item')] as HTMLElement[];
+    const contentW = items.reduce((m, it) => Math.max(m, it.scrollWidth), 0);
+    const maxW = Math.min(DROPDOWN_MAX_WIDTH, window.innerWidth - 16);
+    const w = Math.max(r.width, Math.min(contentW + 24, maxW));
+    pop.style.width = `${w}px`;
+    const ph = pop.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const below = r.bottom + 4;
+    const top = below + ph <= window.innerHeight - 8 ? below : Math.max(8, r.top - ph - 4);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  };
+  const onDocDown = (e: MouseEvent) => {
+    if (pop && !pop.contains(e.target as Node) && !trigger.contains(e.target as Node)) teardown();
+  };
+  const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') teardown(); };
+  const onViewportChange = () => place();
+
+  trigger.addEventListener('click', () => {
+    if (pop) { teardown(); return; }
+    closeMultiPop();
+    pop = document.createElement('div');
+    pop.className = 'hp-designer-multi-pop hp-designer-select-pop';
+    for (const opt of Array.from(sel.options)) {
+      const item = document.createElement('div');
+      item.className = 'hp-designer-multi-pop-item';
+      if (opt.selected) item.classList.add('is-checked');
+      const text = document.createElement('span');
+      text.textContent = opt.textContent ?? opt.value;
+      item.appendChild(text);
+      if (opt.selected) {
+        const check = document.createElement('span');
+        check.className = 'hp-designer-select-check';
+        check.textContent = '✓';
+        item.appendChild(check);
+      }
+      item.addEventListener('click', () => {
+        const next = opt.value;
+        if (sel.value !== next) {
+          sel.value = next;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        teardown();
+      });
+      pop.appendChild(item);
+    }
+    document.body.appendChild(pop);
+    multiPop = pop;
+    multiPopClose = teardown;
+    trigger.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
+  });
+
+  wrap.append(sel, trigger);
+  return wrap;
+}
+
+/**
+ * 把容器内（页面设置 innerHTML 模板）的所有原生 <select> 原位装饰成自定义浮层。
+ * 原生 select 留在 DOM 中（被移进 wrapper），data-* 属性不变，后续按
+ * [data-panel-key]/[data-wm-key] 绑定的 change 监听照常命中。
+ */
+function decorateSelectsIn(root: HTMLElement): void {
+  const sels = [...root.querySelectorAll('select')];
+  for (const sel of sels) {
+    const parent = sel.parentElement;
+    if (!parent) continue;
+    const next = sel.nextSibling;
+    const wrap = decorateSelect(sel); // sel 被移进 wrap
+    parent.insertBefore(wrap, next);  // wrap 插回原位
+  }
+}
+
+/** 生成属性名旁的 `?` 提示图标；没有提示文案时返回 undefined */
+function hintBadge(node: SchemaNode, type?: string, ctx?: HintContext): HTMLSpanElement | undefined {
+  const hint = hintOf(node, type, ctx);
+  if (!hint) return undefined;
+  const badge = document.createElement('span');
+  badge.className = 'hp-designer-hint';
+  badge.dataset.hint = hint;
+  badge.setAttribute('role', 'note');
+  badge.setAttribute('tabindex', '0');
+  badge.setAttribute('aria-label', hint);
+  badge.textContent = '?';
+  badge.addEventListener('mouseenter', () => showHintTip(badge, hint));
+  badge.addEventListener('mouseleave', hideHintTip);
+  badge.addEventListener('focus', () => showHintTip(badge, hint));
+  badge.addEventListener('blur', hideHintTip);
+  return badge;
+}
 
 /** 平铺 schema 里的全部 key（含分组、Tab 内），用于判断元素自己声明了哪些字段 */
 function declaredKeys(nodes: SchemaNode[]): Set<string> {
@@ -226,7 +819,7 @@ function declaredKeys(nodes: SchemaNode[]): Set<string> {
 
 /**
  * 字段字典项：`field` 是数据 key（写进模板的值），`text` 是面板上显示的名字。
- * 与参照的 `{ field, text }` 结构一致。
+ * 结构：`{ field, text }`。
  */
 export interface FieldOption {
   field: string;
@@ -261,7 +854,7 @@ export interface PropertyPanelOptions {
    * 字段名控件的候选。
    *
    * 传字符串数组时显示的就是 key；传字典项时下拉显示 `text`、写回 `field`，
-   * 「字段名」下拉因此可以是中文名（参照的模板字段字典就是这个结构）。
+   * 「字段名」下拉因此可以是中文名（模板字段字典就是这个结构）。
    */
   dataFields: Array<string | FieldOption>;
   /** 字体候选列表，font 控件用 datalist 呈现 */
@@ -280,7 +873,7 @@ export interface PropertyPanelOptions {
   onImageError?: (error: unknown) => void;
   /** 属性面板删除按钮 -> 交给画布执行（负责选中态与相邻选中） */
   onDelete?: (handle: ElementHandle) => void;
-  /** 多选批量改属性：外层用 MultiSetOptionCommand 落盘 */
+  /** 多选批量改属性：外层用 MultiSetOptionCommand 保存 */
   onBatchChange?: (key: string, value: unknown, target: OptionTarget) => void;
   /** number 输入过程中轻量预览画布（不写文档、不进撤销栈） */
   onLivePreview?: (key: string, value: number) => void;
@@ -318,7 +911,7 @@ export class PropertyPanel {
       ? (handle.length ? nextAll[nextAll.length - 1]! : null)
       : handle;
 
-    // 同一批元素重复 show（属性写回、拖动/缩放落盘都经 doc.onChange 走到这里）时
+    // 同一批元素重复 show（属性写回、拖动/缩放保存都经 doc.onChange 走到这里）时
     // 保留 Tab 与列选中；只在选中集合真的变了才重置，否则改个属性就被甩回第 0 个 Tab。
     const prev = new Set(this.currentAll.map((h) => h.element));
     const same =
@@ -350,8 +943,7 @@ export class PropertyPanel {
    */
   selectColumnCell(cell: TableHeaderCell | null): void {
     this.selectedCell = cell;
-    // 取消单元格选择后「列」Tab 会消失；当时正停在列 Tab 上就回落到基础 Tab
-    if (!cell && this.activeTab > 0) this.activeTab = 0;
+    // 列 Tab 恒显：取消单元格选择只清空焦点，不切换 Tab。
     this.notifyColumnFocus();
     this.render();
   }
@@ -422,6 +1014,8 @@ export class PropertyPanel {
   }
 
   render(): void {
+    // 面板重绘会重建 DOM，浮层挂在 body 上不会自动消失，先关掉避免悬空
+    closeMultiPop();
     const handle = this.current;
     if (this.currentAll.length > 1) {
       this.renderMulti();
@@ -433,8 +1027,7 @@ export class PropertyPanel {
     }
 
     const def = this.opts.registry.get(String(handle.element.printElementType?.type ?? ''));
-    this.el.innerHTML = `<div class="hp-designer-pane-title">属性</div>
-      <div class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</div>`;
+    this.el.innerHTML = `<div class="hp-designer-pane-title">属性<span class="hp-designer-props-type">${escapeText(def?.name ?? handle.element.printElementType?.type ?? '')}</span></div>`;
 
     const schema = applySchemaOverride(
       String(handle.element.printElementType?.type ?? ''),
@@ -448,13 +1041,11 @@ export class PropertyPanel {
 
     if (tabsNode) {
       // 激活 Tab 完全由用户点击决定；选中表格列不再强制跳到列属性 Tab。
-      // 「列」Tab 与参照一致：只有选中了表头单元格才出现
-      // （hiprint option panel: tabs.filter(item => item.list.length || idx == 2 && customOptionsInput)），
-      // 没选列时整块列属性都不该占位。
+      // 「列」Tab：表格选中后恒显，焦点移到数据格/换列/删列都不消失。
+      // 表格的「列」tab 配了 columns 列编辑器（list 非空），因此恒显示；
+      // 没选中单元格时列属性区自身显示占位提示（见 columnPropsOf）。
       const allTabs = tabsNode.children;
-      const visible = allTabs
-        .map((tab, i) => ({ tab, i }))
-        .filter(({ tab }) => !(tab.title === '列' && !this.selectedCell));
+      const visible = allTabs.map((tab, i) => ({ tab, i }));
       const active = visible.some((v) => v.i === this.activeTab) ? this.activeTab : (visible[0]?.i ?? 0);
       this.activeTab = active;
       const activePos = visible.findIndex((v) => v.i === active);
@@ -476,8 +1067,8 @@ export class PropertyPanel {
 
       const body = document.createElement('div');
       body.className = 'hp-designer-tab-body hp-designer-grid';
-      // 位置坐标/宽高大小由元素 schema 声明（参照把它们放在「基础」Tab 首屏），
-      // 元素自己没声明时才兜底补上；旋转角度在「样式」Tab，不再是「高级」里的独立项。
+      // 位置坐标/宽高大小由元素 schema 声明（放在「基础」Tab 首屏），
+      // 元素自己没声明时才补上默认字段；旋转角度在「样式」Tab，不再是「高级」里的独立项。
       const tab = allTabs[active]!;
       const declared = declaredKeys(allTabs.flatMap((t) => t.children));
       const leading: SchemaNode[] = [];
@@ -541,7 +1132,7 @@ export class PropertyPanel {
       const n = Number(wm[key]);
       return Number.isFinite(n) ? n : fallback;
     };
-    // 水印颜色（fillStyle）拆成 #rrggbb + 透明度百分比，供原生拾色器与透明度输入回显
+    // 水印颜色（fillStyle）拆成 #rrggbb + 透明度百分比，供原生拾色器与透明度输入显示
     const parseWmColor = (raw: string): { hex: string; alphaPct: number } => {
       const s = raw.trim();
       const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(s);
@@ -556,12 +1147,12 @@ export class PropertyPanel {
       return { hex: '#b8b8b8', alphaPct: 30 };
     };
     const wmColor = parseWmColor(wmVal('fillStyle', 'rgba(184, 184, 184, 0.3)'));
-    // 与参照设计器一致：水印数值用滑块（range）+ 当前值显示
+    // 水印数值用滑块（range）+ 当前值显示
     const rangeRow = (key: string, label: string, value: number, min: number, max: number, suffix = '') => {
       const v = Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : min;
       return `<div class="hp-designer-field"><label>${label}</label><div class="hp-designer-range"><input type="range" min="${min}" max="${max}" step="1" value="${v}" data-wm-key="${key}"><span data-wm-show="${key}" data-wm-suffix="${suffix}">${v}${suffix ? ` ${suffix}` : ''}</span></div></div>`;
     };
-    // 与参照设计器一致：字体颜色用拾色器（含透明度）
+    // 字体颜色用拾色器（含透明度）
     const colorRow = `<div class="hp-designer-field"><label>字体颜色</label><div class="hp-designer-color">
         <input type="color" data-wm-color value="${wmColor.hex}">
         <input type="number" min="0" max="100" step="1" data-wm-alpha value="${wmColor.alphaPct}"><span>%</span>
@@ -575,7 +1166,7 @@ export class PropertyPanel {
       `<div class="hp-designer-field"${title ? ` title="${escapeText(title)}"` : ''}><label${title ? ` title="${escapeText(title)}"` : ''}>${label}</label><select data-panel-key="${key}" data-panel-kind="string">
         ${options.map(([v, t]) => `<option value="${escapeText(v)}"${value === v ? ' selected' : ''}>${escapeText(t)}</option>`).join('')}
       </select></div>`;
-    // 与参照设计器一致：标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
+    // 标签「显示页码」，选项「显示 / 隐藏」（写回仍是 paperNumberDisabled 布尔值）
     const showNumberRow = (value: string) => {
       const hidden = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label>显示页码</label><select data-panel-key="paperNumberDisabled">
@@ -583,7 +1174,7 @@ export class PropertyPanel {
         <option value="1"${hidden ? ' selected' : ''}>隐藏</option>
       </select></div>`;
     };
-    // 与参照设计器一致：标签「页码续排」，选项「续排 / 重排」（写回仍是 paperNumberContinue 布尔值）
+    // 标签「页码续排」，选项「续排 / 重排」（写回仍是 paperNumberContinue 布尔值）
     const contRow = (value: string) => {
       const reset = value === 'false' || value === '0' || value === 'reset';
       return `<div class="hp-designer-field"><label>页码续排</label><select data-panel-key="paperNumberContinue">
@@ -591,7 +1182,7 @@ export class PropertyPanel {
         <option value="0"${reset ? ' selected' : ''}>重排</option>
       </select></div>`;
     };
-    // 偶数页页码切换（参照为打印参数 paperNumberToggleInEven，这里同时提供面板开关并存进面板字段）
+    // 偶数页页码切换：同时提供面板开关并存进面板字段
     const evenRow = (value: string) => {
       const on = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label>偶数页切换</label><select data-panel-key="paperNumberToggleInEven">
@@ -599,12 +1190,12 @@ export class PropertyPanel {
         <option value="1"${on ? ' selected' : ''}>是</option>
       </select></div>`;
     };
-    // 水印时间：参照是勾选框
+    // 水印时间：勾选框
     const checkRow = (key: string, label: string, value: string) => {
       const checked = value === 'true' || value === '1';
       return `<div class="hp-designer-field"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-wm-key="${key}"${checked ? ' checked' : ''} style="width:16px;height:16px;margin:0;flex:0 0 auto">${label}</label></div>`;
     };
-    // 时间格式选项与参照设计器一致；空串表示默认 YYYY-MM-DD HH:mm
+    // 时间格式选项；空串表示默认 YYYY-MM-DD HH:mm
     const TIME_FORMATS = ['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD HH:mm', 'YYYY-MM-DD HH', 'YYYY-MM-DD', 'YYYY-MMMM', 'YYYY-MM', 'YYYY'];
     const formatRow = (value: string) =>
       `<div class="hp-designer-field"><label>时间格式</label><select data-wm-key="format">
@@ -672,6 +1263,9 @@ export class PropertyPanel {
         ${formatRow(wmVal('format'))}
       </div>`;
 
+    // 页面属性里的下拉同样走自定义浮层（这些 select 是 innerHTML 模板，不经过 controlOf）
+    decorateSelectsIn(this.el);
+
     const parse = (input: HTMLInputElement | HTMLSelectElement, key = ''): unknown => {
       if (input instanceof HTMLSelectElement) {
         // 文本枚举：水印时间格式，以及页面设置里带 data-panel-kind="string" 的下拉
@@ -713,7 +1307,7 @@ export class PropertyPanel {
         const key = input.dataset.wmKey!;
         let value = parse(input, key);
         if (value === undefined) return;
-        // fontSize 以 CSS 长度字符串存储（如 '14px'），与参照模板一致
+        // fontSize 以 CSS 长度字符串存储（如 '14px'）
         if (key === 'fontSize') value = `${value}px`;
         this.opts.stack.execute(new SetPanelOptionsCommand(this.doc, panel, {
           watermarkOptions: { ...wm, [key]: value },
@@ -827,7 +1421,7 @@ export class PropertyPanel {
     const bag = this.bagOf(handle, node.key);
     let value = bag[node.key];
     if (node.key === 'rotate') {
-      // 旧模板没有 rotate、只有 transform 时，按画布/打印同一口径兜底显示；
+      // 旧模板没有 rotate、只有 transform 时，按画布/打印同一规则显示；
       // 一旦在面板编辑就写 rotate，之后以 rotate 为准。
       value = elementRotateOf(handle.element.options, String(handle.element.printElementType?.type ?? ''));
     }
@@ -844,6 +1438,9 @@ export class PropertyPanel {
       // 否则空 label 仍占据 flex 定宽，把整行控件挤到右侧、左侧留白。
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
+      const hintOpts = { ...handle.element.options, ...(handle.element.printElementType ?? {}), ...bag };
+      const badge = hintBadge(node, String(handle.element.printElementType?.type ?? ''), { options: hintOpts });
+      if (badge) lab.appendChild(badge);
       row.appendChild(lab);
     }
     row.appendChild(this.controlOf(node.key, node.control, value, bag, handle));
@@ -877,7 +1474,7 @@ export class PropertyPanel {
     if (kind === 'transform') return this.transformControl(node, handle);
     if (kind === 'dataType') return this.dataTypeControl(node, handle);
     if (kind === 'optionsGroup') {
-      // 参照里「边框设置」只是本 Tab 的小节标题，具体属性紧随其后
+      // 「边框设置」只是本 Tab 的小节标题，具体属性紧随其后
       const section = document.createElement('div');
       section.className = 'hp-designer-field is-row hp-designer-section';
       const lab = document.createElement('label');
@@ -999,7 +1596,7 @@ export class PropertyPanel {
 
   /** 数据类型：{ dataType, format } 结构化写回，格式候选随类型切换 */
   /**
-   * 数据类型 + 格式：两项各占半列，横行并排（参照里是一个整行容器内并排两个
+   * 数据类型 + 格式：两项各占半列，横行并排（一个整行容器内并排两个
    * `hiprint-option-item`，各自带 label）。外层用 display:contents 让两个 field
    * 直接成为栅格的单元，不额外产生一层盒子。
    */
@@ -1024,14 +1621,15 @@ export class PropertyPanel {
     }
     sel.value = kind;
 
-    let formatInput: HTMLInputElement | HTMLSelectElement | null = null;
+    let formatInput: HTMLElement | null = null;
     let commit = () => {};
 
     /**
-     * 格式控件随数据类型切换，与参照一致：
+     * 格式控件随数据类型切换：
      *   日期时间 → 下拉（预设日期格式）；布尔 → 文本框（true:false）；默认 → 只有「默认」的下拉
+     * 下拉统一包成 decorateSelect（wrapper 上代理 .value），布尔分支保持 input。
      */
-    const buildFormat = (type: string, value: unknown): HTMLInputElement | HTMLSelectElement => {
+    const buildFormat = (type: string, value: unknown): HTMLElement => {
       if (type === 'boolean') {
         const input = document.createElement('input');
         input.type = 'text';
@@ -1051,13 +1649,13 @@ export class PropertyPanel {
       if (type === 'datetime') for (const f of DATETIME_FORMATS) add(f, f);
       select.value = value === undefined || value === null ? '' : String(value);
       select.addEventListener('change', () => commit());
-      return select;
+      return decorateSelect(select);
     };
 
     commit = () => {
       const next = {
         dataType: sel.value || undefined,
-        format: formatInput && formatInput.value ? formatInput.value : undefined,
+        format: formatInput && (formatInput as HTMLInputElement).value ? (formatInput as HTMLInputElement).value : undefined,
       };
       this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, 'dataType', bag.dataType, next, 'options'));
       bag.dataType = next;
@@ -1076,7 +1674,7 @@ export class PropertyPanel {
     typeField.className = 'hp-designer-field';
     const typeLab = document.createElement('label');
     typeLab.textContent = node.label ?? '数据类型';
-    typeField.append(typeLab, sel);
+    typeField.append(typeLab, decorateSelect(sel));
 
     const fmtField = document.createElement('div');
     fmtField.className = 'hp-designer-field';
@@ -1101,7 +1699,7 @@ export class PropertyPanel {
     batch = false,
   ): HTMLElement {
     // 与 bagOf 同源：值在 options 就写回 options（template7 等官方模板），
-    // 值在 printElementType 才写 typeOptions。否则回显出来的函数一编辑就写错地方。
+    // 值在 printElementType 才写 typeOptions。否则显示出来的函数一编辑就写错地方。
     const target: OptionTarget = optionTargetOf(handle.element, key);
     const commit = (v: unknown) => {
       if (batch) {
@@ -1191,9 +1789,9 @@ export class PropertyPanel {
           wrap.appendChild(s);
         }
         input.addEventListener('change', () => {
-          const n = Number(input.value);
+          let n = Number(input.value);
           if (input.value === '') {
-            // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（参照 getValue 空返回 undefined）
+            // 几何字段清空会破坏元素尺寸，保持原值；普通数值字段清空写 undefined 回默认（清空返回 undefined）
             if (live) this.opts.onCancelPreview?.();
             else commit(undefined);
             return;
@@ -1201,6 +1799,22 @@ export class PropertyPanel {
           if (!Number.isFinite(n)) {
             if (live) this.opts.onCancelPreview?.();
             return;
+          }
+          // 面板直接输入旋转角同样受「不允许越界」约束：按当前元素外接框夹到纸内，
+          // 输入框显示实际生效角度（起始已越界时保持原角度）。
+          if (key === 'rotate' && !batch && !this.doc.willOutOfBounds) {
+            const o = handle.element.options as Record<string, unknown>;
+            const numOf = (k: string, d: number): number => {
+              const raw = o[k];
+              const x = typeof raw === 'string' ? parseFloat(raw) : (raw as number);
+              return Number.isFinite(x) ? x : d;
+            };
+            const prev = elementRotateOf(handle.element.options, String(handle.element.printElementType?.type ?? ''));
+            n = clampRotationToPaper({
+              left: numOf('left', 0), top: numOf('top', 0),
+              width: numOf('width', 100), height: numOf('height', 20),
+            }, n, prev, handle.panel);
+            input.value = String(n);
           }
           commit(n);
         });
@@ -1228,7 +1842,7 @@ export class PropertyPanel {
           const typed = selectCommitValue(control, raw);
           commit(typed === '' ? undefined : typed);
         });
-        return sel;
+        return decorateSelect(sel);
       }
       case 'color': {
         // 原生 input[type=color] 永远有值，没法表达「未设置」：用户点开拾色器只能换色、
@@ -1268,7 +1882,7 @@ export class PropertyPanel {
         return wrap;
       }
       case 'font': {
-        // 参照实现的字体是下拉：候选来自宿主注册的字体列表，未注册时退回内置的宋体/微软雅黑
+        // 字体是下拉：候选来自宿主注册的字体列表，未注册时退回内置的宋体/微软雅黑
         const fonts = this.opts.fontList?.length ? this.opts.fontList : ['SimSun', 'Microsoft YaHei'];
         const cur = value === undefined || value === null ? '' : String(value);
         const sel = document.createElement('select');
@@ -1286,11 +1900,13 @@ export class PropertyPanel {
         sel.addEventListener('change', () => commit(sel.value));
         const wrap = document.createElement('div');
         wrap.className = 'hp-designer-font-wrap';
-        wrap.appendChild(sel);
+        wrap.appendChild(decorateSelect(sel));
         return wrap;
       }
       case 'field-picker':
         return this.fieldPickerOf(value, commit);
+      case 'field-multi-select':
+        return this.fieldMultiSelectOf(key, value, commit, handle, control);
       case 'columns-editor': {
         // columns 控件：复选显示/隐藏 + 拖拽排序 + 点选进入列属性
         return this.columnsEditorOf(handle, value);
@@ -1323,7 +1939,7 @@ export class PropertyPanel {
       if (cur && !fields.some((f) => f.field === cur)) add(cur, cur);
       sel.value = cur;
       sel.addEventListener('change', () => commit(sel.value));
-      return sel;
+      return decorateSelect(sel);
     }
     const input = document.createElement('input');
     input.type = 'text';
@@ -1331,6 +1947,57 @@ export class PropertyPanel {
     input.value = cur;
     input.addEventListener('change', () => commit(input.value));
     return input;
+  }
+
+  /**
+   * 通用下拉多选：候选项来自静态 options 或当前表格列（columns[].field + title）。
+   * 写回 string[]；groupFields 走 SetGroupFieldsCommand 以清掉互斥的 groupFieldsFormatter，
+   * 其它 key 走通用 commit。模板里已选但候选外的字段会补一项，避免被静默清空。
+   */
+  private fieldMultiSelectOf(
+    key: string,
+    value: unknown,
+    commit: (v: unknown) => void,
+    handle: ElementHandle,
+    control: Extract<Control, { type: 'field-multi-select' }>,
+  ): HTMLElement {
+    const opts: MultiCheckOption[] = [];
+    const seen = new Set<string>();
+    const add = (v: string, label?: string) => {
+      if (!v || seen.has(v)) return;
+      seen.add(v);
+      opts.push({ value: v, label });
+    };
+    if (control.source === 'options') {
+      for (const o of control.options ?? []) add(String(o.value), o.label);
+    } else {
+      const colsValue = (handle.element.options as Record<string, unknown>).columns;
+      for (const col of leafColumnsOf(colsValue)) {
+        const f = col.field;
+        if (typeof f !== 'string') continue;
+        add(f, typeof col.title === 'string' ? col.title : undefined);
+      }
+    }
+    const selected = Array.isArray(value) ? value.map(String) : [];
+    // 模板里已选但当前候选外的字段补一项，避免显示时消失、一改就被清空
+    for (const f of selected) if (!seen.has(f)) add(f);
+
+    const labelMode = control.labelMode ?? 'both';
+    const emptyText = control.source === 'options' ? '暂无候选项' : '请先在「列」里给列绑定字段';
+    const onChange = (next: string[]) => {
+      if (key === 'groupFields') {
+        // 一次命令同时写 groupFields + 清 groupFieldsFormatter（互斥）
+        const from = Array.isArray(value) ? value : undefined;
+        this.opts.stack.execute(new SetGroupFieldsCommand(
+          this.doc, handle.element, from, next,
+          optionTargetOf(handle.element, 'groupFields'),
+          optionTargetOf(handle.element, 'groupFieldsFormatter'),
+        ));
+      } else {
+        commit(next);
+      }
+    };
+    return dropdownMultiSelectOf(opts, selected, labelMode, onChange, emptyText, control.placeholder);
   }
 
   /**
@@ -1517,7 +2184,7 @@ export class PropertyPanel {
     wrap.appendChild(list);
 
     /**
-     * 添加列按钮：与画布右键菜单「向右方插入列」同一语义（插到选中列右侧、
+     * 添加列按钮：与画布右键菜单「向右方插入列」同一做法（插到选中列右侧、
      * 无选中追加末尾），给习惯在属性面板操作的用户留一个入口。
      * 新列结构：title/field 留空、width 继承相邻列、
      * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
@@ -1565,8 +2232,11 @@ export class PropertyPanel {
     const head = document.createElement('div');
     head.className = 'hp-designer-col-props-head';
     const name = String(col.title ?? col.field ?? `列${cell.col + 1}`);
-    const isLeaf = cell.row === rows.length - 1;
-    head.textContent = `${name} - 列属性${isLeaf ? '' : '（合并表头）'}`;
+    // 按单元格真实的合并状态标注，而不是按是否处于嵌套表头的最后一行：
+    // 单层表格里带 colspan 的表头、嵌套表头里没合并的上层格都能正确区分。
+    const span = (v: unknown) => Math.max(1, Number(v) || 1);
+    const merged = span(col.colspan) > 1 || span(col.rowspan) > 1;
+    head.textContent = `${name} - 列属性${merged ? '（合并表头）' : ''}`;
     wrap.appendChild(head);
 
     // 与元素面板同一套排布：标签在上、控件在下，两列栅格，多行/复合控件整行
@@ -1594,6 +2264,8 @@ export class PropertyPanel {
       this.decorateRow(row, node);
       const lab = document.createElement('label');
       lab.textContent = node.label ?? '';
+      const badge = hintBadge(node, 'table', { column: col });
+      if (badge) lab.appendChild(badge);
       row.appendChild(lab);
 
       const commit = (v: unknown) => {
@@ -1658,7 +2330,7 @@ export class PropertyPanel {
         }
         input.addEventListener('change', () => {
           const n = Number(input.value);
-          // 清空写 undefined 回默认（参照 getValue 空返回 undefined），不再直接忽略
+          // 清空写 undefined 回默认（清空返回 undefined），不再直接忽略
           if (input.value === '') { commit(undefined); return; }
           if (!Number.isFinite(n)) return;
           commit(n);
@@ -1674,7 +2346,7 @@ export class PropertyPanel {
           const typed = selectCommitValue(control, raw);
           commit(typed === '' ? undefined : typed);
         });
-        return sel;
+        return decorateSelect(sel);
       }
       case 'code': {
         const ta = document.createElement('textarea');
@@ -1804,9 +2476,12 @@ export function deleteTableColumn(
 
 export const PROPS_CSS = `
 .hp-designer-props { width: 260px; flex: 0 0 260px; overflow: auto; padding: 10px; background: #fff; border-left: 1px solid #e3e6ea; font-size: 12px; }
-.hp-designer-pane-title { font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
+/* 宽屏 320px / 窄屏 260px（与 ELEMENT_LIST_CSS 的 .hp-designer-right 同步） */
+@media (min-width: 1280px) { .hp-designer-props { width: 320px; flex-basis: 320px; } }
+.hp-designer-pane-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; margin: 2px 0 10px; }
 .hp-designer-props-empty { color: #9aa4b2; padding: 24px 8px; text-align: center; }
-.hp-designer-props-type { color: #6b7280; margin-bottom: 8px; }
+/* 元素类型徽章：跟在「属性」标题后面，比原来下一行的灰色小字更醒目 */
+.hp-designer-props-type { color: #1f6feb; background: #eaf1fe; border: 1px solid #d7e6fc; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 10px; line-height: 1.5; }
 .hp-designer-field-group { border-top: 1px solid #eef0f2; padding: 8px 0; }
 .hp-designer-field-group-title { color: #6b7280; font-weight: 600; margin-bottom: 6px; }
 .hp-designer-field-group-title.hp-designer-foldable { cursor: pointer; user-select: none; }
@@ -1819,8 +2494,15 @@ export const PROPS_CSS = `
 .hp-designer-field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; margin: 0 0 9px; }
 .hp-designer-field > label { color: #4b5563; }
 .hp-designer-field input[type=text], .hp-designer-field input[type=number], .hp-designer-field select,
-.hp-designer-field textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d7dce3;
-  border-radius: 3px; font: inherit; }
+.hp-designer-field textarea { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid #d1d5db;
+  border-radius: 5px; font: inherit; font-size: 12px; background: #fff; color: #374151;
+  transition: border-color .12s, box-shadow .12s; }
+/* 原生 select 统一成多选触发器同款风格：去默认箭头 + 自定义 SVG 箭头 */
+.hp-designer-field select, .hp-designer-font-wrap select, .hp-designer-src-wrap select {
+  appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%239aa4b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; }
+.hp-designer-field select:hover, .hp-designer-font-wrap select:hover, .hp-designer-src-wrap select:hover { border-color: #1f6feb; }
 .hp-designer-field textarea { resize: vertical; }
 .hp-designer-field textarea.hp-designer-textarea { min-height: 54px; line-height: 1.5; }
 /* 两列栅格：简单控件各占一半，复合/多行控件整行 */
@@ -1851,12 +2533,56 @@ export const PROPS_CSS = `
 /* 一个属性拆成多个单元格时用：外层只做分组，不参与栅格布局 */
 .hp-designer-split { display: contents; }
 .hp-designer-split > .hp-designer-field { width: 50%; padding: 0 4px; box-sizing: border-box; }
-/* 焦点统一成蓝色描边，避免默认黑色粗框看起来像另一个控件 */
-.hp-designer-field select:focus, .hp-designer-field input:focus, .hp-designer-field textarea:focus {
-  outline: 2px solid rgba(31, 111, 235, .35); outline-offset: 0; }
+/* 焦点统一成蓝色描边 + 淡蓝光晕，与多选触发器风格一致 */
+.hp-designer-field select:focus, .hp-designer-font-wrap select:focus, .hp-designer-src-wrap select:focus,
+.hp-designer-field input:focus, .hp-designer-field textarea:focus {
+  outline: none; border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
 /* 小节标题（如「边框设置」）：整行、下方一条分隔线，不带控件 */
 .hp-designer-section { margin: 6px 0 8px; padding: 0 0 4px; border-bottom: 1px solid #e3e6ea; }
 .hp-designer-section > label { font-weight: 600; color: #374151; }
+.hp-designer-field-multi { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 2px; box-sizing: border-box; }
+.hp-designer-field-multi-item { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
+.hp-designer-field-multi-item input { margin: 0; }
+.hp-designer-field-multi-empty { color: #9aa4b2; font-size: 11px; }
+/* 通用下拉多选：触发器 + 挂 body 的浮层（面板 overflow:auto 会裁掉面板内浮层） */
+.hp-designer-multi-trigger { position: relative; width: 100%; text-align: left; padding: 5px 26px 5px 8px;
+  border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #374151; font-size: 12px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 右侧下拉箭头（纯 CSS，不占文本节点，触发器纯文本断言不受影响） */
+.hp-designer-multi-trigger::after { content: ''; position: absolute; right: 9px; top: 50%;
+  width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid #9aa4b2;
+  border-bottom: 1.5px solid #9aa4b2; transform: rotate(45deg); pointer-events: none; transition: transform .15s; }
+.hp-designer-multi-trigger:hover { border-color: #1f6feb; }
+.hp-designer-multi-trigger.is-empty { color: #9aa4b2; }
+.hp-designer-multi-trigger.is-open { border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.15); }
+.hp-designer-multi-trigger.is-open::after { transform: rotate(225deg); margin-top: -2px; border-color: #1f6feb; }
+.hp-designer-multi-pop { position: fixed; z-index: 10000; max-height: 260px; overflow: auto;
+  padding: 5px; background: #fff; border: 1px solid #d0d7de; border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.06); box-sizing: border-box; }
+.hp-designer-multi-pop-item { display: flex; align-items: center; gap: 7px; padding: 6px 8px;
+  border-radius: 5px; cursor: pointer; font-size: 12px; line-height: 1.3; user-select: none; }
+.hp-designer-multi-pop-item:hover { background: #f3f6fb; }
+.hp-designer-multi-pop-item.is-checked { background: #eaf2fe; }
+.hp-designer-multi-pop-item.is-checked:hover { background: #e2ecfd; }
+/* 自定义复选框：原生 input 保留可访问性与 selector，仅美化外观 */
+.hp-designer-multi-pop-item input[type=checkbox] { appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto; width: 14px; height: 14px; margin: 0; border: 1.5px solid #b8c2cf;
+  border-radius: 3px; background: #fff; cursor: pointer; position: relative; transition: all .12s; }
+.hp-designer-multi-pop-item input[type=checkbox]:hover { border-color: #1f6feb; }
+.hp-designer-multi-pop-item input[type=checkbox]:checked { background: #1f6feb; border-color: #1f6feb; }
+.hp-designer-multi-pop-item input[type=checkbox]:checked::after { content: ''; position: absolute;
+  left: 3.5px; top: 0.5px; width: 4px; height: 8px; border: solid #fff;
+  border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+/* 文字分层：中文描述主色，key 次要灰、 monospace */
+.hp-designer-multi-opt-label { color: #24292f; }
+.hp-designer-multi-opt-key { color: #8b949e; font-size: 11px; margin-left: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; }
+/* 原生 select 单选下拉：隐藏原生控件（保留 DOM 结构给验收脚本），用同款浮层呈现选项 */
+.hp-designer-select { width: 100%; }
+.hp-designer-native-select { position: absolute; width: 1px; height: 1px; opacity: 0;
+  pointer-events: none; overflow: hidden; }
+.hp-designer-select-trigger { width: 100%; }
+.hp-designer-select-check { margin-left: auto; color: #1f6feb; font-weight: 600; }
 .hp-designer-num { width: 100%; display: flex; align-items: center; gap: 4px; }
 .hp-designer-num input { flex: 1; min-width: 0; }
 .hp-designer-num span { color: #9aa4b2; }
@@ -1864,6 +2590,23 @@ export const PROPS_CSS = `
   cursor: pointer; font-size: 12px; line-height: 1; text-align: center; }
 .hp-designer-code { font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 11px !important; }
 .hp-designer-code-tip { color: #9aa4b2; font-size: 11px; }
+/* 属性名旁的提示图标：hover / 键盘聚焦都展开，文案放在 data-hint 上 */
+.hp-designer-hint { position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; margin-left: 5px; border: 1px solid #c9ced6; border-radius: 50%;
+  background: #f6f7f9; color: #6b7280; font-size: 10px; font-weight: 600; line-height: 1;
+  cursor: help; vertical-align: 1px; }
+.hp-designer-hint:hover, .hp-designer-hint:focus-visible { border-color: #1f6feb; color: #1f6feb; outline: none; }
+/* 提示层挂在 body 上：面板 overflow:auto 会裁掉面板内的气泡 */
+.hp-designer-hint-tip { position: fixed; z-index: 10000; width: max-content; max-width: 260px;
+  padding: 7px 9px; border-radius: 5px; background: #1f2937; color: #fff;
+  font: 400 11px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: left; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
+/* 气泡默认在图标上方，尾针朝下；空间不足回退到下方时尾针朝上 */
+.hp-designer-hint-tip::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent; }
+.hp-designer-hint-tip[data-placement='top']::after { top: 100%; border-top-color: #1f2937; }
+.hp-designer-hint-tip[data-placement='bottom']::after { bottom: 100%; border-bottom-color: #1f2937; }
+.hp-designer-hint-tip[hidden] { display: none; }
 .hp-designer-switch input { width: 16px; height: 16px; }
 .hp-designer-props-delete { width: 100%; margin-top: 16px; padding: 7px; border: 1px solid #e5484d; color: #e5484d;
   background: #fff; border-radius: 6px; cursor: pointer; font: inherit; }

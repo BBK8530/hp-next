@@ -1,0 +1,13 @@
+{
+  "id": "biz-work-order",
+  "name": "业务模拟 · 生产工单（A4 + A5 混排）",
+  "generatedAt": "2026-12-23T13:58:40.815Z",
+  "ok": true,
+  "htmlBytes": 16112,
+  "elements": 94,
+  "papers": 4,
+  "size": {
+    "width": 794,
+    "height": 1908
+  }
+}

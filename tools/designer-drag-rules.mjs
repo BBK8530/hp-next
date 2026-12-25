@@ -1,9 +1,9 @@
 /**
- * 逐元素 draggable + 模板级 willOutOfBounds 端到端验收（puppeteer）。
+ * 逐元素 draggable + 模板级 willOutOfBounds 完整流程验收（puppeteer）。
  *
- * 对齐原始版 bundle 语义：
+ * 当前实现规则：
  *  - element.options.draggable === false → 元素禁止拖动（仍可选中/改属性）
- *  - template.willOutOfBounds 默认 true → 允许越界；false → 拖动结果钳到纸边
+ *  - template.willOutOfBounds 默认 false → 拖动结果限制到纸边；true → 允许越界
  *
  * 用 rect 验证：它的「高级」Tab 带「允许拖动」开关，能覆盖开关写回路径。
  */
@@ -133,26 +133,36 @@ try {
   const unlocked = await page.evaluate(() => window.__designerTemplate.panels[0].printElements[0].options.draggable);
   report('开关写回 options.draggable=true', unlocked === true, String(unlocked));
 
-  // 默认 willOutOfBounds=true：拖到纸张外应成功（left 变负）
+  // 默认 willOutOfBounds=false：拖到纸张外应停在纸边
   const pageRect = await page.$eval('.hp-designer-page', (n) => {
     const r = n.getBoundingClientRect();
     return { left: r.left, top: r.top };
   });
-  box = await page.$eval(`.hp-designer-layer [data-key="${elKey}"]`, (n) => {
-    const r = n.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  // 拖到页面左上角之外（缩放 1 时 pt 与 px 比例固定，足够越过边界）
-  await page.mouse.move(box.x, box.y);
-  await page.mouse.down();
-  await page.mouse.move(pageRect.left - 30, pageRect.top - 30, { steps: 8 });
-  await page.mouse.up();
+  const dragOut = async (dx, dy) => {
+    const b = await page.$eval(`.hp-designer-layer [data-key="${elKey}"]`, (n) => {
+      const r = n.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.move(b.x, b.y);
+    await page.mouse.down();
+    await page.mouse.move(pageRect.left + dx, pageRect.top + dy, { steps: 8 });
+    await page.mouse.up();
+    await wait();
+  };
+  await dragOut(-30, -30);
+  const inside = await pos(0);
+  report('默认禁止越界：拖出纸张后停在纸边',
+    inside.left >= 0 && inside.top >= 0, JSON.stringify(inside));
+
+  // 开启 willOutOfBounds=true：再拖出纸张应允许负坐标
+  await page.evaluate(() => window.__designer.setWillOutOfBounds(true));
   await wait();
+  await dragOut(-30, -30);
   const outside = await pos(0);
-  report('默认允许越界：拖出纸张后 left/top 为负',
+  report('开启允许越界：拖出纸张后 left/top 为负',
     outside.left < 0 || outside.top < 0, JSON.stringify(outside));
 
-  // 关闭 willOutOfBounds：再尝试越界拖动应钳到纸边（当前已越界，保持原位）
+  // 关闭 willOutOfBounds：复选框同步，越界拖动限制回纸边
   await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
   await wait();
   const beforeReject = await pos(0);
@@ -160,17 +170,9 @@ try {
   const oobCheckbox = await page.$eval('[data-act="will-out-of-bounds"]', (n) => n.checked);
   report('工具栏复选框同步为未勾选', oobCheckbox === false, String(oobCheckbox));
 
-  box = await page.$eval(`.hp-designer-layer [data-key="${elKey}"]`, (n) => {
-    const r = n.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  await page.mouse.move(box.x, box.y);
-  await page.mouse.down();
-  await page.mouse.move(pageRect.left - 80, pageRect.top - 80, { steps: 8 });
-  await page.mouse.up();
-  await wait();
+  await dragOut(-80, -80);
   const afterReject = await pos(0);
-  report('禁止越界：越界拖动停在纸边不越界',
+  report('禁止越界：纸外起手继续外拖保持原位',
     afterReject.left === beforeReject.left && afterReject.top === beforeReject.top,
     `${JSON.stringify(beforeReject)} -> ${JSON.stringify(afterReject)}`);
 

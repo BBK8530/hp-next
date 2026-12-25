@@ -63,7 +63,7 @@ const selectAndColTab = async () => {
 };
 const titleSel = () => page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '底部聚合标题');
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.dataset.key === 'tableSummaryTitle' || f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === '底部聚合标题'; });
   return sel ? { value: sel.value, opts: [...sel.options].map((o) => ({ l: o.textContent.trim(), v: o.value })) } : null;
 });
 const footText = () => page.evaluate(() => {
@@ -83,26 +83,26 @@ let s = await titleSel();
 report('底部聚合标题为三态 select', !!s && s.opts.length === 3 && s.opts.map((o) => o.v).join(',') === ',true,false',
   s ? `opts=${s.opts.map((o) => o.v).join(',')}` : 'none');
 
-// 2. 回显：模板 true → 面板显示「显示」档
-report('模板 tableSummaryTitle=true 回显到「显示」', s?.value === 'true', `sel=${s?.value}`);
+// 2. 显示：模板 true → 面板显示「显示」档
+report('模板 tableSummaryTitle=true 显示到「显示」', s?.value === 'true', `sel=${s?.value}`);
 
-// 3. 模板 false → 回显「隐藏」，且表尾无标题
+// 3. 模板 false → 显示「隐藏」，且表尾无标题
 await load(tpl(false));
 await selectAndColTab();
 s = await titleSel();
 const footFalse = await footText();
-report('模板 false 回显「隐藏」且表尾无「合计」', s?.value === 'false' && !footFalse.includes('合计'), `sel=${s?.value} foot=${footFalse.slice(0, 30)}`);
+report('模板 false 显示「隐藏」且表尾无「合计」', s?.value === 'false' && !footFalse.includes('合计'), `sel=${s?.value} foot=${footFalse.slice(0, 30)}`);
 
-// 4. 模板缺省 → 回显「默认」
+// 4. 模板缺省 → 显示「默认」
 await load(tpl(undefined));
 await selectAndColTab();
 s = await titleSel();
-report('模板缺省回显「默认」', s?.value === '', `sel=${s?.value}`);
+report('模板缺省显示「默认」', s?.value === '', `sel=${s?.value}`);
 
 // 5. 写回：面板从「默认」改「隐藏」→ 写 boolean false，表尾无标题
 await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '底部聚合标题');
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.dataset.key === 'tableSummaryTitle' || f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === '底部聚合标题'; });
   if (sel) { sel.value = 'false'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
 });
 await sleep(300);

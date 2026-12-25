@@ -1,7 +1,7 @@
 /**
  * 三项属性面板修复验收：
  *   1) 长文本「测试数据」独占整行；
- *   2) 宽/高不接受负值（钳到 0）；位置坐标仍可为负；
+ *   2) 宽/高不接受负值（限制到 0）；位置坐标仍可为负；
  *   3) 每个元素面板只有一个旋转入口，落在「样式」Tab、绑 rotate；
  *      程序化写入 transform 不再改变画布角度（旧模板残留不造假象）。
  *
@@ -77,7 +77,7 @@ const hNeg = await setNum('height', -2);
 check('宽：输入 -1.5 后模型非负', typeof wNeg === 'number' && wNeg >= 0, `width=${wNeg}`);
 check('高：输入 -2 后模型非负', typeof hNeg === 'number' && hNeg >= 0, `height=${hNeg}`);
 const lNeg = await setNum('left', -30);
-check('X位置：仍允许负值（不受宽高钳制影响）', Number(lNeg) === -30, `left=${lNeg}`);
+check('X位置：仍允许负值（不受宽高限制影响）', Number(lNeg) === -30, `left=${lNeg}`);
 
 // ——— 3) 每个元素只有一个旋转入口，且在样式 Tab ———
 const rotateControls = () => page.evaluate(() => {

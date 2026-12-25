@@ -9,14 +9,15 @@
  * 页面页码统一由面板自动页码承担，模板里不再有独立的页码元素。
  */
 import { mmToPt, pt, type Pt } from './units.js';
-import { getField, type Panel, type PanelLayoutOptions, type Template, type PrintData } from './model.js';
+import { getField, type Panel, type PanelLayoutOptions, type PrintElement, type Template, type PrintData } from './model.js';
 import {
   defaultRegistry,
+  type ElementDefinition,
   type ElementRegistry,
   type ElementSegment,
   type RenderContext,
 } from './element.js';
-import { InlineRunner, collectCodeSources, type CodeRunner } from './code.js';
+import { InlineRunner, collectCodeSources, normalizeCodeValue, type CodeRunner } from './code.js';
 import { ApproxMeasurer, TextHtmlMeasurer, type HtmlMeasurer, type TextMeasurer } from './measure.js';
 import { boxStyleOf, formatPageNumber, pageNumberBox, watermarkHtml, type WatermarkOptions } from './decorations.js';
 
@@ -72,21 +73,39 @@ export interface LayoutPage {
   orient?: 'portrait' | 'landscape';
 }
 
+/** 异步解析图片地址时传入的上下文（模板保存的是 ID / 相对路径等非直链地址） */
+export interface ResolveImageSrcContext {
+  /** 模板里的原始图片元素，调用方不要修改它 */
+  element: PrintElement;
+  /** 合并元素类型默认值后的 options */
+  options: Record<string, unknown>;
+  /** 本次渲染的打印数据 */
+  data: PrintData;
+  /** 元素 key（`${panelIndex}:${elementIndex}`） */
+  key: string;
+  /** 所在面板下标 */
+  panelIndex: number;
+  /** 是否绑定了 field */
+  bound: boolean;
+  /** formatter（若有）之后、解析之前的原始地址 */
+  raw: string;
+}
+
 export interface LayoutOptions {
   runner?: CodeRunner;
   registry?: ElementRegistry;
   measurer?: TextMeasurer;
-  /** 任意 HTML 的高度测量能力；不传则元素内部的 renderFormatter 只能降级估算 */
+  /** 任意 HTML 的高度测量函数；不传则元素内部的 renderFormatter 只能改用估算 */
   htmlMeasurer?: HtmlMeasurer;
   /**
-   * 偶数页页码切换（对应参照设计器的打印参数 `paperNumberToggleInEven`）。
+   * 偶数页页码切换：开启后偶数页页码水平镜像到右侧。
    *
    * 未传时读取面板字段 `panel.paperNumberToggleInEven`（属性面板可设置）；
    * 开启后页码为偶数的页按 `paperNumberLeft` 从右侧定位，与奇数页形成左右镜像（书刊装订常见排版）；默认关闭。
    */
   paperNumberToggleInEven?: boolean;
   /* ---- 以下为页面设置属性的打印参数覆盖（未传时读取面板字段） ---- */
-  /** pt，页面内容整体偏移（参照打印参数 leftOffset / topOffset） */
+  /** pt，页面内容整体偏移 */
   leftOffset?: number;
   topOffset?: number;
   /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页 */
@@ -101,6 +120,22 @@ export interface LayoutOptions {
   panelLayoutOptions?: PanelLayoutOptions;
   /** 尾页页尾阈值（pt） */
   lastPaperFooter?: number;
+  /**
+   * 异步解析图片地址（例如模板或打印数据里只存资源 ID，渲染时再换取临时签名 URL）。
+   *
+   * 调用时机：同步 `formatter` 执行之后、分页与元素渲染之前。
+   * - `raw` 是取到的原始地址（绑定字段时为 formatter 后的字段值，否则为 `options.src` 经 formatter 后的值）；
+   * - 返回地址字符串即写进 `<img src>`，不再二次套 formatter；
+   * - 返回 `undefined` / `null` / 空串或抛错时回退原始地址，并把失败记入 `warnings`，不阻断打印；
+   * - 相同 `raw` 只解析一次并并发执行，结果复用到所有引用该地址的图片元素。
+   *
+   * 若解析出的地址跨域且要导出 PDF，建议由本钩子直接返回 dataURL 或带 CORS 的地址，
+   * 否则光栅化 PDF 时画布会被污染而回退原图。
+   */
+  resolveImageSrc?: (
+    raw: string,
+    ctx: ResolveImageSrcContext,
+  ) => string | undefined | null | Promise<string | undefined | null>;
 }
 
 export interface LayoutResult {
@@ -119,6 +154,18 @@ interface CallSite {
   args: unknown[];
 }
 
+/**
+ * 告警里指代元素：与元素标题用同一种取法 —— `options.title` → `printElementType.title` → 注册类型中文名，
+ * 有字段名时以 `（field）` 补充（如「表格（items）」）。
+ */
+function warningElementLabel(el: PrintElement, def: ElementDefinition | undefined): string {
+  const own = typeof el.options.title === 'string' ? el.options.title.trim() : '';
+  const typeTitle = typeof el.printElementType?.title === 'string' ? el.printElementType.title.trim() : '';
+  const base = own || typeTitle || def?.name || el.printElementType?.type || 'unknown';
+  const field = typeof el.options.field === 'string' ? el.options.field.trim() : '';
+  return field ? `${base}（${field}）` : base;
+}
+
 export async function layoutTemplate(
   template: Template,
   data: PrintData = {},
@@ -128,7 +175,7 @@ export async function layoutTemplate(
   const runner = opts.runner ?? new InlineRunner();
   const measurer = opts.measurer ?? new ApproxMeasurer();
   /**
-   * 没有 DOM 时（Node / 打印服务端）也要给一个量 HTML 的兜底，
+   * 没有 DOM 时（Node / 打印服务端）也要准备一个量 HTML 的办法，
    * 否则 `renderFormatter` 返回的自定义 HTML 一律按一行算，整张表的分页全偏。
    * 调用方显式传 `DomHtmlMeasurer` 时以传入的为准。
    */
@@ -153,7 +200,7 @@ export async function layoutTemplate(
       }
       if (typeof el.options.styler === 'string' && el.options.styler.trim()) {
         // styler 的参数依次是 value / options / $el / templateData。
-        // 渲染链路不提供活 DOM，第 3 参传 undefined，第 4 参传模板数据。
+        // 渲染时不提供活 DOM，第 3 参传 undefined，第 4 参传模板数据。
         sites.push({ key, prop: 'styler', src: el.options.styler, args: [raw, el.options, undefined, data] });
       }
       collectCodeSources(el.options, innerSources);
@@ -175,12 +222,15 @@ export async function layoutTemplate(
 
   const formatted = new Map<string, unknown>();
   const styleByKey = new Map<string, string>();
+  /** 异步解析成功的图片地址，按元素 key 存；仅图片元素读取 */
+  const resolvedImageSrc = new Map<string, string>();
   const env = {
     measurer,
     htmlMeasurer,
     data,
     formatted,
     styleByKey,
+    resolvedImageSrc,
     compile: (src: string) => fnBySource.get(src),
     /** 当前面板的字体（元素未设 fontFamily 时，测量要用它而不是通用 sans-serif） */
     panelFontFamily: undefined as string | undefined,
@@ -191,15 +241,77 @@ export async function layoutTemplate(
     if (!fn) continue;
     try {
       const out = fn(...site.args);
-      if (site.prop === 'formatter') formatted.set(site.key, normalizeValue(out));
+      if (site.prop === 'formatter') formatted.set(site.key, normalizeCodeValue(out));
       else styleByKey.set(site.key, cssToInline(out));
     } catch (e) {
       codeErrors.push({ key: site.key, prop: site.prop, error: (e as Error).message });
     }
   }
 
+  // ---------- pass 0.5：异步解析图片地址（去重 + 并发，失败回退原值） ----------
+  if (opts.resolveImageSrc) {
+    const imageDef = registry.get('image');
+    /** 相同原始地址只解析一次，结果回填给所有引用它的元素 */
+    const byRaw = new Map<string, ResolveImageSrcContext[]>();
+    panels.forEach((panel, pi) => {
+      (panel.printElements ?? []).forEach((el, ei) => {
+        if (el.printElementType?.type !== 'image') return;
+        const key = `${pi}:${ei}`;
+        const bound = typeof el.options.field === 'string' && el.options.field.trim() !== '';
+        let raw: string;
+        if (bound) {
+          // 绑定字段时 pass 0 已应用 formatter（见 sites 收集）
+          const v = formatted.has(key) ? formatted.get(key) : getField(data, el.options.field);
+          raw = v === undefined || v === null ? '' : String(v);
+        } else {
+          let src = el.options.src === undefined || el.options.src === null ? '' : String(el.options.src);
+          const fn = typeof el.options.formatter === 'string' ? fnBySource.get(el.options.formatter) : undefined;
+          if (fn) {
+            try {
+              const out = normalizeCodeValue(fn(el.options.src ?? '', el.options, data));
+              if (out !== undefined && out !== null) src = String(out);
+            } catch {
+              // 与 imageElement.render 一致：formatter 失败保留原 src
+            }
+          }
+          raw = src;
+        }
+        if (!raw) return;
+        const ctx: ResolveImageSrcContext = {
+          element: el,
+          options: { ...(imageDef?.defaultOptions ?? {}), ...el.options },
+          data,
+          key,
+          panelIndex: pi,
+          bound,
+          raw,
+        };
+        const list = byRaw.get(raw) ?? [];
+        list.push(ctx);
+        byRaw.set(raw, list);
+      });
+    });
+
+    await Promise.all(
+      [...byRaw.entries()].map(async ([raw, list]) => {
+        try {
+          const out = await opts.resolveImageSrc!(raw, list[0]!);
+          if (typeof out === 'string' && out.trim()) {
+            for (const c of list) resolvedImageSrc.set(c.key, out.trim());
+          } else {
+            warnings.push(`图片地址 "${raw}" 异步解析未返回地址，已回退原始值`);
+          }
+        } catch (e) {
+          warnings.push(`图片地址 "${raw}" 异步解析失败：${(e as Error).message}，已回退原始值`);
+        }
+      }),
+    );
+  }
+
   // ---------- pass 1 / 2：分段 -> 拼页 ----------
   const pages: LayoutPage[] = [];
+  /** 不分页模式下每页因正文增长而下移页脚带/页码的距离（按全局页 index） */
+  const pageShifts = new Map<number, number>();
 
   for (let pi = 0; pi < panels.length; pi++) {
     const panel = panels[pi]!;
@@ -299,8 +411,7 @@ export async function layoutTemplate(
 
     const bodyOrder = zones.map((z, idx) => (z === 'body' ? idx : -1)).filter((idx) => idx >= 0);
     /**
-     * 正文流按**视觉位置**而非数组添加顺序处理 —— 与参照实现 hiprint 的
-     * `orderPrintElements()`（先 left、再 top 稳定排序）一致。
+     * 正文流按**视觉位置**而非数组添加顺序处理（先 top、再 left 稳定排序）。
      *
      * 设计器里元素是「后加的排在数组末尾」，但作者可能把它拖到中间位置。
      * 若按数组顺序排版，这个后加元素会在所有元素之后才处理：
@@ -309,7 +420,7 @@ export async function layoutTemplate(
      * 典型：入库表(top56)、出库表(top332)、后加的「文本」(top197, pageBreak)，
      * 期望文本在第一个表格后触发分页，按数组顺序却跑到两个表格之后。
      *
-     * 这里只排序「处理顺序」，元素本身仍用原始索引 ei 作 key，不影响引用与回显。
+     * 这里只排序「处理顺序」，元素本身仍用原始索引 ei 作 key，不影响引用与显示。
      */
     bodyOrder.sort((a, b) => {
       const ea = els[a]!, eb = els[b]!;
@@ -372,7 +483,7 @@ export async function layoutTemplate(
       const nextTop = nextEi === undefined ? NaN : numOr(els[nextEi]!.options.top, 0);
       const sideBySideWithNext = Number.isFinite(nextTop) && nextTop >= declaredTop && nextTop < declaredTop + Math.max(declaredH, 1);
 
-      /** 掉页：整块挪到下一页顶部，本元素成为新的锚点 */
+      /** 掉页：整块挪到下一页顶部，本元素成为新的分页起点 */
       const breakPage = () => {
         cursorPage += 1;
         delta = bodyTop - declaredTop;
@@ -381,8 +492,7 @@ export async function layoutTemplate(
       /**
        * 强制分页（面板「强制分页」，模板键 `pageBreak`）。
        *
-       * 参照实现（hiprint legacy）的顺序是：先让元素按正常流落位（可能已经因溢出
-       * 自己换过页），再在它前面 unshift 一个空页、把元素顶到 paperHeader。
+       * 先让元素按正常流落位（可能已经因溢出自己换过页），再在它前面插入一个空页、把元素顶到 paperHeader。
        * 也就是说 pageBreak 的空页和自然换页是**叠加**的。
        *
        * 因此这里不能在循环开头就 breakPage() —— 那会先把 delta 重置使 y=bodyTop，
@@ -412,7 +522,7 @@ export async function layoutTemplate(
         firstYOf.set(key, y);
         if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
         prevBox = { top: declaredTop, height: declaredH };
-        warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已显示占位块`);
         continue;
       }
 
@@ -437,7 +547,9 @@ export async function layoutTemplate(
           });
           if (!segs.length) segs.push({ html: '', height: pt(0) });
 
-          const lastH = segs[segs.length - 1]!.height as number;
+          const lastSeg = segs[segs.length - 1]!;
+          // 排版占位高度：lHeight 抬高它（后续元素落点），但元素可视盒高仍是 height。
+          const lastH = (lastSeg.flowHeight ?? lastSeg.height) as number;
           // 续页从 paperHeader 开始
           const segBottom = segs.length === 1 ? y + lastH : bodyTop + lastH;
 
@@ -473,7 +585,7 @@ export async function layoutTemplate(
           y = declaredTop + delta;
           if (!pageless && y + h > bodyBottom + 0.5) {
             warnings.push(
-              `panel[${pi}] 元素 "${type}"（${key}）高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
+              `${warningElementLabel(el as PrintElement, def)}高 ${h.toFixed(1)}pt，从 ${y.toFixed(1)}pt 起排会超出页脚 ${(y + h - bodyBottom).toFixed(1)}pt`,
             );
           }
           segments.set(key, [{ html: res.html, height: pt(h) }]);
@@ -483,7 +595,7 @@ export async function layoutTemplate(
           prevBox = { top: declaredTop, height: declaredH };
         }
       } catch (e) {
-        warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
+        warnings.push(`${warningElementLabel(el as PrintElement, def)}渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
         startPageOf.set(key, cursorPage);
         firstYOf.set(key, declaredTop + delta);
@@ -504,7 +616,7 @@ export async function layoutTemplate(
       const def = registry.get(type);
       if (!def) {
         segments.set(key, [{ html: placeholderHtml(type), height: pt(Math.max(numOr(el.options.height, 1), 1)) }]);
-        warnings.push(`panel[${pi}] 未注册的元素类型 "${type}"（${key}），已降级为占位块`);
+        warnings.push(`未注册的元素类型 "${type}"，已显示占位块`);
         continue;
       }
       const ctx = buildCtx(el, key, def, env);
@@ -513,7 +625,7 @@ export async function layoutTemplate(
         if (res.width && res.width > ctx.width + 0.01) widthOf.set(key, res.width);
         segments.set(key, [{ html: res.html, height: res.height ?? ctx.height }]);
       } catch (e) {
-        warnings.push(`panel[${pi}] 元素 "${type}"（${key}）渲染失败：${(e as Error).message}`);
+        warnings.push(`${warningElementLabel(el as PrintElement, def)}渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
       }
     }
@@ -525,8 +637,11 @@ export async function layoutTemplate(
      * 补页（打印规则 / 尾页页尾）需要重算页数：先按基础页数生成一次拿到末页内容底边，
      * 再按最终页数重建（补页只增加空白页，不影响已有页的布局）。
      */
-    const buildPanelPages = (count: number): { list: LayoutPage[]; lastBottom: number } => {
+    const buildPanelPages = (
+      count: number,
+    ): { list: LayoutPage[]; lastBottom: number; shifts: Map<number, number> } => {
       const list: LayoutPage[] = [];
+      const shifts = new Map<number, number>();
       let lastPageBottom = 0;
       for (let p = 0; p < count; p++) {
         const page = {
@@ -545,13 +660,35 @@ export async function layoutTemplate(
           ...(pageOrient ? { orient: pageOrient } : {}),
         } satisfies LayoutPage;
 
-        let pageBottom = 0;
-        for (let ei = 0; ei < els.length; ei++) {
+        // 第一遍：算出本页每个可见元素的分段与 y，正文底边用来决定不分页时的增长量。
+        // 输出顺序按视觉位置（先 top、再 left 稳定排序），
+        // DOM 中后出现的元素盖住先出现的。
+        const placed: Array<{ ei: number; y: number; seg: ElementSegment }> = [];
+        const outputOrder = els.map((_, i) => i).sort((a, b) => {
+          const ea = els[a]!, eb = els[b]!;
+          const ta = numOr(ea.options.top, 0), tb = numOr(eb.options.top, 0);
+          if (Math.abs(ta - tb) > 0.01) return ta - tb;
+          const la = numOr(ea.options.left, 0), lb = numOr(eb.options.left, 0);
+          if (Math.abs(la - lb) > 0.01) return la - lb;
+          return a - b;
+        });
+        let bodyBottomOnPage = 0;
+        for (const ei of outputOrder) {
           const el = els[ei]!;
           const key = `${pi}:${ei}`;
           const zone = zones[ei]!;
           const segs = segments.get(key);
           if (!segs?.length) continue;
+
+          /**
+           * 正文流元素的「显示规则」只有 `none`（始终隐藏）生效。
+           *
+           * 对齐原版 hiprint：它在 `getHtml()` **之后**才判
+           * `"none" != options.showInPage`，所以隐藏元素不追加 DOM，但仍已参与
+           * 分页、delta 位移与后续元素定位。`first/odd/even/last` 对正文流无效
+           * —— 正文流元素只在自己的落点页出现一次，不像 fixed/页眉/页脚那样每页重复。
+           */
+          if (zone === 'body' && String(el.options.showInPage ?? '') === 'none') continue;
 
           let seg: ElementSegment | undefined;
           let y = numOr(el.options.top, 0);
@@ -568,10 +705,39 @@ export async function layoutTemplate(
             seg = segs[0];
           }
           if (!seg) continue;
+          placed.push({ ei, y, seg });
+          if (zone === 'body') {
+            bodyBottomOnPage = Math.max(bodyBottomOnPage, y + ((seg.flowHeight ?? seg.height) as number));
+          }
+        }
+
+        /**
+         * 不分页（连续纸）：正文不受页脚边界限制，页高随内容增长。
+         *
+         * 正文越过页脚边界后，页脚带元素和自动页码整体跟着下移同样的距离，
+         * 原纸张底部的留白（height - paperFooter）保持不变，避免正文和页脚/页码重叠。
+         */
+        const shift =
+          pageless && bodyBottomOnPage > (footer as number)
+            ? bodyBottomOnPage - (footer as number)
+            : 0;
+        shifts.set(page.index, shift);
+
+        let pageBottom = 0;
+        for (const { ei, y: placedY, seg } of placed) {
+          const el = els[ei]!;
+          const key = `${pi}:${ei}`;
+          const zone = zones[ei]!;
+          // 页脚带元素（含放在页脚区且勾了位置固定的）随纸张增长一起下移
+          const inFooterBand =
+            zone === 'footer' ||
+            (zone === 'fixed' && numOr(el.options.top, 0) >= (footer as number) - 0.5);
+          const y = pageless && inFooterBand ? placedY + shift : placedY;
 
           if (seg.warnings?.length) {
-            const elType = el.printElementType?.type ?? 'unknown';
-            page.warnings.push(...seg.warnings.map((w) => `${elType}（${key}）：${w}`));
+            const elDef = registry.get(el.printElementType?.type ?? 'unknown');
+            const label = warningElementLabel(el as PrintElement, elDef);
+            page.warnings.push(...seg.warnings.map((w) => `${label}：${w}`));
           }
 
           const rot = elementRotateOf(el.options, String(el.printElementType?.type ?? ''));
@@ -587,23 +753,25 @@ export async function layoutTemplate(
             ...(rot ? { rotate: rot } : {}),
             ...elementBoxStyleOf(el.options, String(el.printElementType?.type ?? 'unknown')),
           });
-          // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断
-          pageBottom = Math.max(pageBottom, y + (seg.height as number));
+          // 内容底边（页面局部 y，不含 offset）：用于不分页高度增长与 lastPaperFooter 判断。
+          // 用占位高度（含 lHeight）增长面板高度。
+          pageBottom = Math.max(pageBottom, y + ((seg.flowHeight ?? seg.height) as number));
         }
 
         if (pageless) {
-          // 连续纸：面板高度随内容增长
-          page.height = pt(Math.max(height as number, pageBottom));
+          // 连续纸：面板高度随内容增长，页脚带下移后留白与原始纸张一致
+          page.height = pt(Math.max(height as number + shift, pageBottom));
+          if (shift > 0) page.footer = pt(footerAt(globalStart + p) + shift);
         }
         lastPageBottom = pageBottom;
         list.push(page);
       }
-      return { list, lastBottom: lastPageBottom };
+      return { list, lastBottom: lastPageBottom, shifts };
     };
 
     const baseBuilt = buildPanelPages(basePageCount);
     let finalPageCount = basePageCount;
-    // 尾页页尾：末页内容底边超过阈值则再加一页（参照 lastPaperFooter）
+    // 尾页页尾：末页内容底边超过阈值则再加一页
     if (
       lastPaperFooter !== undefined &&
       Number.isFinite(Number(lastPaperFooter)) &&
@@ -611,13 +779,14 @@ export async function layoutTemplate(
     ) {
       finalPageCount += 1;
     }
-    // 打印规则：保持奇数 / 保持偶数页（参照 panelPaperRule）
+    // 打印规则：保持奇数 / 保持偶数页
     if (panelPaperRule === 'odd' && finalPageCount % 2 === 0) finalPageCount += 1;
     if (panelPaperRule === 'even' && finalPageCount % 2 === 1) finalPageCount += 1;
     const built = finalPageCount === basePageCount ? baseBuilt : buildPanelPages(finalPageCount);
     for (const pg of built.list) {
-      if (pg.warnings.length) warnings.push(...pg.warnings.map((w) => `panel[${pi}] ${w}`));
+      if (pg.warnings.length) warnings.push(...pg.warnings);
     }
+    for (const [idx, d] of built.shifts) pageShifts.set(idx, d);
     pages.push(...built.list);
   }
 
@@ -664,11 +833,15 @@ export async function layoutTemplate(
     const text = formatPageNumber(panel.paperNumberFormat, pg.pageNumber, pg.totalPages);
     // 设计器与打印共用同一套定位/宽度计算，所见即所得。
     // 0 等于「未设置」：右下角、宽度贴合文本、右边缘距右 30pt，长格式向左延伸不溢出纸张。
-    // 偶数页切换对应参照打印参数 paperNumberToggleInEven：页码为偶数的页改从右侧定位。
+    // 偶数页切换：页码为偶数的页改从右侧定位。
     // 打印参数优先，未传时读取属性面板写入的面板字段。
     const toggleInEven = opts.paperNumberToggleInEven ?? panel.paperNumberToggleInEven;
     const mirror = Boolean(toggleInEven) && pg.pageNumber % 2 === 0;
     const box = pageNumberBox(panel, text, pg.width as number, pg.height as number, mirror);
+    // 不分页且页高增长时：显式 paperNumberTop 原本相对原纸张定位，跟着纸张一起下移；
+    // 未设置时 pageNumberBox 已按新页高取底边，无需再加。
+    const pageShift = pageShifts.get(pg.index) ?? 0;
+    if (pageShift > 0 && panel.paperNumberTop) box.top += pageShift;
     pg.elements.push({
       key: `paperNumber:${pg.index}`,
       type: 'pageNumber',
@@ -693,7 +866,7 @@ export async function layoutTemplate(
 /**
  * 「显示规则 / 隐藏规则」判定。
  *
- * 语义（`pageIndex` 从 0 起）：
+ * 含义（`pageIndex` 从 0 起）：
  *   showInPage = 'none'   → 始终隐藏
  *   showInPage = 'first'  → 第一页
  *   showInPage = 'odd'    → 第 1、3、5… 页（0-based 偶数下标）
@@ -735,7 +908,12 @@ export function elementBoxStyleOf(
    */
   const own = typeof options.fontFamily === 'string' ? options.fontFamily.trim() : '';
   const font = `font-family:${own || 'inherit'}`;
-  const boxStyle = [boxStyleOf(options, type), font].filter(Boolean).join(';');
+  /**
+   * 椭圆的外框也要带圆角：外框承载背景色、内层 div 承载边框和圆角，
+   * 外框不加圆角就会把整个矩形涂满。外框补上圆角后背景才被裁成椭圆。
+   */
+  const ovalClip = type === 'oval' ? 'border-radius:50%' : '';
+  const boxStyle = [boxStyleOf(options, type), font, ovalClip].filter(Boolean).join(';');
   const wrap = typeof options.textContentWrap === 'string' ? options.textContentWrap : '';
   return {
     boxStyle,
@@ -753,6 +931,7 @@ function buildCtx(
     data: PrintData;
     formatted: Map<string, unknown>;
     styleByKey: Map<string, string>;
+    resolvedImageSrc: Map<string, string>;
     compile: (src: string) => ((...args: unknown[]) => unknown) | undefined;
     panelFontFamily?: string;
   },
@@ -775,14 +954,15 @@ function buildCtx(
     width: pt(numOr(el.options.width, 100)),
     height: pt(numOr(el.options.height, 20)),
     style: baseStyle,
+    resolvedImageSrc: env.resolvedImageSrc.get(key),
     fontFamily: ownFont || env.panelFontFamily || undefined,
     typeOptions: el.printElementType,
     measurer: env.measurer,
     compile: env.compile,
     measureHtml: env.htmlMeasurer
-      ? (html: string, width: number, fontSize?: number) => {
+      ? (html: string, width: number, fontSize?: number, lineHeight?: number) => {
           // 带上解析后的字体：字体不同 → 折行不同 → 高度不同
-          const h = env.htmlMeasurer!.height(html, width, fontSize, ownFont || env.panelFontFamily);
+          const h = env.htmlMeasurer!.height(html, width, fontSize, ownFont || env.panelFontFamily, lineHeight);
           return h === undefined ? undefined : (h as number);
         }
       : undefined,
@@ -794,29 +974,20 @@ function buildCtx(
   };
 }
 
-/** formatter 可能返回 DOM 节点（模板里常见，如 canvas/script），统一归一化 */
-function normalizeValue(v: unknown): unknown {
-  if (v && typeof v === 'object') {
-    const anyV = v as { outerHTML?: string; nodeType?: number };
-    if (typeof anyV.outerHTML === 'string') return anyV.outerHTML;
-  }
-  return v;
-}
-
 function numOr(v: unknown, fallback: number): number {
   const n = typeof v === 'string' ? parseFloat(v) : (v as number);
   return Number.isFinite(n) ? n : fallback;
 }
 
 /**
- * 元素旋转角度：画布、属性面板与打印/PDF 共用这一口径（单一来源，避免两边漂移）。
+ * 元素旋转角度：画布、属性面板与打印/PDF 共用这一规则（单一来源，避免两边漂移）。
  *
- * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位，参照实现也无此能力。
+ * - 表格不支持旋转：分页排版的内容块旋转后会与表头/续页/分页框错位。
  *   旧模板残留的 rotate / transform 一律忽略（画布与打印都不转）。
  * - 横线/竖线只认 rotate：面板不提供 transform，旧模板残留的 transform 若参与绘制，
  *   会出现「画布是平的、打印是斜的」。
  * - 其它元素：rotate 有效时优先（显式写 0 也算有效，用于覆盖旧 transform 实现「取消旋转」）；
- *   只有 rotate 缺失/无效时才用旧模板的 transform 兜底，旧数据不丢旋转。
+ *   只有 rotate 缺失/无效时才用旧模板的 transform 补上，旧数据不丢旋转。
  */
 export function elementRotateOf(o: Record<string, unknown>, type = ''): number {
   if (type === 'table') return 0;

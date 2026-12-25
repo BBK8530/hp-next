@@ -180,7 +180,7 @@ export async function openLegacy({ chromePath } = {}) {
   }
 
   /**
-   * **整个会话都跑在 print 媒体下**：判据的口径是「打印出来是什么样」。
+   * **整个会话都跑在 print 媒体下**：判断标准是「打印出来是什么样」。
    *
    * 参照实现的 print-lock.css 是 `media="print"` 的，screen 下一条都不生效 ——
    * 表格继承 body 的 16px（=12pt）、td padding 1px、没有 18pt 行高。
@@ -202,7 +202,7 @@ export async function openLegacy({ chromePath } = {}) {
     render: (fixture) => page.evaluate((f) => window.__hp.snapshot(f), fixture),
     /**
      * 本工程的现算结果 —— 在同一块浏览器、同一套字体下得出，
-     * 与 `render()` 的参照实现结果处在同一个测量维度，可以直接比。
+     * 与 `render()` 的参照实现结果处在同一个测量方式，可以直接比。
      */
     renderNew: (fixture) => page.evaluate((f) => window.__hp.renderNew(f), fixture),
     mount: (html, css) => page.evaluate((h, c) => window.__hp.mount(h, c), html, css ?? null),

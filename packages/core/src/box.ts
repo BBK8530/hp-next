@@ -25,6 +25,11 @@ export interface ElementBoxExtra {
   attrs?: string;
   /** 追加内联样式（分号前不要带前导 ;） */
   style?: string;
+  /**
+   * 不写 height：长文本打印态外层不写 height，由内容自然撑开。
+   * 仅打印态启用；设计器画布保持写 height（拖动把手要改它）。
+   */
+  noHeight?: boolean;
 }
 
 export function elementBoxTag(
@@ -36,6 +41,7 @@ export function elementBoxTag(
   const bs = box.boxStyle ? `;${box.boxStyle}` : '';
   const wrap = box.wrap ? ` data-wrap="${box.wrap}"` : '';
   const cls = `hp-el hp-el-${box.type}${extra?.cls ? ` ${extra.cls}` : ''}`;
-  const st = `left:${box.x}pt;top:${box.y}pt;width:${box.w}pt;height:${box.h}pt${bs}${rotate}${extra?.style ? `;${extra.style}` : ''}`;
+  const height = extra?.noHeight ? '' : `;height:${box.h}pt`;
+  const st = `left:${box.x}pt;top:${box.y}pt;width:${box.w}pt${height}${bs}${rotate}${extra?.style ? `;${extra.style}` : ''}`;
   return `<div class="${cls}"${wrap}${extra?.attrs ?? ''} style="${st}">`;
 }

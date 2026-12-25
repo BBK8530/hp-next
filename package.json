@@ -1,6 +1,7 @@
 {
   "name": "hp-next",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -26,6 +27,8 @@
     "props:panel": "node tools/props/panel-matrix.mjs",
     "verify": "npm run typecheck && npm test && npm run golden:check && npm run props:check",
     "pdf:visual": "node tools/pdf-visual-check.mjs",
+    "pdf:consistency": "vite-node tools/props/ui/pdf-consistency.mts",
+    "pdf:ui": "vite-node tools/props/ui/pdf-ui.mts",
     "deco:check": "node tools/deco-pdf-check.mjs",
     "code-example:check": "node tools/designer-code-example.mjs",
     "code-types:check": "node tools/designer-code-types.mjs",

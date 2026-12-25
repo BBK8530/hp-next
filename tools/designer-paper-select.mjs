@@ -11,7 +11,7 @@
  *  4. 旋转纸张
  *  5. 多面板切页
  *  6. 手动选预设（下拉 → 文档）
- *  7. 选中「当前尺寸」回显项不改文档
+ *  7. 选中「当前尺寸」显示项不改文档
  *
  * 运行：node tools/designer-paper-select.mjs  （需先 npm run dev）
  */
@@ -159,10 +159,37 @@ try {
   check('切到第 2 页（A5）', p2.value === 'A5' && Math.abs(p2.w - 148) < 0.5,
     `page=${p2.panelIndex} value=${p2.value} ${p2.w}×${p2.h}`);
 
+  // 第 2 页改纸张：只影响当前页，不能误改第 1 页（biz-waybill 双面板场景）
+  // 两页都设成非预设尺寸，误改第 1 页才能被看出来
+  await load([
+    { width: 100, height: 150, printElements: [] },
+    { width: 100, height: 150, printElements: [] },
+  ]);
+  await page.evaluate(() => window.__designer.setPanel(1));
+  await new Promise((r) => setTimeout(r, 150));
+  await page.select('[data-act="paper"]', 'A4');
+  await new Promise((r) => setTimeout(r, 180));
+  const p2A4 = await state(1);
+  const p1After = await state(0);
+  check('第 2 页选 A4：第 2 页变 210×297', Math.abs(p2A4.w - 210) < 0.5 && Math.abs(p2A4.h - 297) < 0.5,
+    `${p2A4.w}×${p2A4.h}`);
+  check('第 2 页选 A4：第 1 页保持 100×150 不受影响', Math.abs(p1After.w - 100) < 0.5 && Math.abs(p1After.h - 150) < 0.5,
+    `${p1After.w}×${p1After.h}`);
+
+  await page.click('[data-act="rotate-paper"]');
+  await new Promise((r) => setTimeout(r, 180));
+  const p2Rot = await state(1);
+  const p1Rot = await state(0);
+  check('第 2 页旋转：第 2 页变 297×210', Math.abs(p2Rot.w - 297) < 0.5 && Math.abs(p2Rot.h - 210) < 0.5,
+    `${p2Rot.w}×${p2Rot.h}`);
+  check('第 2 页旋转：第 1 页保持 100×150 不受影响', Math.abs(p1Rot.w - 100) < 0.5 && Math.abs(p1Rot.h - 150) < 0.5,
+    `${p1Rot.w}×${p1Rot.h}`);
+
   await page.evaluate(() => window.__designer.setPanel(0));
   await new Promise((r) => setTimeout(r, 150));
   const back = await state();
-  check('切回第 1 页恢复 A4', back.value === 'A4', `value=${back.value}`);
+  check('切回第 1 页恢复 100×150 自定义项', back.value === '__current__' && /100×150/.test(back.curText),
+    `value=${back.value} cur=${back.curText}`);
 
   // ---- 6. 手动选预设：下拉 → 文档 ----
   await page.select('[data-act="paper"]', 'A3');
@@ -171,7 +198,7 @@ try {
   check('选 A3 后面板变 297×420', Math.abs(a3.w - 297) < 0.5 && Math.abs(a3.h - 420) < 0.5, `${a3.w}×${a3.h}`);
   check('选 A3 后下拉仍为 A3', a3.value === 'A3', `value=${a3.value}`);
 
-  // ---- 7. 当前尺寸回显项不可反向改文档 ----
+  // ---- 7. 当前尺寸显示项不可反向改文档 ----
   await load([{ width: 100, height: 150, printElements: [] }]);
   const beforeFake = await state();
   await page.evaluate(() => {
@@ -181,9 +208,9 @@ try {
   });
   await new Promise((r) => setTimeout(r, 150));
   const afterFake = await state();
-  check('选中回显项不改纸张尺寸', afterFake.w === beforeFake.w && afterFake.h === beforeFake.h,
+  check('选中显示项不改纸张尺寸', afterFake.w === beforeFake.w && afterFake.h === beforeFake.h,
     `${beforeFake.w}×${beforeFake.h} -> ${afterFake.w}×${afterFake.h}`);
-  check('选中回显项后仍显示自定义', afterFake.value === '__current__' && /自定义/.test(afterFake.curText),
+  check('选中显示项后仍显示自定义', afterFake.value === '__current__' && /自定义/.test(afterFake.curText),
     `value=${afterFake.value} cur=${afterFake.curText}`);
 
   check('无页面异常', errs.length === 0, errs.join(' | '));

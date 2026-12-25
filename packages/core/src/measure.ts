@@ -74,16 +74,23 @@ export class CanvasMeasurer implements TextMeasurer {
 }
 
 /**
- * 贪心换行：CJK 逐字断，拉丁按词断（超长单词退化为逐字断）。
+ * 贪心换行：CJK 逐字断，拉丁按词断（超长单词改成逐字断）。
  * 返回每行文本，不含换行符。
+ *
+ * firstLineIndent：每个段落第一行的缩进（pt）。第一行可用宽度扣除缩进，
+ * 段落内折出的续行不缩进、按完整 maxWidth 排版 —— 按 text-indent 规则，
+ * 而不是给每一行都加左边距。
  */
 export function wrapLines(
   text: string,
   style: TextStyle,
   maxWidth: number,
   measurer: TextMeasurer,
+  firstLineIndent = 0,
 ): string[] {
   if (!text) return [];
+  const indent = Math.max(0, firstLineIndent);
+  const firstLimit = Math.max(1, maxWidth - indent);
   const lines: string[] = [];
   for (const paragraph of String(text).split(/\r?\n/)) {
     if (paragraph === '') {
@@ -92,16 +99,26 @@ export function wrapLines(
     }
     let line = '';
     let width = 0;
+    let first = true;
+    const limitOf = () => (first ? firstLimit : maxWidth);
+    const push = () => {
+      lines.push(line);
+      line = '';
+      width = 0;
+      first = false;
+    };
     const tokens = tokenize(paragraph);
     for (const token of tokens) {
       const tw = measurer.width(token, style);
-      if (width + tw <= maxWidth || line === '') {
+      const lim = limitOf();
+      if (width + tw <= lim || line === '') {
         // 单 token 本身就超宽：逐字硬切
-        if (tw > maxWidth && line === '') {
+        if (tw > lim && line === '') {
           for (const ch of token) {
             const cw = measurer.width(ch, style);
-            if (width + cw > maxWidth && line !== '') {
-              lines.push(line);
+            const cut = limitOf();
+            if (width + cw > cut && line !== '') {
+              push();
               line = ch;
               width = cw;
             } else {
@@ -114,7 +131,7 @@ export function wrapLines(
         line += token;
         width += tw;
       } else {
-        lines.push(line);
+        push();
         line = token.trimStart() === token ? token : token.trimStart();
         width = measurer.width(line, style);
       }
@@ -153,7 +170,7 @@ function tokenize(text: string): string[] {
  * 行高 / 字号 的默认比例 = 9.75 / 9 ≈ 1.083。
  *
  * 对应 9pt 字号下浏览器对中文字体的排版结果。renderFormatter 一类的自定义 HTML
- * 也按这一口径测量；未显式指定 lineHeight 时统一使用这个常量，
+ * 也按这一规则测量；未显式指定 lineHeight 时统一使用这个常量，
  * 使测量盒与实际排版一致。
  */
 export const LINE_RATIO = 9.75 / 9;
@@ -164,7 +181,7 @@ export function lineHeightOf(style: TextStyle & { lineHeight?: number }): number
   return typeof lh === 'number' && lh > 0 ? lh : style.fontSize * LINE_RATIO;
 }
 
-/** 任意 HTML 的高度测量，做成可注入的能力，便于单测与替换实现。 */
+/** 任意 HTML 的高度测量，做成可注入的函数，便于单测与替换实现。 */
 export interface HtmlMeasurer {
   readonly kind: string;
   /**
@@ -174,7 +191,7 @@ export interface HtmlMeasurer {
    * 不传时用宿主文档默认字体，和真实渲染（面板字体 / 元素字体）不一致，
    * 量出来的高度会系统性偏差（template4 差 48pt）。
    */
-  height(html: string, width: number, fontSize?: number, fontFamily?: string): Pt | undefined;
+  height(html: string, width: number, fontSize?: number, fontFamily?: string, lineHeight?: number): Pt | undefined;
   /**
    * 量一整张表里**每一行**的实际高度（pt），顺序与 `tbody > tr` 一致。
    *
@@ -183,7 +200,7 @@ export interface HtmlMeasurer {
    * 因此靠真实 DOM 逐行量，而不是按 `行数 × lineHeight + cellExtra` 估算。
    *
    * 传进来的 HTML 必须是**没有写死 height** 的表格：写了 height 就只能量回自己写的值。
-   * 无法测量时返回 undefined，调用方退化为估算。
+   * 无法测量时返回 undefined，调用方改成估算。
    */
   rowHeights?(tableHtml: string, width: number, fontSize: number, fontFamily?: string): Pt[] | undefined;
 }
@@ -211,11 +228,18 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     if (typeof document === 'undefined' || !document.body) return null;
     if (this.extendCss && this.extendCss.trim()) {
       const id = 'hp-extend-css';
-      if (!document.getElementById(id)) {
-        const style = document.createElement('style');
+      // extendCss 通常整段是 `<style>…</style>`，直接塞进 head 由浏览器解析
+      const css = stripStyleTag(this.extendCss);
+      let style = document.getElementById(id);
+      if (style && style.innerHTML !== css) {
+        // 同一 document 上换模板时，旧实例的 extendCss 可能残留在同名 style 节点里。
+        // 若内容不同必须更新，否则新模板量高会沿用上一个模板的 CSS（golden 里
+        // biz-inspection 的 .qa-sign 先注入，template4 的 .products 就量错，行高 134→234pt）。
+        style.innerHTML = css;
+      } else if (!style) {
+        style = document.createElement('style');
         style.id = id;
-        // extendCss 通常整段是 `<style>…</style>`，直接塞进 head 由浏览器解析
-        style.innerHTML = stripStyleTag(this.extendCss);
+        style.innerHTML = css;
         document.head.appendChild(style);
       }
     }
@@ -228,7 +252,7 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
     return host;
   }
 
-  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string, lineHeight?: number): Pt | undefined {
     const host = this.ensureHost();
     if (!host) return undefined;
     const box = document.createElement('div');
@@ -243,9 +267,9 @@ export class DomHtmlMeasurer implements HtmlMeasurer {
      * 比例也必须用 {@link LINE_RATIO}：写 1.35 时 template4 的 renderFormatter 单元格
      * 每行虚高 2.4pt，24 行差出 58pt，整张表被顶到下一页。
      */
-    const lineHeight = fontSize * LINE_RATIO;
+    const lh = lineHeight && lineHeight > 0 ? lineHeight : fontSize * LINE_RATIO;
     box.style.cssText =
-      `width:${width}pt;font-size:${fontSize}pt;line-height:${lineHeight}pt;box-sizing:border-box;` +
+      `width:${width}pt;font-size:${fontSize}pt;line-height:${lh}pt;box-sizing:border-box;` +
       (fontFamily ? `font-family:${fontFamily};` : '');
     box.innerHTML = html;
     host.appendChild(box);
@@ -334,7 +358,7 @@ export function htmlToText(html: string): string {
 }
 
 /**
- * Node 侧的 HTML 高度估算 —— 没有 DOM 时的兜底。
+ * Node 侧的 HTML 高度估算 —— 没有 DOM 时用的备用办法。
  *
  * 剥出文本按宽度折行累加行高。对 `renderFormatter` 返回的纯文本 / 简单标记够用；
  * 含图片、canvas、复杂 flex 布局时会偏小，所以它只是**近似值**，
@@ -344,13 +368,13 @@ export class TextHtmlMeasurer implements HtmlMeasurer {
   readonly kind = 'text-estimate';
   constructor(private readonly measurer: TextMeasurer) {}
 
-  height(html: string, width: number, fontSize = 9, fontFamily?: string): Pt | undefined {
+  height(html: string, width: number, fontSize = 9, fontFamily?: string, lineHeight?: number): Pt | undefined {
     const text = htmlToText(html);
     if (!text) return 0 as Pt;
     const style = { fontSize, ...(fontFamily ? { fontFamily } : {}) };
     const lines = text
       .split('\n')
       .flatMap((seg) => (seg ? wrapLines(seg, style, Math.max(1, width), this.measurer) : ['']));
-    return (lines.length * lineHeightOf(style)) as Pt;
+    return (lines.length * (lineHeight && lineHeight > 0 ? lineHeight : lineHeightOf(style))) as Pt;
   }
 }

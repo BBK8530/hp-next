@@ -235,7 +235,7 @@ s = await state();
 check('点击空白：清空选中并隐藏选框', s.selected.length === 0 && s.groupCount === 0 && s.frames === 0,
   `selected=${s.selected.length} group=${s.groupCount} frames=${s.frames}`);
 
-// ============ 7) 锁定元素不参与框选：框选只命中可移动元素 ============
+// ============ 7) 锁定元素可被框选：选中但不参与整组移动 ============
 await load([
   { options: { left: 40, top: 60, width: 120, height: 30, title: '甲' }, printElementType: { type: 'text' } },
   { options: { left: 200, top: 120, width: 120, height: 30, title: '乙', draggable: false }, printElementType: { type: 'text' } },
@@ -248,12 +248,12 @@ await page.mouse.move(m1.x, m1.y, { steps: 12 });
 await page.mouse.up();
 await sleep(260);
 const lockedBefore = await state();
-check('混合锁定：框选只选中可移动元素，锁定元素不入选区',
-  lockedBefore.selected.length === 1 && lockedBefore.selected[0] === '甲'
+check('混合锁定：框选选中相交元素（含锁定元素）',
+  lockedBefore.selected.length === 2 && lockedBefore.selected.includes('甲') && lockedBefore.selected.includes('乙')
   && lockedBefore.groupCount === 1 && lockedBefore.frames === 0 && lockedBefore.handles === 0,
   `selected=${lockedBefore.selected.join(',')} group=${lockedBefore.groupCount} frames=${lockedBefore.frames} handles=${lockedBefore.handles}`);
-check('混合锁定：选框只覆盖可移动元素（不含锁定元素）',
-  groupMatches(lockedBefore, { left: 40, top: 60, width: 120, height: 30 }),
+check('混合锁定：选框覆盖全部相交元素',
+  groupMatches(lockedBefore, { left: 40, top: 60, width: 280, height: 90 }),
   JSON.stringify(lockedBefore.group));
 const lockedGap = await ptToClient(100, 75);
 await dragClient(lockedGap, 30, 20);
@@ -264,12 +264,12 @@ check('混合锁定：拖选框只移动可动元素，锁定元素始终不动'
   && byTitle(lockedAfter, '乙').top === byTitle(lockedBefore, '乙').top,
   `甲=${byTitle(lockedBefore, '甲').left}->${byTitle(lockedAfter, '甲').left} 乙=${byTitle(lockedBefore, '乙').left}->${byTitle(lockedAfter, '乙').left}`);
 check('混合锁定：拖完保持框选态、选框跟随移动且无手柄',
-  lockedAfter.selected.length === 1 && lockedAfter.groupCount === 1
+  lockedAfter.selected.length === 2 && lockedAfter.groupCount === 1
   && lockedAfter.frames === 0 && lockedAfter.handles === 0
   && groupMatches(lockedAfter, unionOf(lockedAfter)),
   `selected=${lockedAfter.selected.join(',')} group=${JSON.stringify(lockedAfter.group)}`);
 
-// 只框住锁定元素：不选中任何元素、不画选框
+// 只框住锁定元素：同样可选中、显示选框，只是拖动不会移动它
 await load([
   { options: { left: 80, top: 80, width: 120, height: 30, title: '锁', draggable: false }, printElementType: { type: 'text' } },
 ]);
@@ -281,8 +281,9 @@ await page.mouse.move(l1.x, l1.y, { steps: 10 });
 await page.mouse.up();
 await sleep(240);
 const lockedOnly = await state();
-check('仅框住锁定元素：不选中、不画选框',
-  lockedOnly.selected.length === 0 && lockedOnly.groupCount === 0 && lockedOnly.frames === 0,
+check('仅框住锁定元素：可选中并显示选框',
+  lockedOnly.selected.length === 1 && lockedOnly.selected[0] === '锁'
+  && lockedOnly.groupCount === 1 && lockedOnly.frames === 0,
   `selected=${lockedOnly.selected.join(',')} group=${lockedOnly.groupCount} frames=${lockedOnly.frames}`);
 
 // ============ 8) 单元素框选：同样按框选算，只有选框没有手柄 ============

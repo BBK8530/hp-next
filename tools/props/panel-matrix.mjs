@@ -1,5 +1,5 @@
 /**
- * 属性面板端到端矩阵：逐个元素、逐个属性，**用真实面板控件改值**，再看设计器画布的渲染有没有变。
+ * 属性面板完整流程矩阵：逐个元素、逐个属性，**用真实面板控件改值**，再看设计器画布的渲染有没有变。
  *
  * 为什么不能只靠 matrix.mts：
  *   matrix 直接往模板 `options` 里塞值，验证的是「渲染侧认不认这个键」。
@@ -97,7 +97,7 @@ const SKIP = {
   axis: '设计器拖动约束，不进渲染；由 designer 拖动测试覆盖（含 Shift / Shift+Alt）',
   draggable: '设计器交互属性，不进渲染',
   // 设计期特例
-  testData: '设计器预览专用：仅在无打印数据时兜底，画布有打印数据时不参与',
+  testData: '设计器预览专用：仅在无打印数据时用测试数据，画布有打印数据时不参与',
   __columnProps: '列属性编辑器内部哨兵，不是模板字段',
   // 复合控件：不是「一个控件改一个值」，驱动方式与普通字段不同，单独人工核对
   dataType: '复合控件（数据类型 + 格式联动），已单独实测：切日期时间后格式变 45 项下拉',
@@ -109,7 +109,7 @@ const SKIP = {
 /**
  * 前置条件：有些控件只有在某属性取特定值时才渲染（schema 的 `when`）。
  * 面板里没有那一行时，先按 key 把前提设好，再看被测属性。
- * 前提本身也是面板控件，所以这条链路同样走真实控件。
+ * 前提本身也是面板控件，所以这一步同样走真实控件。
  */
 const CONTEXT = {
   borderWidth: { borderLeft: 'solid', borderTop: 'solid', borderRight: 'solid', borderBottom: 'solid' },
@@ -168,13 +168,36 @@ const PAGE_SETUP = {
 };
 
 const SETUP = {
+  // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
+  longText: {
+    textContentVerticalAlign: { options: { lHeight: 200 } },
+    // 最低高度抬高的是后续元素的落点，后面放一个哨兵文本才看得出变化
+    lHeight: {
+      options: { height: 600, top: 20 },
+      after: [{ type: 'text', options: { left: 20, top: 640, width: 200, height: 20, field: 'name' } }],
+    },
+  },
   table: {
     tableHeaderRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },
     tableFooterRepeat: { paperFooter: 200, data: { table: MULTI }, options: { columns: COLS_SUM } },
     maxRows: { paperFooter: 200, data: { table: MULTI } },
     rowOverflow: {
-      paperFooter: 120,
-      data: { table: [{ name: '超长名称'.repeat(300) }, ...MULTI.slice(0, 2)] },
+      // 第二行要「首页剩余放不下、整页放得下」才看得出 avoid 与 auto 的差异
+      paperFooter: 200,
+      options: {
+        columns: [[
+          { title: '名称', field: 'name', width: 180, checked: true },
+          { title: '数量', field: 'qty', width: 70, checked: true },
+          { title: '单价', field: 'price', width: 70, checked: true },
+        ]],
+      },
+      data: {
+        table: [
+          { name: '短', qty: '1', price: '1' },
+          { name: '中等'.repeat(140), qty: '2', price: '2' },
+          { name: '短2', qty: '3', price: '3' },
+        ],
+      },
     },
     // 表尾边框要有表尾：列上带 tableSummary 才会生成表尾
     tableFooterBorder: { options: { columns: COLS_SUM } },
@@ -218,6 +241,15 @@ const SETUP = {
     groupFooterFormatter: { data: { table: GROUP_DATA }, typeOptions: GROUP_TYPE },
     // 最低高度：内容比它矮时才起作用，所以把框先拉高
     lHeight: { options: { height: 600 } },
+    // 分组字段要有组头 / 组尾函数，纸面上才看得到分组变化
+    groupFields: {
+      data: { table: GROUP_DATA },
+      typeOptions: {
+        ...GROUP_TYPE,
+        groupFormatter: 'function(colTotal, rows, data, groupData){ return "<div>组::" + (groupData && groupData.grp) + "</div>" }',
+        groupFooterFormatter: 'function(colTotal, rows, data, groupData){ return "<div>组尾::" + (groupData && groupData.grp) + "</div>" }',
+      },
+    },
   },
   // 条码的 title 只有在没有码值时才当码用
   barcode: { title: { data: { code: '' } } },
@@ -494,7 +526,24 @@ const DRIVE = (key, want, probes) => {
   const row = document.querySelector(`.hp-designer-props .hp-designer-field[data-key="${key}"]`);
   if (!row) return { ok: false, why: 'row-missing' };
   const ctl = row.querySelector('select,input,textarea');
-  if (!ctl) return { ok: false, why: 'control-missing', control: row.querySelector('*')?.tagName };
+  if (!ctl) {
+    // 多选下拉：点按钮开浮层，勾一个未选项，再点按钮收起并提交
+    const trigger = row.querySelector('.hp-designer-multi-trigger');
+    if (trigger) {
+      const from = trigger.textContent.trim();
+      trigger.click();
+      const items = [...document.querySelectorAll('.hp-designer-multi-pop-item input[type="checkbox"]')];
+      const pick = want !== undefined
+        ? items.find((i) => i.value === String(want) && !i.checked)
+        : items.find((i) => !i.checked);
+      if (!pick) { trigger.click(); return { ok: false, why: 'no-unchecked-option' }; }
+      const to = pick.value;
+      pick.click();
+      trigger.click();
+      return { ok: true, kind: 'multi', from, to };
+    }
+    return { ok: false, why: 'control-missing', control: row.querySelector('*')?.tagName };
+  }
 
   const fire = (node, types) => types.forEach((t) => node.dispatchEvent(new Event(t, { bubbles: true })));
 
@@ -560,7 +609,7 @@ const DRIVE = (key, want, probes) => {
     fire(ctl, ['change']);
     return { ok: true, kind: 'number', from, to: String(v) };
   }
-  // 文本 / 字段名 / 字体（若退化成输入框）
+  // 文本 / 字段名 / 字体（若改成输入框）
   const from = ctl.value;
   // want 由前置条件（CONTEXT）给出时以它为准：之前这里忽略了 want，
   // 结果「field=amount」被替换成 code，测出来的当然是别的字段
@@ -699,12 +748,17 @@ async function main() {
         options: e.options,
         printElementType: { type: e.type, title: e.type },
       }));
+      const after = (setup.after ?? []).map((e) => ({
+        options: e.options,
+        printElementType: { type: e.type, title: e.type },
+      }));
       const tpl = {
         panels: [{
           index: 0, width: 210, height: 296.6, paperHeader: 0, paperFooter: setup.paperFooter ?? 840,
           printElements: [
             ...extras,
             { options: { ...scene, ...(setup.options ?? {}) }, printElementType: { type, title: type, ...(setup.typeOptions ?? {}) } },
+            ...after,
           ],
         }],
       };
@@ -714,11 +768,11 @@ async function main() {
         if (ta) ta.value = json;
       }, JSON.stringify({ ...PROBE_DATA, ...(setup.data ?? {}) }));
 
-      const key = await page.evaluate((t) => {
+      const targetIdx = setup.extra?.length ?? 0;
+      const key = await page.evaluate(({ t, targetIdx }) => {
         window.__designer.importTemplate(t);
-        // 取**最后一个**元素：分页专项里前面还有撑页的占位元素，
-        // 选中第一个会把属性写进占位元素里（测出来当然「无效」）
-        const el = [...document.querySelectorAll('.hp-designer-layer [data-key]')].pop();
+        // 跳过前置的撑页占位元素，选中被测元素本身（后面可能还有观察用的哨兵）
+        const el = [...document.querySelectorAll('.hp-designer-layer [data-key]')][targetIdx];
         if (!el) return null;
         const k = el.getAttribute('data-key');
         // 选中：设计器按 pointerdown 起的选择流程
@@ -726,7 +780,7 @@ async function main() {
         el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         return k;
-      }, tpl);
+      }, { t: tpl, targetIdx });
       await sleep(180);
       return key;
     };

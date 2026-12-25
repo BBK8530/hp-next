@@ -261,7 +261,8 @@ try {
     return !!document.querySelector('.hp-designer-header-editor');
   });
   report('再次双击表头出下拉', reopen);
-  await page.mouse.click(1500, 900);
+  // 点别处会让下拉失焦；属性面板右下角是「删除元素」按钮，直接用 blur 模拟点空白处
+  await page.evaluate(() => document.querySelector('.hp-designer-header-editor')?.blur());
   await new Promise((r) => setTimeout(r, 120));
   const afterOutside = await page.evaluate(() => ({
     editor: !!document.querySelector('.hp-designer-header-editor'),
@@ -447,7 +448,7 @@ try {
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
-  // ---- 场景 6：点合并表头选中「这个表头单元格」本身（参照语义：点哪个表头就是哪一列） ----
+  // ---- 场景 6：点合并表头选中「这个表头单元格」本身（参照规则：点哪个表头就是哪一列） ----
   await page.evaluate((t) => window.__designer.importTemplate(t), nestedTpl);
   await new Promise((r) => setTimeout(r, 150));
 
@@ -501,7 +502,7 @@ try {
   const mergedUndone = await page.evaluate(() => JSON.parse(window.__designer.toJSON()).panels[0].printElements[0].options.columns[0][1].title);
   report('合并表头改标题可整体撤销', mergedUndone === '金额', String(mergedUndone));
 
-  // 合并表头里没写 width 的独立列（常见导入形态）：列宽必须兜底，否则宽 0 点不中
+  // 合并表头里没写 width 的独立列（常见导入形态）：列宽必须给个默认值，否则宽 0 点不中
   const zeroWidthTpl = {
     panels: [{
       index: 0, width: 210, height: 297, paperHeader: 0, paperFooter: 840,

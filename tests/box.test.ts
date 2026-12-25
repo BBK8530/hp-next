@@ -146,11 +146,32 @@ describe('长文本缩进与左侧空白', () => {
       one([{ options: { left: 0, top: 0, width: 200, height: 200, field: 'txt', fontSize: 9, lineHeight: 13, ...options }, printElementType: { type: 'longText' } }]),
       { txt: value },
     );
+  const hardLongText = async (options: Record<string, unknown>, value: string) => {
+    const res = await longText(options, value);
+    return res.pages[0]!.elements[0]!;
+  };
 
-  it('longTextIndent 给每行加左内边距', async () => {
-    const res = await longText({ longTextIndent: 6 }, '第一行\n第二行');
+  it('longTextIndent 像 text-indent：参照用 indent span，段首缩进、折行交给浏览器', async () => {
+    // 参照（compare/legacy/...）：内容是 <span class="long-text-indent" style="margin-left:Npt"></span>
+    // + 段落文本，段间 <br>，段内靠浏览器 white-space:normal 自然折行 —— 不再预分行。
+    const res = await longText({ longTextIndent: 6 }, '一'.repeat(50) + '\n' + '甲'.repeat(3));
     const html = res.pages[0]!.elements[0]!.html;
-    expect(html).toContain('padding-left:6pt');
+    // 每段首一个 indent span（这里 2 段），带 margin-left:6pt
+    expect(html.match(/<span class="long-text-indent" style="margin-left:6pt"><\/span>/g)?.length).toBe(2);
+    // 段间一个 <br>
+    expect(html).toContain('<br>');
+    // 内容完整保留（50 个一 + 3 个甲）
+    expect(html.replace(/<[^>]+>/g, '')).toContain('一'.repeat(50));
+    expect(html.replace(/<[^>]+>/g, '')).toContain('甲'.repeat(3));
+    // 不再有旧的预分行结构
+    expect(html).not.toContain('white-space:nowrap');
+  });
+
+  it('缩进较大时 indent span 带 margin-left，不写 padding-left（对齐参照）', async () => {
+    const res = await hardLongText({ width: 120, longTextIndent: 36 }, '字'.repeat(30));
+    expect(res.html).toContain('<span class="long-text-indent" style="margin-left:36pt"></span>');
+    expect(res.html).not.toContain('padding-left:36pt');
+    expect(res.html.replace(/<[^>]+>/g, '')).toContain('字'.repeat(30));
   });
 
   it('默认移除每段左侧空白；leftSpaceRemoved: false 时保留', async () => {
@@ -163,11 +184,24 @@ describe('长文本缩进与左侧空白', () => {
     expect(kept.pages[0]!.elements[0]!.html).toContain('缩进文本');
   });
 
-  it('lHeight 作为最低高度', async () => {
-    const res = await longText({ lHeight: 60 }, '短');
-    const el = res.pages[0]!.elements[0]!;
-    expect(el.h as number).toBeGreaterThanOrEqual(60);
-    expect(el.html).toContain('min-height:60pt');
+  it('lHeight 只抬高排版占位，不撑长文本盒子（对齐参照）', async () => {
+    // 参照：长文本自身盒高 = 内容高度，不写 min-height；lHeight 抬高 printLine，
+    // 让后续元素至少间隔 60pt，而不是把本元素盒子撑到 60pt。
+    const mk = (lHeight?: number) =>
+      one([
+        { options: { left: 0, top: 0, width: 200, height: 200, field: 'txt', fontSize: 9, lineHeight: 13, ...(lHeight !== undefined ? { lHeight } : {}) }, printElementType: { type: 'longText' } },
+        { options: { left: 0, top: 300, width: 100, height: 20, title: 'B' }, printElementType: { type: 'text' } },
+      ]);
+    const plain = await layoutTemplate(mk(), { txt: '短' });
+    const withMin = await layoutTemplate(mk(60), { txt: '短' });
+    const lt = withMin.pages[0]!.elements.find((e) => e.type === 'longText')!;
+    // 可视盒高就是一行内容 13pt，不写 min-height
+    expect(lt.h as number).toBeCloseTo(13, 1);
+    expect(lt.html).not.toContain('min-height');
+    const bPlain = plain.pages[0]!.elements.find((e) => e.type === 'text')!.y as number;
+    const bMin = withMin.pages[0]!.elements.find((e) => e.type === 'text')!.y as number;
+    // 后续元素被 lHeight 抬高：未设时按内容 13pt 加高，设 60 时按 60pt 加高
+    expect(bMin - bPlain).toBeCloseTo(60 - 13, 1);
   });
 
   it('未绑定字段时 fallback 到 title（对齐 text 元素）', async () => {

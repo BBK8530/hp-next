@@ -12,14 +12,45 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; }
     body { font: 12px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #f4f6f8; display: flex; flex-direction: column; }
-    .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; }
+    .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; overflow-x: auto; }
+    .bar > * { flex: 0 0 auto; }
     .bar strong { font-weight: 600; }
     .bar .back { font-size: 12px; color: #57606a; text-decoration: none; padding: 3px 7px; border-radius: 5px; }
     .bar .back:hover { color: #1f6feb; background: #eaf1fe; }
     .bar select, .bar button { font: inherit; padding: 4px 8px; border: 1px solid #d5d9de; border-radius: 5px; background: #fff; cursor: pointer; }
     .bar .badge { font-size: 11px; color: #fff; background: #8a6d3b; padding: 2px 7px; border-radius: 10px; }
-    .bar .status { margin-left: auto; font-size: 11px; color: #6b7280; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar .status { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 11px; color: #6b7280; max-width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bar .status.err { color: #c0392b; }
+    .bar-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+    .bar-actions button { white-space: nowrap; }
+    .bar-actions .save { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    .bar-actions .save:hover { background: #1a5fd0; border-color: #1a5fd0; color: #fff; }
+
+    /* 查看 JSON 弹窗 */
+    .json-mask { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, .45); }
+    .json-mask[hidden] { display: none; }
+    .json-dialog { width: min(880px, 88vw); max-height: 84vh; display: flex; flex-direction: column; background: #fff; border-radius: 10px; box-shadow: 0 18px 50px rgba(15, 23, 42, .28); overflow: hidden; }
+    .json-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #e3e6ea; font-size: 12px; color: #6b7280; }
+    .json-head strong { color: #1f2328; font-size: 13px; }
+    .json-head .json-actions { margin-left: auto; display: flex; gap: 6px; }
+    .json-dialog button { font: inherit; padding: 4px 8px; border: 1px solid #d5d9de; border-radius: 5px; background: #fff; cursor: pointer; }
+    .json-dialog button:hover { border-color: #1f6feb; }
+    .json-code { margin: 0; flex: 1 1 auto; overflow: auto; padding: 12px 14px; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre; background: #fbfcfd; color: #1f2328; }
+    .json-key { color: #0550ae; }
+    .json-str { color: #116329; }
+    .json-num { color: #953800; }
+    .json-bool, .json-null { color: #8250df; }
+
+    /* 预览浮层 */
+    .preview-dock { position: fixed; top: 0; right: 0; bottom: 0; width: min(860px, 92vw); z-index: 110; display: flex; flex-direction: column; background: #eceff3; box-shadow: -2px 0 14px rgba(0, 0, 0, .14); }
+    .preview-dock[hidden] { display: none; }
+    .preview-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e3e6ea; font-size: 12px; }
+    .preview-head strong { font-size: 13px; }
+    .preview-head .preview-status { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview-head .preview-actions { margin-left: auto; display: flex; gap: 6px; }
+    .preview-head button { font: inherit; padding: 4px 8px; border: 1px solid #d5d9de; border-radius: 5px; background: #fff; cursor: pointer; }
+    .preview-head button:hover { border-color: #1f6feb; }
+    .preview-frame { flex: 1 1 auto; width: 100%; border: 0; background: #eceff3; }
     .main { flex: 1 1 auto; display: flex; min-height: 0; }
     .palette { flex: 0 0 168px; overflow: auto; background: #fff; border-right: 1px solid #e3e6ea; padding: 8px; }
     .palette h4 { margin: 6px 2px 8px; font-size: 12px; color: #57606a; font-weight: 600; }
@@ -42,6 +73,14 @@
     <select id="fixture" title="切换测试数据"></select>
     <button id="reload" title="重新加载当前模板">重载</button>
     <span class="status" id="status">初始化中…</span>
+    <div class="bar-actions" id="legacy-actions">
+      <button data-act="import" title="粘贴模板 JSON 并替换当前模板">导入 JSON</button>
+      <button data-act="view-json" title="查看当前模板 JSON（只读）">查看 JSON</button>
+      <button data-act="clear-panel" title="只清空当前页的元素（纸张、页眉页脚、页码、水印保留），其它页保留；可撤销">清空本页</button>
+      <button data-act="clear" title="清空所有页的元素（页数与各页配置保留）；可撤销">清空全部</button>
+      <button data-act="preview">预览/打印</button>
+      <button data-act="save" class="save">保存 JSON</button>
+    </div>
   </div>
   <div class="main">
     <div class="palette">
@@ -54,6 +93,32 @@
     <div class="props"><div id="PrintElementOptionSetting"></div></div>
   </div>
   <div class="hiprint-printPagination" style="display:none"></div>
+
+  <div class="json-mask" id="json-mask" hidden>
+    <div class="json-dialog" role="dialog" aria-modal="true" aria-label="模板 JSON">
+      <div class="json-head">
+        <strong>模板 JSON</strong>
+        <span id="json-meta"></span>
+        <span class="json-actions">
+          <button id="json-copy" title="复制完整 JSON 到剪贴板">复制</button>
+          <button id="json-close" title="关闭（Esc）">关闭</button>
+        </span>
+      </div>
+      <pre class="json-code"><code id="json-code"></code></pre>
+    </div>
+  </div>
+
+  <div class="preview-dock" id="preview-dock" hidden>
+    <div class="preview-head">
+      <strong>预览</strong>
+      <span class="preview-status" id="preview-status"></span>
+      <span class="preview-actions">
+        <button id="preview-print" title="调用打印">打印</button>
+        <button id="preview-close" title="关闭预览">关闭</button>
+      </span>
+    </div>
+    <iframe class="preview-frame" id="preview-frame" title="预览"></iframe>
+  </div>
 
   <!-- 关闭自动连接打印客户端（ws://localhost:17521），不影响设计器 -->
   <script>window.autoConnect = false;</script>
@@ -143,6 +208,7 @@
       }
 
       var tpl = null;
+      var currentData = {};
 
       function loadFixture(id) {
         setStatus('加载 ' + id + ' …');
@@ -151,6 +217,7 @@
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (fx) {
             var json = fx.json || fx;
+            currentData = fx.printData || {};
             document.getElementById('hiprint-printTemplate').innerHTML = '';
             tpl = new hiprint.PrintTemplate({
               template: json,
@@ -182,6 +249,255 @@
         location.href = url; // 整页重载，避免 design() 事件残留
       });
       document.getElementById('reload').addEventListener('click', function () { location.reload(); });
+
+      // ---- 顶部操作：导入 / 查看 JSON / 清空 / 预览打印 / 保存 ----
+
+      function templateJson() {
+        return JSON.stringify(tpl ? tpl.getJson() : { panels: [] }, null, 2);
+      }
+
+      function templateElementCount() {
+        var panels = (tpl ? tpl.getJson().panels : null) || [];
+        var n = 0;
+        for (var i = 0; i < panels.length; i++) n += (panels[i].printElements || []).length;
+        return n;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      // 轻量高亮：先转义再包 span，避免模板内容被当成 HTML
+      function highlightJson(text) {
+        var token = /("(?:\\.|[^"\\])*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g;
+        var out = '';
+        var cursor = 0;
+        var m;
+        while ((m = token.exec(text)) !== null) {
+          out += escapeHtml(text.slice(cursor, m.index));
+          if (m[1] !== undefined) {
+            var cls = m[2] !== undefined ? 'json-key' : 'json-str';
+            out += '<span class="' + cls + '">' + escapeHtml(m[1]) + '</span>'
+              + (m[2] !== undefined ? escapeHtml(m[2]) : '');
+          } else if (m[3] !== undefined) {
+            out += '<span class="json-num">' + escapeHtml(m[0]) + '</span>';
+          } else {
+            out += '<span class="' + (m[4] === 'null' ? 'json-null' : 'json-bool') + '">' + escapeHtml(m[0]) + '</span>';
+          }
+          cursor = m.index + m[0].length;
+        }
+        return out + escapeHtml(text.slice(cursor));
+      }
+
+      var jsonMask = document.getElementById('json-mask');
+      var jsonCode = document.getElementById('json-code');
+      var jsonMeta = document.getElementById('json-meta');
+      var jsonCopy = document.getElementById('json-copy');
+
+      function openJsonView() {
+        if (!tpl) return;
+        var text = templateJson();
+        jsonCode.innerHTML = highlightJson(text);
+        var panels = tpl.getJson().panels || [];
+        jsonMeta.textContent = panels.length + ' 页 · ' + templateElementCount() + ' 元素 · ' + text.length + ' 字符';
+        jsonMask.hidden = false;
+        jsonCopy.focus();
+      }
+      function closeJsonView() { jsonMask.hidden = true; }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+          document.body.removeChild(ta);
+          ok ? resolve() : reject(new Error('剪贴板不可用'));
+        });
+      }
+
+      jsonCopy.addEventListener('click', function () {
+        copyText(templateJson()).then(function () {
+          jsonCopy.textContent = '已复制';
+          setTimeout(function () { jsonCopy.textContent = '复制'; }, 1200);
+        }, function (e) {
+          setStatus('复制失败：' + (e && e.message || e), true);
+        });
+      });
+      document.getElementById('json-close').addEventListener('click', closeJsonView);
+      jsonMask.addEventListener('mousedown', function (e) {
+        if (e.target === jsonMask) closeJsonView();
+      });
+
+      function saveJson() {
+        if (!tpl) return;
+        var blob = new Blob([templateJson()], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'template.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setStatus('已保存');
+      }
+
+      /** 清掉属性面板里可能残留的已删元素设置 */
+      function clearSettingPanel() {
+        try {
+          if (window.hinnn && window.hinnn.event) window.hinnn.event.trigger('clearSettingContainer');
+        } catch (e) { /* 原版内部事件不可用时忽略 */ }
+        var box = document.getElementById('PrintElementOptionSetting');
+        if (box) box.innerHTML = '';
+      }
+
+      function clearPage() {
+        if (!tpl) return;
+        var panel = tpl.editingPanel || tpl.getPanel(0);
+        if (!panel) return;
+        panel.clear();
+        clearSettingPanel();
+        setStatus('已清空本页');
+      }
+
+      function clearAll() {
+        if (!tpl) return;
+        var panels = tpl.printPanels.slice();
+        for (var i = 0; i < panels.length; i++) panels[i].clear();
+        clearSettingPanel();
+        setStatus('已清空全部');
+      }
+
+      /**
+       * 用导入的 JSON 替换当前模板：保留同一个 PrintTemplate 实例，
+       * 已有页逐页 update（重建元素 DOM），页数变化时增删面板。
+       */
+      function replaceTemplate(json) {
+        var panels = JSON.parse(JSON.stringify(json.panels || []));
+        if (!panels.length) {
+          panels.push({ index: 0, paperType: 'A4', width: 210, height: 297, printElements: [] });
+        }
+        // 页数变少：先删掉尾部多出来的页
+        while (tpl.printPanels.length > panels.length && tpl.printPanels.length > 1) {
+          tpl.deletePanel(tpl.printPanels.length - 1);
+        }
+        for (var i = 0; i < panels.length; i++) {
+          if (tpl.printPanels[i]) {
+            panels[i].index = i;
+            tpl.printPanels[i].update(panels[i]);
+          } else {
+            tpl.addPrintPanel(panels[i], true);
+          }
+        }
+        tpl.selectPanel(0);
+        clearSettingPanel();
+      }
+
+      function importTemplate(raw) {
+        var parsed;
+        try {
+          parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch (e) {
+          setStatus('导入失败：JSON 解析失败 ' + (e && e.message || e), true);
+          return false;
+        }
+        if (!parsed || !Array.isArray(parsed.panels)) {
+          setStatus('导入失败：模板缺少 panels 数组', true);
+          return false;
+        }
+        try {
+          replaceTemplate(parsed);
+        } catch (e) {
+          setStatus('导入失败：' + (e && e.message || e), true);
+          return false;
+        }
+        document.title = '参照设计器 · 导入模板';
+        setStatus('已导入 · ' + tpl.getJson().panels.length + ' 页 / ' + templateElementCount() + ' 元素');
+        return true;
+      }
+
+      // ---- 预览 / 打印 ----
+      var previewDock = document.getElementById('preview-dock');
+      var previewFrame = document.getElementById('preview-frame');
+      var previewStatus = document.getElementById('preview-status');
+
+      var PREVIEW_CSS = 'html,body{margin:0;background:#eceff3}body{padding:12px;box-sizing:border-box}'
+        + '.hiprint-printTemplate{display:flex;flex-direction:column;gap:12px;align-items:flex-start}'
+        + '.hiprint-printPaper{background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.14)}';
+
+      /** 预览纸张按浮层宽度等比缩小，避免内容被右侧裁掉 */
+      function fitPreviewToDock() {
+        var doc = previewFrame.contentDocument;
+        if (!doc) return;
+        var root = doc.querySelector('.hiprint-printTemplate');
+        if (!root) return;
+        root.style.zoom = '';
+        var avail = doc.documentElement.clientWidth - 24;
+        var natural = root.scrollWidth;
+        if (natural > avail && avail > 0) root.style.zoom = String(avail / natural);
+      }
+      previewFrame.addEventListener('load', fitPreviewToDock);
+
+      function openPreview() {
+        if (!tpl) return;
+        try {
+          var $html = tpl.getHtml(currentData || {});
+          var paperCount = $html.find('.hiprint-printPaper').length;
+          previewStatus.textContent = paperCount + ' 页';
+          // 先显示浮层再写入 srcdoc，iframe 的 load 回调里才能量到真实宽度
+          previewDock.hidden = false;
+          previewFrame.srcdoc = '<!DOCTYPE html><html><head><meta charset="UTF-8">'
+            + '<link rel="stylesheet" href="/compare/legacy/css/print-lock.css">'
+            + '<style>' + PREVIEW_CSS + '</style></head><body>' + $html[0].outerHTML + '</body></html>';
+        } catch (e) {
+          setStatus('预览失败：' + (e && e.message || e), true);
+        }
+      }
+      function closePreview() {
+        previewDock.hidden = true;
+        previewFrame.removeAttribute('srcdoc');
+      }
+
+      document.getElementById('preview-print').addEventListener('click', function () {
+        if (!tpl) return;
+        try { tpl.print(currentData || {}); } catch (e) { setStatus('打印失败：' + (e && e.message || e), true); }
+      });
+      document.getElementById('preview-close').addEventListener('click', closePreview);
+
+      document.getElementById('legacy-actions').addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+        if (!btn) return;
+        var act = btn.getAttribute('data-act');
+        if (act === 'import') {
+          var raw = window.prompt('粘贴模板 JSON：');
+          if (raw) importTemplate(raw);
+        } else if (act === 'view-json') {
+          openJsonView();
+        } else if (act === 'clear-panel') {
+          if (window.confirm('清空当前页的全部元素？纸张、页眉页脚、页码、水印保留，其它页保留。')) clearPage();
+        } else if (act === 'clear') {
+          if (window.confirm('清空所有页的元素？页数与各页纸张、页眉页脚、页码、水印保留。')) clearAll();
+        } else if (act === 'preview') {
+          openPreview();
+        } else if (act === 'save') {
+          saveJson();
+        }
+      });
+
+      // Esc：先关查看 JSON 弹窗，再关预览
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' && e.keyCode !== 27) return;
+        if (!jsonMask.hidden) closeJsonView();
+        else if (!previewDock.hidden) closePreview();
+      });
 
       // 暴露给外部（含 puppeteer 断言）
       window.__loadFixture = loadFixture;

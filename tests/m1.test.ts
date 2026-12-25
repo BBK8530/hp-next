@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ApproxMeasurer,
   distributeHeights,
@@ -102,14 +102,41 @@ describe('行高 / 字间距的单位是 pt', () => {
   /**
    * 旧行为是「不写 line-height，交给浏览器 normal」。改掉了：normal 对 9pt 量出 12.8pt，
    * 而旧引擎在 print 下是显式的 `line-height: 9.75pt`（print-lock.css），两者差 3pt，
-   * 居中/底部对齐的文字会整体偏移。现在未设置时按 9.75/9 的比例兜底。
+   * 居中/底部对齐的文字会整体偏移。现在未设置时按 9.75/9 的比例算出默认值。
    */
-  it('未设 lineHeight 时按 print-lock.css 的 9.75pt 兜底', async () => {
+  it('未设 lineHeight 时按 print-lock.css 的 9.75pt 默认值', async () => {
     expect(await one({})).toContain('line-height:9.75pt');
   });
 
   it('letterSpacing 输出 pt 单位', async () => {
     expect(await one({ letterSpacing: 1.5 })).toContain('letter-spacing:1.5pt');
+  });
+
+  it('longText 未设 lineHeight 时固定 9.75pt，不随 fontSize 缩放', async () => {
+    const render = async (options: Record<string, unknown>) => {
+      const res = await layoutTemplate(
+        {
+          panels: [
+            {
+              index: 0,
+              width: 210,
+              height: 297,
+              paperHeader: 0,
+              paperFooter: 780,
+              printElements: [
+                { options: { left: 20, top: 20, width: 200, height: 60, field: 'v', ...options }, printElementType: { type: 'longText' } },
+              ],
+            },
+          ],
+        } as Template,
+        { v: '甲乙丙' },
+      );
+      return res.pages[0]!.elements[0]!.html;
+    };
+    expect(await render({ fontSize: 6 })).toContain('font-size:6pt;');
+    expect(await render({ fontSize: 6 })).toContain('line-height:9.75pt;');
+    expect(await render({ fontSize: 14.25 })).toContain('line-height:9.75pt;');
+    expect(await render({ fontSize: 6, lineHeight: 13 })).toContain('line-height:13pt;');
   });
 
   it('longText 也把字间距写进样式（否则算得宽、排得窄）', async () => {
@@ -148,12 +175,10 @@ describe('长文本跨页', () => {
     ]);
     const res = await layoutTemplate(t, { txt: text });
     expect(res.pages.length).toBeGreaterThan(1);
-    // 每个渲染行是 <div style="height:13pt;line-height:13pt">，据此统计总行数
-    const rendered = res.pages.reduce(
-      (n, p) => n + (p.elements[0]!.html.match(/<div style="height:[\d.]+pt;line-height:[\d.]+pt">/g) ?? []).length,
-      0,
-    );
-    expect(rendered).toBeGreaterThanOrEqual(200);
+    // 参照结构：内容是「原文 + <br> 分段」，段内交给浏览器折行，不再预分行。
+    // 用「纯文本里的行号是否齐全」核对不丢行：所有 200 行都出现在某一段里。
+    const allText = res.pages.map((p) => p.elements[0]!.html.replace(/<[^>]+>/g, '')).join('');
+    for (let i = 0; i < 200; i++) expect(allText).toContain(`第${i}行内容`);
   });
 });
 
@@ -333,7 +358,7 @@ describe('固定定位与流式差异（已定位的旧引擎行为）', () => {
   });
 });
 
-describe('自动高度补偿（旧引擎实测行为）', () => {
+describe('自动加高（旧引擎实测行为）', () => {
   const mk = (fixed: boolean) =>
     panel([
       {
@@ -351,13 +376,13 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     expect(tx.y).toBeCloseTo(300 + (13 - 200), 1); // 113
   });
 
-  it('fixed 元素不参与补偿，后续元素保持声明坐标', async () => {
+  it('fixed 元素不参与加高，后续元素保持声明坐标', async () => {
     const res = await layoutTemplate(mk(true), { txt: '短文本' });
     const tx = res.pages[0]!.elements.find((e) => e.type === 'text')!;
     expect(tx.y).toBeCloseTo(300, 1);
   });
 
-  it('补偿按顺序累加，多个上游元素叠加', async () => {
+  it('按顺序累加高度，多个上游元素叠加', async () => {
     const t = panel([
       {
         options: { left: 10, top: 0, width: 300, height: 100, field: 'a', fontSize: 9, lineHeight: 13 },
@@ -375,9 +400,9 @@ describe('自动高度补偿（旧引擎实测行为）', () => {
     expect(tx.y).toBeCloseTo(400 - 174, 1); // 226
   });
 
-  it('并排元素的高度差不传播：同排两项顶部对齐，后续元素只吃排前补偿', async () => {
+  it('并排元素的高度差不传播：同排两项顶部对齐，后续元素只减去排前高度差', async () => {
     // 复现 biz-work-order：左侧 longText(声明90/实际13) 与右侧 text 同为 top=380 并排，
-    // 上游表格声明 260/实际 180 → 排前补偿 -80；并排组的高度差不该再往下传。
+    // 上游表格声明 260/实际 180 → 排前减去 80；并排组的高度差不该再往下传。
     const t = panel([
       {
         options: { left: 10, top: 0, width: 300, height: 260, field: 'tbl', rows: [] },
@@ -485,7 +510,7 @@ describe('字体：元素 → 面板 的两级继承', () => {
   });
 });
 
-describe('HTML 高度估算（Node 侧兜底）', () => {
+describe('HTML 高度估算（Node 侧备用算法）', () => {
   /**
    * `renderFormatter` 返回任意 HTML，只有真实 DOM 能算准。
    * Node 里没有 DOM，早期版本一律按「一行」算，整张表分页全偏；
@@ -522,7 +547,7 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
     expect(narrow).toBeGreaterThan(wide);
   });
 
-  it('layout 默认就带上估算器（不传 htmlMeasurer 也不退化成单行）', async () => {
+  it('layout 默认就带上估算器（不传 htmlMeasurer 也不改成单行）', async () => {
     const res = await layoutTemplate(
       {
         panels: [
@@ -563,6 +588,86 @@ describe('HTML 高度估算（Node 侧兜底）', () => {
     // 4 行内容应该明显高于单行
     const h = res.pages[0]!.elements[0]!.h as number;
     expect(h).toBeGreaterThan(4 * 12 * 1.3);
+  });
+});
+
+describe('显示规则（showInPage / unShowInPage）', () => {
+  /**
+   * 原版 hiprint 的两套规则：
+   *   - fixed / 页眉 / 页脚：每页重复，支持 first / odd / even / last / none + 隐藏规则；
+   *   - 正文流：只在自己的落点页出现一次，只有 `none` 生效（getHtml 之后不 append），
+   *     first / odd / even / last 被忽略 —— 正文流没有「每页重复」的概念。
+   */
+  const BODY_TYPES = ['text', 'longText', 'image', 'barcode', 'qrcode', 'hline', 'vline', 'rect', 'oval', 'html'];
+  const one = async (type: string, options: Record<string, unknown>) => {
+    const t = panel([
+      {
+        options: { left: 20, top: 20, width: 200, height: 20, field: 'v', testData: 'MARK', ...options },
+        printElementType: { type },
+      },
+    ]);
+    return layoutTemplate(t, { v: 'MARK' });
+  };
+  const bodyEls = (res: Awaited<ReturnType<typeof layoutTemplate>>) =>
+    res.pages.flatMap((p) => p.elements).filter((e) => e.type !== 'pageNumber');
+
+  it.each(BODY_TYPES)('%s 正文流元素 showInPage=none 时不输出', async (type) => {
+    const res = await one(type, { showInPage: 'none' });
+    expect(bodyEls(res)).toHaveLength(0);
+  });
+
+  it.each(BODY_TYPES)('%s 正文流元素按原版规则忽略 first/odd/even/last', async (type) => {
+    for (const show of ['first', 'odd', 'even', 'last']) {
+      const res = await one(type, { showInPage: show });
+      expect(bodyEls(res)).toHaveLength(1);
+    }
+  });
+
+  it('正文流隐藏元素仍参与分页与后续元素定位', async () => {
+    const txt = Array.from({ length: 120 }, (_, i) => `第${i}行`).join('\n');
+    const make = (showInPage: string) =>
+      panel([
+        {
+          options: { left: 20, top: 20, width: 200, height: 20, field: 'txt', fontSize: 9, lineHeight: 13, showInPage },
+          printElementType: { type: 'longText' },
+        },
+        {
+          options: { left: 20, top: 300, width: 200, height: 20, title: 'AFTER' },
+          printElementType: { type: 'text' },
+        },
+      ]);
+    const hidden = await layoutTemplate(make('none'), { txt });
+    const shown = await layoutTemplate(make(''), { txt });
+    expect(hidden.pages.length).toBe(shown.pages.length);
+    const afterY = (res: Awaited<ReturnType<typeof layoutTemplate>>) =>
+      res.pages.flatMap((p) => p.elements).filter((e) => e.html.includes('AFTER')).map((e) => e.y);
+    expect(afterY(hidden)).toEqual(afterY(shown));
+    expect(bodyEls(hidden).some((e) => e.html.includes('第0行'))).toBe(false);
+  });
+
+  it('fixed 元素 showInPage=odd 只出现在奇数页（0-based 偶数下标）', async () => {
+    const txt = Array.from({ length: 200 }, (_, i) => `第${i}行`).join('\n');
+    const t = panel([
+      { options: { left: 20, top: 20, width: 100, height: 20, title: 'MARK', fixed: true, showInPage: 'odd' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 60, width: 400, field: 'txt', fontSize: 9, lineHeight: 13 }, printElementType: { type: 'longText' } },
+    ]);
+    const res = await layoutTemplate(t, { txt });
+    expect(res.pages.length).toBeGreaterThan(2);
+    res.pages.forEach((p, i) => {
+      expect(p.elements.some((e) => e.html.includes('MARK'))).toBe(i % 2 === 0);
+    });
+  });
+
+  it('fixed 元素 unShowInPage=first 排除首页', async () => {
+    const txt = Array.from({ length: 200 }, (_, i) => `第${i}行`).join('\n');
+    const t = panel([
+      { options: { left: 20, top: 20, width: 100, height: 20, title: 'MARK', fixed: true, unShowInPage: 'first' }, printElementType: { type: 'text' } },
+      { options: { left: 20, top: 60, width: 400, field: 'txt', fontSize: 9, lineHeight: 13 }, printElementType: { type: 'longText' } },
+    ]);
+    const res = await layoutTemplate(t, { txt });
+    expect(res.pages.length).toBeGreaterThan(1);
+    expect(res.pages[0]!.elements.some((e) => e.html.includes('MARK'))).toBe(false);
+    expect(res.pages[1]!.elements.some((e) => e.html.includes('MARK'))).toBe(true);
   });
 });
 
@@ -607,5 +712,67 @@ describe('模板自带 extendCss', () => {
   it('stripStyleTag 只剥最外层', async () => {
     expect(stripStyleTag('<style media="print">.a{}</style>')).toBe('.a{}');
     expect(stripStyleTag('.a{}')).toBe('.a{}');
+  });
+});
+
+describe('renderTemplate 把渲染告警输出到控制台（不画进页面）', () => {
+  // 未注册的元素类型会稳定产生一条告警
+  const warnTpl = {
+    panels: [
+      {
+        index: 0,
+        width: 210,
+        height: 297,
+        paperHeader: 0,
+        paperFooter: 780,
+        printElements: [
+          { options: { left: 20, top: 40, width: 500, height: 20, field: 'v' }, printElementType: { type: 'text' } },
+          { options: { left: 20, top: 80, width: 100, height: 20, field: 'v' }, printElementType: { type: 'bogus' } },
+        ],
+      },
+    ],
+  } as Template;
+
+  const okTpl = {
+    panels: [
+      {
+        index: 0,
+        width: 210,
+        height: 297,
+        paperHeader: 0,
+        paperFooter: 780,
+        printElements: [
+          { options: { left: 20, top: 40, width: 500, height: 20, field: 'v' }, printElementType: { type: 'text' } },
+        ],
+      },
+    ],
+  } as Template;
+
+  it('有告警时：console.warn 输出条数和原文，返回的 warnings 仍保留', async () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await renderTemplate(warnTpl, { v: 'x' });
+      expect(res.warnings.length).toBe(1);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+      expect(logged).toContain(`渲染告警（${res.warnings.length} 条）`);
+      expect(logged).toContain('未注册的元素类型');
+      expect(logged).toContain(res.warnings[0]!);
+      // 告警不画进 HTML
+      expect(res.html).not.toContain('hp-warning');
+      expect(res.html).not.toContain('渲染告警');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('无告警时：不输出 console.warn', async () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await renderTemplate(okTpl, { v: 'x' });
+      expect(res.warnings).toEqual([]);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

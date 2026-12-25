@@ -1,11 +1,11 @@
 /**
  * 多选整组拖动的边界一致性回归（willOutOfBounds=false）。
  *
- * 回归的 bug：多选移动时只对锚点做 settleRect，其余元素按锚点位移平移后又各自
- * settleRect。锚点不在移动方向最外侧时（例如锚点是右下角元素却向左/上拖），
- * 锚点先被钳到 0，其余元素再被各自钳到 0，整组被压扁重叠；向右/下拖却正常。
+ * 回归的 bug：多选移动时只对基准格做 settleRect，其余元素按基准格位移平移后又各自
+ * settleRect。基准格不在移动方向最外侧时（例如基准格是右下角元素却向左/上拖），
+ * 基准格先被限制到 0，其余元素再被各自限制到 0，整组被压扁重叠；向右/下拖却正常。
  *
- * 期望：无论锚点是谁、向哪个方向拖，整组都保持刚体位移；
+ * 期望：无论基准格是谁、向哪个方向拖，整组都保持刚体位移；
  * 任一元素碰边即整组停下，四边行为一致，且拖动过程中实时预览就满足约束。
  */
 import puppeteer from 'puppeteer-core';
@@ -74,7 +74,7 @@ const state = () => page.evaluate(() => {
 });
 const by = (arr, title) => arr.find((e) => (e.title || e) === title);
 
-/** 框选甲、乙（选中顺序与模板数组顺序一致，锚点=最后一个） */
+/** 框选甲、乙（选中顺序与模板数组顺序一致，基准格=最后一个） */
 const marqueeSelect = async () => {
   const p0 = await ptToClient(20, 30);
   const p1 = await ptToClient(330, 175);
@@ -114,11 +114,11 @@ const domOffsetPreserved = (s, dx, dy) => {
     && near(b.left, 200 + dx) && near(b.top, 120 + dy);
 };
 
-// ---- 锚点在右下（乙最后选中）：左 / 上 / 右 / 下四边 ----
+// ---- 基准格在右下（乙最后选中）：左 / 上 / 右 / 下四边 ----
 await load('normal');
 await marqueeSelect();
 let s = await state();
-check('前置：框选甲、乙且锚点为乙', s.selected.length === 2
+check('前置：框选甲、乙且基准格为乙', s.selected.length === 2
   && s.selected[s.selected.length - 1] === '乙', `selected=${s.selected.join(',')}`);
 
 // 左边界：整组 dx=-40（甲左缘贴 0），乙应停在 160 而不是被压到 0
@@ -168,22 +168,22 @@ await marqueeSelect();
     offsetPreserved(after, 0, wantDy), `model=${JSON.stringify(after.model)}`);
 }
 
-// ---- 反过来把乙放前面（锚点变成左上元素）：左/上边界结果必须一致 ----
+// ---- 反过来把乙放前面（基准格变成左上元素）：左/上边界结果必须一致 ----
 await load('reverse');
 await marqueeSelect();
 s = await state();
-check('前置：反向模板框选顺序，锚点为甲', s.selected.length === 2
+check('前置：反向模板框选顺序，基准格为甲', s.selected.length === 2
   && s.selected[s.selected.length - 1] === '甲', `selected=${s.selected.join(',')}`);
 {
   const { after } = await dragGroup(-160, 0);
-  check('锚点在左上时向左拖到底：甲=0、乙=160（与锚点在右下时一致）',
+  check('基准格在左上时向左拖到底：甲=0、乙=160（与基准格在右下时一致）',
     offsetPreserved(after, -40, 0), `model=${JSON.stringify(after.model)}`);
 }
 await load('reverse');
 await marqueeSelect();
 {
   const { after } = await dragGroup(0, -85);
-  check('锚点在左上时向上拖到底：甲.top=0、乙.top=60（与锚点在右下时一致）',
+  check('基准格在左上时向上拖到底：甲.top=0、乙.top=60（与基准格在右下时一致）',
     offsetPreserved(after, 0, -60), `model=${JSON.stringify(after.model)}`);
 }
 

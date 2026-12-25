@@ -160,3 +160,29 @@ describe('打印 @page 尺寸：对齐参照（预设纸型忽略 orient，仅�
     expect(printPageSizeCss({ widthPt: 200, heightPt: 100 })).toBe('200pt 100pt');
   });
 });
+
+describe('页面设置：不分页时的页脚与页码', () => {
+  it('正文越过页脚后，页脚带元素和页码跟着下移，不重叠', async () => {
+    const els = [
+      { options: { left: 10, top: 60, width: 200, height: 760, title: '正文' }, printElementType: { type: 'text' } },
+      { options: { left: 10, top: 810, width: 200, height: 13, title: '页脚' }, printElementType: { type: 'text' } },
+    ];
+    const tpl = make({ panelPageRule: 'none', paperNumberTop: 819 }, els);
+    const res = await layoutTemplate(tpl, {});
+    expect(res.pages).toHaveLength(1);
+    const page = res.pages[0]!;
+    const body = page.elements.find((e) => e.key === '0:0')!;
+    const footer = page.elements.find((e) => e.key === '0:1')!;
+    const num = page.elements.find((e) => e.key.startsWith('paperNumber'))!;
+    const bodyBottom = body.y + body.h;
+    // 正文越过页脚 20pt（820 - 800），页脚与页码整体下移 20pt
+    expect(bodyBottom).toBeCloseTo(820, 1);
+    expect(footer.y).toBeCloseTo(810 + 20, 1);
+    expect(num.y).toBeCloseTo(819 + 20, 1);
+    expect(footer.y).toBeGreaterThanOrEqual(bodyBottom);
+    expect(num.y).toBeGreaterThanOrEqual(bodyBottom);
+    // 纸张高度同步增长，页码仍在纸张内
+    expect(page.height).toBeCloseTo(841.89 + 20, 1);
+    expect(num.y + num.h).toBeLessThanOrEqual(page.height);
+  });
+});

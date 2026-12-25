@@ -142,14 +142,14 @@ await drag(wide, 400);
 const squeezed = await columns();
 const qty = find(squeezed, '数量');
 const price = find(squeezed, '单价');
-report('往右拖到底：右列（单价）钳在 10pt', price?.width === 10, `数量=${qty?.width} 单价=${price?.width}`);
+report('往右拖到底：右列（单价）限制在 10pt', price?.width === 10, `数量=${qty?.width} 单价=${price?.width}`);
 await undo();
 report('极限拖后撤销还原', JSON.stringify(await columns()) === JSON.stringify(base));
 
 const narrow = (await grips()).find((g) => g.slot === 3);
 await drag(narrow, -400);
 const squeezed2 = await columns();
-report('往左拖到底：左列（数量）钳在 10pt', find(squeezed2, '数量')?.width === 10,
+report('往左拖到底：左列（数量）限制在 10pt', find(squeezed2, '数量')?.width === 10,
   `数量=${find(squeezed2, '数量')?.width} 单价=${find(squeezed2, '单价')?.width}`);
 await undo();
 report('反向极限拖后撤销还原', JSON.stringify(await columns()) === JSON.stringify(base));

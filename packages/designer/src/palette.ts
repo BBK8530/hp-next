@@ -2,7 +2,7 @@
  * 组件库：registry.list() 按 group 分组自动生成。
  *
  * 新增元素只要写一个 defineElement(...)，这里就自动出现拖入项 ——
- * 设计器不需要为任何元素改代码（验收锚点）。
+ * 设计器不需要为任何元素改代码（验收点）。
  */
 import type { ElementRegistry } from '@hp/core';
 

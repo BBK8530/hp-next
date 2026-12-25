@@ -36,7 +36,7 @@ export const tableHeaderFontSizeOptions: Opt[] = fontSizeOptions;
 /** 行高 / 文本行高：6pt ~ 36pt，步长 0.75（lineHeight / tableHeaderRowHeight / tableBodyRowHeight / longTextIndent） */
 export const lineHeightOptions: Opt[] = withDefault(steps(6, 36), pt);
 
-/** 长文本每行缩进：6pt ~ 36pt，步长 0.75（参照 longTextIndent，getValue 用 parseFloat 写 number） */
+/** 长文本每行缩进：6pt ~ 36pt，步长 0.75，写 number */
 export const longTextIndentOptions: Opt[] = withDefault(steps(6, 36), pt);
 
 /** 字间距：0.75pt ~ 12pt，步长 0.75（letterSpacing） */
@@ -83,7 +83,7 @@ export const fontWeightOptions: Opt[] = [
 ];
 export const tableHeaderFontWeightOptions: Opt[] = fontWeightOptions;
 
-/* 以下枚举档位同样来自 createTarget；首项「默认」=空值，交给渲染兜底 */
+/* 以下枚举档位同样来自 createTarget；首项「默认」=空值，交给渲染时补默认值 */
 
 /** 条码条宽：默认 / 1 / 2 / 3 / 4 */
 export const barWidthOptions: Opt[] = withDefault([1, 2, 3, 4], (v) => String(v));

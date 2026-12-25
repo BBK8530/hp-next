@@ -14,11 +14,13 @@ import {
   type ElementRegistry,
   type Panel,
   type PrintElement,
+  type TextMeasurer,
 } from '@hp/core';
 import { BASE_CSS } from '@hp/render-html';
 import {
   AddElementCommand,
   DeleteElementCommand,
+  DeleteElementsCommand,
   MoveCommand,
   ResizeCommand,
   MultiMoveCommand,
@@ -35,7 +37,10 @@ import type { DesignerDocument, ElementHandle } from './document.js';
 import { renderDesignElement, writeBackAutoWidth } from './render.js';
 import { alignRects, distributeRects, spaceRects, type AlignMode, type Axis } from './align.js';
 import { pxToPt, snapHalf, snapRect, snapResizeRect, type GuideLine, type SnapSession } from './viewport.js';
-import { clampGroupDelta, clampLineTop, constrainDelta, dragAxisOf, isDraggable, settleRect } from './constraints.js';
+import {
+  clampGroupDelta, clampLineTop, clampRotationToPaper, constrainDelta, dragAxisOf, elementsInMarquee, isDraggable,
+  quantizeRotatedResize, resizeRotatedRect, rotatedHandleCursor, settleRect, settleRotatedMove, settleRotatedResize,
+} from './constraints.js';
 import {
   adjacentCells,
   buildHeaderGrid,
@@ -63,8 +68,8 @@ export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
 
 /**
- * 表头右键菜单的能力查询结果：由画布按当前选中单元格实时计算。
- * 对齐参照 hitable：插入/删除/对齐要求「有单个选中单元格」，
+ * 表头右键菜单的可用项：由画布按当前选中单元格实时计算。
+ * 插入/删除/对齐要求「有单个选中单元格」，
  * 合并要求「多选」，解开要求「单格且确有跨度」。
  */
 export interface TableContextInfo {
@@ -130,9 +135,11 @@ export interface TableHeaderCell {
  * 元素选中后显示哪些缩放把手。
  *
  * 线是一维元素：横线只有长度（宽）有意义、竖线只有长度（高）有意义，
- * 给满 8 向把手既挤在一起又容易误拖改出斜线，因此线元素只保留必要把手：
- *   横线 hline → ['e', 'r']（右把手 + 旋转）
- *   竖线 vline → ['s', 'r']（下把手 + 旋转）
+ * 给满 8 向把手既挤在一起又容易误拖改出斜线，因此线元素只在两端各给一个
+ * 长度把手，旋转把手 r 落在段正中沿法线外移的位置（见 CSS 的
+ * hp-designer-rot-line-*）：横线在上方、竖线在右侧，与普通元素 r 一致悬空：
+ *   横线 hline → ['w', 'e', 'r']（左端 + 右端 + 中点法线旋转）
+ *   竖线 vline → ['n', 's', 'r']（上端 + 下端 + 中点法线旋转）
  * 表格是分页排版块，不支持旋转（旋转会与表头/续页错位），故保留 8 向
  * 缩放把手但不给旋转把手 r：
  *   table → ['nw','n','ne','e','se','s','sw','w']
@@ -140,8 +147,8 @@ export interface TableHeaderCell {
  */
 const NO_ROTATE: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const TYPE_HANDLES: Record<string, HandleDir[]> = {
-  hline: ['e', 'r'],
-  vline: ['s', 'r'],
+  hline: ['w', 'e', 'r'],
+  vline: ['n', 's', 'r'],
   table: NO_ROTATE,
 };
 export function handlesForType(type: string | undefined): HandleDir[] {
@@ -149,9 +156,9 @@ export function handlesForType(type: string | undefined): HandleDir[] {
 }
 
 /**
- * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一口径：
+ * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一规则：
  * 直接复用 core 的 elementRotateOf（与打印/PDF 同源）——
- * 表格恒为 0；横线/竖线只认 rotate；其它元素 rotate 有效优先、旧模板 transform 兜底。
+ * 表格恒为 0；横线/竖线只认 rotate；其它元素 rotate 有效优先、旧模板 transform 补上。
  * 选中框和手柄必须跟元素用同一个角度，否则手柄会停在未旋转的矩形角上。
  */
 function elementRotate(el: PrintElement): number {
@@ -181,6 +188,8 @@ export interface CanvasOptions {
   panelIndex: number;
   zoom: number;
   fontFamily?: string;
+  /** 文本测量器：与打印/预览共用同一套量宽规则（浏览器下 CanvasMeasurer） */
+  measurer?: TextMeasurer;
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
 }
 
@@ -205,9 +214,11 @@ interface DragState {
   rotateFrom?: number;
   /** 表格缩放预览基线：按下时各列宽（pt），拖动中按宽度比例实时缩放列宽 */
   tableCols?: Array<{ el: HTMLElement; width: number }>;
+  /** 长文本缩放预览：上一次按「宽 x 高」重排的键，几何不变时跳过重复重排 */
+  reflowKey?: string;
   /** 吸附滞回状态（上一帧吸附住的线）；新拖动时重置 */
   snapState?: SnapSession;
-  /** 速度门控：测速锚点与最近一次估算速度（CSS px/ms） */
+  /** 速度门控：测速基准点与最近一次估算速度（CSS px/ms） */
   speedAnchor?: { x: number; y: number; t: number };
   speed?: number;
 }
@@ -259,7 +270,7 @@ export class DesignerCanvas {
   private selection: ElementHandle[] = [];
   /**
    * 当前选区是否来自画布框选。
-   * 框选是「整组选区」语义：只画选框，不画默认选中态的逐元素细框/主选中手柄，
+   * 框选按「整组选区」处理：只画选框，不画默认选中态的逐元素细框/主选中手柄，
    * 避免看起来像单选、误导用户去拖单元素手柄；点击元素或点选/API 选中会回到默认态。
    */
   private marqueeMode = false;
@@ -302,9 +313,9 @@ export class DesignerCanvas {
   /** 多页缩略条是否收起（收起后只留一行，省画布空间；默认收起） */
   private pagesCollapsed = true;
   private panelIndex: number;
-  /** 网格 / 标尺开关（纯 overlay，不改元素 DOM） */
-  private showGrid = false;
-  private showRuler = false;
+  /** 网格 / 标尺开关（纯 overlay，不改元素 DOM），默认开启 */
+  private showGrid = true;
+  private showRuler = true;
   /** 当前面板生效字体（面板 fontFamily 优先，回退画布构造时的默认字体） */
   private activeFontFamily?: string;
 
@@ -387,6 +398,11 @@ export class DesignerCanvas {
     this.setPanel(Math.max(0, next));
   }
 
+  /** 当前网格 / 标尺状态（撤销恢复视图时显示工具栏用） */
+  get guides(): { grid: boolean; ruler: boolean } {
+    return { grid: this.showGrid, ruler: this.showRuler };
+  }
+
   /** 网格 / 标尺开关：改的是页面 class，纯 overlay */
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void {
     if (opts.grid !== undefined) this.showGrid = opts.grid;
@@ -448,7 +464,7 @@ export class DesignerCanvas {
 
   /**
    * 拖入新增的公共实现：以画布 pt 坐标 (x, y) 为中心放入元素。
-   * 尺寸来自元素定义的 defaultSize（没有才用兜底表），落点做半 pt 对齐。
+   * 尺寸来自元素定义的 defaultSize（没有才用默认尺寸表），落点做半 pt 对齐。
    */
   addElement(type: string, x: number, y: number): void {
     const panel = this.doc.panelAt(this.panelIndex);
@@ -472,7 +488,7 @@ export class DesignerCanvas {
     this.select(this.doc.handleOf(element) ?? null);
   }
 
-  /** 元素新增尺寸：自定义组件声明的 defaultSize 优先，否则用兜底表 */
+  /** 元素新增尺寸：自定义组件声明的 defaultSize 优先，否则用默认尺寸表 */
   private defaultSizeOf(type: string): { width: number; height: number } {
     const def = this.opts.registry.get(type);
     return def?.defaultSize ?? FALLBACK_SIZE[type] ?? { width: 120, height: 40 };
@@ -624,7 +640,7 @@ export class DesignerCanvas {
 
   /**
    * 切换编辑面板（含新增/删除页导致的自动切换）。
-   * 切页不改文档、不触发 doc.onChange，工具栏的纸张尺寸回显必须靠它。
+   * 切页不改文档、不触发 doc.onChange，工具栏的纸张尺寸显示必须靠它。
    */
   onPanelChange?: (index: number) => void;
 
@@ -642,8 +658,20 @@ export class DesignerCanvas {
     const handle = this.selected;
     if (!handle || !Number.isFinite(value)) return;
     if (key === 'rotate') {
+      if (!this.doc.willOutOfBounds) {
+        // 面板输入过程中的旋转预览也受越界约束，避免 mid-typing 时画面先闪出纸外
+        const panel = this.doc.panelAt(this.panelIndex);
+        if (panel) {
+          const o = handle.element.options;
+          value = clampRotationToPaper({
+            left: num(o.left, 0), top: num(o.top, 0),
+            width: num(o.width, 100), height: num(o.height, 20),
+          }, value, elementRotate(handle.element), panel);
+        }
+      }
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${value}deg)`;
+      this.syncRotatePreview(value);
       this.onLiveGeometry?.({ rotate: value });
       return;
     }
@@ -671,6 +699,53 @@ export class DesignerCanvas {
     this.selection = elements.map((el) => this.doc.handleOf(el)!).filter(Boolean);
     this.drawOverlay();
     this.onSelectionChange?.(this.selected);
+  }
+
+  /**
+   * 把指定元素滚进画布可视区（元素列表选中时调用）。
+   *
+   * 用真实 DOM 几何算差值：滚动容器是 .hp-designer-canvas-scroll，
+   * 缩放层用 transform，而 transform 会扩展滚动容器的可滚动区域，
+   * scrollTop/scrollLeft 的 1px 就是视觉 1px，rect 差值直接可用（不要除以 zoom）。
+   * 元素已在视区内则不动，避免选中一个本来就看得见的元素时画布无谓跳动。
+   */
+  revealElements(elements: PrintElement[]): void {
+    const box = this.el.getBoundingClientRect();
+    const pageBox = this.pageEl.getBoundingClientRect();
+    const zoom = Number.isFinite(this.opts.zoom) && this.opts.zoom > 0 ? this.opts.zoom : 1;
+    const margin = 24;
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    let found = false;
+    for (const el of elements) {
+      const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${this.doc.keyOf(el)}"]`);
+      if (!node) continue;
+      const nr = node.getBoundingClientRect();
+      let rect = { left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom };
+      if (!nr.width && !nr.height) {
+        // 0 尺寸元素：按 options 坐标造一个最小可视盒，仍可滚到位置
+        const o = el.options as Record<string, unknown>;
+        const x = pageBox.left + (typeof o.left === 'number' ? o.left : 0) * zoom;
+        const y = pageBox.top + (typeof o.top === 'number' ? o.top : 0) * zoom;
+        rect = { left: x, top: y, right: x + 8, bottom: y + 8 };
+      }
+      found = true;
+      l = Math.min(l, rect.left); t = Math.min(t, rect.top);
+      r = Math.max(r, rect.right); b = Math.max(b, rect.bottom);
+    }
+    if (!found) return;
+    // 页面缩略条是 sticky 在滚动容器顶部的，会盖住刚滚进来的顶部元素，
+    // 上边界要按它的实际底边算，不能只按容器顶部 + margin。
+    const pagesBox = this.pagesEl.getBoundingClientRect();
+    const vl = box.left + margin, vt = Math.max(box.top + margin, pagesBox.bottom + margin);
+    const vr = box.right - margin, vb = box.bottom - margin;
+    let dx = 0, dy = 0;
+    if (l < vl) dx = l - vl;
+    else if (r > vr) dx = r - vr;
+    if (t < vt) dy = t - vt;
+    else if (b > vb) dy = b - vb;
+    if (!dx && !dy) return;
+    this.el.scrollLeft += dx;
+    this.el.scrollTop += dy;
   }
 
   /** 多页缩略条：按面板顺序画迷你页，点图切页，× 删页，＋ 增页；可收起成一行 */
@@ -755,7 +830,7 @@ export class DesignerCanvas {
     // 导入更少页的模板都会触发。此时绝不能走下面的 pageEl.innerHTML='' ——
     // 它会把 layerEl / overlayEl 这两个长期持有的引用从 DOM 树里摘掉，
     // 之后哪怕撤销恢复了数据，往 layerEl 写的内容也回不到页面上（画布空白）。
-    // 正确做法是把索引钳到有效页，保证任何时刻都渲染一个真实存在的面板。
+    // 正确做法是把索引限制到有效页，保证任何时刻都渲染一个真实存在的面板。
     if (this.doc.panels.length > 0 && this.panelIndex >= this.doc.panels.length) {
       this.panelIndex = this.doc.panels.length - 1;
     }
@@ -777,7 +852,11 @@ export class DesignerCanvas {
     const h = mmToPt(panel.height ?? 297);
     // 页面设置里的字体优先于画布构造时的默认字体；元素未设字体时通过 inherit 继承
     const panelFont = typeof panel.fontFamily === 'string' ? panel.fontFamily.trim() : '';
-    this.activeFontFamily = panelFont || this.opts.fontFamily;
+    // 面板没设字体时，元素写的是 font-family:inherit，实际生效的是宿主 CSS 字体栈。
+    // 量宽必须拿到这座字体栈，否则 Canvas 用 sans-serif 量、DOM 用 CSS 栈排，
+    // 标点/拉丁字符宽度对不上，折出的行会在真实排版里被再折一次（文字重叠）。
+    const inherited = typeof getComputedStyle === 'function' ? getComputedStyle(this.pageEl).fontFamily : '';
+    this.activeFontFamily = panelFont || this.opts.fontFamily || inherited || undefined;
     this.pageEl.style.width = `${w}pt`;
     this.pageEl.style.height = `${h}pt`;
     this.pageEl.style.fontFamily = this.activeFontFamily ?? '';
@@ -795,16 +874,17 @@ export class DesignerCanvas {
     const r = renderDesignElement(el, {
       registry: this.opts.registry,
       data: this.doc.data,
+      measurer: this.opts.measurer,
       panelFontFamily: this.activeFontFamily ?? this.opts.fontFamily,
       measureHtml: this.opts.measureHtml,
     });
-    // 对齐参照实现：barAutoWidth 撑开的宽度直接写回模板 options.width。
+    // barAutoWidth 撑开的宽度直接写回模板 options.width。
     // 写回只放大、且写回后自然宽度不再大于声明宽度，因此幂等，不会反复重绘。
     // 本方法由 doc.emit() 的 render() 调用，同一轮里 syncProps / onDataChanged
     // 随后读取写回后的值，属性面板与导出的 JSON 天然同步。
     writeBackAutoWidth(el, r.width);
     const o = el.options;
-    // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 口径
+    // 表格不旋转、其它元素取 rotate；与 drawOverlay 的选中框共用 elementRotate 规则
     const rot = elementRotate(el);
     const box = {
       type: r.type,
@@ -817,7 +897,7 @@ export class DesignerCanvas {
       rotate: rot,
     };
     // 表格与其它元素交互不同：只有左上角的小拖动区能移动它，
-    // 表头用来选单元格 / 拖列宽，表体只负责选中元素（对齐参照实现）。
+    // 表头用来选单元格 / 拖列宽，表体只负责选中元素。
     const isTable = el.printElementType?.type === 'table';
     const decor = isTable
       ? '<div class="hp-designer-table-handle" data-table-handle title="拖动表格"></div>'
@@ -851,7 +931,7 @@ export class DesignerCanvas {
       /**
        * 按**每一行的每个 TH 右边界**生成手柄，而不是只看叶子行。
        *
-       * 参照就是每行每格一个 `.columngrip`（`syncGrips`：left = 单元格右边缘，height 30）。
+       * 每行每格一个 `.columngrip`（left = 单元格右边缘，height 30）。
        * 只看叶子行会漏掉被 rowspan 覆盖的列：比如「数量/单价/金额/备注」rowspan=2 时，
        * 第二行只有 3 个格，第 4 列以后的边界上没有任何 th，那些列就永远拖不了。
        *
@@ -913,7 +993,7 @@ export class DesignerCanvas {
       this.paintColumnSelection();
       return;
     }
-    // 面板回传的单个单元格：与当前锚点一致时保留已有的矩形多选，避免把拖选范围打回单格
+    // 面板回传的单个单元格：与当前基准格一致时保留已有的矩形多选，避免把拖选范围打回单格
     const same = this.cellSel?.key === key
       && this.cellSel.anchor.row === cell.row
       && this.cellSel.anchor.col === cell.col;
@@ -934,8 +1014,8 @@ export class DesignerCanvas {
   /**
    * 结构性操作（插/删行、插/删列、合并、解开）之后重置表头选择。
    *
-   * 不能复用 `setSelectedColumn`：它为了不打断拖选，锚点相同时会保留旧矩形。
-   * 操作之后锚点往往没变（比如「解开」），但矩形已经变了；插列还会让锚点整体右移。
+   * 不能复用 `setSelectedColumn`：它为了不打断拖选，基准格相同时会保留旧矩形。
+   * 操作之后基准格往往没变（比如「解开」），但矩形已经变了；插列还会让基准格整体右移。
    * 保留旧矩形会让下一次右键被当成「多选」——所有插入/删除项全灰。
    */
   private resetColumnSelection(key: string, cell: TableHeaderCell | null): void {
@@ -958,7 +1038,7 @@ export class DesignerCanvas {
     // 若按槽位判断会被当成多选，导致「解开单元格」永远灰掉、「合并单元格」反而亮着。
     const picked = sel && t ? cellsInRect(t.grid, expandRect(t.grid, sel.rect)).length : 0;
     const multi = picked > 1;
-    // 参照的禁用条件全部以「单格选中」为门槛：插入/删除只认单格，合并只认多格（单格禁用）。
+    // 这些操作以「单格选中」为门槛：插入/删除只认单格，合并只认多格（单格禁用）。
     const single = !!info && picked === 1;
     return {
       handle,
@@ -990,7 +1070,7 @@ export class DesignerCanvas {
 
     let rows = t.rows;
     let select: TableHeaderCell | null = null;
-    // 对齐只改属性、不动结构：改完选择集必须原样保留（参照 setAlign 也不碰选择）。
+    // 对齐只改属性、不动结构：改完选择集必须原样保留。
     // 否则对齐一次后表头高亮和「列」Tab 一起消失，得重新点一次才能继续。
     let keepSelection = false;
     switch (op.type) {
@@ -1003,7 +1083,7 @@ export class DesignerCanvas {
       case 'insertColumn': {
         const before = op.side === 'left' ? anchor.slot : anchor.slot + anchor.colspan;
         rows = insertColumn(rows, before);
-        // 向左插：新单元格落在锚点前面，锚点整体右移一位；向右插锚点不动
+        // 向左插：新单元格落在基准格前面，基准格整体右移一位；向右插基准格不动
         select = { row: anchor.row, col: op.side === 'left' ? anchor.col + 1 : anchor.col };
         break;
       }
@@ -1046,7 +1126,7 @@ export class DesignerCanvas {
       fromColumnRows(rows, t.nested),
     ));
     if (keepSelection) {
-      // 结构没变，直接按原锚点回填（setSelectedColumn 在锚点相同时会保住多选矩形）
+      // 结构没变，直接按原基准格回填（setSelectedColumn 在基准格相同时会保住多选矩形）
       this.cellDrag = null;
       this.paintColumnSelection();
       this.onColumnSelect?.({ ...sel.anchor });
@@ -1062,7 +1142,7 @@ export class DesignerCanvas {
     return true;
   }
 
-  /** 按下表头单元格：选中它并进入框选（按住拖动可矩形多选，参照 hitable 行为） */
+  /** 按下表头单元格：选中它并进入框选（按住拖动可矩形多选） */
   private beginCellSelect(handle: ElementHandle, th: HTMLElement): void {
     const key = this.doc.keyOf(handle.element);
     const t = this.tableGridOf(key);
@@ -1137,7 +1217,7 @@ export class DesignerCanvas {
     const cols = table?.querySelectorAll<HTMLElement>('colgroup col');
     if (!cols) return;
     const raw = (clientX - g.startX) * g.ptPerPx * g.scale;
-    // 数据宽度最小 10pt（与参照的列宽下限一致）
+    // 数据宽度最小 10pt
     const delta = Math.max(10 - g.fromDataLeft, Math.min(g.fromDataRight - 10, raw));
     g.delta = delta;
     const shownLeft = g.fromLeft + delta / (g.scale || 1);
@@ -1199,7 +1279,7 @@ export class DesignerCanvas {
   }
 
   /**
-   * 双击表头原地编辑列标题（参照行为）：
+   * 双击表头原地编辑列标题：
    * - 元素声明了 options.fields 字段字典 → 下拉，选字段同时改 title=text、field=field；
    * - 没声明 → 文本框，默认只改 title；写 `列名#字段` 时按 # 拆分，同时改绑定字段。
    * 写回一条 SetColumnsCommand（整体替换 columns，单层/嵌套/合并表头都定位准确），
@@ -1264,7 +1344,7 @@ export class DesignerCanvas {
         const nextCol: Record<string, unknown> = { ...col, title };
         if (field !== undefined) {
           // 只有明确给了字段（下拉选择 / `列名#字段`）才动 field，
-          // 并同步 columnId，与列属性面板的写回口径保持一致
+          // 并同步 columnId，与列属性面板的写回规则保持一致
           if (nextField === undefined) {
             delete nextCol.field;
             delete nextCol.columnId;
@@ -1323,7 +1403,7 @@ export class DesignerCanvas {
       input.className = 'hp-designer-header-editor';
       input.value = String(col.title ?? '');
       input.title = '列名；用 列名#字段 可同时改绑定字段';
-      // 参照 endEdit：文本框里写 `列名#字段` 时按 # 拆分，同时改标题与绑定字段
+      // 文本框里写 `列名#字段` 时按 # 拆分，同时改标题与绑定字段
       // （首尾带 # 视为普通标题，与列属性面板的判定一致）
       const commitText = (raw: string) => {
         const text = raw.trim();
@@ -1393,7 +1473,7 @@ export class DesignerCanvas {
       const handle = this.doc.findByKey(box.dataset.key!);
       if (handle) return handle;
     }
-    // elementsFromPoint 未命中时按几何兜底
+    // elementsFromPoint 未命中时按位置关系补找
     let fallback: ElementHandle | null = null;
     for (const box of Array.from(this.layerEl.querySelectorAll<HTMLElement>('.hp-designer-el[data-key]'))) {
       const r = box.getBoundingClientRect();
@@ -1496,9 +1576,12 @@ export class DesignerCanvas {
       this.overlayEl.innerHTML = guides.map((g) => this.guideHtml(g)).join('');
       return;
     }
-    // 框选选中：只保留整体选框，不渲染默认选中态的细框与手柄（单元素框选同样按框选算）
+    // 框选选中：只保留整体选框，不渲染默认选中态的细框与手柄（单元素框选同样按框选算）。
+    // 锁定元素另画琥珀色标记：它进了选区但不会随整组移动，颜色要和蓝色选框区分开。
     if (this.marqueeMode) {
-      this.overlayEl.innerHTML = this.groupBoxHtml() + guides.map((g) => this.guideHtml(g)).join('');
+      this.overlayEl.innerHTML = this.groupBoxHtml()
+        + marqueeLockedMarkup(this.selection.map((h) => h.element))
+        + guides.map((g) => this.guideHtml(g)).join('');
       return;
     }
     const primary = this.selection[this.selection.length - 1]!;
@@ -1509,16 +1592,30 @@ export class DesignerCanvas {
       const width = num(o.width, 100);
       const height = num(o.height, 20);
       const isPrimary = h.element === primary.element;
-      const cls = isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary';
+      const lineType = h.element.printElementType?.type;
+      const isLine = lineType === 'hline' || lineType === 'vline';
+      // 线元素本体只有一条细线，画包围盒会把线盖住看不见：line 类去掉框的 border，
+      // 只留两端把手 + 中点法线旋转把手让用户看到选中态和拖拽入口。
+      const cls = `${isPrimary ? 'hp-designer-sel is-primary' : 'hp-designer-sel is-secondary'}${isLine ? ' hp-designer-sel-line' : ''}`;
       // 按元素类型决定把手（线元素只给必要把手）
-      const dirs = handlesForType(h.element.printElementType?.type);
-      const handles = isPrimary
-        ? dirs.map((d) => `<i class="hp-designer-h${d === 'r' ? ' hp-designer-rot' : ''}" data-h="${d}"></i>`).join('')
-        : '';
+      const dirs = handlesForType(lineType);
       // 选中框与手柄必须跟元素一起旋转：元素外壳绕自身中心 transform:rotate，
       // overlay 框用同样的角度与中心，手柄（框的子节点）就落到旋转后的真实边角上。
       // 旋转角为 0 时不写 transform，保持未旋转元素的既有 DOM 与断言不变。
       const rot = elementRotate(h.element);
+      const handles = isPrimary
+        ? dirs.map((d) => {
+            // 旋转后手柄位置/命中区跟着框转，但浏览器不会旋转系统 cursor：
+            // 按 世界方向角（局部方向 + 旋转角）就近吸附到原生 resize cursor。
+            const cursor = rot && d !== 'r' ? ` style="cursor:${rotatedHandleCursor(d, rot)}"` : '';
+            // 线元素的旋转手柄落在段正中、沿法线外移（CSS 的 hp-designer-rot-line-*）：
+            // 横线悬在上方、竖线悬在右侧，都带一根连接线，与普通元素 r 一致。
+            const cls = d === 'r'
+              ? ` hp-designer-rot${isLine ? ` hp-designer-rot-line hp-designer-rot-line-${lineType}` : ''}`
+              : '';
+            return `<i class="hp-designer-h${cls}" data-h="${d}"${cursor}></i>`;
+          }).join('')
+        : '';
       const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
       return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${handles}</div>`;
     });
@@ -1565,9 +1662,9 @@ export class DesignerCanvas {
     });
 
     // 自动页码：拖动改位置；单击进页面设置，双击切换显示/隐藏。
-    // mousedown 必须 stopPropagation，否则会穿透到 pageEl 触发框选/取消选中；
+    // mousedown 必须 stopPropagation，否则会传到 pageEl 触发框选/取消选中；
     // 但也因此不会走空白点击的 select(null)，必须在这里主动取消元素选中：
-    // 否则属性面板虽切到页面设置，canvas.selection 仍留着旧元素，拖动页码落盘后
+    // 否则属性面板虽切到页面设置，canvas.selection 仍留着旧元素，拖动页码保存后
     // 重新 syncProps 会把面板顶回旧元素属性，后续 Ctrl/⌘ 框选也会把旧元素带进多选。
     this.pageNumberEl.addEventListener('mousedown', (e) => {
       const panel = this.doc.panelAt(this.panelIndex);
@@ -1654,7 +1751,7 @@ export class DesignerCanvas {
     bindLine(this.footerLineEl, 'footer');
 
     // 点击画布空白处取消选中 + 拖拽框选起点。
-    // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会穿透
+    // layerEl 是 pointer-events:none（只有 .hp-el 是 auto），空白处的 mousedown 会传到下层
     // layerEl 直接落到 pageEl 上，所以「空白点击 / 框选起点」都要挂在这里；点元素/手柄时跳过。
     this.pageEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // 右键留给 contextmenu
@@ -1678,7 +1775,7 @@ export class DesignerCanvas {
     this.layerEl.addEventListener('mousedown', (e) => {
       // 只有左键参与「选中 / 拖动 / 选单元格」。右键（button 2）也会先发 mousedown，
       // 若照常走一遍会把表头的多选矩形打回单格，右键菜单里的「合并单元格」就永远不可用了
-      // （参照的右键菜单不读按下位置，只看当前表头选择集）。
+      // 右键菜单只看当前表头选择集，不读按下位置。
       if (e.button !== 0) return;
       // 编辑框自身的 mousedown 已 stopPropagation，不会到这里；其余点击先收尾旧编辑
       this.finishHeaderEdit();
@@ -1696,7 +1793,7 @@ export class DesignerCanvas {
         return;
       }
       // 在已多选的元素上按下：保持整组，供整组拖动；被按下的升为主选中。
-      // 没拖动就松开时再落回单选（保持「纯点击=单选」的既有语义）。
+      // 没拖动就松开时再落回单选（保持「纯点击=单选」的原有做法）。
       const keepMulti = !additive && this.selection.length > 1
         && this.selection.some((h) => h.element === handle.element);
       if (additive) {
@@ -1708,7 +1805,7 @@ export class DesignerCanvas {
       } else {
         this.select(handle);
       }
-      // 表格：只有左上角拖动区能移动它（对齐参照实现），其余位置用于选单元格 / 选元素
+      // 表格：只有左上角拖动区能移动它，其余位置用于选单元格 / 选元素
       const isTable = handle.element.printElementType?.type === 'table';
       if (isTable) {
         const onHandle = !!origin.closest<HTMLElement>('[data-table-handle]');
@@ -1783,8 +1880,7 @@ export class DesignerCanvas {
     // 表格右键 → 表格菜单（插入/删除行、列、对齐、合并、解开）。
     //
     // **只在表头区域响应**。菜单改的全是表头的东西（插入/删除表头行列、表头对齐、合并表头单元格），
-    // 参照也是把菜单绑在 `thead` 上（HiTale 的 handle = `...tableTarget:eq(0) thead`），
-    // 表体右键本来就不弹菜单。旧实现整张表都弹，还会把选择集改成表体那一列，属于越权。
+    // 菜单绑在 `thead` 上，表体右键不弹菜单。
     // 判定按**几何**（指针落在 thead 矩形内）而不是看 target 归属：
     //   - 列宽手柄压在同一条列边界上，垂直范围正是 thead，必须算表头；
     //   - 左上角 21pt 拖动区盖住表头第一格的一角，用户看到的仍是表头。
@@ -1948,7 +2044,7 @@ export class DesignerCanvas {
       this.drawMarquee(this.marquee.start, cur);
       return;
     }
-    // 页眉/页脚线：只取垂直位移，钳制后更新 DOM 预览（不走元素吸附）
+    // 页眉/页脚线：只取垂直位移，限制后更新 DOM 预览（不走元素吸附）
     if (this.lineDrag) {
       const panel = this.doc.panelAt(this.panelIndex);
       if (!panel) return;
@@ -1959,7 +2055,7 @@ export class DesignerCanvas {
       el.style.top = `${this.lineDrag.current}pt`;
       return;
     }
-    // 自动页码：左上角跟随鼠标，钳制在纸张内（不走元素吸附）
+    // 自动页码：左上角跟随鼠标，限制在纸内（不走元素吸附）
     if (this.pageNumDrag) {
       const d = this.pageNumDrag;
       const cur = this.clientToPt(e.clientX, e.clientY, d.pageRect);
@@ -2002,7 +2098,18 @@ export class DesignerCanvas {
       const nowAngle = Math.atan2(cur.y - cy, cur.x - cx);
       const delta = (nowAngle - startAngle) * 180 / Math.PI;
       this.drag.current = { ...f }; // 几何不变，只转角度
-      this.previewRotate(snapHalf(this.drag.rotateFrom! + delta));
+      let angle = snapHalf(this.drag.rotateFrom! + delta);
+      if (!this.doc.willOutOfBounds) {
+        // 旋转绕中心进行、位置不变：禁止越界时把角度夹在旋转后外接框不越界的最大范围
+        const panelForRot = this.doc.panelAt(this.panelIndex);
+        if (panelForRot) {
+          const r = {
+            left: f.left, top: f.top, width: f.width, height: f.height,
+          };
+          angle = clampRotationToPaper(r, angle, this.pendingRotateAngle ?? this.drag.rotateFrom!, panelForRot);
+        }
+      }
+      this.previewRotate(angle);
       return;
     }
 
@@ -2021,13 +2128,15 @@ export class DesignerCanvas {
     const fastMove = speed > SNAP_FAST_SPEED_PX_PER_MS;
     const slowMove = speed < SNAP_SLOW_SPEED_PX_PER_MS;
 
-    // willOutOfBounds=true（默认）：允许元素越出纸张，不做钳制；
-    // =false：落点钳到纸边（停在边界、可沿边滑动）。缩放时只钳被拖的那条边。
+    // willOutOfBounds=false（默认）：落点限制到纸边（停在边界、可沿边滑动）。缩放时只限制被拖的那条边；
+    // =true：允许元素越出纸张，不做限制。
     const allowOutOfBounds = this.doc.willOutOfBounds;
     const mode = this.drag.mode;
+    // 旋转元素：手柄方向与页面轴不再一致，缩放走局部坐标投影 + 对边锚定 + AABB 越界约束
+    const rot = elementRotate(this.drag.handle.element);
     // 拖动方向限制只作用于 move：'h' 抹掉纵向位移、'v' 抹掉横向位移。
     // 面板设了 axis 就按面板；没设时按修饰键临时约束（Shift 横拖、Shift+Alt 竖拖）。
-    // resize 不受影响 —— 面板语义是「拖动时限制方向」，参照的 hidraggable 同样只管 drag。
+    // resize 不受影响 —— 面板里的意思是「拖动时限制方向」，hidraggable 只管 drag。
     const axis = mode === 'move'
       ? (dragAxisOf(this.drag.handle.element.options)
         ?? (e.shiftKey ? (e.altKey ? 'v' : 'h') : undefined))
@@ -2036,15 +2145,23 @@ export class DesignerCanvas {
     let rect: Rect;
     if (mode === 'move') {
       // 预览用原始浮点坐标，不逐帧取整：取整会造成高倍缩放下的台阶感，
-      // 0.5pt 量化统一放到松手落盘时（见 quantizeMoveRect）
-      rect = settleRect({
+      // 0.5pt 取整统一放到松手保存时（见 quantizeMoveRect）
+      const moved = {
         left: f.left + d.dx,
         top: f.top + d.dy,
         width: f.width,
         height: f.height,
-      }, f, allowOutOfBounds, panel);
+      };
+      rect = rot
+        ? settleRotatedMove(moved, rot, allowOutOfBounds, panel)
+        : settleRect(moved, f, allowOutOfBounds, panel);
+    } else if (rot) {
+      // 缩放：先把页面位移投影到元素局部轴（单边手柄只改一个局部尺寸），
+      // 对边/对角在世界坐标固定；禁止越界时再按旋转后的外接矩形把尺寸缩到纸内
+      rect = resizeRotatedRect(f, mode, dx, dy, rot);
+      if (!allowOutOfBounds) rect = settleRotatedResize(rect, f, mode, rot, false, panel);
     } else {
-      // 缩放传手把方向：只钳被拖动的边，对边保持不动
+      // 缩放传手把方向：只限制被拖动的边，对边保持不动
       rect = settleRect(resizeRect(f, mode, dx, dy), f, allowOutOfBounds, panel, mode);
     }
 
@@ -2060,7 +2177,10 @@ export class DesignerCanvas {
     let guides: GuideLine[];
     const snapEnter = pxToPt(slowMove ? SNAP_SLOW_ENTER_PX : SNAP_ENTER_PX, this.opts.zoom);
     const snapRelease = pxToPt(slowMove ? SNAP_SLOW_RELEASE_PX : SNAP_RELEASE_PX, this.opts.zoom);
-    if (fastMove) {
+    if (mode !== 'move' && rot) {
+      // 旋转元素的边不平行页面轴，轴对齐吸附会把几何拉回未旋转盒：跳过吸附与固定边
+      guides = [];
+    } else if (fastMove) {
       // 快速甩动：本帧完全绕过吸附并清掉滞回状态，元素严格跟随指针；慢下来后可重新进入吸附
       this.drag.snapState = undefined;
       guides = [];
@@ -2069,7 +2189,9 @@ export class DesignerCanvas {
         else if (axis === 'v') rect = { ...rect, left: f.left };
         if (d.dx === 0) rect = { ...rect, left: f.left };
         if (d.dy === 0) rect = { ...rect, top: f.top };
-        if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
+        if (!allowOutOfBounds) {
+          rect = rot ? settleRotatedMove(rect, rot, false, panel) : settleRect(rect, f, false, panel);
+        }
       } else {
         rect = pinResizeEdges(rect, f, mode);
       }
@@ -2087,16 +2209,18 @@ export class DesignerCanvas {
       // 该轴根本没有位移时严格保留原值：吸附不该把元素在没被拖的方向上推走
       if (d.dx === 0) rect = { ...rect, left: f.left };
       if (d.dy === 0) rect = { ...rect, top: f.top };
-      // 吸附可能把元素拉出纸外（吸附阈值范围内）；越界关闭时再钳一次，
+      // 吸附可能把元素拉出纸外（吸附阈值范围内）；越界关闭时再限制一次，
       // 保证「停在纸边」是精确的，而不是差一点点。
-      if (!allowOutOfBounds) rect = settleRect(rect, f, false, panel);
+      if (!allowOutOfBounds) {
+        rect = rot ? settleRotatedMove(rect, rot, false, panel) : settleRect(rect, f, false, panel);
+      }
       guides = snapped.guides.filter((g) => {
         if (axis === 'h') return g.axis !== 'y';
         if (axis === 'v') return g.axis !== 'x';
         return true;
       });
     } else {
-      // 旋转(mode='r')已在上方提前 return；这里只剩 resize 方向
+      // 旋转缩放已在上方跳过；这里只剩未旋转元素的缩放吸附
       const snapState = (this.drag.snapState ??= {});
       const snapped = snapResizeRect(rect, mode, others, { width: canvasW, height: canvasH }, snapEnter, {
         releaseThreshold: snapRelease,
@@ -2109,18 +2233,21 @@ export class DesignerCanvas {
     }
 
     // 拖动中只改 DOM 与 drag.current，不写文档、不 emit ——
-    // 命令是唯一的文档写入路径，保证 Undo/Redo 语义干净。
+    // 命令是唯一的文档写入路径，保证撤销/重做结果一致。
     this.drag.current = rect;
     if (this.drag.multiFrom && this.drag.multiCurrent) {
       // 多选：按主选中的实际位移（含吸附）整体平移其余元素。
-      // 禁止越界时按整组包围盒统一钳制位移（见 clampGroupDelta），
-      // 不能再对单个元素各自 settleRect —— 否则锚点/非锚点谁先碰边结果不同，
+      // 禁止越界时按整组包围盒统一限制位移（见 clampGroupDelta），
+      // 不能再对单个元素各自 settleRect —— 否则基准格/非基准格谁先碰边结果不同，
       // 会让整组在左/上边界被压扁重叠、右/下边界却正常。
       const movable = this.selection.filter((h) => isDraggable(h.element.options));
       let mdx = rect.left - f.left;
       let mdy = rect.top - f.top;
       if (!allowOutOfBounds) {
-        const clamped = clampGroupDelta(mdx, mdy, this.drag.multiFrom, panel);
+        const clamped = clampGroupDelta(
+          mdx, mdy, this.drag.multiFrom, panel,
+          movable.map((h) => elementRotate(h.element)),
+        );
         mdx = clamped.dx;
         mdy = clamped.dy;
       }
@@ -2130,8 +2257,8 @@ export class DesignerCanvas {
         width: r.width,
         height: r.height,
       }));
-      // 整组被边界钳住时，锚点的实际落点也要跟着改成整组位移后的位置，
-      // 否则 drag.current 仍是锚点单独钳制的结果，会触发无位移的假命令/错位预览
+      // 整组被纸边挡住时，基准格的实际落点也要跟着改成整组位移后的位置，
+      // 否则 drag.current 仍是基准格单独限制的结果，会触发无位移的假命令/错位预览
       const anchorIdx = movable.findIndex((h) => h.element === this.drag!.handle.element);
       const anchorRect = anchorIdx >= 0 ? this.drag.multiCurrent[anchorIdx] : undefined;
       if (anchorRect) {
@@ -2189,14 +2316,10 @@ export class DesignerCanvas {
       this.overlayEl.querySelectorAll('.hp-designer-marquee').forEach((n) => n.remove());
       const panel = this.doc.panelAt(this.panelIndex);
       if (panel && (box.right - box.left > 2 || box.bottom - box.top > 2)) {
-        const hits = (panel.printElements ?? []).filter((el) => {
-          // 锁定元素（允许拖动=否）不参与框选：框选是整组拖动语义，
-          // 把锁定的元素圈进选区后它既拖不动又会被选框盖住，容易被误解为「锁了还能拖」。
-          if (!isDraggable(el.options)) return false;
-          const l = num(el.options.left, 0), t = num(el.options.top, 0);
-          const w = num(el.options.width, 100), h = num(el.options.height, 20);
-          return l < box.right && l + w > box.left && t < box.bottom && t + h > box.top;
-        }).map((el) => this.doc.handleOf(el)!).filter(Boolean);
+        // 框选只看矩形是否相交；「允许拖动=否」只锁位置，不剥夺选中资格。
+        // 整组拖动 / 对齐 / 分布各自按 isDraggable 过滤，锁定元素会保持原位。
+        const hits = elementsInMarquee(panel.printElements ?? [], box)
+          .map((el) => this.doc.handleOf(el)!).filter(Boolean);
         if (additive) {
           const extra = hits.filter((h) => !this.selection.some((s) => s.element === h.element));
           this.selection = [...this.selection, ...extra];
@@ -2261,7 +2384,7 @@ export class DesignerCanvas {
       return;
     }
 
-    // 落盘量化：拖动中预览是浮点（跟手），这里统一量化到 0.5pt；
+    // 保存取整：拖动中预览是浮点（跟手），这里统一取整到 0.5pt；
     // 吸附命中的轴保留参考线精确坐标（见 quantizeMoveRect / quantizeResizeRect）
     const snappedX = snapState?.x !== undefined;
     const snappedY = snapState?.y !== undefined;
@@ -2270,7 +2393,7 @@ export class DesignerCanvas {
     if (mode === 'move') {
       commitRect = quantizeMoveRect(current, from, snappedX, snappedY);
       if (multiFrom && multiCurrent && multiFrom.length > 1) {
-        // 整组按锚点量化后的实际位移平移，保持刚体相对位置不变
+        // 整组按基准格取整后的实际位移平移，保持刚体相对位置不变
         const mdx = commitRect.left - from.left;
         const mdy = commitRect.top - from.top;
         commitMulti = multiFrom.map((r) => ({
@@ -2281,10 +2404,19 @@ export class DesignerCanvas {
         }));
       }
     } else {
-      commitRect = quantizeResizeRect(current, from, mode, snappedX, snappedY);
+      const rot = elementRotate(handle.element);
+      if (rot) {
+        commitRect = quantizeRotatedResize(current, from, mode, rot);
+        // 取整到 0.5pt 可能把尺寸抬出纸边 0.25pt：保存前再按旋转 AABB 缩一次
+        if (!this.doc.willOutOfBounds) {
+          commitRect = settleRotatedResize(commitRect, from, mode, rot, false, handle.panel);
+        }
+      } else {
+        commitRect = quantizeResizeRect(current, from, mode, snappedX, snappedY);
+      }
     }
 
-    // 真正落盘：一条命令，进入 Undo 栈
+    // 真正保存：一条命令，进入 Undo 栈
     const changed = commitRect.left !== from.left || commitRect.top !== from.top
       || commitRect.width !== from.width || commitRect.height !== from.height;
     if (!changed) {
@@ -2314,9 +2446,25 @@ export class DesignerCanvas {
     if (handle) {
       const node = this.layerEl.querySelector<HTMLElement>(`[data-key="${handle.key}"]`);
       if (node) node.style.transform = `rotate(${angle}deg)`;
+      this.syncRotatePreview(angle);
     }
     this.onLiveGeometry?.({ rotate: angle });
     this.statusHint = `旋转 ${Math.round(angle)}°`;
+  }
+
+  /**
+   * 旋转实时同步：主选中框跟着转、手柄 cursor 按当前角度即时切换。
+   * 拖旋转手柄（previewRotate）与属性面板输入角度（previewField）共用，保存后由 drawOverlay 重建。
+   */
+  private syncRotatePreview(angle: number): void {
+    const frame = this.overlayEl.querySelector<HTMLElement>('.hp-designer-sel.is-primary');
+    if (!frame) return;
+    frame.style.transformOrigin = 'center';
+    frame.style.transform = angle ? `rotate(${angle}deg)` : '';
+    for (const h of frame.querySelectorAll<HTMLElement>('.hp-designer-h[data-h]')) {
+      const dir = h.dataset.h as HandleDir;
+      if (dir !== 'r') h.style.cursor = rotatedHandleCursor(dir, angle);
+    }
   }
 
   /** 多选拖动预览 */
@@ -2383,6 +2531,7 @@ export class DesignerCanvas {
         node.style.width = `${rect.width}pt`;
         node.style.height = `${rect.height}pt`;
         this.previewTableCols(rect);
+        this.previewReflow(rect, node);
       }
     }
     this.drawGuides(guides);
@@ -2396,7 +2545,7 @@ export class DesignerCanvas {
    * 不会窄于列宽之和：拖手柄缩小宽度时，外层盒子和选中框已变窄，内部表格却被
    * 旧列宽撑住不跟手，直到松手重渲染才按新宽度重算列比例。
    * 这里按「目标宽度 / 按下宽度」等比缩放各列宽，让整张表在拖动过程中实时跟随。
-   * 只改 DOM，落盘仍由 mouseup 的 ResizeCommand 触发重渲染。
+   * 只改 DOM，保存仍由 mouseup 的 ResizeCommand 触发重渲染。
    */
   private previewTableCols(rect: Rect): void {
     const drag = this.drag;
@@ -2405,6 +2554,37 @@ export class DesignerCanvas {
     const ratio = rect.width / drag.from.width;
     if (!Number.isFinite(ratio) || ratio <= 0) return;
     for (const c of drag.tableCols) c.el.style.width = `${c.width * ratio}pt`;
+  }
+
+  /**
+   * 长文本缩放中的实时重排。
+   *
+   * 长文本内部是「一行一个固定高度 div」：折行结果与可见行数在渲染时就按宽/高算好了。
+   * 缩放时如果只改外层盒子的 width/height，旧的行内容会在更窄的盒子里被浏览器二次折行，
+   * 而每行高度仍写死为 lineHeight，于是文字上下重叠；拉高也不会多出新的行。
+   * 这里按新的 width/height 重新走一遍元素的 render（只改 DOM，不写文档），
+   * 折行与可见行数都和松手后的正式渲染一致。
+   */
+  private previewReflow(rect: Rect, node: HTMLElement): void {
+    const drag = this.drag;
+    if (!drag || drag.mode === 'move' || drag.mode === 'r') return;
+    const el = drag.handle.element;
+    if (el.printElementType?.type !== 'longText') return;
+    const key = `${rect.width.toFixed(2)}x${rect.height.toFixed(2)}`;
+    if (drag.reflowKey === key) return;
+    drag.reflowKey = key;
+    const patched = {
+      ...el,
+      options: { ...el.options, width: rect.width, height: rect.height },
+    } as PrintElement;
+    const r = renderDesignElement(patched, {
+      registry: this.opts.registry,
+      data: this.doc.data,
+      measurer: this.opts.measurer,
+      panelFontFamily: this.activeFontFamily ?? this.opts.fontFamily,
+      measureHtml: this.opts.measureHtml,
+    });
+    node.innerHTML = r.html;
   }
 
   private drawGuides(guides: GuideLine[]): void {
@@ -2440,15 +2620,21 @@ export class DesignerCanvas {
     this.selection = [];
     this.marqueeMode = false;
     this.onSelectionChange?.(null);
-    // 每个元素一条命令：撤销时按逆序逐个恢复，位置稳定
-    for (const h of handles) {
-      this.opts.stack.execute(new DeleteElementCommand(this.doc, h.panel, h.element));
+    // 单个元素沿用单条命令；多选合并成一条批量命令，一次撤销恢复全部选中元素
+    if (handles.length === 1) {
+      this.opts.stack.execute(new DeleteElementCommand(this.doc, handles[0]!.panel, handles[0]!.element));
+    } else {
+      this.opts.stack.execute(new DeleteElementsCommand(
+        this.doc,
+        handles.map((h) => ({ panel: h.panel, element: h.element })),
+      ));
     }
   }
 
   /**
-   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时钳到纸边。
-   * 同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
+   * 算法结果落位：willOutOfBounds=true 时允许越界；=false 时限制到纸内。
+   * 旋转元素按旋转后外接矩形约束（与拖动/微调同一规则），否则对齐/分散/等距后
+   * 旋转角会让四角伸出纸外。同时排除 options.draggable===false 的锁定元素（保持 from，不参与位移）。
    */
   private settlePoints(
     points: Array<{ left: number; top: number }>,
@@ -2457,13 +2643,15 @@ export class DesignerCanvas {
   ): Rect[] {
     const panel = this.doc.panelAt(this.panelIndex);
     if (!panel) return rects;
+    const allowOutOfBounds = this.doc.willOutOfBounds;
     return points.map((p, i) => {
       const from = rects[i]!;
-      if (!isDraggable(handles[i]!.element.options)) return from;
-      return settleRect({
+      const handle = handles[i]!;
+      if (!isDraggable(handle.element.options)) return from;
+      return settleRotatedMove({
         left: snapHalf(p.left), top: snapHalf(p.top),
         width: from.width, height: from.height,
-      }, from, this.doc.willOutOfBounds, panel);
+      }, elementRotate(handle.element), allowOutOfBounds, panel);
     });
   }
 
@@ -2541,6 +2729,19 @@ function rectOf(el: PrintElement): Rect {
 }
 
 /**
+ * 框选态里给锁定元素画的专属标记（纯视觉、不参与命中）。
+ * 琥珀色虚线框区别于蓝色整组选框，提示「选中了，但整组拖动时它留在原位」。
+ */
+export function marqueeLockedMarkup(elements: PrintElement[]): string {
+  return elements.filter((el) => !isDraggable(el.options)).map((el) => {
+    const r = rectOf(el);
+    const rot = elementRotate(el);
+    const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
+    return `<div class="hp-designer-marquee-locked" style="left:${r.left}pt;top:${r.top}pt;width:${r.width}pt;height:${r.height}pt${tf}"></div>`;
+  }).join('');
+}
+
+/**
  * 缩放后把「没被拖的边」钉回起始值。
  * 取整/吸附只作用于被拖的那条边，对边必须一动不动；
  * 否则 left=10.25 的元素拖右下角时，左上角会被抬成 10.5，看起来像整体挪了一下。
@@ -2556,7 +2757,7 @@ function pinResizeEdges(rect: Rect, f: Rect, dir: HandleDir): Rect {
 }
 
 /** 8 向缩放几何：按手柄方向改边，最小 8pt */
-/** 缩放几何：预览用原始浮点，0.5pt 量化在松手落盘时做（见 quantizeResizeRect） */
+/** 缩放几何：预览用原始浮点，0.5pt 取整在松手保存时做（见 quantizeResizeRect） */
 function resizeRect(f: Rect, dir: HandleDir, dx: number, dy: number): Rect {
   const MIN = 8;
   let { left, top, width, height } = f;
@@ -2579,13 +2780,13 @@ function resizeRect(f: Rect, dir: HandleDir, dx: number, dy: number): Rect {
   return { left, top, width, height };
 }
 
-/** 落盘数值去浮点尾巴（保留 0.001pt，远小于打印精度） */
+/** 保存数值去浮点尾巴（保留 0.001pt，远小于打印精度） */
 function trimCoord(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
 
 /**
- * 移动落盘量化：未吸附轴四舍五入到 0.5pt；吸附命中的轴直接采用参考线精确坐标，
+ * 移动保存取整：未吸附轴四舍五入到 0.5pt；吸附命中的轴直接采用参考线精确坐标，
  * 不再取整（否则 mm 换算来的参考线会被抬偏，下一次拖动又要重新去吸）。
  * 没被拖动的轴（坐标与起始值相同）保持原值，避免单击/双击时元素自己漂移。
  */
@@ -2596,7 +2797,7 @@ function quantizeMoveRect(rect: Rect, from: Rect, snappedX: boolean, snappedY: b
 }
 
 /**
- * 缩放落盘量化：只量化被拖动的边（未吸附时取 0.5pt），锚定对边保持原值；
+ * 缩放保存取整：只取整被拖动的边（未吸附时取 0.5pt），锚定对边保持原值；
  * 吸附命中的轴保留精确坐标，使被拖边精确落在参考线上。
  */
 function quantizeResizeRect(
@@ -2634,10 +2835,10 @@ function num(v: unknown, fallback: number): number {
 
 /** 设计器专用样式（与打印 BASE_CSS 叠加注入） */
 export const DESIGNER_CSS = `
-.hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 24px; }
+.hp-designer-canvas-scroll { position: relative; overflow: auto; flex: 1; background: #eceff3; padding: 0 0 16px; }
 .hp-designer-pages { position: sticky; top: 0; z-index: 20; display: flex; align-items: flex-end; gap: 10px;
   overflow-x: auto; padding: 8px 0 12px; margin-bottom: 16px; background: #eceff3; border-bottom: 1px solid #d7dce3; }
-.hp-designer-pages.is-collapsed { align-items: center; padding: 5px 0; margin-bottom: 6px; gap: 8px; }
+.hp-designer-pages.is-collapsed { align-items: center; padding: 5px; margin-bottom: 6px; gap: 8px; }
 .hp-designer-pages-toggle { flex: 0 0 auto; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid #d7dce3;
   border-radius: 4px; background: #fff; color: #4b5563; cursor: pointer; white-space: nowrap; }
 .hp-designer-pages-toggle:hover { border-color: #1f6feb; color: #1f6feb; }
@@ -2664,8 +2865,11 @@ export const DESIGNER_CSS = `
 /* 标尺 + 页面 grid：第 1 行=横标尺、第 2 行=页面；第 1 列=竖标尺、第 2 列=页面。
    竖标尺留 20pt：左列放三位数字，右侧三档刻度线最长 7pt，两者不重叠。 */
 .hp-designer-ruler-box { display: grid; grid-template-columns: 20pt auto; grid-template-rows: 16pt auto; }
-.hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; }
-.hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+/* 标尺角落不拦截指针：越界元素拖到左上角时，这一格不应盖住它 */
+.hp-designer-corner { grid-column: 1; grid-row: 1; background: #fafbfc; border-right: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; pointer-events: none; }
+/* 设计态纸张不裁切越界元素（overflow:visible）：
+   允许越界时拖到纸外的元素仍可见可编辑，不会被纸张边界或标尺“吃掉”。打印态仍由 BASE_CSS 的 overflow:hidden 裁切。 */
+.hp-designer-page.hp-page { grid-column: 2; grid-row: 2; margin: 0; overflow: visible; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
 .hp-designer-printline { position: absolute; left: 0; right: 0; height: 7pt; box-sizing: border-box; z-index: 1;
   border-top: 1px dashed rgba(180,120,120,.7); pointer-events: auto; cursor: ns-resize; }
 .hp-designer-printline:hover, .hp-designer-printline.is-dragging { border-top: 1.5pt solid #d04b4b;
@@ -2678,19 +2882,22 @@ export const DESIGNER_CSS = `
 .hp-designer-pagenum:hover, .hp-designer-pagenum.is-dragging { outline: 1px dotted #1f6feb; }
 .hp-designer-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .hp-designer-layer .hp-el { pointer-events: auto; }
-/* 设计态元素虚线轮廓：对标参照，仅文本 / 长文本内容有 1px dashed #cebcbc 轮廓（其它元素不加）。
+/* 设计态元素虚线轮廓：仅文本 / 长文本内容有 1px dashed #cebcbc 轮廓（其它元素不加）。
    用 outline 画、负 offset 贴在内缘：不占盒模型、不影响打印输出，旋转时随元素一起转。
    选中态（is-selected）的蓝色实线 outline 特异性更高，会自然覆盖它。 */
 .hp-designer-el.hp-el-text, .hp-designer-el.hp-el-longText { outline: 1px dashed #cebcbc; outline-offset: -1px; }
 .hp-designer-el.is-selected { outline: 1pt solid #1f6feb; outline-offset: 0; }
+/* 线元素本体只有一条 0.75pt 细线：选中时的蓝色 outline 会把线盖住看不见，
+   去掉本体 outline，选中态改由两端把手 + 中点旋转把手表达。 */
+.hp-designer-el.hp-el-hline.is-selected, .hp-designer-el.hp-el-vline.is-selected { outline: none; }
 /* 列属性编辑中的表头单元格：高亮描边 + 顶部指示条，与元素选中蓝色框区分（用琥珀色） */
-/* 选中的表头单元格：与参照 .hitable .selected 一样用深蓝底反白 */
+/* 选中的表头单元格：深蓝底反白 */
 .hp-designer-layer th.is-column-active {
   background: #3e66ad !important;
   color: #fff !important;
   cursor: pointer;
 }
-/* 表格拖动区：参照在表格左上角放一个 21pt 红块，只有它能拖动整张表格 */
+/* 表格拖动区：表格左上角放一个 21pt 红块，只有它能拖动整张表格 */
 .hp-designer-table-handle {
   position: absolute; left: 0; top: 0; width: 21pt; height: 21pt;
   background: #e11d48; z-index: 6; cursor: move; border-radius: 1px;
@@ -2704,10 +2911,12 @@ export const DESIGNER_CSS = `
 .hp-designer-layer th.is-header-editing { outline: 1.5pt solid #1f6feb; outline-offset: -1.5pt; }
 .hp-designer-header-editor {
   display: block; width: 100%; box-sizing: border-box;
-  font: inherit; color: inherit; text-align: inherit;
+  font: inherit; color: #111; text-align: inherit;
   border: 0; outline: 0; padding: 0; margin: 0; background: #fffbeb;
   pointer-events: auto;
 }
+/* 表头单元格可能处于蓝底白字状态，编辑器固定用深色字，避免下拉选项白字配浅底看不清 */
+.hp-designer-header-editor option { color: #111; background: #fff; }
 .hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
 .hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; }
@@ -2720,8 +2929,25 @@ export const DESIGNER_CSS = `
 .hp-designer-h[data-h="sw"] { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .hp-designer-h[data-h="w"] { left: -4px; top: calc(50% - 4px); cursor: ew-resize; }
 .hp-designer-h[data-h="r"] { left: calc(50% - 5px); top: -22px; width: 10px; height: 10px; border-radius: 50%; cursor: grab; }
-.hp-designer-h[data-h="r"]::after { content: ''; position: absolute; left: 4px; top: 10px; width: 1px; height: 8px; background: #1f6feb; }
+/* 连接线严格居中且两端相切：手柄是 border-box 10px + 1px border，圆心在 content 左起 4px；
+   1px 线的 left 取 3.5px 才让线中心(=left+0.5)对齐圆心。线顶=圆底(content 顶起 9px)、
+   线底=n 把手顶(height 8px)，不伸进圆/把手，也不留缝。 */
+.hp-designer-h[data-h="r"]::after { content: ''; position: absolute; left: 3.5px; top: 9px; width: 1px; height: 8px; background: #1f6feb; }
+/* 线元素的旋转手柄落在段正中、沿法线外移 22px（同普通 r 的悬空距离）：
+   横线水平、法线竖直 → 悬在段中点上方；竖线竖直、法线水平 → 悬在段中点右侧。
+   连接线相应改为竖直/水平，且都随 overlay 框一起旋转。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line { cursor: grab; }
+/* 线本体画在元素框上边缘（横线 border-top）/ 左边缘（竖线 border-left），
+   不做中点 translate。连接线从手柄边缘画到线本体，不穿过去也不留缝隙。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line-hline { left: calc(50% - 5px); top: -22px; }
+.hp-designer-h[data-h="r"].hp-designer-rot-line-hline::after { left: 3.5px; top: 9px; width: 1px; height: 13px; }
+/* 竖线黑线固定在框左（与 options.width 无关），手柄中心落在黑线右侧 24px，
+   连接线从线画到手柄左缘；不可相对框右（框越宽手柄越远离黑线）。 */
+.hp-designer-h[data-h="r"].hp-designer-rot-line-vline { left: 24px; right: auto; top: calc(50% - 5px); }
+.hp-designer-h[data-h="r"].hp-designer-rot-line-vline::after { left: -24px; right: auto; top: 3.5px; width: 24px; height: 1px; }
 .hp-designer-sel.is-secondary { border: 1pt dashed #1f6feb; opacity: .7; }
+/* 线元素选中不画包围盒：细线会被边框盖住。只保留手柄，框本身透明。 */
+.hp-designer-sel.hp-designer-sel-line { border: 0; opacity: 1; }
 .hp-designer-guide { position: absolute; background: #e5484d; opacity: .7; }
 .hp-designer-guide-x { top: 0; bottom: 0; width: 1px; }
 .hp-designer-guide-y { left: 0; right: 0; height: 1px; }
@@ -2729,6 +2955,9 @@ export const DESIGNER_CSS = `
 /* 多选选框：框选后保留、盖在选中元素上方，拖动它整组移动（不会误点元素打回单选） */
 .hp-designer-group { position: absolute; box-sizing: border-box; border: 1px dashed #1f6feb;
   background: rgba(31,111,235,.08); pointer-events: auto; cursor: move; }
+/* 框选里的锁定元素：琥珀色虚线，和蓝色整组选框区分；不接管指针事件，整组拖动仍由选框处理 */
+.hp-designer-marquee-locked { position: absolute; box-sizing: border-box; border: 2px dashed #d97706;
+  background: rgba(217,119,6,.10); pointer-events: none; }
 .hp-designer-page.hp-designer-grid { background-image: linear-gradient(rgba(31,111,235,.12) 1px, transparent 1px),
   linear-gradient(90deg, rgba(31,111,235,.12) 1px, transparent 1px); background-size: 10pt 10pt; }
 /* 标尺：独立的 grid 单元格，位于页面外部，不遮挡画布内容 */

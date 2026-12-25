@@ -16,11 +16,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE = process.env.ZOOM_BASE ?? 'http://127.0.0.1:5178';
-const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = findChrome();
 const FIXTURE = process.env.ZOOM_FIXTURE ?? 'biz-delivery-note';
 const LEVELS = (process.env.ZOOM_LEVELS ?? '0.75,1,1.25,1.5,2').split(',').map(Number).filter((z) => z > 0);
 const INNER_ZOOMS = (process.env.ZOOM_INNER ?? '0.8,1,1.3').split(',').map(Number).filter((z) => z > 0);
@@ -188,7 +189,7 @@ try {
     });
     await page.setViewport(vp);
 
-    // 预览：走与打印同源的 renderTemplate 链路；geometry 与 HTML 都必须与缩放无关。
+    // 预览：走与打印同源的 renderTemplate 流程；geometry 与 HTML 都必须与缩放无关。
     await page.evaluate(() => window.__designer.onPreview?.());
     const printed = await page.evaluate(async (fx) => {
       await window.__renderPreview();

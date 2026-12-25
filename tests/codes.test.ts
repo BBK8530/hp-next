@@ -60,7 +60,7 @@ describe('打印格式切换', () => {
     const r = await htmlOf(
       textEl({ textType: 'qrcode', title: 'https://example.com/a', barcodeMode: 'code128' }),
     );
-    expect(r.html).not.toMatch(/码生成失败/);
+    expect(r.html).not.toMatch(/二维码生成失败/);
     const vb = r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
     expect(vb).not.toBeNull();
     // 二维码按正方形生成，条码是扁长的
@@ -94,15 +94,26 @@ describe('barAutoWidth 自动增宽', () => {
     expect(r.w).toBe(40);
   });
 
-  it('打开且符号更宽时撑开元素宽度', async () => {
-    // scale=2 时 13 位 code128 自然宽度 312pt，远超声明的 40pt
+  it('打开且符号更宽时撑开元素宽度（px→pt 换算 + 5% 余量，对齐参照）', async () => {
+    // scale=2 时 13 位 code128 的 viewBox 宽约 312px，参照的算法 ceil(0.75×1.05×312)=246pt
     const r = await htmlOf(textEl({ textType: 'barcode', title: 'HP-2026-0001', width: 40, barWidth: 2, barAutoWidth: 'true' }));
-    expect(r.w).toBeGreaterThan(300);
+    expect(r.w).toBeGreaterThan(40);
+    expect(r.w).toBeLessThan(300); // 不能把 px 当 pt 虚高到 300+
   });
 
   it('打开但符号更窄时不缩小（只放大）', async () => {
     const r = await htmlOf(textEl({ textType: 'barcode', title: '1', width: 300, barWidth: 1, barAutoWidth: 'true' }));
     expect(r.w).toBe(300);
+  });
+
+  it('自然宽度按 px→pt + 5% 余量换算，不把 viewBox 的 px 当 pt（biz-waybill 回归）', async () => {
+    // biz-waybill 运单号 SF7712345678901：viewBox 宽 290px（barWidth=2）
+    // 参照的算法 ceil(0.75×1.05×290)=229pt < 声明 260pt → 不撑宽，避免超出 100mm 纸张右边
+    const el = textEl({ textType: 'barcode', title: 'SF7712345678901', field: 'waybillNo', width: 260, barWidth: 2, barAutoWidth: 'true' });
+    const r = await htmlOf(el, { waybillNo: 'SF7712345678901' });
+    const vbW = Number(r.html.match(/viewBox="0 0 (\d+(?:\.\d+)?)/)?.[1] ?? 0);
+    expect(vbW).toBe(290); // bwip 输出的是 px
+    expect(r.w).toBe(260); // 换算后 229pt < 260，不撑宽；旧实现会把 290 当 pt 撑到 290
   });
 
   it('只认字符串 "true"（旧引擎的判定就是 === "true"）', async () => {
@@ -252,14 +263,91 @@ describe('表格列 showCodeTitle / tableBarcodeMode / tableQRCodeLevel', () => 
     });
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).toContain('<svg');
-    expect(html).not.toContain('码生成失败');
+    expect(html).not.toContain('此格式不支持该文本');
   });
 
   it('tableBarcodeMode 真的被读取（EAN-13 遇到非数字会失败）', async () => {
     const res = await layoutTemplate(panel([tableEl({ tableTextType: 'barcode', tableBarcodeMode: 'ean13' })]), {
       rows: [{ code: 'abc' }],
     });
-    expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
+    expect(res.pages[0]!.elements[0]!.html).toContain('此格式不支持该文本');
+  });
+
+  it('二维码列的单元格高度读取 tableColumnHeight（参照缺省 20pt）', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const def = await layoutTemplate(panel([tableEl({ tableTextType: 'qrcode' })]), {
+      rows: [{ code: 'https://example.com/a' }],
+    });
+    const defHtml = def.pages[0]!.elements[0]!.html;
+    // 边长 20 + 上下 margin 2pt×2
+    expect(rowHeight(defHtml)).toBeCloseTo(24, 2);
+    expect(defHtml).toContain('width:392.00pt;height:20.00pt');
+
+    const tall = await layoutTemplate(panel([tableEl({ tableTextType: 'qrcode', tableColumnHeight: 80 })]), {
+      rows: [{ code: 'https://example.com/a' }],
+    });
+    const tallHtml = tall.pages[0]!.elements[0]!.html;
+    expect(rowHeight(tallHtml)).toBeCloseTo(84, 2);
+    expect(tallHtml).toContain('width:392.00pt;height:80.00pt');
+  });
+
+  it('二维码列显示码值文字时文字另占一行，不压缩二维码', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const res = await layoutTemplate(
+      panel([tableEl({ tableTextType: 'qrcode', showCodeTitle: true })]),
+      { rows: [{ code: 'https://example.com/a' }] },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('width:392.00pt;height:20.00pt');
+    expect(html).toContain('hp-code-text');
+    // 20 + 2pt×2 + 一行文字 8×0.975（参照码值文字按浏览器 normal 行高）
+    expect(rowHeight(html)).toBeCloseTo(20 + 4 + 8 * 0.975, 2);
+  });
+
+  it('二维码列边长不超过列宽', async () => {
+    const rowHeight = (html: string) => Number(html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1] ?? NaN);
+    const twoCol = {
+      options: {
+        left: 20,
+        top: 20,
+        width: 400,
+        field: 'rows',
+        fontSize: 8,
+        columns: [[
+          {
+            title: '码',
+            field: 'code',
+            width: 30,
+            checked: true,
+            tableTextType: 'qrcode',
+            tableColumnHeight: 100,
+          },
+          { title: '名称', field: 'name', width: 370, checked: true },
+        ]],
+      },
+      printElementType: { type: 'table' },
+    };
+    const res = await layoutTemplate(panel([twoCol]), {
+      rows: [{ code: 'https://example.com/a', name: 'x' }],
+    });
+    const html = res.pages[0]!.elements[0]!.html;
+    // 参照表格列的二维码 div 铺满单元格，SVG width=100% 横向拉伸；
+    // 高度仍取 min(tableColumnHeight, 列宽)，宽度则是列宽扣掉左右 cellPadding。
+    expect(html).toContain('width:22.00pt;height:30.00pt');
+    expect(rowHeight(html)).toBeCloseTo(34, 2);
+  });
+
+  it('图片列的单元格高度读取 tableColumnHeight（参照缺省 50pt）', async () => {
+    const rowHeight = (html: string) => html.match(/<td[^>]*;height:([\d.]+)pt/)?.[1];
+    const def = await layoutTemplate(panel([tableEl({ tableTextType: 'image' })]), {
+      rows: [{ code: 'https://example.com/a.png' }],
+    });
+    expect(rowHeight(def.pages[0]!.elements[0]!.html)).toBe('50');
+    expect(def.pages[0]!.elements[0]!.html).toContain('<img');
+    const tall = await layoutTemplate(panel([tableEl({ tableTextType: 'image', tableColumnHeight: 80 })]), {
+      rows: [{ code: 'https://example.com/a.png' }],
+    });
+    expect(rowHeight(tall.pages[0]!.elements[0]!.html)).toBe('80');
   });
 });
 
@@ -279,11 +367,13 @@ describe('独立 barcode / qrcode 控件', () => {
     expect(res.pages[0]!.elements[0]!.html).not.toContain('HP-0001');
   });
 
-  it('barAutoWidth 撑开控件宽度', async () => {
+  it('barAutoWidth 撑开控件宽度（对齐参照 px→pt 换算规则）', async () => {
     const res = await layoutTemplate(panel([codeEl('barcode', { width: 40, barWidth: 2, barAutoWidth: 'true' })]), {
       code: 'HP-2026-0001',
     });
-    expect(res.pages[0]!.elements[0]!.w).toBeGreaterThan(300);
+    const w = res.pages[0]!.elements[0]!.w;
+    expect(w).toBeGreaterThan(40);
+    expect(w).toBeLessThan(300); // 不是把 viewBox px 当 pt 的虚高值
   });
 
   it('二维码控件支持 barColor', async () => {
@@ -307,6 +397,57 @@ describe('text 左右对齐', () => {
     for (const a of ['left', 'center', 'right']) {
       const html = await alignHtml(a);
       expect(html).not.toContain('text-align-last');
+    }
+  });
+});
+
+describe('码值明文左右对齐（条码 / 二维码）', () => {
+  const codeTextStyle = (html: string) => html.match(/<div class="hp-code-text" style="([^"]*)"/)?.[1] ?? '';
+  const codeHtml = async (options: Record<string, unknown>) =>
+    (await htmlOf(textEl(options))).html;
+
+  it('条码：四档左右对齐都写进明文，justify 按字符拆开单 token 铺满整行', async () => {
+    for (const a of ['left', 'center', 'right', 'justify']) {
+      const html = await codeHtml({ textType: 'barcode', title: '123456789', textAlign: a });
+      expect(codeTextStyle(html), a).toContain(`text-align:${a}`);
+    }
+    const j = codeTextStyle(await codeHtml({ textType: 'barcode', title: '123456789', textAlign: 'justify' }));
+    expect(j).toContain('text-align-last:justify');
+    expect(j).toContain('text-justify:inter-character');
+    expect(j).toContain('word-break:break-all');
+  });
+
+  it('条码：非 justify 档不带两端对齐样式', async () => {
+    for (const a of ['left', 'center', 'right']) {
+      const s = codeTextStyle(await codeHtml({ textType: 'barcode', title: '123456789', textAlign: a }));
+      expect(s, a).not.toContain('text-align-last');
+      expect(s, a).not.toContain('text-justify');
+      expect(s, a).not.toContain('word-break');
+    }
+  });
+
+  it('二维码：明文 div 铺满容器，四档对齐生效且符号本体保持正方形', async () => {
+    for (const a of ['left', 'center', 'right', 'justify']) {
+      const html = await codeHtml({ textType: 'qrcode', title: '123456789', textAlign: a, width: 120, height: 50 });
+      const s = codeTextStyle(html);
+      // 外层 flex align-items:center 会把明文 div 收缩到文字宽，必须显式铺满
+      expect(s, a).toContain('width:100%');
+      expect(s, a).toContain('box-sizing:border-box');
+      expect(s, a).toContain(`text-align:${a}`);
+      const symbol = html.match(/<div style="width:([\d.]+)pt;height:([\d.]+)pt;flex:0 0 auto"/);
+      expect(symbol, a).toBeTruthy();
+      expect(Number(symbol![1]), a).toBeCloseTo(Number(symbol![2]), 1);
+    }
+  });
+
+  it('上下对齐居中后左右对齐仍生效（回归：此前明文被收缩成一直居中）', async () => {
+    for (const kind of ['barcode', 'qrcode']) {
+      const html = await codeHtml({
+        textType: kind, title: '123456789', textAlign: 'right', textContentVerticalAlign: 'middle',
+      });
+      const s = codeTextStyle(html);
+      expect(s, kind).toContain('text-align:right');
+      if (kind === 'qrcode') expect(s).toContain('width:100%');
     }
   });
 });
@@ -365,10 +506,10 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
   it('默认空串回落正确：条码→code128、二维码→正方形 QR（不是一维码）', async () => {
     const b = await htmlOfCode('barcode', {}, 'HP-0001');
     expect(b).toContain('<svg');
-    expect(b).not.toContain('码生成失败');
+    expect(b).not.toContain('此格式不支持该文本');
     const q = await htmlOfCode('qrcode', {}, 'https://example.com/a');
     expect(q).toContain('<svg');
-    expect(q).not.toContain('码生成失败');
+    expect(q).not.toContain('二维码生成失败');
     const vb = q.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/);
     expect(vb).not.toBeNull();
     expect(Number(vb![1]) / Number(vb![2])).toBeCloseTo(1, 0); // 正方形=真二维码
@@ -386,7 +527,7 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     for (const [bcid, text] of cases) {
       const h = await htmlOfCode('barcode', { barcodeType: bcid }, text);
       expect(h, `${bcid} 应编出 SVG`).toContain('<svg');
-      expect(h, `${bcid} 不应降级`).not.toContain('码生成失败');
+      expect(h, `${bcid} 不应退回纯文本`).not.toContain('此格式不支持该文本');
     }
   });
 
@@ -394,7 +535,7 @@ describe('条码 / 二维码类型选项与参照对齐', () => {
     // azteccode 传 eclevel 会抛 invalidOptionType —— 白名单应挡住
     const h = await htmlOfCode('qrcode', { qrcodeType: 'azteccode', qrCodeLevel: 2 }, 'Aztec sample');
     expect(h).toContain('<svg');
-    expect(h).not.toContain('码生成失败');
+    expect(h).not.toContain('二维码生成失败');
   });
 });
 

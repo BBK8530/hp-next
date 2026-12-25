@@ -1,0 +1,13 @@
+{
+  "id": "biz-delivery-note",
+  "name": "业务模拟 · 销售送货单",
+  "generatedAt": "2026-12-23T13:58:32.747Z",
+  "ok": true,
+  "htmlBytes": 24227,
+  "elements": 123,
+  "papers": 4,
+  "size": {
+    "width": 794,
+    "height": 2235
+  }
+}

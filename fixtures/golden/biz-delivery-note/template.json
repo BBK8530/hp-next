@@ -1,0 +1,420 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "name": 1,
+      "width": 210,
+      "height": 296.6,
+      "paperHeader": 30,
+      "paperFooter": 790,
+      "paperNumberFormat": "第 ${paperNo} 页 / 共 ${paperCount} 页",
+      "printElements": [
+        {
+          "options": {
+            "left": 20,
+            "top": 34,
+            "width": 320,
+            "height": 22,
+            "title": "杭州云枢智能科技有限公司",
+            "fontSize": 15,
+            "fontWeight": "700",
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 350,
+            "top": 32,
+            "width": 225,
+            "height": 26,
+            "title": "销售送货单",
+            "fontSize": 17,
+            "fontWeight": "700",
+            "textAlign": "right"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 350,
+            "top": 58,
+            "width": 225,
+            "height": 14,
+            "title": "DELIVERY NOTE",
+            "fontSize": 8,
+            "textAlign": "right",
+            "color": "#666666"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 78,
+            "width": 555,
+            "height": 8
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 84,
+            "width": 330,
+            "height": 54,
+            "field": "customer",
+            "fontSize": 9
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 360,
+            "top": 84,
+            "width": 215,
+            "height": 18,
+            "field": "noteNo",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 360,
+            "top": 102,
+            "width": 215,
+            "height": 18,
+            "field": "date",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 360,
+            "top": 120,
+            "width": 215,
+            "height": 18,
+            "field": "maker",
+            "fontSize": 9,
+            "textAlign": "left"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 146,
+            "width": 555,
+            "height": 372,
+            "field": "items",
+            "columns": [
+              [
+                {
+                  "title": "商品信息",
+                  "field": "",
+                  "width": 240,
+                  "checked": true,
+                  "columnId": "商品信息",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 3,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "数量",
+                  "field": "qty",
+                  "width": 70,
+                  "checked": true,
+                  "columnId": "qty",
+                  "fixed": false,
+                  "rowspan": 2,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "单价",
+                  "field": "price",
+                  "width": 80,
+                  "checked": true,
+                  "columnId": "price",
+                  "fixed": false,
+                  "rowspan": 2,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "金额",
+                  "field": "amount",
+                  "width": 95,
+                  "checked": true,
+                  "columnId": "amount",
+                  "fixed": false,
+                  "rowspan": 2,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": "sum",
+                  "tableSummaryNumFormat": "2",
+                  "tableSummaryAlign": "right",
+                  "tableSummaryColspan": 3
+                },
+                {
+                  "title": "备注",
+                  "field": "",
+                  "width": 70,
+                  "checked": true,
+                  "columnId": "备注",
+                  "fixed": false,
+                  "rowspan": 2,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                }
+              ],
+              [
+                {
+                  "title": "商品名称",
+                  "field": "name",
+                  "width": 277.5,
+                  "checked": true,
+                  "columnId": "name",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "left",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "规格型号",
+                  "field": "spec",
+                  "width": 161.875,
+                  "checked": true,
+                  "columnId": "spec",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                },
+                {
+                  "title": "单位",
+                  "field": "unit",
+                  "width": 115.625,
+                  "checked": true,
+                  "columnId": "unit",
+                  "fixed": false,
+                  "rowspan": 1,
+                  "colspan": 1,
+                  "align": "center",
+                  "tableColumnHeight": "30",
+                  "tableTextType": "text",
+                  "tableBarcodeMode": "CODE128A",
+                  "tableQRCodeLevel": 0,
+                  "tableSummaryTitle": true,
+                  "tableSummary": ""
+                }
+              ]
+            ],
+            "tableHeaderRepeat": "true",
+            "tableFooterRepeat": "last",
+            "tableHeaderRowHeight": 22,
+            "tableBodyRowHeight": 21,
+            "tableHeaderBackground": "#eeeeee"
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "表格"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 530,
+            "width": 400,
+            "height": 18,
+            "field": "total",
+            "fontSize": 9,
+            "textAlign": "left",
+            "upperCase": "5"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        },
+        {
+          "options": {
+            "left": 430,
+            "top": 530,
+            "width": 145,
+            "height": 18,
+            "title": "（金额人民币大写）",
+            "fontSize": 8,
+            "textAlign": "right",
+            "color": "#666666"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 556,
+            "width": 555,
+            "height": 34,
+            "field": "remark",
+            "fontSize": 8
+          },
+          "printElementType": {
+            "type": "longText",
+            "title": "长文本"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 700,
+            "width": 150,
+            "height": 4
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 215,
+            "top": 700,
+            "width": 150,
+            "height": 4
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 410,
+            "top": 700,
+            "width": 150,
+            "height": 4
+          },
+          "printElementType": {
+            "type": "hline"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 706,
+            "width": 150,
+            "height": 16,
+            "title": "制单",
+            "fontSize": 9,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 215,
+            "top": 706,
+            "width": 150,
+            "height": 16,
+            "title": "审核",
+            "fontSize": 9,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        },
+        {
+          "options": {
+            "left": 410,
+            "top": 706,
+            "width": 150,
+            "height": 16,
+            "title": "收货人签字",
+            "fontSize": 9,
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "自定义文本"
+          }
+        }
+      ]
+    }
+  ]
+}

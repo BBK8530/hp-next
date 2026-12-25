@@ -1,5 +1,5 @@
 /**
- * 设计器增强功能端到端验收（puppeteer）。
+ * 设计器增强功能完整流程验收（puppeteer）。
  * 覆盖对照表 P0/P1/P2 新增：多选对齐/分布/间距、键盘微调、复制粘贴、
  * 纸张预设/旋转、网格/标尺、导入/清空、setConfig、图片回调。
  */
@@ -85,14 +85,14 @@ try {
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
   report('水平分散后 left 不重复', new Set(pos.map((p) => p.left)).size === pos.length, `${pos.map((p) => p.left).join(',')}`);
-  // 原始版 willOutOfBounds 默认 true：允许越界；关闭后越界更新被整体拒绝
-  report('默认 willOutOfBounds=true 允许越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === true);
+  // 默认 willOutOfBounds=false：禁止越界
+  report('默认 willOutOfBounds=false 禁止越界', (await page.evaluate(() => window.__designer.willOutOfBounds)) === false);
   await page.evaluate(() => window.__designer.setWillOutOfBounds(false));
   const posBeforeReject = await P();
   await page.click('[data-act="dh"]');
   await new Promise((r) => setTimeout(r, 80));
   pos = await P();
-  // 拒绝语义：本就在纸内的元素不会被推出左边界；已越界的保持原位
+  // 拒绝规则：本就在纸内的元素不会被推出左边界；已越界的保持原位
   report('关闭越界后分散不产生新的越界元素', pos.every((p, i) => p.left >= 0 || posBeforeReject[i].left < 0),
     `min left = ${Math.min(...pos.map((p) => p.left))}`);
   await page.evaluate(() => window.__designer.setWillOutOfBounds(true));
@@ -157,12 +157,17 @@ try {
   });
   report('旋转纸张交换宽高', rotated.w === 210 && rotated.h === 148, `${rotated.w}x${rotated.h}`);
 
-  // 网格 / 标尺
+  // 网格 / 标尺默认开启，关掉再打开验证开关生效
   await page.click('[data-act="grid"]');
   await page.click('[data-act="ruler"]');
   await new Promise((r) => setTimeout(r, 80));
-  report('网格开关生效', !!(await page.$('.hp-designer-page.hp-designer-grid')));
-  report('标尺刻度渲染', (await page.$$('.hp-designer-ruler-x i')).length > 0);
+  const gridOff = !(await page.$('.hp-designer-page.hp-designer-grid'));
+  const rulerOff = (await page.$$('.hp-designer-ruler-x i')).length === 0;
+  await page.click('[data-act="grid"]');
+  await page.click('[data-act="ruler"]');
+  await new Promise((r) => setTimeout(r, 80));
+  report('网格开关生效', gridOff && !!(await page.$('.hp-designer-page.hp-designer-grid')));
+  report('标尺刻度渲染', rulerOff && (await page.$$('.hp-designer-ruler-x i')).length > 0);
 
   // 导入 JSON（用当前模板 JSON 再导入回去，验证不报错 + 元素数不变）
   const snapshot = JSON.stringify(await tpl());

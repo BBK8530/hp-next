@@ -3,8 +3,8 @@
  *
  * 把每页 HTML 光栅化成图，再塞进 PDF。
  * 优点是实现简单、渲染与屏幕完全一致；代价是 **PDF 里的文字不可选中/不可搜索**，
- * 放大后会发虚（本质是图片）。矢量 PDF 作为增强方案另行实现，届时
- * 元素契约需要新增 `drawToPdf` 能力。
+ * 放大后会发虚（本质是图片）。矢量 PDF 另行实现，届时
+ * 元素接口要新增 `drawToPdf` 方法。
  */
 import { BASE_CSS } from './index.js';
 import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
@@ -41,12 +41,29 @@ export interface PdfOptions {
    */
   autoScale?: boolean;
   /**
+   * 把多页排进同一张画布一次性截图，再按页切开（默认开）。
+   * 每组页数按画布单边上限和面积上限动态算出来；传 false 改回逐页截图。
+   */
+  batch?: boolean;
+  /** 单张画布最多放几页，用来限制内存；不传则只按画布上限计算 */
+  maxBatchPages?: number;
+  /**
    * 页面样式，默认 `BASE_CSS`。
    *
    * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
    * （`.products{display:flex}` 失效，卡片直接塌成一行行文字）。
    */
   css?: string;
+  /**
+   * 使用 html2canvas 的实验性 `foreignObjectRendering`（默认 true，由浏览器 CSS 引擎排版）。
+   *
+   * 开启后能正确还原字重、字距、text-decoration、对齐、
+   * 圆角/渐变/阴影/伪元素/object-fit 等 CanvasRenderer 不支持的样式，且更快；
+   * 代价是仅支持内联样式与内联图片（外链 CSS/字体/图片无法加载），且仍是位图输出、
+   * 文字不可选中。不同浏览器（尤其 Safari/Firefox）兼容性请以实际环境为准；
+   * 如需回退旧的 CanvasRenderer，传 `false`。
+   */
+  foreignObjectRendering?: boolean;
 }
 
 /** 大文档阈值与降采样目标倍率 */
@@ -58,23 +75,38 @@ export interface PdfResult {
   pages: number;
   /** 因超出画布上限而被自动降采样的页码（1-based） */
   clampedPages: number[];
-  /** 其它提示（如大文档自动降倍率），用于回显给用户 */
+  /** 其它提示（如大文档自动降倍率），用于显示给用户 */
   notes: string[];
 }
 
 /** 离屏容器 id，避免与宿主样式互相污染 */
 const HOST_ID = '__hp_pdf_host__';
+const WRAPPER_ID = '__hp_pdf_host_wrap__';
 
-function ensureHost(): HTMLElement {
-  const existing = document.getElementById(HOST_ID);
-  if (existing) return existing;
+function ensureHost(foreignObject: boolean): HTMLElement {
+  // 每次重建，避免前后两次调用切换渲染模式时残留旧样式
+  document.getElementById(HOST_ID)?.remove();
+  document.getElementById(WRAPPER_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
   host.setAttribute('aria-hidden', 'true');
-  // 必须在文档流里 html2canvas 才能量到尺寸，所以用「移出视口」而不是 display:none
-  host.style.cssText =
-    'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;pointer-events:none;';
-  document.body.appendChild(host);
+  if (foreignObject) {
+    // foreignObject 渲染把克隆节点直接塞进 SVG 视口，节点自身带 left:-10000px 会整体错位。
+    // 改为让 host 位于 (0,0)，外层用 0×0 overflow:hidden 裁掉显示；外层不在克隆子树内，
+    // 因此不影响 SVG 内的坐标与样式。
+    const wrap = document.createElement('div');
+    wrap.id = WRAPPER_ID;
+    wrap.style.cssText =
+      'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1;pointer-events:none;';
+    host.style.cssText = 'background:#fff;';
+    wrap.appendChild(host);
+    document.body.appendChild(wrap);
+  } else {
+    // 必须在文档流里 html2canvas 才能量到尺寸，所以用「移出视口」而不是 display:none
+    host.style.cssText =
+      'position:fixed;left:-10000px;top:0;background:#fff;z-index:-1;pointer-events:none;';
+    document.body.appendChild(host);
+  }
   return host;
 }
 
@@ -86,7 +118,7 @@ function ensureHost(): HTMLElement {
  * 这里统一改 PDF 离屏 DOM：
  *  1. 每行只保留「左边 + 上边」两个方向的边框（内部线只画一次）；
  *  2. 表格最右列补右边、最后一行补下边，外框不丢；
- *  3. 行线不再放在 `<tr>` 上，避免穿透合并单元格文字。
+ *  3. 行线不再放在 `<tr>` 上，避免压到合并单元格里的文字。
  * 只改 PDF 输出用的 DOM，不改 renderHTML 的 HTML，避免影响 golden/浏览器打印。
  */
 function normalizeTableBordersForPdf(root: HTMLElement): void {
@@ -241,10 +273,14 @@ export async function renderPdf(
   ]);
 
   const quality = opts.quality ?? 0.92;
+  const useForeignObject = opts.foreignObjectRendering !== false;
   const notes: string[] = [];
-  const host = ensureHost();
-  host.innerHTML = `<style>${opts.css ?? BASE_CSS}</style>${html}`;
-  normalizeTableBordersForPdf(host);
+  const host = ensureHost(useForeignObject);
+  // foreignObject 下由浏览器原生处理 border-collapse 与 object-fit，不需要两套补丁；
+  // 同时清掉 .hp-page 的 auto 外边距，避免 host 宽度为 0 时页面被居中到负坐标。
+  const extraCss = useForeignObject ? '\n.hp-page{margin:0}' : '';
+  host.innerHTML = `<style>${opts.css ?? BASE_CSS}${extraCss}</style>${html}`;
+  if (!useForeignObject) normalizeTableBordersForPdf(host);
 
   try {
     // 字体与图片就绪后再光栅化，否则首屏可能是空白
@@ -273,54 +309,153 @@ export async function renderPdf(
       notes.push(`${pages.length} 页大文档，已自动把光栅倍率降到 ${LARGE_DOC_SCALE}（可传 scale 覆盖）`);
     }
 
-    // html2canvas 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
-    await normalizeImageFitForRasterPdf(host, scale);
+    // CanvasRenderer 不支持 object-fit，光栅化前先把图片预渲染成已 fit 的盒子位图。
+    if (!useForeignObject) await normalizeImageFitForRasterPdf(host, scale);
 
     const clampedPages: number[] = [];
+    const useBatch = opts.batch !== false && pages.length > 1;
+    const orientation = pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait';
+    // 分组模式下把剩余页面从文档里摘出来，html2canvas 每次克隆当前组，不克隆整份文档。
+    // 摘出前先量好每页尺寸，脱离文档后 offsetWidth 会变成 0。
+    const dims = useBatch ? pages.map((p) => ({ w: p.offsetWidth || 1, h: p.offsetHeight || 1 })) : [];
+    if (useBatch) host.querySelector('.hp-root')?.remove();
 
-    for (let i = 0; i < pages.length; i++) {
-      const el = pages[i]!;
-      // 自适应倍率：保证 w*scale 与 h*scale 都不超限
-      const cw = el.offsetWidth || 1;
-      const ch = el.offsetHeight || 1;
+    let i = 0;
+    let groups = 0;
+    let maxBatch = 0;
+    while (i < pages.length) {
+      const first = pages[i]!;
+      // 自适应倍率：保证单页 w*scale 与 h*scale 都不超限
+      const cw = dims[i]?.w ?? (first.offsetWidth || 1);
+      const ch = dims[i]?.h ?? (first.offsetHeight || 1);
       const byArea = Math.sqrt(MAX_CANVAS_AREA / (cw * ch));
       const bySide = Math.min(MAX_CANVAS_SIDE / cw, MAX_CANVAS_SIDE / ch);
       const effective = Math.max(0.5, Math.min(scale, byArea, bySide));
-      if (effective < scale - 1e-6) clampedPages.push(i + 1);
+      const clamped = effective < scale - 1e-6;
 
-      const canvas = await html2canvas(el, {
-        scale: effective,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
-        width: cw,
-        height: ch,
-      });
-
-      if (i > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait');
-      pdf.addImage(
-        canvas.toDataURL('image/jpeg', quality),
-        'JPEG',
-        0,
-        0,
-        pageSize.widthPt,
-        pageSize.heightPt,
-        undefined,
-        'FAST',
+      // 按画布单边与面积上限算一组能放几页，留出少量余量防四舍五入越界
+      const pw = Math.ceil(cw * effective);
+      const ph = Math.ceil(ch * effective);
+      const cols = Math.max(1, Math.floor((MAX_CANVAS_SIDE - 2) / pw));
+      const rows = Math.max(1, Math.floor((MAX_CANVAS_SIDE - 2) / ph));
+      const byCanvasArea = Math.max(1, Math.floor((MAX_CANVAS_AREA * 0.96) / (pw * ph)));
+      const capacity = Math.min(
+        cols * rows,
+        byCanvasArea,
+        opts.maxBatchPages ?? Number.POSITIVE_INFINITY,
+        pages.length - i,
       );
+      let count = 1;
+      if (useBatch && capacity > 1) {
+        while (count < capacity && i + count < pages.length) {
+          const p = pages[i + count]!;
+          // 页尺寸不同就不并排，避免格子错位
+          if (Math.abs((dims[i + count]?.w ?? 1) - cw) > 1 || Math.abs((dims[i + count]?.h ?? 1) - ch) > 1) break;
+          count++;
+        }
+      }
 
-      // 及时释放画布：百页级文档不释放会累积成几百 MB
-      canvas.width = 0;
-      canvas.height = 0;
-      // 已处理完的页面清空 DOM，进一步压低峰值内存
-      if (pages.length > 20) el.innerHTML = '';
-      opts.onProgress?.(i + 1, pages.length);
+      let canvas: HTMLCanvasElement;
+      const batchPages = pages.slice(i, i + count);
+      let colsUsed = 1;
+      let rowsUsed = 1;
+      if (count > 1) {
+        colsUsed = Math.min(cols, count);
+        rowsUsed = Math.ceil(count / colsUsed);
+        const batchEl = document.createElement('div');
+        batchEl.style.cssText =
+          `display:grid;grid-template-columns:repeat(${colsUsed},${cw}px);` +
+          `grid-auto-rows:${ch}px;gap:0;width:${colsUsed * cw}px;height:${rowsUsed * ch}px;` +
+          `margin:0;padding:0;`;
+        for (const p of batchPages) {
+          p.style.margin = '0';
+          p.style.boxShadow = 'none';
+          batchEl.appendChild(p);
+        }
+        host.appendChild(batchEl);
+        try {
+          canvas = await html2canvas(batchEl, {
+            scale: effective,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false,
+            foreignObjectRendering: useForeignObject,
+            // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
+            width: colsUsed * cw,
+            height: rowsUsed * ch,
+          });
+        } finally {
+          batchEl.remove();
+        }
+      } else {
+        canvas = await html2canvas(first, {
+          scale: effective,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+          foreignObjectRendering: useForeignObject,
+          width: cw,
+          height: ch,
+        });
+      }
+
+      groups++;
+      if (count > maxBatch) maxBatch = count;
+      if (clamped) {
+        for (let k = i; k < i + count; k++) clampedPages.push(k + 1);
+      }
+      const cellW = Math.floor(canvas.width / colsUsed);
+      const cellH = Math.floor(canvas.height / rowsUsed);
+      const cell = count > 1 ? document.createElement('canvas') : canvas;
+      const cellCtx = count > 1 ? cell.getContext('2d') : null;
+      if (count > 1) { cell.width = cellW; cell.height = cellH; }
+
+      try {
+        for (let k = 0; k < count; k++) {
+          const globalIdx = i + k;
+          if (count > 1 && cellCtx) {
+            cellCtx.clearRect(0, 0, cellW, cellH);
+            cellCtx.drawImage(
+              canvas,
+              (k % colsUsed) * cellW,
+              Math.floor(k / colsUsed) * cellH,
+              cellW,
+              cellH,
+              0,
+              0,
+              cellW,
+              cellH,
+            );
+          }
+          if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
+          pdf.addImage(
+            cell.toDataURL('image/jpeg', quality),
+            'JPEG',
+            0,
+            0,
+            pageSize.widthPt,
+            pageSize.heightPt,
+            undefined,
+            'FAST',
+          );
+          // 已处理完的页面清空 DOM，压低峰值内存
+          if (pages.length > 20) batchPages[k]!.innerHTML = '';
+          opts.onProgress?.(globalIdx + 1, pages.length);
+        }
+      } finally {
+        if (count > 1) { cell.width = 0; cell.height = 0; }
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      i += count;
     }
 
+    if (useBatch) notes.push(`分 ${groups} 组截图，单组最多 ${maxBatch} 页`);
     return { blob: pdf.output('blob'), pages: pages.length, clampedPages, notes };
   } finally {
     host.innerHTML = '';
+    host.remove();
+    document.getElementById(WRAPPER_ID)?.remove();
   }
 }
 

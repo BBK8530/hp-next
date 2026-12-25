@@ -1,7 +1,7 @@
 # 自研架构设计：可扩展的打印模板引擎
 
 > 决策前提：主诉求是 **"自定义组件必须是一等公民"**，而非像素级复刻 hiprint。
-> 因此本设计把 **元素插件契约** 当作第一性架构，内置 11 种元素**全部作为插件实现**，用它们反过来验证契约。
+> 因此本设计把 **元素插件接口** 当作核心设计，内置 11 种元素**全部作为插件实现**，用它们反过来验证这套接口。
 > 兼容性目标：旧模板 JSON 可导入、模板存储格式不变（不改动 `electron-hiprint` 客户端所需的 JSON）。
 
 ---
@@ -48,7 +48,7 @@
 
 ---
 
-## 2. 核心契约（这是整个项目的价值所在）
+## 2. 核心接口（这是整个项目的基础）
 
 ```ts
 // packages/core/src/types.ts
@@ -150,11 +150,11 @@ export type Control =
 - `when` 支持条件显隐（如"仅当 `textType==='barcode'` 时显示 `barcodeFormat`"），替代 hiprint 的 `HIPRINT_CONFIG.hidden` 静态表。
 - `kind: 'custom'` 是逃生舱：自定义组件可以塞任意 Vue/React 组件作为属性编辑器，**不需要继承任何内部类**。
 
-### 3.1 代码型属性：`code` 控件 + `CodeRunner`（formatter / styler 兼容策略）
+### 3.1 代码型属性：`code` 控件 + `CodeRunner`（formatter / styler 兼容做法）
 
-**结论先行：字符串函数体作为"存储格式"必须保留；要换掉的是"执行位置"，不是"书写方式"。** 把 `formatter` 改成"注册函数名 / 引用"的方案对存量模板和用户手感都是破坏性的，不做。
+**结论先行：字符串函数体作为"存储格式"必须保留；要换掉的是"执行位置"，不是"书写方式"。** 把 `formatter` 改成"注册函数名 / 引用"的做法对存量模板和用户手感都是破坏性的，不做。
 
-旧引擎共 16 处 `eval`，其中 15 处是同一个模式：
+模板里的 `eval` 写法共 16 处，其中 15 处是同一个模式：
 
 ```js
 if (this.options.formatter) { var s = "formatter=" + this.options.formatter; eval(s); }
@@ -174,7 +174,7 @@ if (this.options.formatter) { var s = "formatter=" + this.options.formatter; eva
 
 1. **`code` 作为第 10 个内置控件**（`{ type:'code', lang:'js', signature:'formatter' }`）。属性面板里依然是一个能写函数代码的输入框，用户手感不变；额外给语法高亮、形参签名提示、"试算"按钮（填一行测试数据当场看输出）。
 2. **存储格式不变**：`options.formatter` 仍是字符串，旧模板原样读取，新编辑器保存后仍是字符串 → 后端、`electron-hiprint`、`node-hiprint-*` 全部无感。
-3. **新增 `CodeRunner` 策略接口**，引擎只依赖接口，不依赖 `eval`：
+3. **新增 `CodeRunner` 接口**，引擎只依赖接口，不依赖 `eval`：
 
 ```ts
 export interface CompiledFn { (...args: any[]): any }
@@ -186,21 +186,21 @@ export interface CodeRunner {
 }
 ```
 
-三档设计，按模板来源的信任级选择（也可显式注入）。**当前只落地 `InlineRunner`**（2026-12-08 决定 C2 `WorkerRunner` 不做）：
+三档设计，按模板来源的信任级选择（也可显式注入）。**当前只实现 `InlineRunner`**（2026-12-08 决定 C2 `WorkerRunner` 不做）：
 
 | Runner | 实现 | 隔离效果 | 体量 |
 |---|---|---|---|
 | `InlineRunner` | `new Function('return (' + src + ')')()`，按 source 缓存 | 切断闭包（已严于当前的直接 `eval`），仍在主 realm | ~30 行 |
-| ~~`WorkerRunner`~~ | ~~blob worker，bootstrap 里 `delete self.fetch / XMLHttpRequest / WebSocket / importScripts / indexedDB / caches`，`postMessage` 传参~~ | 物理上无 DOM / 无 cookie / 无网络，任意 JS 语义不变 | ~~120 行~~（不做） |
+| ~~`WorkerRunner`~~ | ~~blob worker，bootstrap 里 `delete self.fetch / XMLHttpRequest / WebSocket / importScripts / indexedDB / caches`，`postMessage` 传参~~ | 物理上无 DOM / 无 cookie / 无网络，任意 JS 行为不变 | ~~120 行~~（不做） |
 | `QuickJSRunner` | `quickjs-emscripten`，内存 + 超时上限 | 真沙箱，可跑不可信租户模板 | ~1 MB wasm（不排期） |
 
-落地路线（2026-12-08 修订）：**只做 `InlineRunner`**；`WorkerRunner` 与 `QuickJSRunner` 保留在接口上（`isolation` 字段），不排期 —— 理由见下方实测修正。
+实现安排（2026-12-08 修订）：**只做 `InlineRunner`**；`WorkerRunner` 与 `QuickJSRunner` 保留在接口上（`isolation` 字段），不排期 —— 理由见下方实测修正。
 
 > **实测修正（M0 抽样 8 个官方模板后）**：`template5` 的 4 个 `formatter` 全部直接操作 `document`
 > （`document.createElement("script")` 动态加载 datamatrix / bwip-js，再用 `bwipjs.toCanvas` 画条码）。
 > 也就是说「formatter 是纯函数」这个前提在真实模板里**不成立**。
 > 因此 `WorkerRunner` 不能作为默认档，只能作为「模板显式声明为纯函数」时的可选档；
-> 默认必须是 `InlineRunner`，遇到 DOM 依赖时降级而不是报错。
+> 默认必须是 `InlineRunner`，遇到 DOM 依赖时改用备用办法而不是报错。
 >
 > **结论（2026-12-08）**：既然可选档没有任何真实用户，`WorkerRunner` 直接不做（C2 已裁）。
 > 需要它的场景（模板来自不可信租户）目前不存在；真出现时按 `CodeRunner` 接口补一个实现即可，
@@ -216,7 +216,7 @@ const sites = collectCodeSites(template, data);        // [{ id, hash, args }]
 const fns     = await runner.compile(uniqueSources(sites));
 const results = await runner.invoke(fns, sites);       // Map<siteId, result>
 
-// pass 1：同步渲染，formatter 退化为查表
+// pass 1：同步渲染，formatter 改成查表
 const pages = layoutAndRender(template, data, resolveFrom(results));
 ```
 
@@ -231,9 +231,9 @@ const pages = layoutAndRender(template, data, resolveFrom(results));
 2. **CSP**。严格 CSP（无 `unsafe-eval`）会让 `InlineRunner` 与 `WorkerRunner` 同时失效（blob worker 继承文档 CSP）。有这条约束时只有 quickjs（`wasm-unsafe-eval`）可行——所以 `CodeRunner` 必须是可替换接口，而不是写死 `new Function`。
 
 **三个零成本收益（与选哪档无关，可立刻做）：**
-- 现在的 `eval(s)` 是**直接 eval**，能读到外层闭包（`n` / `t` / `e` / `this`）；换 `new Function` 后对这 15 处语义完全等价，但闭包被切断。
+- 现在的 `eval(s)` 是**直接 eval**，能读到外层闭包（`n` / `t` / `e` / `this`）；换 `new Function` 后对这 15 处行为完全一样，但闭包被切断。
 - 现在**每次渲染都重新编译**（`getData()` → `getFormatter()`，无缓存），设计器拖动时每帧都在 `eval`。按 source 缓存是白拿的性能。
-- 现在编译失败走 `catch { console.log(t) }`，**静默降级成打印原始值**——写错一个字符，单据照样打出来、只是格式不对。把校验挪到**设计器保存时**并定位到具体元素，比"去掉 eval"更值钱。
+- 现在编译失败走 `catch { console.log(t) }`，**不打招呼就改成打印原始值**——写错一个字符，单据照样打出来、只是格式不对。把校验挪到**设计器保存时**并定位到具体元素，比"去掉 eval"更值钱。
 
 ---
 
@@ -278,15 +278,15 @@ for each panel（按 index 顺序）:
         else:
             cursorY = pushNewPage(); cursorY = page.contentTop
     place(element, x, cursorY, w, h)
-    cursorY += h + gap?                          // 不叠 gap，绝对定位语义
+    cursorY += h + gap?                          // 不叠 gap，绝对定位方式
   // 页收尾
   for each page: 页码 + 页眉页脚 + 水印
   // 奇偶补白 / lastPaperFooter 溢出补页
 ```
 
-**与旧引擎的差异（也是改良点）**：
-- 旧引擎用 `referenceElement` 链在元素间隐式传递"当前排到哪"，多列布局时容易错页；新引擎用**显式游标 + 列索引**。
-- 旧引擎"边渲染边累加行高"决定表格分页；新引擎**先测量、再切分**（两阶段），表格可先算出行高数组，分页结果可预测、可断言。
+**本工程的排版与分页做法**：
+- 用**显式游标 + 列索引**记录排版位置，多列布局不依赖元素间的隐式传递。
+- 表格分页**先测量、再切分**（两阶段）：先算出行高数组，分页结果可预测、可断言。
 - 页码续排状态挂在 `LayoutOutput` 上，不再用 `window.hinnn._paperList` 全局缓存。
 
 ### 4.3 表格分页的两阶段实现
@@ -297,15 +297,15 @@ for each panel（按 index 顺序）:
 3. distribute(heights, usableHeight) → pageRanges[]         // 纯数学，可单测
 4. renderPage(range) → html                                 // 每页重复 thead
 ```
-第 3 步是**纯数组计算**，不碰 DOM —— 这是旧引擎最大的可测性缺口，也是合并单元格跨页唯一能收敛的地方。
+第 3 步是**纯数组计算**，不碰 DOM，便于单测，也是合并单元格跨页唯一能处理好的地方。
 
-### 4.4 测量：三层能力，能量就不要猜
+### 4.4 测量：三层办法，能量就不要猜
 
-分页的每一步都建立在「这个内容有多少高」上。旧引擎全靠真实 DOM 顺带量出来（所以不可测），
-纯数学估算又会在页边界上系统性偏移（所以不准）。折中的做法是把测量拆成三层能力，
+分页的每一步都建立在「这个内容有多少高」上。真实 DOM 量出来不可测，
+纯数学估算又会在页边界上系统性偏移（所以不准）。折中的做法是把测量拆成三层办法，
 由调用方注入，元素只声明"我需要量什么"：
 
-| 能力 | 接口 | 浏览器实现 | Node 兜底 | 用在 |
+| 办法 | 接口 | 浏览器实现 | Node 备用算法 | 用在 |
 |---|---|---|---|---|
 | 单行文本宽度 | `TextMeasurer.width` | `CanvasMeasurer`（canvas.measureText） | `ApproxMeasurer`（按字符类别估） | 折行决策 |
 | 任意 HTML 高度 | `HtmlMeasurer.height` | `DomHtmlMeasurer`（离屏容器 + `getBoundingClientRect`） | `TextHtmlMeasurer`（剥标签后折行累加） | `renderFormatter` / 组头组尾 |
@@ -319,9 +319,9 @@ for each panel（按 index 顺序）:
 2. **常量必须来自「真实输出的那个媒体」**。行高、默认字号都曾被写成拍脑袋的倍数/固定值
    （1.35、8pt、12pt）：8pt 是自己编的；12pt 是照 **screen** 下的继承值反推的 ——
    而用户拿到的纸面是 **print** 媒体下的 9pt / 9.75pt / `td{height:18pt}`。
-   现在默认值统一取 `LINE_RATIO` 与 9pt，且 `npm run golden:*` 整条链路都跑在 print 下。
-   注意反面教训：后来试过「量 `normal` 的自然行高」，量出 12.8pt，比旧引擎的 9.75pt 还偏 ——
-   **别用「量出来的」替代「旧引擎写死的」，两者口径不同。**
+   现在默认值统一取 `LINE_RATIO` 与 9pt，且 `npm run golden:*` 整套检查都跑在 print 下。
+   注意反面教训：后来试过「量 `normal` 的自然行高」，量出 12.8pt，比 9.75pt 还偏 ——
+   **别用「量出来的」替代「固定行高」，两者规则不同。**
 
 ---
 
@@ -332,11 +332,11 @@ for each panel（按 index 顺序）:
 | **浏览器打印** | `pages[] → 单个 HTML（含 `@page{size:...;margin:0}` + `page-break-after`）→ iframe.srcdoc → print()` | 不再依赖页面里挂 `print-lock.css`；CSS 由库自带并内联 |
 | **PDF（光栅，已实现）** | `pages[] → html2canvas → JPEG → jsPDF`，逐页光栅化 | 与屏幕像素一致；文字不可选中。已做画布上限防护与大文档自动降采样 |
 
-> **socket 静默打印（`electron-hiprint`）不做** —— 当前项目没有用到这条链路。
+> **socket 静默打印（`electron-hiprint`）不做** —— 当前项目没有用到这个流程。
 > 如果将来需要，实现方式是 `pages[] → HTML 字符串 → socket.emit('news', { html, templateId, printer })`，
 > 协议与旧版一致、客户端不用改；`pages[]` 里已经是自包含 HTML，不需要为此改动引擎。
 
-> PDF 矢量输出（pdf-lib 直绘）暂缓：需要元素契约新增 `drawToPdf` 能力，属于增强项，不阻塞使用。
+> PDF 矢量输出（pdf-lib 直绘）暂缓：需要元素接口新增 `drawToPdf` 方法，属于增强项，不阻塞使用。
 
 ---
 
@@ -454,12 +454,12 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 
 ### 为什么不做转换
 
-| 方案 | 代价 | 收益 |
+| 做法 | 代价 | 收益 |
 |---|---|---|
 | 引入新模型 + 双向适配器 | 每个字段两处定义、两处校验；转换层本身是 bug 温床（漏字段、默认值不一致）；**两套真相** | 内部模型更干净 |
 | **直接用旧 JSON（实际采用）** | 模型里带着历史字段（`dataMode`、`printElementType.title` 等） | 8 个官方模板**一字不改**即可渲染；兼容性风险立即归零；字段映射错了会立刻在 golden 里暴露 |
 
-判定依据很直接：**渲染器是唯一的消费者，而它本来就要理解旧字段的语义**（`fixed`、`paperHeader`、
+判定依据很直接：**渲染器是唯一的消费者，而它本来就要理解旧字段的含义**（`fixed`、`paperHeader`、
 `tableFooterRepeat`、`groupFields` 挂在 `printElementType` 上……）。中间再加一层模型，
 只是把「理解旧字段」这件事做两遍。
 
@@ -472,7 +472,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | `printElements[].options.*`（pt） | 原样使用 | 各元素 `render` |
 | `printElementType.type` | 原样作为注册表的 key，**不做重命名** | `registry.get(type)` |
 | `printElementType.columns`（二维数组） | 原样读，多行表头直接由二维结构驱动 | `table.ts` |
-| `printElementType.groupFields` | **从这里读**（旧引擎就是这么写的，放 `options` 不生效） | `table.ts` |
+| `printElementType.groupFields` | **从这里读**（放 `options` 不生效） | `table.ts` |
 | `options.formatter` 等代码型属性 | 字符串原样保留，执行走 `CodeRunner`（§3.1） | `code.ts` |
 | `options.paperNumberFormat` | 占位符字符串 `${paperNo}` / `${paperCount}`，**不 eval** | `decorations.ts` |
 | `options.transform`（旋转角度） | 旧模板兼容读取，输出 `transform: rotate(Ndeg)`；新模板统一写 `options.rotate`（设计器不再产出 transform） | `layout` / `render-html` |
@@ -489,11 +489,11 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 - 备选：若将来确实要引入干净模型（例如要支持旧格式表达不了的特性），再补双向适配，
   并且必须用「读入 → 写出 → 再读入」的往返一致性测试兜住。
 
-### 兼容策略分级（保留）
+### 兼容做法分级（保留）
 
 1. 只读兼容（已完成）：能打开、能打印所有存量模板。
 2. 写回兼容（**暂不需要**）：只有引入新模型时才有意义。
-3. 完全等价（不做）：不追求与旧引擎像素一致，允许 0.5~1pt 差异，以黄金样本 + 人工抽检兜底。
+3. 完全等价（不做）：不追求像素级一致，允许 0.5~1pt 差异，用黄金样本加人工抽检把关。
 
 ---
 
@@ -501,14 +501,14 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 
 | 阶段 | 内容 | 验收标准 |
 |---|---|---|
-| **M0** 1 周 | monorepo + `core` 契约 + `defineElement` + 单个 `text` 元素 + `render-html` 跑通 | `data → HTML` 端到端可打印 |
+| **M0** 1 周 | monorepo + `core` 接口 + `defineElement` + 单个 `text` 元素 + `render-html` 跑通 | `data → HTML` 完整流程可打印 |
 | **M1** 2 周 | 布局引擎 + 分页（文本跨页、按行分页、表头重复、页码、多面板） | 纯函数级单测覆盖分页；黄金样本 HTML 结构 diff 通过率 > 90% |
-| **M2** 3 周 | 设计器最小闭环：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）端到端可用**——这是本项目的验收锚点 |
+| **M2** 3 周 | 设计器基本流程：拖拽入画布 / 选中 / 拖动 / 缩放 / 吸附 / schema 属性面板 / 撤销重做 / JSON 读写 | **自定义组件（印章）完整流程可用**——这是本项目的验收点 |
 | **M3** 1 周 | 输出通道：iframe 打印 + 光栅 PDF（socket 静默打印不做，见 §5） | 浏览器打印成功；PDF 页数与页面数严格一致 |
 | **M4** 3 周 | 内置元素补齐：table 高级（合并/分组/小计/一行多组）、图片、条码、二维码、线/形、HTML、水印 | 旧模板样本 100% 可渲染 |
-| **M5** 2 周 | 迁移与灰度：埋点与告警、插件开发指南、灰度开关、存量模板回归（legacy adapter 与 `WorkerRunner` 已裁，见 PLAN） | 存量模板抽样 50 个无阻断问题 |
+| **M5** 2 周 | 迁移与灰度：错误统计与告警、插件开发指南、灰度开关、存量模板回归（legacy adapter 与 `WorkerRunner` 已裁，见 PLAN） | 存量模板抽样 50 个无阻断问题 |
 
-> 真实工期对单人是 **3.5~4 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素兜底。
+> 真实工期对单人是 **3.5~4 个月**（M4 的表格边界条件最容易失控）。若只能压到 8 周，就砍 M4 到"常用 6 种元素"，其余用 `html` 元素顶上。
 
 ---
 
@@ -519,8 +519,8 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | 表格分页边界条件失控 | 高 | 两阶段算法 + 把 CHANGELOG 里每条 fix 转成 fixture 用例（60 KB changelog 是免费的用例库） |
 | 两套引擎输出不一致导致迁移阻塞 | 高 | 黄金样本库（Phase 0 必做）+ 只承诺结构等价不承诺像素等价 |
 | 设计器交互细节做不全（吸附/多选/标尺） | 中 | M2 只做"能用的 6 个交互"，其余按用户反馈补；先有垂直切片再谈完备 |
-| 自定义组件的 HTML 无法矢量化 PDF | 中 | PDF 分级降级（矢量优先，HTML 光栅兜底），并在插件文档里标注 |
-| 工期被"补齐 11 种元素"拖垮 | 高 | 内置元素与自定义组件**用同一套契约**，先把 `html` 元素做扎实作为万能兜底 |
+| 自定义组件的 HTML 无法矢量化 PDF | 中 | PDF 分情况处理（矢量优先，HTML 转成图片顶上），并在插件文档里标注 |
+| 工期被"补齐 11 种元素"拖垮 | 高 | 内置元素与自定义组件**用同一套接口**，先把 `html` 元素做扎实作为通用备选 |
 
 ---
 
@@ -544,10 +544,10 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 
 ## 13. 下一步（建议立即做的一件事）
 
-**先做 M0 的"契约验证"**：不写设计器、不写表格，只做
-`defineElement(seal) → layout → renderHTML → 浏览器打印` 这一条 30 行的链路。
+**先做 M0 的"接口验证"**：不写设计器、不写表格，只做
+`defineElement(seal) → layout → renderHTML → 浏览器打印` 这一条 30 行的流程。
 
-如果这条链路在半天内能跑通，说明契约成立，值得投 M1/M2；
+如果这条流程在半天内能跑通，说明这套接口能用，值得投 M1/M2；
 如果跑不通（比如量测、单位、打印 CSS 有硬阻碍），**在花 3 个月之前就该发现**。
 
-这是整个方案里成本最低、信息量最大的一步。
+这是整个做法里成本最低、信息量最大的一步。

@@ -18,7 +18,7 @@ describe('参照侧属性在本工程的落点', () => {
     // 旋转入口统一为样式 Tab 的 rotate；旧的 transform / rotation 不再进面板 schema（见下方反向断言）。
     const expected: Record<string, string[]> = {
       text: ['coordinate', 'widthHeight', 'dataType', 'rotate', 'textContentVerticalAlign', 'borderLeft', 'optionsGroup'],
-      longText: ['coordinate', 'widthHeight', 'axis', 'rotate', 'contentPaddingLeft', 'backgroundColor', 'optionsGroup'],
+      longText: ['coordinate', 'widthHeight', 'axis', 'rotate', 'textContentVerticalAlign', 'contentPaddingLeft', 'backgroundColor', 'optionsGroup'],
       table: ['coordinate', 'widthHeight', 'axis'],
       barcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'rotate'],
       qrcode: ['coordinate', 'widthHeight', 'textContentVerticalAlign', 'rotate'],
@@ -132,7 +132,7 @@ describe('参照侧属性在本工程的落点', () => {
   });
 
   it('文本上下对齐缺失或为空时顶部对齐，middle/bottom 才居中/底部', async () => {
-    // 参照里「默认」不加垂直对齐样式（顶部）；过去缺失时兜底成 middle（居中），口径不一致。
+    // 参照里「默认」不加垂直对齐样式（顶部）；过去缺失时当成 middle（居中），和参照不一致。
     const missing = await htmlOf(el({ title: '甲' }));
     const empty = await htmlOf(el({ title: '甲', textContentVerticalAlign: '' }));
     const middle = await htmlOf(el({ title: '甲', textContentVerticalAlign: 'middle' }));
@@ -141,5 +141,24 @@ describe('参照侧属性在本工程的落点', () => {
     expect(empty).toContain('align-items:flex-start');
     expect(middle).toContain('align-items:center');
     expect(bottom).toContain('align-items:flex-end');
+  });
+
+  it('长文本上下对齐：缺失或为空顶部对齐，middle/bottom 才居中/底部', async () => {
+    const lt = (options: Record<string, unknown>) => ({
+      options: { left: 20, top: 20, width: 160, height: 120, title: '第一行\n第二行', lHeight: 100, ...options },
+      printElementType: { type: 'longText' },
+    });
+    const missing = await htmlOf(lt({}));
+    const empty = await htmlOf(lt({ textContentVerticalAlign: '' }));
+    const middle = await htmlOf(lt({ textContentVerticalAlign: 'middle' }));
+    const bottom = await htmlOf(lt({ textContentVerticalAlign: 'bottom' }));
+    for (const h of [missing, empty]) {
+      expect(h).not.toContain('justify-content:center');
+      expect(h).not.toContain('justify-content:flex-end');
+    }
+    expect(middle).toContain('flex-direction:column');
+    expect(middle).toContain('justify-content:center');
+    expect(bottom).toContain('flex-direction:column');
+    expect(bottom).toContain('justify-content:flex-end');
   });
 });

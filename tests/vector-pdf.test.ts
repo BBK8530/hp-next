@@ -14,7 +14,7 @@ describe('矢量 PDF：CSS 字体名 → PDF BaseFont 映射', () => {
     expect(toPdfBaseFont('  Noto Sans SC , sans-serif  ', 'SimSun')).toBe('NotoSansCJKsc');
   });
 
-  it('无法识别时：已是 PostScript 名则照用，否则回落兜底字体', () => {
+  it('无法识别时：已是 PostScript 名则照用，否则改用备用字体', () => {
     expect(toPdfBaseFont('MyCustomFont', 'SimSun')).toBe('MyCustomFont');
     expect(toPdfBaseFont('中文自定义字体, sans', 'SimSun')).toBe('SimSun');
     expect(toPdfBaseFont(undefined, 'SimSun')).toBe('SimSun');
@@ -125,7 +125,7 @@ describe('图片 object-fit：坐标系无关核心（矢量与光栅共用）',
     expect(r.overflow).toBe(false);
   });
 
-  it('object-position 改变锚点：left top 贴左上', () => {
+  it('object-position 改变定位点：left top 贴左上', () => {
     const r = fitImageIntoBox(200, 100, 160, 160, 'contain', 0, 0);
     expect(r.x).toBeCloseTo(0, 2);
     expect(r.y).toBeCloseTo(0, 2);
@@ -251,7 +251,7 @@ describe('矢量 PDF：水印颜色与宽度估算', () => {
     expect(faint[0]).toBeCloseTo(0.25 * (200 / 255) + 0.75, 2);
   });
 
-  it('非 rgb 颜色返回 undefined，交给上层兜底', () => {
+  it('非 rgb 颜色返回 undefined，交给上层用默认值', () => {
     expect(blendFillOnWhite('currentColor', 0.5)).toBeUndefined();
   });
 

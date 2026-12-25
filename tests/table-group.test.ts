@@ -49,8 +49,10 @@ describe('表格分组（对齐旧引擎 groupFields / groupFormatter）', () =>
     expect(rowsHtml[0]![0]).toBe('组：A（2行）');
     expect(rowsHtml[1]![0]).toBe('1');
     expect(rowsHtml[1]![1]).toBe('A');
-    // 组头跨全部列
-    expect(html).toContain('colspan="3"');
+    // 组头只有一个 td，不主动加 colspan（要跨列由 groupFormatter 自己写）
+    expect(rowsHtml[0]).toHaveLength(1);
+    const groupTr = /<tr[^>]*>((?:(?!<\/tr>)[\s\S])*?组：A（2行）(?:(?!<\/tr>)[\s\S])*?)<\/tr>/.exec(html)?.[1] ?? '';
+    expect(groupTr).not.toContain('colspan');
     expect(html).toContain('组：B（2行）');
   });
 
@@ -101,6 +103,42 @@ describe('表格分组（对齐旧引擎 groupFields / groupFormatter）', () =>
       { rows },
     );
     expect(res.pages[0]!.elements[0]!.html).toContain('<tr class="grp">');
+  });
+
+  it('groupFormatter 返回 <td colspan="3"> 时包一层 tr，保留用户写的跨列', async () => {
+    const res = await layoutTemplate(
+      panel([
+        tableEl({
+          columns: [COLS],
+          groupFields: ['g'],
+          groupFormatter: 'function(){ return "<td colspan=\\"3\\">整行</td>" }',
+        }),
+      ]),
+      { rows },
+    );
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<tr style="border:0.5pt solid #000000"><td colspan="3" style="padding:0pt 4pt;box-sizing:border-box;vertical-align:middle;height:18pt;word-wrap:break-word;word-break:break-all;border-left:0.5pt solid #000000;border-right:0.5pt solid #000000">整行</td></tr>');
+    expect((html.match(/<td colspan="3"[^>]*>整行<\/td>/g) ?? []).length).toBe(2);
+  });
+
+  it('分组头单元格画左右竖线，竖线关闭时不画', async () => {
+    const withLine = await layoutTemplate(
+      panel([tableEl({ columns: [COLS], groupFields: ['g'], groupFormatter: 'function(){ return "组头" }' })]),
+      { rows },
+    );
+    const groupRow = /<tr[^>]*>((?:(?!<\/tr>)[\s\S])*?组头(?:(?!<\/tr>)[\s\S])*?)<\/tr>/.exec(
+      withLine.pages[0]!.elements[0]!.html,
+    )?.[1] ?? '';
+    expect(groupRow).toContain('border-left:0.5pt solid #000000;border-right:0.5pt solid #000000');
+
+    const noLine = await layoutTemplate(
+      panel([tableEl({ columns: [COLS], groupFields: ['g'], groupFormatter: 'function(){ return "组头" }', tableBodyCellBorder: 'noBorder' })]),
+      { rows },
+    );
+    const groupRow2 = /<tr[^>]*>((?:(?!<\/tr>)[\s\S])*?组头(?:(?!<\/tr>)[\s\S])*?)<\/tr>/.exec(
+      noLine.pages[0]!.elements[0]!.html,
+    )?.[1] ?? '';
+    expect(groupRow2).not.toContain('border-left:0.5pt');
   });
 
   it('groupFieldsFormatter 动态决定分组字段', async () => {

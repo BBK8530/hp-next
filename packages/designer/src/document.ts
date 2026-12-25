@@ -6,6 +6,8 @@
  *
  * 元素身份用「对象引用」而不是数组下标：命令持有引用，增删元素后不会索引漂移。
  */
+import { Emitter } from '@hp/core';
+import type { ChangeType } from './commands.js';
 import type {
   ElementRegistry,
   Panel,
@@ -27,7 +29,7 @@ export interface DesignerConfig {
   data?: PrintData;
   registry?: ElementRegistry;
   /**
-   * 模板级开关 willOutOfBounds，默认 true（允许元素越出纸张）。
+   * 模板级开关 willOutOfBounds，默认 false（禁止元素越出纸张，落点限制到纸边）。
    * 它是模板实例级配置，不写进导出的模板 JSON。
    */
   willOutOfBounds?: boolean;
@@ -35,7 +37,7 @@ export interface DesignerConfig {
   fontFamily?: string;
   /** 模板自带 CSS，设计态预览也要注入 */
   extendCss?: string;
-  onChange?: (doc: Template) => void;
+  onChange?: (doc: Template, type: ChangeType) => void;
 }
 
 let seq = 0;
@@ -43,9 +45,9 @@ let seq = 0;
 export class DesignerDocument {
   readonly template: Template;
   readonly data: PrintData;
-  /** 模板实例级开关：是否允许元素越出纸张（默认 true） */
+  /** 模板实例级开关：是否允许元素越出纸张（默认 false） */
   willOutOfBounds: boolean;
-  private listeners = new Set<(doc: Template) => void>();
+  private events = new Emitter<{ change: { type: ChangeType; template: Template } }>();
   /** 稳定 key：元素对象 -> 'e1'，避免用易漂移的数组下标 */
   private keys = new WeakMap<object, string>();
 
@@ -53,9 +55,9 @@ export class DesignerDocument {
     // 设计器直接吃传入的模板对象；调用方若需要保留原件请先自行 clone。
     this.template = config.template ?? { panels: [] };
     this.data = config.data ?? {};
-    this.willOutOfBounds = config.willOutOfBounds !== false;
+    this.willOutOfBounds = config.willOutOfBounds === true;
     if (!Array.isArray(this.template.panels)) this.template.panels = [];
-    if (config.onChange) this.listeners.add(config.onChange);
+    if (config.onChange) this.onChange(config.onChange);
     // 提前给所有元素分配 key，保证 key 稳定
     for (const panel of this.template.panels) {
       for (const el of panel.printElements ?? []) this.keyOf(el);
@@ -104,14 +106,13 @@ export class DesignerDocument {
     return undefined;
   }
 
-  onChange(cb: (doc: Template) => void): () => void {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
+  onChange(cb: (doc: Template, type: ChangeType) => void): () => void {
+    return this.events.on('change', ({ type, template }) => cb(template, type));
   }
 
-  /** 任何写操作后显式调用，通知视图重绘 */
-  emit(): void {
-    for (const cb of this.listeners) cb(this.template);
+  /** 任何写操作后显式调用，通知视图重绘；type 说明这次写了什么 */
+  emit(type: ChangeType = 'option'): void {
+    this.events.emit('change', { type, template: this.template });
   }
 
   /** 保存：输出模板 JSON，不带任何设计器私有字段 */

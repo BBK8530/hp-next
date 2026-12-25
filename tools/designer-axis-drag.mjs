@@ -1,5 +1,5 @@
 /**
- * 拖动方向（element.options.axis）端到端验收。
+ * 拖动方向（element.options.axis）完整流程验收。
  *
  * axis 只作用于设计器拖动，不进渲染，面板矩阵判定不了，只能真实拖一次：
  *   'h' → top 严格不变、left 跟随

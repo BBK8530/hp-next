@@ -58,7 +58,7 @@ describe('代码型属性（formatter / styler）', () => {
     expect(res.codeErrors).toHaveLength(0);
   });
 
-  it('formatter 抛错时记录到具体元素，渲染继续降级为原始值', async () => {
+  it('formatter 抛错时记录到具体元素，渲染继续显示原始值', async () => {
     const t = tpl([
       {
         options: { left: 10, top: 10, width: 100, height: 20, field: 'n', formatter: 'function () { throw new Error("boom") }' },
@@ -103,6 +103,23 @@ describe('代码型属性（formatter / styler）', () => {
     expect(compileSync(codeExample('rowsColumnsMerge'))!.fn!({}, {}, 0, 0, [], {})).toEqual([1, 1]);
   });
 
+  /**
+   * 示例代码的参数名/顺序必须与渲染侧真实调用一致，否则用户照着改函数体就取错值。
+   * 真实签名（planGroups）：groupFieldsFormatter(rows, options, printData)、
+   * groupFormatter/groupFooterFormatter(colTotal, tableData, printData, groupData, options)。
+   */
+  it('分组函数示例签名与渲染侧真实调用一致', () => {
+    expect(compileSync(codeExample('groupFieldsFormatter'))!.fn!.length).toBe(3);
+    for (const key of ['groupFormatter', 'groupFooterFormatter'] as const) {
+      const fn = compileSync(codeExample(key))!.fn!;
+      expect(fn.length).toBe(5);
+    }
+    // 用真名调用：第 4 参是 groupData、第 5 参是 options，照签名写就能取到
+    const probe = 'function(colTotal, tableData, printData, groupData, options){ return groupData.dept + ":" + options.tag }';
+    const fn = compileSync(probe)!.fn!;
+    expect(fn(3, [], {}, { dept: '研发' }, { tag: 'x' })).toBe('研发:x');
+  });
+
   it('填入 formatter/styler 示例后渲染结果与不填完全一致', async () => {
     const el = (extra: Record<string, unknown>) => ({
       options: { left: 10, top: 10, width: 100, height: 20, field: 'n', color: '#123456', ...extra },
@@ -136,7 +153,7 @@ describe('代码型属性（formatter / styler）', () => {
   });
 });
 
-describe('元素插件契约', () => {
+describe('元素插件接口', () => {
   it('印章组件：不继承任何内部类即可渲染', async () => {
     const t = tpl([
       {
@@ -150,7 +167,7 @@ describe('元素插件契约', () => {
     expect(res.html).toContain('合同专用章');
   });
 
-  it('未注册类型降级为占位块并给出警告，不抛异常', async () => {
+  it('未注册类型显示占位块并给出警告，不抛异常', async () => {
     const t = tpl([{ options: { left: 0, top: 0, width: 50, height: 20 }, printElementType: { type: 'not-exist' } }]);
     const res = await renderTemplate(t, {});
     expect(res.warnings.some((w) => w.includes('未注册'))).toBe(true);

@@ -41,6 +41,30 @@ const num = (v: unknown, d: number) => {
   return Number.isFinite(x) ? x : d;
 };
 
+/**
+ * 条码列的 `tableColumnHeight` 换算成 pt。
+ *
+ * 缺省 30pt；带 `pt` 后缀时按 pt 取，无单位值（如 `"30"`）按 px 换算成 22.5pt。
+ * 注意二维码列不走这里：二维码列的无单位值直接按 pt 处理。
+ */
+const barcodeHeightPt = (v: unknown, defaultPt: number) => {
+  if (v === undefined || v === null || v === '') return defaultPt;
+  const s = String(v).trim();
+  const x = parseFloat(s);
+  if (!Number.isFinite(x)) return defaultPt;
+  return /pt$/i.test(s) ? x : x * 0.75;
+};
+
+/**
+ * 单元格/表头的水平对齐样式。justify 时还要补
+ * text-align-last 与 text-justify：只写 text-align:justify 时最后一行
+ * （短文本就是唯一一行）不会被拉开，视觉上仍贴左，等于没生效。
+ */
+const alignCss = (align: string): string =>
+  align === 'justify'
+    ? 'text-align:justify;text-align-last:justify;text-justify:distribute-all-lines'
+    : `text-align:${align}`;
+
 /** 单元格边框（pt）。测量与 CSS 必须共用同一常量。 */
 const CELL_BORDER = 0.5;
 /** 亚像素余量（pt/行）：浏览器按设备像素舍入，实测每行比计算值高约 0.24pt。 */
@@ -108,7 +132,7 @@ interface ColDef {
   /** 自定义汇总单元格（返回 HTML） */
   tableSummaryFormatter?: string;
   tableSummaryText?: string;
-  /** 列级数字转中文大写/金额，0-7 档；作用于表尾聚合数值（参照 column.upperCase） */
+  /** 列级数字转中文大写/金额，0-7 档；作用于表尾聚合数值 */
   upperCase?: string;
 }
 
@@ -118,7 +142,7 @@ interface Slot {
   field?: string;
   width: number;
   align: string;
-  /** 表头水平对齐（halign ?? align ?? center） */
+  /** 表头水平对齐（halign ?? align ?? left） */
   halign: string;
   /** 垂直对齐，默认 middle */
   vAlign: string;
@@ -155,7 +179,7 @@ interface Metrics {
   bodyRowFixed: number | null;
   /**
    * 表尾（tfoot 汇总行）的高度：`max(18, 一行文字)`。
-   * 表尾不吃 `tableBodyRowHeight`，固定用 18pt 兜底。
+   * 表尾不吃 `tableBodyRowHeight`，固定按 18pt 算。
    */
   footerRow: number;
 }
@@ -174,15 +198,13 @@ function metricsOf(
   const lineHeight = declaredLine > 0 ? declaredLine : Math.max(1, fontSize * LINE_RATIO);
   const cellExtra = padY * 2 + CELL_BORDER + SUBPIXEL_GUARD;
   /**
-   * 表头同样吃 `td { height: 18pt }`（表头就是 td），所以也要 18pt 打底。
-   * 表头没有显式高度，实际就是这条 CSS 撑出来的 18pt。
+   * 表头行高：显式声明（headerHeight / tableHeaderRowHeight）时直接用声明值，
+   * CSS `height` 小于内容最小高度时浏览器会自然撑开（6pt 实测 14px）。
+   * 未声明时才按 18pt 算。
    */
-  const perRow = Math.max(
-    num(declaredHeader, 0),
-    num(opt?.headerRowHeight, 0),
-    ROW_MIN,
-    lineHeight + cellExtra,
-  );
+  const explicitHeader = Math.max(num(declaredHeader, 0), num(opt?.headerRowHeight, 0));
+  const perRow = explicitHeader > 0 ? explicitHeader : Math.max(ROW_MIN, lineHeight + cellExtra);
+  const declaredBody = num(opt?.bodyRowHeight, 0);
   return {
     lineHeight,
     cellExtra,
@@ -192,12 +214,12 @@ function metricsOf(
      *
      * `bodyRowFixed` 非空表示模板显式声明了 `tableBodyRowHeight`。
      * 此时在所有单元格填好之后把声明高度写到每个 td 上，条码/图片撑出多少都不改变它：
-     * 声明值就是最终行高，与内容无关。
+     * 声明值就是最终行高，与内容无关（小于内容最小高度时浏览器自然撑开）。
      *
      * 没声明时才由内容决定：条码列的 30pt + 上下 margin 5×2 = 40pt。
      */
-    bodyRowFixed: num(opt?.bodyRowHeight, 0) > 0 ? Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)) : null,
-    bodyRowMin: Math.max(ROW_MIN, num(opt?.bodyRowHeight, 0)),
+    bodyRowFixed: declaredBody > 0 ? declaredBody : null,
+    bodyRowMin: declaredBody > 0 ? declaredBody : ROW_MIN,
     footerRow: Math.max(ROW_MIN, lineHeight + cellExtra),
   };
 }
@@ -262,9 +284,9 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
     def: c,
     field: c.field,
     width: num(c.width, 0),
-    // 列 align 优先；未设时用表格级 textAlign 兜底
+    // 列 align 优先；未设时用表格级 textAlign 补上
     align: String(c.align ?? defaultAlign),
-    halign: String(c.halign ?? c.align ?? 'center'),
+    halign: String(c.halign || c.align || 'left'),
     vAlign: String(c.vAlign ?? 'middle'),
     ...(c.paddingLeft !== undefined ? { padLeft: num(c.paddingLeft, 0) } : {}),
     ...(c.paddingRight !== undefined ? { padRight: num(c.paddingRight, 0) } : {}),
@@ -280,8 +302,8 @@ function slotsOf(headerRows: ColDef[][], totalWidth: number, defaultAlign = 'lef
   /**
    * 列宽归一化。
    *
-   * 宽为 0/未设的列先按均分兜底，再整体按比例缩放到表格宽度。
-   * 这一步必须兜底：合并表头里 `rowspan` 的独立列常常没写 width，
+   * 宽为 0/未设的列先平分宽度，再整体按比例缩放到表格宽度。
+   * 这一步必须先补宽度：合并表头里 `rowspan` 的独立列常常没写 width，
    * 若直接按 0 参与归一化，该列 colgroup 会是 0pt——表头宽度 0，
    * 设计器里点不到（命中落在元素外），打印出来也是一列空白。
    */
@@ -355,6 +377,12 @@ function paintCell(
   padX: number,
   fontSize: number,
   rows: Record<string, unknown>[],
+  /**
+   * 一行多组（gridColumns>1）时开启「浏览器自然折行」：不预插 <br>、给 td 加
+   * word-break:break-all，让浏览器按实际列宽折行撑高，同行按最高格撑高，
+   * 单元格不拥挤、有留白。若预插 <br>，测量层按 pt 预算会少折行，内容挤在一起。
+   */
+  naturalWrap = false,
 ): CellPaint {
   const rawValue = slot.field ? row[slot.field] : undefined;
 
@@ -379,9 +407,14 @@ function paintCell(
   }
   if (slot.textType === 'image') {
     const src = String(rawValue ?? '');
+    /**
+     * 图片列高度：图片按 `tableColumnHeight || 50pt` 定高，
+     * 缺省 50pt；行高仍不小于文字行高。
+     */
+    const imgH = Math.max(m.lineHeight + m.cellExtra, num(slot.def?.tableColumnHeight, 50));
     return {
       html: src ? `<img src="${escapeHtml(src)}" style="max-width:100%;max-height:100%"/>` : '',
-      height: m.lineHeight + m.cellExtra,
+      height: imgH,
       lines: [],
       splittable: false,
       style,
@@ -389,40 +422,83 @@ function paintCell(
   }
   if (slot.textType === 'barcode' || slot.textType === 'qrcode') {
     const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
-    const d = slot.def;
     /**
-     * 条码列的尺寸由 `.hibarcode_imgcode` 决定：
-     *   `height = tableColumnHeight`（默认 30）、`margin: 5pt 10pt`、
-     *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
-     *
-     * 也就是说**行高 = 30 + 5×2 = 40pt**，不是 30pt；margin 计入行高。
+     * 设计态占位行（默认 testData 是 `[{}]`，码列值全空）：不渲染码尺寸。
+     * 否则码列会用本体+留白+码值行的固定高度（如 49.75pt）把空行撑到 50pt，
+     * 设计态用紧凑占位行。按普通文字空行占位，行高回落到正文最小高。
+     * 设计态填了真实 testData 时 text 非空，仍走下面的正常码渲染。
      */
-    const codeH = Math.max(m.lineHeight + m.cellExtra, num(d?.tableColumnHeight, 30));
+    if (ctx.design === true && text === '') {
+      return { html: '', height: m.lineHeight + m.cellExtra, lines: [''], splittable: true, style };
+    }
+    const d = slot.def;
+    const isQr = slot.textType === 'qrcode';
+    const showPlain = !!d?.showCodeTitle;
+    /**
+     * 条码列：
+     *   `height = tableColumnHeight || "30pt"`（写进 SVG height 属性，
+     *   无单位值按 px 解析）、`margin: 5pt 10pt`、
+     *   `width: calc(100% - 20pt)`（即左右各留 10pt）。
+     * 所以**行高 = 本体高 + 5×2**，不是本体高本身；margin 计入行高。
+     *
+     * 二维码列：
+     *   边长取 `min(tableColumnHeight || 20, 列宽 || 20)`，`margin: 2pt 0pt`，
+     *   显示码值时文字在图形下方另占一行，不压缩二维码本身。
+     *   所以行高 = 边长 + 2×2（有码值文字再加一行文字高）。
+     */
+    const codeH = isQr
+      ? Math.max(1, Math.min(num(d?.tableColumnHeight, 20), slot.width))
+      : Math.max(m.lineHeight + m.cellExtra, barcodeHeightPt(d?.tableColumnHeight, 30));
+    // 留白放进元素框：条码左右各 10pt / 上下各 5pt，二维码上下各 2pt（左右靠居中）。
+    const insetX = isQr ? 0 : 10;
+    const insetY = isQr ? 2 : 5;
+    // 码值文字行高按浏览器 normal（码值 div 没有显式 line-height），
+    // normal（Chrome 下 ≈ 字号 × 0.975），不是表格的 lineHeight（9.75/9 倍，
+    // 会把行高多算约 1pt）。用具名常量锁住这个实测比例，避免散落魔数。
+    const CODE_TITLE_LINE_RATIO = 9.75 / 10;
+    const codeTitleLine = fontSize * CODE_TITLE_LINE_RATIO;
+    const titleLine = showPlain ? codeTitleLine : 0;
+    // 容器高度 = 符号本体 + 上下留白 + 码值文字行；留白不计入符号本体高度。
+    const boxH = codeH + insetY * 2 + titleLine;
     const view = renderCodeView({
       text,
-      kind: slot.textType === 'qrcode' ? 'qrcode' : 'barcode',
-      symbology: String(
-        d?.tableBarcodeMode ??
-          d?.barcodeType ??
-          d?.qrcodeType ??
-          // 表格条码列的默认码制是 CODE128A（不是 CODE128）
-          (slot.textType === 'qrcode' ? 'qrcode' : 'code128a'),
-      ),
+      kind: isQr ? 'qrcode' : 'barcode',
+      // 按字段类型分流：条码设置不能漏进二维码。切换字段类型时旧字段会残留在列上，
+      // 若二维码列仍读 tableBarcodeMode/barcodeType，就会拿条码 bcid 生成、渲染成扁长条码。
+      symbology: isQr
+        ? String(d?.qrcodeType ?? 'qrcode')
+        : String(
+            d?.tableBarcodeMode ??
+              d?.barcodeType ??
+              // 表格条码列的默认码制是 CODE128A（不是 CODE128）
+              'code128a',
+          ),
       scale: num(d?.barWidth, 1),
       barcolor: d?.barColor === undefined ? undefined : String(d.barColor),
       level: d?.tableQRCodeLevel,
       // 表格列的码没有 hideTitle，是否显示码值只由 showCodeTitle 决定
-      hideTitle: !d?.showCodeTitle,
+      hideTitle: !showPlain,
       autoWidth: false,
-      // 左右各 10pt 是 margin，宽度必须跟着减，不然图案被拉伸
-      width: Math.max(1, slot.width - padX * 2 - 20),
-      height: codeH,
+      // 条码左右留白走 padding，宽度必须跟着减，不然图案被拉伸；
+      // 二维码列用块级 div 铺满单元格、SVG width=100% 横向拉伸（高度仍按边长），
+      // 所以要给满单元格宽度，不能按边长给成正方形（那是对独立二维码元素的行为）。
+      width: isQr
+        ? Math.max(1, slot.width - padX * 2)
+        : Math.max(1, slot.width - padX * 2 - insetX * 2),
+      height: boxH,
+      insetX,
+      insetY,
+      // 码值文字行高按 ≈字号，覆盖 renderCodeView 的 lineHeight/fontSize*1.5；
+      // 符号本体仍按净高渲染，不再被多扣一行。
+      lineHeight: m.lineHeight,
+      titleLineOverride: codeTitleLine,
+      qrStretch: isQr,
       fontSize,
       textAlign: 'center',
     });
     return {
       html: view.html,
-      height: codeH + 10,
+      height: boxH,
       lines: [],
       splittable: false,
       style,
@@ -458,7 +534,7 @@ function paintCell(
           return { html, height: cellH, lines: [], splittable: false, style };
         }
       } catch {
-        // 降级为纯文本
+        // 改成纯文本
       }
     }
   }
@@ -466,6 +542,19 @@ function paintCell(
   const text = value === undefined || value === null ? '' : String(value);
   const wrapped = wrapLines(text, { fontSize }, Math.max(1, slot.width - padX * 2), ctx.measurer);
   const lines = wrapped.length ? wrapped : [''];
+  if (naturalWrap) {
+    // 文本原样交给浏览器，配 break-all 按实际列宽折行；行高交给
+    // measureRows 量最终 HTML（td height 是最小值，浏览器取 max(声明, 内容)）回填。
+    // lines 仍保留预估值供分页拆行使用，因此这里只改 html 与 style。
+    const breakAll = 'word-break:break-all;word-wrap:break-word';
+    return {
+      html: escapeHtml(text),
+      height: lines.length * m.lineHeight + m.cellExtra,
+      lines,
+      splittable: true,
+      style: [style, breakAll].filter(Boolean).join(';'),
+    };
+  }
   return {
     html: lines.map((l) => escapeHtml(l)).join('<br/>'),
     height: lines.length * m.lineHeight + m.cellExtra,
@@ -484,8 +573,10 @@ function paintCell(
  */
 interface GroupHtml {
   html: string;
-  /** true = 整行 HTML（<tr>…</tr>），直接输出；false = 单元格内容，需要包一层 td */
-  raw: boolean;
+  /** row = 用户给了整个 <tr>；cell = 用户给了 <td>；content = 只是单元格里的内容 */
+  shape: 'row' | 'cell' | 'content';
+  /** 第一个 <td> 上写的 colspan，没写按 1 算；量文字折行宽度时用 */
+  colspan: number;
 }
 
 interface VRow {
@@ -516,7 +607,7 @@ interface GroupPlan {
   rows: Record<string, unknown>[];
   /**
    * 该组在「重排后的内部行数组」里的起始下标。
-   * 注意不是源数据下标 —— 分组会把交错的源行按组重排（groupBy 语义），
+   * 注意不是源数据下标 —— 分组会把交错的源行按组重排（groupBy 规则），
    * 所以内部顺序与源顺序不同，两者必须分开记（踩过：按源下标取，行内容串组）。
    */
   offset: number;
@@ -526,12 +617,52 @@ interface GroupPlan {
   footerHtml?: GroupHtml;
 }
 
-/** 分组函数返回的可能是整行 <tr>，也可能只是单元格内容 */
-function toGroupHtml(out: unknown, colTotal: number): GroupHtml | undefined {
+/**
+ * 分组函数可以返回整行 <tr>、单元格 <td>，或只是单元格里的内容。
+ * 不主动补 colspan：要跨几列由用户自己写。
+ */
+function toGroupHtml(out: unknown): GroupHtml | undefined {
   if (out === undefined || out === null || out === '') return undefined;
   const html = String(out);
-  if (/^\s*<tr[\s>]/i.test(html)) return { html, raw: true };
-  return { html, raw: false };
+  const shape = /^\s*<tr[\s>]/i.test(html) ? 'row' : /^\s*<td[\s>]/i.test(html) ? 'cell' : 'content';
+  const span = html.match(/<td\b[^>]*\bcolspan\s*=\s*["']?(\d+)/i);
+  const colspan = Math.max(1, Math.min(64, Number(span?.[1]) || 1));
+  return { html, shape, colspan };
+}
+
+/** 量高只要单元格里的内容，不要 <tr>/<td> 外壳 */
+function groupMeasureHtml(gh: GroupHtml): string {
+  if (gh.shape === 'content') return gh.html;
+  const cell = gh.html.match(/<td\b[^>]*>([\s\S]*?)<\/td>/i);
+  return cell ? cell[1]! : gh.html;
+}
+
+/** 用户自己返回的 td/tr 补上表格单元格默认样式，已显式写的属性不覆盖 */
+function withGroupCellDefaults(html: string, cellBorder: string): string {
+  const defaults = [
+    ['padding', '0pt 4pt'],
+    ['box-sizing', 'border-box'],
+    ['vertical-align', 'middle'],
+    ['height', `${ROW_MIN}pt`],
+    ['word-wrap', 'break-word'],
+    ['word-break', 'break-all'],
+  ] as const;
+  return html.replace(/<td\b([^>]*)>/gi, (_, attrs: string) => {
+    const style = attrs.match(/(\sstyle\s*=\s*)(["'])([\s\S]*?)\2/i);
+    const existing = style?.[3] ?? '';
+    const add = defaults
+      .filter(([prop]) => !new RegExp(`\\b${prop}\\s*:`, 'i').test(existing))
+      .map(([prop, val]) => `${prop}:${val}`);
+    if (cellBorder && !/\bborder(-left|-right)?\s*:/i.test(existing)) add.push(cellBorder);
+    if (!add.length) return `<td${attrs}>`;
+    const merged = add.join(';');
+    if (style) {
+      const end = (style.index ?? 0) + style[0].length;
+      const body = existing.trim() ? `${existing.trim().replace(/;$/, '')};${merged}` : merged;
+      return `<td${attrs.slice(0, end - 1)}${body}"${attrs.slice(end)}>`;
+    }
+    return `<td${attrs} style="${merged}">`;
+  });
 }
 
 /**
@@ -612,14 +743,14 @@ function planGroups(
     const groupData = { ...g.key, rows: g.rows };
     if (groupFn) {
       try {
-        g.headerHtml = toGroupHtml(groupFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+        g.headerHtml = toGroupHtml(groupFn(colTotal, rows, ctx.data, groupData, o));
       } catch {
         /* 格式化失败只是没有分组头 */
       }
     }
     if (groupFooterFn) {
       try {
-        g.footerHtml = toGroupHtml(groupFooterFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+        g.footerHtml = toGroupHtml(groupFooterFn(colTotal, rows, ctx.data, groupData, o));
       } catch {
         /* 同上 */
       }
@@ -647,17 +778,23 @@ function buildVRows(
   const vrows: VRow[] = [];
   const srcToV: number[] = [];
 
-  /** 分组头/组尾：整行跨所有列，高度只能量（内容由用户函数返回） */
+  /** 分组头/组尾：默认只有第一列有 td，高度按该列宽度量（内容由用户函数返回） */
   const pushGroupRow = (gh: GroupHtml, kind: 'groupHeader' | 'groupFooter', keepWithNext: boolean) => {
-    const measured = src.measureHtml ? src.measureHtml(gh.html, src.width, src.fontSize) : undefined;
+    const measureW =
+      slots.slice(0, gh.colspan).reduce((sum, sl) => sum + sl.width, 0) || src.width;
+    const measured = src.measureHtml
+      ? src.measureHtml(groupMeasureHtml(gh), measureW, src.fontSize)
+      : undefined;
+    // 分组行至少占一行标准高度（18pt）：表格单元格最小高度就是 18pt，
+    // 只按一行文字算会矮一截，后面的行位置会逐行错开。
     vrows.push({
       src: -1,
       kind,
       groupHtml: gh,
-      height: Math.max(m.lineHeight + m.cellExtra, measured ?? 0),
+      height: Math.max(m.lineHeight + m.cellExtra, ROW_MIN, measured ?? 0),
       keepWithNext,
       spans: slots.map((_, ci) =>
-        ci === 0 ? { rowSpan: 1, colSpan: slots.length, hidden: false } : { rowSpan: 0, colSpan: 0, hidden: true },
+        ci === 0 ? { rowSpan: 1, colSpan: 1, hidden: false } : { rowSpan: 0, colSpan: 0, hidden: true },
       ),
       cells: slots.map(() => ({ html: '', height: 0, lines: [], splittable: true, style: '' })),
     });
@@ -765,7 +902,7 @@ function rowBlocks(vrows: VRow[]): number[][] {
 /**
  * 行/表级边框：8 种取值（见 tableHeaderBorder 等控件），
  * 实现方式是按取值给 `<tr>` 挂不同 class（`tableTarget-border-all/left/tb/...`）。
- * 实现上直接生成内联样式，语义一一对应。
+ * 实现上直接生成内联样式，含义一一对应。
  *
  * 关键分工：**横线归行（tr 的上下边）、竖线归单元格（td 的左右边）**，
  * 交叉点交给 `border-collapse: collapse` 合并，因此可以表达
@@ -785,9 +922,16 @@ function gridColumnsOf(o: Record<string, unknown>): number {
 function gridWrapHtml(n: number, parts: string[], gutter = 0): string {
   const width = 100 / n;
   const pad = gutter > 0 ? `padding-left:${gutter}pt;padding-right:${gutter}pt;` : '';
-  const outer = gutter > 0 ? `margin-left:-${gutter}pt;margin-right:-${gutter}pt;` : '';
+  // 外层宽度扩 2×gutter 再用负 margin 抵消：子项 1/N 才等于 (W+2g)/N，
+  // 扣掉左右 padding 后表格宽 (W-2g(N-1))/N，相邻组间隔 2×gutter、总宽仍为 W。
+  const outer = gutter > 0
+    ? `width:calc(100% + ${2 * gutter}pt);margin-left:-${gutter}pt;margin-right:-${gutter}pt;`
+    : '';
+  // 不要给列容器加 overflow:hidden：小表的 table 是 100% 宽 + 自身 border，
+  // 右边缘会超出容器 1px，hidden 会把右侧竖线裁掉（这一列不设 overflow）。
+  // 表格自己有 table-layout:fixed 约束宽度，不会溢出到相邻组。
   const cols = parts
-    .map((html) => `<div style="width:${width}%;box-sizing:border-box;overflow:hidden;${pad}">${html}</div>`)
+    .map((html) => `<div style="width:${width}%;box-sizing:border-box;${pad}">${html}</div>`)
     .join('');
   return `<div style="display:flex;width:100%;align-items:flex-start;${outer}">${cols}</div>`;
 }
@@ -830,7 +974,7 @@ interface SummaryCell {
 /**
  * 汇总行（tfoot）。
  *
- * 统计语义：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
+ * 统计规则：count 数「非空值」的个数、sum/avg/min/max 先数值化再算、
  * 数字按 tableSummaryNumFormat（默认 2）位小数，默认标题「计数:」「合计:」等，
  * tableSummaryFormatter(column, values, rows, index) 可整格接管。
  */
@@ -844,7 +988,13 @@ function buildSummary(
   if (!withSummary) return null;
 
   const cells: SummaryCell[] = [];
-  for (const slot of slots) {
+  const totalColumns = slots.length;
+  // 已被前一个聚合单元格跨列覆盖到的位置（不含），对应列不再单独输出单元格，
+  // 与表体的 colspan 规则一致；否则跨列会让表尾总列数超出表格列数，后面的单元格溢到表格外。
+  let coveredUntil = 0;
+  for (let si = 0; si < totalColumns; si++) {
+    if (si < coveredUntil) continue;
+    const slot = slots[si]!;
     const def = slot.def;
     if (!def) {
       cells.push({ html: '', colspan: 1, align: 'center' });
@@ -870,7 +1020,7 @@ function buildSummary(
     };
 
     // 默认聚合：自定义函数缺席或返回空时都走这里，保证「透明示例函数」等同于没配函数
-    // upperCase 只作用于数值部分（参照 hinnn.toUpperCase），标题与 text 分支不加转换
+    // upperCase 只作用于数值部分，标题与 text 分支不加转换
     const upper = (v: string | number) => applyUpperCase(def.upperCase, v);
     const defaultSummary = () => {
       const total = fieldData.reduce((a, b) => a + b, 0);
@@ -906,18 +1056,24 @@ function buildSummary(
       html = defaultSummary();
     }
 
+    // 合并列数不超过剩余列数：末列跨列超出表格列数时按剩余列数封顶
+    const span = Math.min(
+      Math.max(1, Math.round(num(def.tableSummaryColspan, 1))),
+      totalColumns - si,
+    );
     cells.push({
       html,
-      colspan: Math.max(1, Math.round(num(def.tableSummaryColspan, 1))),
+      colspan: span,
       align: String(def.tableSummaryAlign ?? 'center'),
     });
+    coveredUntil = si + span;
   }
 
   return { cells, height: m.lineHeight + m.cellExtra };
 }
 
 /**
- * 调一次 footerFormatter。pageIndex 语义：
+ * 调一次 footerFormatter。pageIndex 的含义：
  *   - 表尾每页显示时，传当前页（0-based）；
  *   - 表尾只在末页显示（tableFooterRepeat='last'）时，中间页不回调（传 undefined）。
  */
@@ -994,10 +1150,11 @@ function tfootHtml(
    */
   const base =
     `padding:${padY}pt ${padX}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;height:${ROW_MIN}pt;` +
-    `box-sizing:border-box;font-weight:700;` +
+    // 表尾字重 400（不是 700）
+    `box-sizing:border-box;font-weight:400;` +
     cellBorderCss(borderOpts.cellBorder, border);
   const tds = (summary?.cells ?? [])
-    .map((c) => `<td colspan="${c.colspan}" style="${base};text-align:${c.align}">${c.html}</td>`)
+    .map((c) => `<td colspan="${c.colspan}" style="${base};${alignCss(c.align)}">${c.html}</td>`)
     .join('');
   const trStyle = rowBorderCss(borderOpts.rowBorder, border);
   const row = tds ? `<tr${trStyle ? ` style="${trStyle}"` : ''}>${tds}</tr>` : '';
@@ -1020,11 +1177,30 @@ function theadHtml(
     background?: string;
     headerFontSize?: number;
     headerFontWeight?: string;
+    /**
+     * 表头是否作为设计器交互入口：默认 true 输出 `<th data-col>`。
+     * 一行多组时只有第一组可交互（只认第一组表头），
+     * 其余组传 false，输出等价样式的 `<td>`（不带 data-col），
+     * 设计器所有表头入口都只认 `th`，这样其余组天然不可选列/拖列宽/右键菜单/双击编辑。
+     */
+    interactive?: boolean;
+    /**
+     * 「表格头显示=不显示」的设计态标记：design 且 tableHeaderRepeat='none' 时
+     * 保留 thead 并把 thead / thead tr 背景设为 firebrick、th 透明透出红色，
+     * 提醒用户这段表头打印时不会出现。打印态走 remove(thead)，不带此标记。
+     */
+    hiddenMark?: boolean;
+    /** 列未设 halign/align 时的默认对齐（取表格级 textAlign） */
+    defaultAlign?: string;
   } = {},
 ): string {
   if (!headerRows.length) return '';
+  const interactive = opts.interactive !== false;
   const hfs = opts.headerFontSize && opts.headerFontSize > 0 ? opts.headerFontSize : fontSize;
-  const hfw = opts.headerFontWeight ?? '700';
+  /**
+   * 表头字重默认 400（普通），模板可用 tableHeaderFontWeight 显式覆盖。
+   */
+  const hfw = opts.headerFontWeight ?? '400';
   /**
    * 表头背景默认值：`#e8e8e8`。
    * `tableHeaderBackground` 未设置时取该值。
@@ -1032,23 +1208,26 @@ function theadHtml(
   const bg = opts.background ?? '#e8e8e8';
   /**
    * 表头单元格样式。
-   * 水平对齐取 halign，没有时取 align，都没有则居中；垂直对齐用同一个 `vAlign`。
+   * 水平对齐取 halign，没有时取 align，都没有则左对齐（按 halign || align）；
+   * 垂直对齐用同一个 `vAlign`。
    * 列级 padding 覆盖全局 cellPadding（简写顺序 top/right/bottom/left）。
    * `height` 显式给 18pt：`th` 不匹配 `td { height: 18pt }` 那条规则。
+   * hiddenMark 设计态下 th 背景透明，透出 tr 的 firebrick。
    */
   const perRow = m.headerHeight / Math.max(1, headerRows.length);
   const thBaseOf = (c: ColDef) => {
     const pl = c.paddingLeft !== undefined ? num(c.paddingLeft, padX) : padX;
     const pr = c.paddingRight !== undefined ? num(c.paddingRight, padX) : padX;
-    const align = String(c.halign ?? c.align ?? 'center');
+    const align = String(c.halign || c.align || opts.defaultAlign || 'left');
     const va = String(c.vAlign ?? 'middle');
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${hfs}pt;line-height:${m.lineHeight}pt;` +
-      `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};text-align:${align};vertical-align:${va};` +
-      `background:${bg};${cellBorderCss(opts.cellBorder, border)}`
+      `height:${perRow}pt;box-sizing:border-box;font-weight:${hfw};${alignCss(align)};vertical-align:${va};` +
+      `background:${opts.hiddenMark ? 'transparent' : bg};${cellBorderCss(opts.cellBorder, border)}`
     );
   };
-  const trStyle = rowBorderCss(opts.rowBorder, border);
+  const rowBorder = rowBorderCss(opts.rowBorder, border);
+  const trStyle = opts.hiddenMark ? `background:firebrick${rowBorder ? `;${rowBorder}` : ''}` : rowBorder;
   let colCursor = 0;
   const lastRowIdx = headerRows.length - 1;
   const rows = headerRows
@@ -1062,12 +1241,15 @@ function theadHtml(
           const rs = Math.max(1, Math.round(num(c.rowspan, 1)));
           // data-col：设计器点表头选列用。
           // 只有叶子行（最后一行表头）的下标才对应列属性面板的列下标。
-          const colAttr = rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
+          // 非交互组（一行多组的第 2..N 组）不输出 data-col，且改用 td 标签，
+          // 让设计器表头入口（都认 th）完全不命中；样式仍走 thBaseOf，视觉一致。
+          const colAttr = interactive && rowIdx === lastRowIdx ? ` data-col="${rawIdx}"` : '';
           const attrs = `${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${colAttr}`;
           const title = escapeHtml(c.title ?? '').replace(/&lt;br\s*\/?&gt;/gi, '<br/>');
           const extra = headerStyles[colCursor] ?? '';
           colCursor += cs;
-          return `<th${attrs} style="${thBaseOf(c)}${extra ? `;${extra}` : ''}">${title}</th>`;
+          const tag = interactive ? 'th' : 'td';
+          return `<${tag}${attrs} style="${thBaseOf(c)}${extra ? `;${extra}` : ''}">${title}</${tag}>`;
         })
         .join('');
       return `<tr${trStyle ? ` style="${trStyle}"` : ''}>${cells}</tr>`;
@@ -1078,7 +1260,7 @@ function theadHtml(
 
 /**
  * 表尾模式（设计态与打印态共用，避免两处判断漂移）：
- *   'no'   → 不出表尾（参照 getTableHtml 里 `"no" == tableFooterRepeat` 连 thead 一起就不插 tfoot）
+ *   'no'   → 不出表尾
  *   'last' → 只在最后一页出，统计全量数据（总计）
  *   其它    → 每页都出，统计当页数据（小计）—— 默认
  * `tableSummaryScope:'all'` 是 'last' 的等价写法。
@@ -1115,25 +1297,26 @@ function tableHtml(
     padRows?: number;
     /** 跨页续接的合并单元格是否清空文字（rowsColumnsMergeClean） */
     mergeClean?: boolean;
+    /** 表头是否作为设计器交互入口（一行多组时只有第一组为 true） */
+    interactiveHeader?: boolean;
+    /** 「表格头显示=不显示」的设计态标记（tr 砖红、th 透明），仅设计态传 true */
+    hiddenMark?: boolean;
+    /** 表头单元格默认对齐（表格级 textAlign） */
+    defaultAlign?: string;
   },
 ): string {
   const { fontSize, padX, padY, border, m } = opts;
   // 竖线归单元格、横线归行（见 rowBorderCss 的说明）
   const cellBorder = cellBorderCss(opts.borderOpts?.body.cellBorder, border);
   const rowBorder = rowBorderCss(opts.borderOpts?.body.rowBorder, border);
-  /**
-   * 正文单元格样式。
-   *
-   * `slot` 传 null 表示「跨全部列的整行」（分组头/组尾、补行），此时用全局
-   * cellPadding 和 middle。列级 padding / vAlign 只在有 slot 时生效。
-   */
+  /** 正文单元格样式。`slot` 不传时用表格级左右内边距和垂直居中；列级 padding / vAlign 只在有 slot 时生效。 */
   const tdStyle = (align: string, slot?: Slot) => {
     const pl = slot?.padLeft !== undefined ? slot.padLeft : padX;
     const pr = slot?.padRight !== undefined ? slot.padRight : padX;
     const va = slot?.vAlign ?? 'middle';
     return (
       `padding:${padY}pt ${pr}pt ${padY}pt ${pl}pt;font-size:${fontSize}pt;line-height:${m.lineHeight}pt;` +
-      `${cellBorder};box-sizing:border-box;text-align:${align};vertical-align:${va}`
+      `${cellBorder};box-sizing:border-box;${alignCss(align)};vertical-align:${va}`
     );
   };
 
@@ -1144,10 +1327,14 @@ function tableHtml(
   const body = rowIndexes
     .map((vi) => {
       const vr = vrows[vi]!;
-      // 分组头/组尾：用户函数返回的整行 HTML 直接输出；否则包一层跨全部列的 td
+      // 分组头/组尾：整个 <tr> 原样输出；<td> 包一层 <tr>；普通内容包 <tr><td>，都不补 colspan。
+      // 每个 td 按普通单元格画左右竖线，横线由 tr 负责。
       if (vr.groupHtml) {
-        if (vr.groupHtml.raw) return vr.groupHtml.html;
-        return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}><td colspan="${slots.length}" style="${tdStyle('left')};height:${vr.height}pt">${vr.groupHtml.html}</td></tr>`;
+        const gh = vr.groupHtml;
+        if (gh.shape === 'row') return withGroupCellDefaults(gh.html, cellBorder);
+        const tr = `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>`;
+        if (gh.shape === 'cell') return `${tr}${withGroupCellDefaults(gh.html, cellBorder)}</tr>`;
+        return `${tr}<td style="${tdStyle('left', undefined)};height:${vr.height}pt">${gh.html}</td></tr>`;
       }
       const cells: string[] = [];
       let skipUntil = -1;
@@ -1205,7 +1392,12 @@ function tableHtml(
   const frameCss = frame === 'noBorder' || frame === 'no-border' ? '' : `border:0.75pt solid ${border};`;
   return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-family:inherit;${frameCss}">${colgroup}${
     opts.showHeader
-      ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, opts.borderOpts?.header ?? {})
+      ? theadHtml(headerRows, m, fontSize, padX, padY, border, opts.headerStyles, {
+          ...(opts.borderOpts?.header ?? {}),
+          interactive: opts.interactiveHeader,
+          hiddenMark: opts.hiddenMark,
+          defaultAlign: opts.defaultAlign,
+        })
       : ''
   }<tbody>${body}${padHtml}</tbody>${
     opts.showFooter
@@ -1229,9 +1421,11 @@ function build(ctx: RenderContext) {
   const padX = declaredPad ?? 4;
   const padY = declaredPad ?? 0;
   const fontSize = num(o.fontSize, 9);
-  // 表格级默认对齐：列没设 align 时兜底
+  // 表格级默认对齐：列没设 align 时按表格默认
   const textAlign = typeof o.textAlign === 'string' && o.textAlign ? o.textAlign : 'left';
-  const rows = (getField(ctx.data, o.field as string) as Record<string, unknown>[]) ?? [];
+  // 表格数据源只接受数组；字符串/数字/对象等非数组当空数组处理。
+  const fieldValue = getField(ctx.data, o.field as string);
+  const rows = Array.isArray(fieldValue) ? fieldValue as Record<string, unknown>[] : [];
   const headerRows = headerRowsOf(o.columns);
   let slots = slotsOf(headerRows, ctx.width as number, textAlign);
   /**
@@ -1251,19 +1445,24 @@ function build(ctx: RenderContext) {
    * 所以**列宽必须按 1/N 算**，否则 colgroup 会按整宽分配、后几列被挤出可视区
    * （踩过：表头只剩第一列）。
    *
-   * 合并单元格跨组会破坏 rowspan 语义，所以先探一次合并情况；有合并就退化为单组。
+   * 合并单元格跨组会破坏 rowspan 跨行结构，所以先探一次合并情况；有合并就改成单组。
    * 探测只在设置了 gridColumns 时发生，不影响默认路径。
    */
-  const gridWarnings: string[] = [];
   let gridN = 1;
   const wantGrid = gridColumnsOf(o);
   if (wantGrid > 1) {
     const probe = computeSpans(rows, slots, mergeFn, ctx.data);
-    if (probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
-      gridWarnings.push(`gridColumns=${wantGrid} 与合并单元格不能同时生效，已退化为单组`);
-    } else {
+    if (!probe.some((row) => row.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
       gridN = wantGrid;
-      slots = slotsOf(headerRows, (ctx.width as number) / gridN, textAlign);
+      /**
+       * 一组多列之间的间隔（gridColumnsGutter）由 gridWrapHtml 用左右 padding 实现：
+       * 外层宽扩 2×gutter 并用负 margin 抵消，每组容器宽 (W+2g)/N，扣掉左右 padding 后
+       * 表格实际可用宽 = (W - 2g(N-1))/N。列宽必须按这个可用宽算，否则
+       * `table-layout:fixed` + colgroup 会把小表撑到 W/N，吃掉全部组间间隔。
+       */
+      const gutter = Math.max(0, num(o.gridColumnsGutter, 0));
+      const groupWidth = ((ctx.width as number) - 2 * gutter * (gridN - 1)) / gridN;
+      slots = slotsOf(headerRows, groupWidth, textAlign);
     }
   }
 
@@ -1297,7 +1496,7 @@ function build(ctx: RenderContext) {
       paints[gi] = slots.map((slot, ci) =>
         g[li]![ci]!.hidden
           ? { html: '', height: 0, lines: [], splittable: true, style: '' }
-          : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice),
+          : paintCell(slice[li]!, slot, idx, ctx, m, padX, fontSize, slice, gridN > 1),
       );
       /**
        * rowStyler 依次接收行数据、表格 options、行下标，返回 CSS 对象，
@@ -1324,7 +1523,7 @@ function build(ctx: RenderContext) {
       }
       rowHeights[gi] = h;
     }
-    // 组内合并行的高度补偿（只在组内累加，跨组不串）
+    // 组内合并行的加高（只在组内累加，跨组不串）
     for (let li = 0; li < slice.length; li++) {
       for (let ci = 0; ci < slots.length; ci++) {
         const span = g[li]![ci]!;
@@ -1353,20 +1552,22 @@ function build(ctx: RenderContext) {
   }
 
   // stylerHeader(column) -> CSS
+  // 每列独立调用 getHeaderStyler：只有写了函数的列拿到样式，
+  // 未配置或函数报错的列保持默认（空样式）。不能让上一列的结果串下来。
   const headerStyles: string[] = [];
-  let lastHeaderStyle = '';
   for (const slot of slots) {
+    let style = '';
     if (slot.stylerHeader) {
       const fn = ctx.compile?.(slot.stylerHeader);
       if (fn) {
         try {
-          lastHeaderStyle = cssToInline(fn(slot.def ?? { field: slot.field }));
+          style = cssToInline(fn(slot.def ?? { field: slot.field }));
         } catch {
-          /* 忽略 */
+          /* 该列报错时保持默认，不外溢到其他列 */
         }
       }
     }
-    headerStyles.push(lastHeaderStyle);
+    headerStyles.push(style);
   }
 
   const warnings: string[] = [];
@@ -1375,7 +1576,7 @@ function build(ctx: RenderContext) {
   /**
    * 表格脚函数（footerFormatter）：
    *   footerFormatter(options, rows, data, pageData, pageIndex) -> '<tr>…</tr>'
-   * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，退化为一行。
+   * 与汇总行不同，它返回任意 HTML，高度只能量。Node 下没有 DOM，改成一行。
    */
   const footerFn = typeof o.footerFormatter === 'string' ? ctx.compile?.(o.footerFormatter) : undefined;
   let footerExtraH = 0;
@@ -1473,6 +1674,7 @@ function build(ctx: RenderContext) {
         m,
         headerStyles,
         borderOpts,
+        defaultAlign: textAlign,
       }),
       ctx.width as number,
       fontSize,
@@ -1492,6 +1694,9 @@ function build(ctx: RenderContext) {
     headerRows,
     slots,
     m,
+    // 设计态 render 与打印态 paginate 共用同一份「能否拆多组」判定（含合并单元格退回单组），
+    // 避免两处各算一遍 gridN 出现漂移。
+    gridN,
     grid,
     paints,
     rowHeights,
@@ -1513,6 +1718,7 @@ function build(ctx: RenderContext) {
     frameH,
     /** build 合并了 typeOptions，脚函数要拿到同样的 options */
     options: o,
+    defaultAlign: textAlign,
     width: ctx.width as number,
     measureHtml: ctx.measureHtml,
     groups,
@@ -1522,10 +1728,13 @@ function build(ctx: RenderContext) {
 /**
  * 表格：两阶段分页（先测量、再切分）。
  *
- * 超高行的策略（`rowOverflow`）：
- *   - `split`（默认）：按单元格文本行拆到多页，内容一点不丢，不加续接标记。
- *   - `warn`：保持整行不拆，独占一页并溢出，同时告警。
- * 含 `renderFormatter` 的格无法按行切，自动退化为 `warn`。
+ * 超高行（`rowOverflow`）：
+ *   - `avoid`（默认）：整行优先。当前页放不下、但一整页放得下时整行换页；只有整行
+ *     高于一整页可用高度才按单元格文本行拆到多页，拆时首页剩余空间尽量填上。
+ *   - `auto`：放不下就拆。当前页剩余空间放不下时立即按剩余高度拆开接着排，尽量
+ *     填满当前页，余下内容到下一页继续。
+ * 两种模式拆段都不加标记、内容不丢；表尾合计等拆开的行显示完再出。
+ * 含 `renderFormatter`、合并单元格或图片/条码等非文字格的行无法按行拆，只能整行保留。
  */
 export const tableElement = defineElement({
   type: 'table',
@@ -1539,9 +1748,10 @@ export const tableElement = defineElement({
      */
     fontSize: 9,
     borderColor: '#000000',
-    // 参照新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 兜底为每页显示），
+    // 新增表格不写 tableHeaderRepeat（渲染侧 ?? 'true' 默认每页显示），
     // 写 'true' 会落在档位之外导致面板显示「true（自定义）」
-    rowOverflow: 'split',
+    // 超高行默认整行优先（对应 CSS break-inside: avoid），只有超过一整页才拆
+    rowOverflow: 'avoid',
     // 新增表格自带 3 个示例列，否则列面板一片空白没法编辑
     columns: [
       { title: '列1', field: 'col1', width: 120, checked: true },
@@ -1564,7 +1774,7 @@ export const tableElement = defineElement({
             },
             // 表头是**四态**（每页 / 首页 / 不显示），不是开关：
             // 渲染侧按 'page' / 'first' / 'none' 分流，开关只能给出 true/false，
-            // 「不显示」这一档根本无法表达。参照实现同样是下拉。
+            // 「不显示」这一档根本无法表达，因此也用下拉。
             {
               kind: 'field', key: 'tableHeaderRepeat', label: '表格头显示',
               control: {
@@ -1599,8 +1809,18 @@ export const tableElement = defineElement({
             },
             { kind: 'field', key: 'maxRows', label: '每页最大行数', control: { type: 'number', min: 0, max: 200, step: 1 } },
             {
+              kind: 'field', key: 'fixed', label: '位置固定',
+              control: {
+                type: 'select', valueType: 'boolean', options: [
+                  { label: '默认', value: '' },
+                  { label: '否', value: 'false' },
+                  { label: '是', value: 'true' },
+                ],
+              },
+            },
+            {
               kind: 'field', key: 'columns', label: '列', control: { type: 'columns-editor' },
-              // 参照 TablePrintElement.filterOptionItems：列列表只在「表格可编辑且表头单层」时出现。
+              // 列列表只在「表格可编辑且表头单层」时出现。
               // editable 取 printElementType.editable（缺省 true）；表头单层指 columns 只有一行数组
               // （兼容单层一维写法），多行/合并表头无法用扁平列列表表达，改由点击表头在「列」Tab 编辑。
               when: (o) => {
@@ -1627,8 +1847,8 @@ export const tableElement = defineElement({
               control: {
                 type: 'select',
                 options: [
-                  { label: '拆到多页（不丢内容）', value: 'split' },
-                  { label: '整行保留并告警', value: 'warn' },
+                  { label: '整页优先', value: 'avoid' },
+                  { label: '填满页面', value: 'auto' },
                 ],
               },
             },
@@ -1716,16 +1936,36 @@ export const tableElement = defineElement({
               },
             },
             {
+              kind: 'field', key: 'groupFields', label: '分组字段（多选）',
+              control: { type: 'field-multi-select', source: 'columns', labelMode: 'both', placeholder: '选择分组字段' },
+              hint: '下拉多选，显示「列标题（字段名）」；与「分组字段函数」互斥，选了字段会清空函数',
+              when: (o) => !o.groupFieldsFormatter,
+            },
+            {
               kind: 'field', key: 'groupFieldsFormatter', label: '分组字段函数',
-              control: { type: 'code', lang: 'js', signature: '(options, data) => string[]' },
+              control: { type: 'code', lang: 'js', signature: '(rows, options, printData) => string[]' },
+              hint: (o) => {
+                // 从当前表格列取真实字段名做示例（嵌套表头取最后一行叶子列）
+                const cols = o.columns;
+                const rows = Array.isArray(cols)
+                  ? (Array.isArray(cols[0]) ? (cols as unknown[][]) : [cols as unknown[]])
+                  : [];
+                const leaves = (rows[rows.length - 1] ?? []) as Array<Record<string, unknown>>;
+                const fields = leaves
+                  .map((c) => c?.field)
+                  .filter((f): f is string => typeof f === 'string' && !!f)
+                  .filter((f, i, arr) => arr.indexOf(f) === i);
+                const sample = fields.length ? fields.slice(0, 2).map((f) => `"${f}"`).join(',') : '"dept","team"';
+                return `function(rows, options, printData){ return [字段名, ...] }：动态返回按哪些字段分组，返回字段名数组（如 [${sample}]）；与「分组字段（多选）」互斥，写了函数会隐藏多选。`;
+              },
             },
             {
               kind: 'field', key: 'groupFormatter', label: '分组头格式化函数',
-              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+              control: { type: 'code', lang: 'js', signature: '(colTotal, tableData, printData, groupData, options) => HTML' },
             },
             {
               kind: 'field', key: 'groupFooterFormatter', label: '分组脚格式化函数',
-              control: { type: 'code', lang: 'js', signature: '(options, groupRows, data) => HTML' },
+              control: { type: 'code', lang: 'js', signature: '(colTotal, tableData, printData, groupData, options) => HTML' },
             },
             {
               kind: 'field', key: 'footerFormatter', label: '表格脚函数',
@@ -1751,10 +1991,16 @@ export const tableElement = defineElement({
   render(ctx: RenderContext) {
     const b = build(ctx);
     const vrows = buildVRows(b, undefined, b.groups); // 单页渲染不切分
-    const table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
+    const gridN = b.gridN;
+    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
+    // 与打印态同一套规则：默认（''）顺序填充先塞满第一组，'horizontal' 按行号轮流。
+    const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
+    const tableOpts = {
       // 'none' = 打印有数据时不出表头（见 paginate 里的三态说明）；
-      // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽（参照同）
+      // 设计态仍出表头，否则隐藏表头的表格没法点选列 / 右键列菜单 / 拖列宽
       showHeader: ctx.design === true || String(ctx.options.tableHeaderRepeat ?? 'true') !== 'none',
+      // 设计态 + 'none' 时把表头标成 firebrick，提示打印时这段表头不出现
+      hiddenMark: ctx.design === true && String(ctx.options.tableHeaderRepeat ?? 'true') === 'none',
       fontSize: b.fontSize,
       padX: b.padX,
       padY: b.padY,
@@ -1762,16 +2008,52 @@ export const tableElement = defineElement({
       m: b.m,
       headerStyles: b.headerStyles,
       borderOpts: b.borderOpts,
+      defaultAlign: b.defaultAlign,
       summary: b.hasSummary ? b.summaryFor(b.rows) : null,
-      // 设计态也要尊重 tableFooterRepeat:'no'（参照 getTableHtml 不区分设计/打印，
+      // 设计态也要尊重 tableFooterRepeat:'no'（不区分设计/打印，
       // 'no' 时连 tfoot 都不插）。只有 hasSummary/footerFn 而漏判模式，会让设计态
       // 错误地多出一条汇总行，与打印态不一致。
       showFooter: footerModeOf(ctx.options) !== 'no' && (b.hasSummary || !!b.footerFn),
       footerExtra: footerHtmlOf(b, ctx, b.rows, 0),
-    });
+    };
+
+    let table: string;
+    let bodyH: number;
+    if (gridN > 1) {
+      // 设计态也拆多组（不区分设计/打印，都走 createGridColumnsStructure）。
+      // 把行分到 N 组：默认顺序填充全塞第一组（其余组只剩表头），横排时按行号轮流。
+      const parts: number[][] = Array.from({ length: gridN }, () => []);
+      vrows.forEach((_, i) => parts[sequential ? 0 : i % gridN]!.push(i));
+      table = gridWrapHtml(
+        gridN,
+        parts.map((idx, gi) =>
+          tableHtml(b.slots, vrows, idx, b.headerRows, {
+            ...tableOpts,
+            // 只有第一组表头作为设计器交互入口（只认第一组表头）：
+            // 其余组输出 <td>，不带 data-col，设计器选列/拖列宽/右键/双击编辑都不命中。
+            interactiveHeader: gi === 0,
+          }),
+        ),
+        gutter,
+      );
+      // 多组时一页高度取最高的那一组，不是所有组之和（与 paginate 的 bodyHPerGroup 同一算法）
+      bodyH = Math.max(...parts.map((g) => g.reduce((s, vi) => s + vrows[vi]!.height, 0)));
+    } else {
+      /**
+       * 一行数据都没有时补一行空白占位（不填 field 时也给一行空 td）。
+       * 用 tableHtml 的 padRows 生成 `<td>&nbsp;</td>`，与打印态空数据分支同款。
+       */
+      const blankPad = vrows.length === 0 ? 1 : 0;
+      table = tableHtml(b.slots, vrows, vrows.map((_, i) => i), b.headerRows, {
+        ...tableOpts,
+        ...(blankPad ? { padRows: blankPad } : {}),
+      });
+      bodyH = vrows.reduce((s, v) => s + v.height, 0) + blankPad * b.m.bodyRowMin;
+    }
+
     const gridFooter = gridFooterHtmlOf(b.gridFooterFn, b.options, b.rows, ctx.data, b.rows);
     const baseH =
-      vrows.reduce((s, v) => s + v.height, 0) +
+      bodyH +
       b.m.headerHeight +
       (b.hasSummary ? b.m.footerRow : 0) +
       b.footerExtraH +
@@ -1824,34 +2106,43 @@ export const tableElement = defineElement({
             ? (continuationHeightAt(i - 1) as number)
             : contH;
       const withHeader = showHeaderAtAll && (i === 0 || repeatHeader);
-      return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve);
+      // 表格外框（border-collapse 下的 0.75pt/1px）也算进真实盒子高度，
+      // 否则容量刚好卡在整行倍数上时会多挤进一行、越过页脚线
+      return Math.max(0, total - (withHeader ? b.m.headerHeight : 0) - footReserve - b.frameH);
     };
-    const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve);
-    const policy = String(ctx.options.rowOverflow ?? 'split');
+    const splitCap = Math.max(0, contH - (showHeaderAtAll ? b.m.headerHeight : 0) - footReserve - b.frameH);
+    /** 超高行处理方式：`avoid` 整行优先（默认）；`auto` 当前页放不下就拆 */
+    const rowOverflow = String(ctx.options.rowOverflow ?? 'avoid') === 'auto' ? 'auto' : 'avoid';
     /** 每页最大行数（maxRows）：既是分页上限，也是自动补行的上限 */
     const maxRows = Math.max(0, Math.trunc(num(ctx.options.maxRows, 0)));
     /** 自动补全（autoCompletion）：补空行撑满可用高度 */
     const autoCompletion = ctx.options.autoCompletion === true || String(ctx.options.autoCompletion) === 'true';
-    const vrows = buildVRows(b, policy === 'warn' ? undefined : splitCap, b.groups);
 
     /**
-     * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 语义，
-     * 所以有合并时退化为单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
+     * 一行多组（gridColumns）。合并单元格跨组会破坏 rowspan 跨行结构，
+     * 所以有合并时改成单组并告警 —— 宁可排成普通表格，也不排出错位的表格。
      */
     let gridN = gridColumnsOf(ctx.options);
     // 注意别叫 warnings：下面每页的告警也叫 warnings，会遮蔽掉这一条（踩过）
     const gridWarnings: string[] = [];
-    if (gridN > 1 && vrows.some((v) => v.spans.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
-      gridWarnings.push(`gridColumns=${gridN} 与合并单元格不能同时生效，已退化为单组`);
+    const baseVRows = buildVRows(b, undefined, b.groups);
+    if (gridN > 1 && baseVRows.some((v) => v.spans.some((sp) => sp.rowSpan > 1 || sp.hidden))) {
+      gridWarnings.push('表格设置了「一行多组」，但同时含有合并单元格，两者不能一起使用，已按普通单组表格显示');
       gridN = 1;
     }
 
+    /**
+     * 超高行拆分（单组）：不按「续页整页容量」预先切好固定段（那样首页放不下
+     * 一整段时会被整段推到下一页，首页留下大片空白），而是在分页循环里按当前页
+     * 剩余高度动态切段：首页先尽量填满，余下的行在续页继续。多组仍走旧的预切逻辑。
+     */
+    const dynamicSplit = gridN <= 1;
+    const vrows = dynamicSplit ? baseVRows : buildVRows(b, splitCap, b.groups);
+
     if (!vrows.length) {
       /**
-       * 一行数据都没有：**仍然要按 autoCompletion 补空行**。
-       *
-       * 即使没有数据也按 `autoCompletion` 补空行：表格会占满声明高度，
-       * 后续元素的位置才不会跟着内容行数变化。
+       * 没有数据行时表体正常不渲染空行。
+       * 只有显式开启 autoCompletion 才按声明高度补空行——那是另一回事。
        */
       const rowUnit = Math.max(b.m.footerRow, b.m.bodyRowMin);
       let padRows = 0;
@@ -1874,6 +2165,7 @@ export const tableElement = defineElement({
             m: b.m,
             headerStyles: b.headerStyles,
             borderOpts: b.borderOpts,
+            defaultAlign: b.defaultAlign,
             summary: pageSummary,
             showFooter: withFooter,
             footerExtra,
@@ -1891,6 +2183,42 @@ export const tableElement = defineElement({
 
     const blocks = rowBlocks(vrows);
 
+    /** 这一行能否按文字行拆分：不含跨行/跨列合并、且每个单元格都是可折行的文字 */
+    const canSplitRow = (vi: number): boolean => {
+      const vr = vrows[vi];
+      if (!vr || vr.groupHtml) return false;
+      if (vr.spans.some((sp) => sp.hidden || sp.rowSpan > 1 || sp.colSpan > 1)) return false;
+      return vr.cells.length > 0 && vr.cells.every((c) => c.splittable && Array.isArray(c.lines));
+    };
+    const linesHtml = (lines: string[]): string => lines.map((l) => escapeHtml(l)).join('<br/>');
+    /** 取超高行的一段：从每个单元格的第 cursor 行起取 take 行 */
+    const makeRowChunk = (
+      vr: VRow,
+      cursor: number,
+      take: number,
+    ): VRow => {
+      let maxLinesN = 1;
+      const cells: CellPaint[] = vr.cells.map((cell) => {
+        const outLines = cell.lines.slice(cursor, cursor + take);
+        maxLinesN = Math.max(maxLinesN, outLines.length);
+        return {
+          html: linesHtml(outLines),
+          height: outLines.length * b.m.lineHeight + b.m.cellExtra,
+          lines: outLines,
+          splittable: true,
+          style: cell.style,
+        };
+      });
+      return {
+        src: vr.src,
+        rowIndex: vr.rowIndex,
+        spans: b.slots.map(() => ({ rowSpan: 1, colSpan: 1, hidden: false })),
+        cells,
+        height: Math.max(b.m.lineHeight + b.m.cellExtra, maxLinesN * b.m.lineHeight + b.m.cellExtra),
+        chunk: { index: 1, total: 1 },
+      };
+    };
+
     /**
      * 一行多组的填充方向（`gridColumnsDirection`）：
      *
@@ -1906,11 +2234,11 @@ export const tableElement = defineElement({
       ctx.options.rowsColumnsMergeClean === true || String(ctx.options.rowsColumnsMergeClean) === 'true';
     const sequential = String(ctx.options.gridColumnsDirection ?? '') !== 'horizontal';
     const multi = gridN > 1;
-    /** 一组多列之间的间隔（gridColumnsGutter，pt） */
-    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter, 0));
+    /** 一组多列之间的间隔（gridColumnsGutter，pt），与 build() 同源 */
+    const gutter = Math.max(0, num(ctx.options.gridColumnsGutter ?? ctx.typeOptions?.gridColumnsGutter, 0));
 
     /**
-     * 合并块整块不拆页；块比一页还高时退化为按行切，由 tableHtml 在页边界
+     * 合并块整块不拆页；块比一页还高时改成按行切，由 tableHtml 在页边界
      * 截断 rowspan 并补续接单元格。
      */
     const pages: number[][] = [];
@@ -1955,6 +2283,68 @@ export const tableElement = defineElement({
     };
 
     for (const block of blocks) {
+      if (dynamicSplit && block.length === 1 && canSplitRow(block[0]!)) {
+        const vi = block[0]!;
+        const vr = vrows[vi]!;
+        if (maxRows && cur.length >= maxRows) flush();
+        const fitsHere = colUsed[0]! + vr.height <= capAt(pageIdx) + 1e-6;
+        if (fitsHere) {
+          put([vi], vr.height);
+          continue;
+        }
+        // 整行优先（avoid）：当前页放不下、但整行能放进下一张空白页 → 整行换页，不拆。
+        // 放不下就拆（auto）：不走这条捷径，直接按当前页剩余高度切段。
+        if (rowOverflow === 'avoid' && cur.length && vr.height <= capAt(pageIdx + 1) + 1e-6) {
+          flush();
+          put([vi], vr.height);
+          continue;
+        }
+        // 整行比一页还高（或 auto 下当前页剩余放不下）：按当前页剩余高度动态切段
+        const maxLinesAll = Math.max(1, ...vr.cells.map((c) => c.lines.length));
+        const chunks: VRow[] = [];
+        let cursor = 0;
+        let guard = 0;
+        while (cursor < maxLinesAll && guard++ < 5000) {
+          if (maxRows && cur.length >= maxRows) flush();
+          const minRowH = b.m.lineHeight + b.m.cellExtra;
+          let avail = capAt(pageIdx) - colUsed[0]!;
+          if (avail < minRowH - 1e-6) {
+            if (cur.length) {
+              flush();
+              continue;
+            }
+            avail = minRowH;
+          }
+          let take = Math.max(
+            1,
+            Math.min(maxLinesAll - cursor, Math.floor((avail - b.m.cellExtra) / b.m.lineHeight + 1e-9)),
+          );
+          let chunk = makeRowChunk(vr, cursor, take);
+          while (chunk.height > avail + 1e-6 && take > 1) {
+            take--;
+            chunk = makeRowChunk(vr, cursor, take);
+          }
+          if (chunk.height > avail + 1e-6 && cur.length) {
+            flush();
+            continue;
+          }
+          const newVi = vrows.length;
+          vrows.push(chunk);
+          chunks.push(chunk);
+          put([newVi], chunk.height);
+          cursor += take;
+          if (cursor < maxLinesAll) {
+            // 本段已填满当前页，余下内容从下一页继续
+            flush();
+          }
+        }
+        const total = Math.max(1, chunks.length);
+        chunks.forEach((c, i) => {
+          c.chunk = { index: i + 1, total };
+        });
+        continue;
+      }
+
       const blockH = block.reduce((sum, vi) => sum + vrows[vi]!.height, 0);
       const tooTall = blockH > capAt(pageIdx) + 1e-6;
 
@@ -1971,7 +2361,7 @@ export const tableElement = defineElement({
         if (maxRows && cur.length + block.length > maxRows) flush();
         put(block, blockH);
       } else {
-        // 整块比一页还高：退化为逐行放置
+        // 整块比一页还高：改成逐行放置
         for (const vi of block) {
           const rh = vrows[vi]!.height;
           if (cur.length && colUsed[nextCol()]! + rh > capAt(pageIdx) + 1e-6) {
@@ -2001,16 +2391,50 @@ export const tableElement = defineElement({
 
     const groups = pages.length ? pages : [[]];
 
-    return groups.map((rowIndexes, gi) => {
+    let pendingSummaryRows: Record<string, unknown>[] = [];
+    const rendered: ElementSegment[] = [];
+    for (let gi = 0; gi < groups.length; gi++) {
+      const rowIndexes = groups[gi]!;
       const bodyH = rowIndexes.reduce((s, vi) => s + vrows[vi]!.height, 0);
       const withHeader = showHeaderAtAll && (gi === 0 || repeatHeader);
       const isLast = gi === groups.length - 1;
-      const withFooter = hasFooter && (footerEveryPage || isLast);
+      // 本页是否还有没显示完的超高行续段：有则「合计」要等超高行显示完再出
+      const hasUnfinished = rowIndexes.some((vi) => {
+        const ch = vrows[vi]?.chunk;
+        return !!ch && ch.index < ch.total;
+      });
+      const withFooter = hasFooter && (footerEveryPage || isLast) && !hasUnfinished;
       // 本页出现的源数据行（同一行被拆成多段时只计一次；分组头/组尾行的 src 是 -1）
       const srcRows = [...new Set(rowIndexes.map((vi) => vrows[vi]!.src))]
         .filter((ri) => ri >= 0)
         .map((ri) => b.rows[ri]!);
-      const sumRows = footerMode === 'last' ? b.rows : srcRows;
+      // 超高行只在「首段」计入所属页，续段不重复计；默认每页小计且本页有未显示完的
+      // 超高行时不出合计，累积到超高行显示完的那一页再一次性结算。
+      const startedRows = [
+        ...new Set(
+          rowIndexes
+            .filter((vi) => {
+              const v = vrows[vi];
+              if (!v || v.src < 0) return false;
+              return !v.chunk || v.chunk.index === 1;
+            })
+            .map((vi) => vrows[vi]!.src),
+        ),
+      ].map((ri) => b.rows[ri]!);
+      let sumRows: Record<string, unknown>[];
+      if (footerMode === 'last') {
+        sumRows = withFooter ? b.rows : srcRows;
+      } else if (footerEveryPage) {
+        if (withFooter) {
+          sumRows = [...pendingSummaryRows, ...startedRows];
+          pendingSummaryRows = [];
+        } else {
+          pendingSummaryRows.push(...startedRows);
+          sumRows = [];
+        }
+      } else {
+        sumRows = withFooter ? srcRows : [];
+      }
       const pageSummary = withFooter && b.hasSummary ? b.summaryFor(sumRows) : null;
       const footerExtra = withFooter ? footerHtmlOf(b, ctx, sumRows, footerMode === 'last' && !isLast ? undefined : gi) : '';
       const withFooterH = withFooter
@@ -2041,10 +2465,24 @@ export const tableElement = defineElement({
         const worst = rowIndexes.reduce((a, b2) => (vrows[b2]!.height > vrows[a]!.height ? b2 : a), rowIndexes[0]!);
         const vr = vrows[worst]!;
         const where = vr.src >= 0 ? `第 ${vr.src + 1} 行` : vr.kind === 'groupHeader' ? '分组头' : '分组尾';
+        const overflow = tallest - cap;
+        const overflowText =
+          overflow >= 28.35
+            ? `${(overflow / 28.3465).toFixed(1)} 厘米`
+            : `${Math.max(1, Math.round(overflow * 0.3528))} 毫米`;
+        const hasMerged = vr.spans.some((sp) => sp.hidden || sp.rowSpan > 1 || sp.colSpan > 1);
+        const hasUnsplitCell = vr.cells.some((c) => !c.splittable);
+        const reason =
+          hasMerged && hasUnsplitCell
+            ? '这一行含有合并单元格或不能自动拆分的内容'
+            : hasMerged
+              ? '这一行有合并单元格'
+              : hasUnsplitCell
+                ? '这一行里的图片、条码或自定义显示内容不能自动拆分'
+                : '';
         warnings.push(
-          `${where}高 ${vr.height.toFixed(1)}pt 超过整页可用高度 ${cap.toFixed(1)}pt，` +
-            `已独占一页并溢出 ${(tallest - cap).toFixed(1)}pt` +
-            (vr.cells.some((c) => !c.splittable) ? '（含 renderFormatter 单元格，无法按行拆分）' : ''),
+          `${where}超过一整页${reason ? `，${reason}` : ''}，只能整行放在单独一页，底部约 ${overflowText}的内容会被纸张裁掉。` +
+            '可以精简这一行的内容，或把页面「分页规则」改为「不分页」，让纸张随内容变长。',
         );
       }
 
@@ -2072,6 +2510,7 @@ export const tableElement = defineElement({
           m: b.m,
           headerStyles: b.headerStyles,
           borderOpts: b.borderOpts,
+          defaultAlign: b.defaultAlign,
           summary: pageSummary,
           showFooter: withFooter,
           footerExtra,
@@ -2098,11 +2537,12 @@ export const tableElement = defineElement({
         ? `<div style="width:100%;height:100%;${ctx.style}">${inner}</div>`
         : inner;
 
-      return {
+      rendered.push({
         html,
         height: pt(height),
-        warnings: [...(gi === 0 ? b.warnings : []), ...gridWarnings, ...warnings],
-      };
-    });
+        warnings: [...(gi === 0 ? b.warnings : []), ...(gi === 0 ? gridWarnings : []), ...warnings],
+      });
+    }
+    return rendered;
   },
 });

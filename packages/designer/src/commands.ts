@@ -7,12 +7,33 @@
 import type { Panel, PrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
+/** 文档变更类型：随 change 事件与 onDataChanged(type, json) 一起传给调用方 */
+export type ChangeType =
+  | 'add'
+  | 'delete'
+  | 'move'
+  | 'resize'
+  | 'rotate'
+  | 'option'
+  | 'table'
+  | 'paper'
+  | 'reorder'
+  | 'import'
+  | 'clear';
+
 export interface Command {
   readonly label: string;
+  /** 本命令写入模板时属于哪类变更；silent 命令不需要 */
+  readonly changeType?: ChangeType;
   do(): void;
   undo(): void;
   /** 返回 true 表示当前命令已被合并进 this，调用方不必再压栈 */
   merge?(next: Command): boolean;
+  /**
+   * 纯视图或实例状态命令（缩放 / 网格 / 标尺 / 允许越界）：进撤销栈，但不写模板。
+   * CommandStack 因此不触发 doc.emit()，避免误报「已修改」和多余的画布重绘。
+   */
+  readonly silent?: boolean;
   /**
    * 本命令作用的页面（撤销/重做后用于把画布切到受影响页）。
    * 模板级命令（如 willOutOfBounds）返回空数组；页面已被移除时仍返回原引用，
@@ -40,6 +61,7 @@ export type OptionTarget = 'options' | 'typeOptions';
  */
 export class SetColumnOptionCommand implements Command {
   readonly label = '修改列属性';
+  readonly changeType: ChangeType = 'table';
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
@@ -71,9 +93,19 @@ export class SetColumnOptionCommand implements Command {
   affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
-/** 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原 */
+/**
+ * 列数组增删/排序/复选：整体替换 options.columns（含嵌套表头形状），撤销还原。
+ *
+ * 同时同步分组字段：列的 field 被改名/删除后，groupFields 里已不存在的字段必须剔除，
+ * 否则渲染侧拿旧字段分组会得到全空 key。同步记录原值，undo 时一并还原。
+ */
 export class SetColumnsCommand implements Command {
   readonly label = '修改表格列';
+  readonly changeType: ChangeType = 'table';
+  private groupFieldsBag: Record<string, unknown> | null = null;
+  private groupFieldsFrom: unknown;
+  private groupFieldsHad = false;
+
   constructor(
     private doc: DesignerDocument,
     private element: PrintElement,
@@ -81,19 +113,56 @@ export class SetColumnsCommand implements Command {
     private to: unknown,
   ) {}
 
+  /** groupFields 写回的 bag：哪个上面有值就写哪个 */
+  private findGroupFieldsBag(): Record<string, unknown> | null {
+    const opts = this.element.options as Record<string, unknown>;
+    if (opts.groupFields !== undefined) return opts;
+    const type = this.element.printElementType as Record<string, unknown> | undefined;
+    if (type?.groupFields !== undefined) return type;
+    return null;
+  }
+
   do(): void {
     (this.element.options as Record<string, unknown>).columns = this.to;
+    const bag = this.findGroupFieldsBag();
+    this.groupFieldsBag = bag;
+    if (!bag) return;
+    this.groupFieldsFrom = bag.groupFields;
+    this.groupFieldsHad = Object.prototype.hasOwnProperty.call(bag, 'groupFields');
+    if (!Array.isArray(bag.groupFields)) return;
+    const fields = columnFieldSet(this.to);
+    const kept = (bag.groupFields as unknown[]).filter((f) => fields.has(String(f)));
+    if (kept.length !== (bag.groupFields as unknown[]).length) bag.groupFields = kept;
   }
 
   undo(): void {
     (this.element.options as Record<string, unknown>).columns = this.from;
+    if (!this.groupFieldsBag) return;
+    if (this.groupFieldsHad) this.groupFieldsBag.groupFields = this.groupFieldsFrom;
+    else delete this.groupFieldsBag.groupFields;
   }
 
   affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
 }
 
+/** 从 columns（单层或嵌套表头）里取出所有非空 field，供分组字段同步比对 */
+function columnFieldSet(columns: unknown): Set<string> {
+  const out = new Set<string>();
+  if (!Array.isArray(columns) || !columns.length) return out;
+  const arr = columns as unknown[];
+  // 嵌套表头取最后一行（叶子列）；单层表头就是数组本身
+  const leaf = Array.isArray(arr[0]) ? (arr[arr.length - 1] as unknown[]) : arr;
+  for (const raw of leaf) {
+    if (!raw || typeof raw !== 'object') continue;
+    const f = (raw as Record<string, unknown>).field;
+    if (typeof f === 'string' && f) out.add(f);
+  }
+  return out;
+}
+
 export class AddElementCommand implements Command {
   readonly label = '新增元素';
+  readonly changeType: ChangeType = 'add';
   private index = -1;
   constructor(
     private doc: DesignerDocument,
@@ -118,6 +187,7 @@ export class AddElementCommand implements Command {
 
 export class DeleteElementCommand implements Command {
   readonly label = '删除元素';
+  readonly changeType: ChangeType = 'delete';
   private index = -1;
   constructor(
     private doc: DesignerDocument,
@@ -140,9 +210,99 @@ export class DeleteElementCommand implements Command {
   affectedPanels(): Panel[] { return [this.panel]; }
 }
 
+/**
+ * 元素列表调序：前移/后移就是 printElements 数组里的下标交换。
+ * 数组顺序同时决定叠放和打印顺序（越靠后越上层），所以这里不改变任何元素属性，
+ * 撤销按原下标插回。元素身份仍是对象引用，不受其它增删影响。
+ */
+export class ReorderElementCommand implements Command {
+  readonly label = '调整元素顺序';
+  readonly changeType: ChangeType = 'reorder';
+  private from = -1;
+
+  constructor(
+    private doc: DesignerDocument,
+    private panel: Panel,
+    private element: PrintElement,
+    private delta: -1 | 1,
+  ) {}
+
+  do(): void {
+    const arr = this.doc.elementsOf(this.panel);
+    const at = arr.indexOf(this.element);
+    const target = at + this.delta;
+    if (at < 0 || target < 0 || target >= arr.length) return;
+    this.from = at;
+    arr.splice(at, 1);
+    arr.splice(target, 0, this.element);
+  }
+
+  undo(): void {
+    if (this.from < 0) return;
+    const arr = this.doc.elementsOf(this.panel);
+    const at = arr.indexOf(this.element);
+    if (at < 0) return;
+    arr.splice(at, 1);
+    arr.splice(Math.min(this.from, arr.length), 0, this.element);
+  }
+
+  affectedPanels(): Panel[] { return [this.panel]; }
+}
+
+/**
+ * 批量删除：多选后一次删除全部元素，一条命令、一次撤销全部恢复。
+ *
+ * 构造时记录每个元素在各自面板数组里的原始下标；undo 按原始下标升序插回，
+ * 恰好恢复删除前的顺序（同面板多个元素也不会倒序或错位）。
+ */
+export class DeleteElementsCommand implements Command {
+  readonly label = '删除元素';
+  readonly changeType: ChangeType = 'delete';
+  private entries: Array<{ panel: Panel; element: PrintElement; index: number }> = [];
+
+  constructor(
+    private doc: DesignerDocument,
+    items: Array<{ panel: Panel; element: PrintElement }>,
+  ) {
+    for (const item of items) {
+      const arr = doc.elementsOf(item.panel);
+      const index = arr.indexOf(item.element);
+      this.entries.push({ panel: item.panel, element: item.element, index });
+    }
+  }
+
+  do(): void {
+    for (const entry of this.entries) {
+      const arr = this.doc.elementsOf(entry.panel);
+      const at = arr.indexOf(entry.element);
+      if (at >= 0) arr.splice(at, 1);
+    }
+  }
+
+  undo(): void {
+    // 删除时按 entries 顺序移除；恢复时同面板按原始下标从小到大插入即可还原原顺序
+    const ordered = this.entries
+      .filter((e) => e.index >= 0)
+      .sort((a, b) => a.index - b.index);
+    for (const entry of ordered) {
+      const arr = this.doc.elementsOf(entry.panel);
+      arr.splice(Math.min(entry.index, arr.length), 0, entry.element);
+    }
+  }
+
+  affectedPanels(): Panel[] {
+    const out: Panel[] = [];
+    for (const entry of this.entries) {
+      if (!out.includes(entry.panel)) out.push(entry.panel);
+    }
+    return out;
+  }
+}
+
 /** 面板级属性（页码/水印/页眉页脚线）批量写入，撤销还原 */
 export class SetPanelOptionsCommand implements Command {
   readonly label = '修改页面设置';
+  readonly changeType: ChangeType = 'paper';
   private from: Record<string, unknown> = {};
 
   constructor(
@@ -171,11 +331,12 @@ export class SetPanelOptionsCommand implements Command {
 }
 
 /**
- * 模板级开关 willOutOfBounds：默认 true 允许越界。
+ * 模板级开关 willOutOfBounds：默认 false 禁止越界。
  * 它是模板实例配置，不写进 toJSON 导出的模板 JSON。
  */
 export class SetWillOutOfBoundsCommand implements Command {
   readonly label = '修改越界设置';
+  readonly silent = true;
   private from: boolean;
   constructor(
     private doc: DesignerDocument,
@@ -192,6 +353,48 @@ export class SetWillOutOfBoundsCommand implements Command {
 }
 
 /**
+ * 视图缩放：进撤销栈，但只改画布 transform 与工具栏显示，不写模板。
+ * 连续点 +/− 在合并窗口内算一步（与拖动/输入的合并规则一致）。
+ */
+export class SetZoomCommand implements Command {
+  readonly label = '缩放';
+  readonly silent = true;
+  constructor(
+    private applyZoom: (zoom: number) => void,
+    private from: number,
+    public to: number,
+  ) {}
+
+  do(): void { this.applyZoom(this.to); }
+  undo(): void { this.applyZoom(this.from); }
+
+  merge(next: Command): boolean {
+    if (!(next instanceof SetZoomCommand)) return false;
+    this.to = next.to;
+    return true;
+  }
+}
+
+export interface GuidesState { grid: boolean; ruler: boolean }
+
+/**
+ * 网格 / 标尺开关：同样是视图状态，可撤销，但不写模板、不触发文档变更。
+ * 每次勾选各占一步（与「允许越界」等开关一致，不做时间窗合并）。
+ */
+export class SetGuidesCommand implements Command {
+  readonly label = '网格/标尺';
+  readonly silent = true;
+  constructor(
+    private applyGuides: (state: GuidesState) => void,
+    private from: GuidesState,
+    private to: GuidesState,
+  ) {}
+
+  do(): void { this.applyGuides(this.to); }
+  undo(): void { this.applyGuides(this.from); }
+}
+
+/**
  * 新增面板：整页配置沿用当前页，只把元素清空。
  *
  * 纸张宽高、页眉/页脚线、奇偶页脚、页码（位置/格式/隐藏/续号）、水印、rotate 全带过来——
@@ -201,6 +404,7 @@ export class SetWillOutOfBoundsCommand implements Command {
  */
 export class AddPanelCommand implements Command {
   readonly label = '新增页面';
+  readonly changeType: ChangeType = 'paper';
   private panel: Panel;
   private index: number;
   /** 新增前的基准页：撤销新增后切回这一页，而不是停在同下标的别的页 */
@@ -251,6 +455,7 @@ export class AddPanelCommand implements Command {
 /** 删除面板：至少保留一页；撤销时回到原位置 */
 export class RemovePanelCommand implements Command {
   readonly label = '删除页面';
+  readonly changeType: ChangeType = 'paper';
   private index = -1;
 
   constructor(
@@ -318,6 +523,7 @@ abstract class GeometryCommand implements Command {
 
 export class MoveCommand extends GeometryCommand {
   readonly label = '移动元素';
+  readonly changeType: ChangeType = 'move';
   protected apply(r: Rect): void {
     const o = this.element.options;
     o.left = r.left;
@@ -327,6 +533,7 @@ export class MoveCommand extends GeometryCommand {
 
 export class ResizeCommand extends GeometryCommand {
   readonly label = '缩放元素';
+  readonly changeType: ChangeType = 'resize';
   protected apply(r: Rect): void {
     const o = this.element.options;
     o.left = r.left;
@@ -336,8 +543,66 @@ export class ResizeCommand extends GeometryCommand {
   }
 }
 
+/**
+ * 分组字段多选：一次写回 groupFields，并在选中非空时清掉 groupFieldsFormatter（两者互斥）。
+ * 撤销同时还原两个 key，各自按自己的 target 写回（groupFields 常在 printElementType，
+ * formatter 常在 options，见 TYPE_OPTION_KEYS）。
+ */
+export class SetGroupFieldsCommand implements Command {
+  readonly label = '修改分组字段';
+  readonly changeType: ChangeType = 'table';
+  private formatterFrom: unknown;
+  private formatterCleared = false;
+  constructor(
+    private doc: DesignerDocument,
+    private element: PrintElement,
+    private from: unknown,
+    private to: unknown,
+    private fieldsTarget: OptionTarget = 'options',
+    private formatterTarget: OptionTarget = 'options',
+  ) {}
+
+  private bag(target: OptionTarget): Record<string, unknown> {
+    if (target === 'typeOptions') {
+      return (this.element.printElementType ??= { type: '' }) as Record<string, unknown>;
+    }
+    return this.element.options as Record<string, unknown>;
+  }
+
+  do(): void {
+    const fieldsBag = this.bag(this.fieldsTarget);
+    if (this.to === undefined || this.to === null || (Array.isArray(this.to) && this.to.length === 0)) {
+      delete fieldsBag.groupFields;
+    } else {
+      fieldsBag.groupFields = this.to;
+    }
+    // 互斥：选了字段就清掉「分组字段函数」，避免渲染侧函数优先导致选择无效
+    const fmtBag = this.bag(this.formatterTarget);
+    if (fmtBag.groupFieldsFormatter !== undefined) {
+      this.formatterFrom = fmtBag.groupFieldsFormatter;
+      delete fmtBag.groupFieldsFormatter;
+      this.formatterCleared = true;
+    } else {
+      this.formatterCleared = false;
+    }
+  }
+
+  undo(): void {
+    const fieldsBag = this.bag(this.fieldsTarget);
+    if (this.from === undefined || this.from === null || (Array.isArray(this.from) && this.from.length === 0)) {
+      delete fieldsBag.groupFields;
+    } else {
+      fieldsBag.groupFields = this.from;
+    }
+    if (this.formatterCleared) this.bag(this.formatterTarget).groupFieldsFormatter = this.formatterFrom;
+  }
+
+  affectedPanels(): Panel[] { return panelsOfElements(this.doc, [this.element]); }
+}
+
 export class SetOptionCommand implements Command {
   readonly label = '修改属性';
+  readonly changeType: ChangeType = 'option';
   private to: unknown;
   constructor(
     private doc: DesignerDocument,
@@ -391,6 +656,7 @@ export interface MovePair {
  */
 export class MultiMoveCommand implements Command {
   readonly label = '批量移动';
+  readonly changeType: ChangeType = 'move';
   private to: Rect[];
   constructor(
     private doc: DesignerDocument,
@@ -429,6 +695,7 @@ export class MultiMoveCommand implements Command {
 /** 批量属性修改：多选后统一改一个属性（表单项、字体等） */
 export class MultiSetOptionCommand implements Command {
   readonly label = '批量修改属性';
+  readonly changeType: ChangeType = 'option';
   private to: unknown;
   private fromValues: unknown[];
   constructor(
@@ -467,6 +734,7 @@ export class MultiSetOptionCommand implements Command {
 /** 复制一批元素：深拷贝 + +10pt 错位偏移，一次撤销全部移除 */
 export class CopyElementsCommand implements Command {
   readonly label = '粘贴元素';
+  readonly changeType: ChangeType = 'add';
   private copied: PrintElement[] | null = null;
   constructor(
     private doc: DesignerDocument,
@@ -505,12 +773,13 @@ export class CopyElementsCommand implements Command {
  * 清空一页或多页的元素，撤销恢复。元素对象引用原样保存，撤销后 key 不变。
  *
  * 只动 printElements：页眉线 / 页脚线 / 页码（位置、页码格式、显示页码、页码续排）/ 水印 /
- * 纸张宽高与 rotate 一律保留 —— 「清空本页」与「清空全部」在语义上都只是清元素，
+ * 纸张宽高与 rotate 一律保留 —— 「清空本页」与「清空全部」都只是清元素，
  * 清完仍然是一张「配置好、只是还没放东西」的纸。页数也不变（清空全部不会把多页
  * 模板合成一页），所以各页自己的配置都还在，切页即可继续排版。
  */
 export class ClearPanelsCommand implements Command {
   readonly label: string;
+  readonly changeType: ChangeType = 'clear';
   private panels: Panel[];
   private from: PrintElement[][];
   constructor(panels: Panel | Panel[]) {
@@ -535,6 +804,7 @@ export class ClearPanelsCommand implements Command {
 /** 整份模板替换（导入 JSON）。保存元素对象引用，撤销后 key 不变 */
 export class ReplaceDocumentCommand implements Command {
   readonly label = '替换模板';
+  readonly changeType: ChangeType = 'import';
   private fromPanels: Panel[];
   private toPanels: Panel[];
   constructor(private doc: DesignerDocument, toPanels: Panel[]) {
@@ -555,7 +825,7 @@ export class ReplaceDocumentCommand implements Command {
 
   /**
    * 整份模板已替换：撤销回到旧模板、重做回到新模板，统一落到新文档第一页。
-   * 只返回首页引用而不是整个数组 —— 若返回全部页，当前索引钳制后仍落在新文档某页上，
+   * 只返回首页引用而不是整个数组 —— 若返回全部页，当前索引纠正后仍落在新文档某页上，
    * 会被「当前页在受影响范围内就不跳」的规则挡掉，无法回到第一页。
    */
   affectedPanels(direction?: 'undo' | 'redo'): Panel[] {
@@ -567,6 +837,7 @@ export class ReplaceDocumentCommand implements Command {
 /** 设置纸张宽高（mm），撤销恢复。作用于单个面板 */
 export class SetPaperCommand implements Command {
   readonly label = '设置纸张';
+  readonly changeType: ChangeType = 'paper';
   private from: { width: number; height: number };
   constructor(
     private doc: DesignerDocument,
@@ -599,6 +870,7 @@ export class SetPaperCommand implements Command {
  */
 export class RotatePaperCommand implements Command {
   readonly label = '旋转纸张';
+  readonly changeType: ChangeType = 'paper';
   private from: { width: number; height: number; rotate: boolean | undefined };
   private to: { width: number; height: number; rotate: boolean };
 
@@ -629,6 +901,7 @@ export class RotatePaperCommand implements Command {
 /** 元素旋转：属性面板 rotate 与画布旋转手柄共用，连续操作合并 */
 export class RotateCommand implements Command {
   readonly label = '旋转元素';
+  readonly changeType: ChangeType = 'rotate';
   private to: number;
   constructor(
     private doc: DesignerDocument,
@@ -674,7 +947,7 @@ export class CommandStack {
     }
     this.redoStack = [];
     this.lastAt = now;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
   }
 
   /** 撤销一步；返回被撤销的命令（调用方据此把画布切到受影响页） */
@@ -684,7 +957,7 @@ export class CommandStack {
     cmd.undo();
     this.redoStack.push(cmd);
     this.lastAt = 0;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
     return cmd;
   }
 
@@ -695,7 +968,7 @@ export class CommandStack {
     cmd.do();
     this.undoStack.push(cmd);
     this.lastAt = 0;
-    this.doc.emit();
+    if (!cmd.silent) this.doc.emit(cmd.changeType ?? 'option');
     return cmd;
   }
 

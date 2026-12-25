@@ -39,7 +39,7 @@ const STRICT = argv.includes('--strict');
 /* ------------------------------------------------------------------ *
  * 场景：让每个属性都有东西可作用
  *
- * 属性的可观测量取决于场景。「字号 9→24」在空文本上看不出来，所以每个元素
+ * 属性的能测出的变化取决于场景。「字号 9→24」在空文本上看不出来，所以每个元素
  * 必须带着内容进测试 —— 这就是这里存在的理由。
  * ------------------------------------------------------------------ */
 
@@ -67,6 +67,14 @@ interface Scene {
    * 占位元素排在被测元素**之前**（正文流按数组顺序）。
    */
   extra?: Array<{ type: string; options: Record<string, unknown> }>;
+  /**
+   * 排在被测元素**之后**的哨兵元素。
+   *
+   * 用于「只影响后续元素落点、不改被测元素自身」的属性——典型是参照规则的
+   * longText.lHeight：它抬高 printLine（排版占位），被测长文本自身外观不变，
+   * 只有后面的元素会被推下去。没有哨兵时指纹与整页哈希都看不出变化。
+   */
+  after?: Array<{ type: string; options: Record<string, unknown> }>;
   /**
    * 单个属性的专用场景。
    *
@@ -155,6 +163,15 @@ const SCENES: Record<string, Scene> = {
     options: { left: 20, top: 20, width: 160, height: 90, field: 'longText', fontSize: 9 },
     printData: DATA,
     note: '多行长文本，换行/缩进/行高才有得看',
+    byKey: {
+      // 上下对齐要先有富余高度：长文本盒高默认等于内容高度，撑开最低高度才看得出居中/底部
+      textContentVerticalAlign: { options: { lHeight: 160 } },
+      // 参照规则：lHeight 不改长文本自身外观，只抬高 printLine 推后续元素。
+      // 加一个后置哨兵，让占位变化在整页哈希里可见。
+      lHeight: {
+        after: [{ type: 'text', options: { left: 20, top: 300, width: 160, height: 20, title: '哨兵' } }],
+      },
+    },
   },
   table: {
     options: {
@@ -169,10 +186,25 @@ const SCENES: Record<string, Scene> = {
       tableFooterRepeat: { options: { height: 700, columns: COLS_SUM }, printData: { ...DATA, table: MULTI } },
       maxRows: { options: { height: 700 }, printData: { ...DATA, table: MULTI } },
       rowOverflow: {
-        // 单行必须高过整页：split 把这行拆到两页，warn 整行独占一页并告警。
-        // 页容量交给 paperFooter（120 → 可用约 100pt），1200 字 ≈ 34 行 ≈ 330pt，稳超。
-        paperFooter: 120,
-        printData: { ...DATA, table: [{ name: '超长名称'.repeat(300) }, ...DATA.table.slice(0, 2)] },
+        // 要看出 avoid 与 auto 的差别，第二行必须「首页剩余放不下、但一整页放得下」：
+        // paperFooter 200 → 首页可用 180pt、续页 200pt；该行约 184pt（rep 140）。
+        // avoid 整行换页（首页只剩第一行），auto 在首页立即拆开填满。
+        paperFooter: 200,
+        options: {
+          columns: [[
+            { title: '名称', field: 'name', width: 180, checked: true },
+            { title: '数量', field: 'qty', width: 70, checked: true },
+            { title: '单价', field: 'price', width: 70, checked: true },
+          ]],
+        },
+        printData: {
+          ...DATA,
+          table: [
+            { name: '短', qty: '1', price: '1' },
+            { name: '中等'.repeat(140), qty: '2', price: '2' },
+            { name: '短2', qty: '3', price: '3' },
+          ],
+        },
       },
       // 跨页续接的序号：必须真有「序号列」才看得出跨组续不续
       groupSequenceContinue: {
@@ -220,7 +252,7 @@ const SCENES: Record<string, Scene> = {
   qrcode: {
     options: { left: 20, top: 20, width: 70, height: 70, field: 'url', title: '二维码' },
     printData: DATA,
-    note: '同上：title 是码值的兜底来源',
+    note: '同上：title 是码值的备用来源',
     byKey: { title: { printData: { ...DATA, url: '' } } },
   },
   image: {
@@ -246,10 +278,10 @@ const SKIP: Record<string, string> = {
   axis: '设计器拖拽方向约束，不进渲染（旧引擎同样只在拖拽时读）',
   draggable: '设计器交互属性，不进渲染',
   __columnProps: '列属性编辑器的内部哨兵，不是真实模板字段',
-  // 测试数据只在「没有任何打印数据」时兜底（旧引擎 getData 的分支）：
+  // 测试数据只在「没有任何打印数据」时补上（旧引擎 getData 的分支）：
   //   e = t ? (绑了 field ? 取字段 : '') : (testData || printElementType.getData())
   // 渲染期永远有 printData（哪怕是 {}），所以它在纸面上不可能生效，不是 bug。
-  testData: '设计器预览专用：仅在无打印数据时兜底，渲染期不读（与旧引擎一致）',
+  testData: '设计器预览专用：仅在无打印数据时用测试数据，渲染期不读（与旧引擎一致）',
 };
 
 /* ------------------------------------------------------------------ *
@@ -396,7 +428,7 @@ function variantsFor(key: string, control: any, current: unknown): Variant[] {
        *      只试它等于「把默认值改成默认值」，必然测出「无效」；
        *   2. 相邻几项可能是等价编码 —— Code128 / 128A / 128B 对纯数字串输出相同，
        *      只有换成 Code39 / EAN13 才看得出区别。
-       * 所以按「首 / 中 / 尾」取样，再全量兜底。
+       * 所以按「首 / 中 / 尾」取样，其余全部覆盖。
        */
       const mid = list[Math.floor(list.length / 2)];
       const order = list.length <= 3 ? list : [list[0]!, mid!, list[list.length - 1]!, ...list].filter(Boolean);
@@ -606,7 +638,7 @@ interface Fingerprint {
   /** 该元素在纸面上渲染成几段（跨页表格会有多段） */
   segments: number;
   per: Segment[];
-  /** 引擎告警。溢出一类的属性（rowOverflow）只有这里有痕迹 */
+  /** 引擎告警。无法按行拆的超高行（含 renderFormatter / 合并单元格）只有这里有痕迹 */
   warnings?: string[];
 }
 
@@ -656,6 +688,10 @@ function templateOf(
     options: e.options,
     printElementType: { type: e.type, title: e.type },
   }));
+  const afterEls = (scene.after ?? []).map((e) => ({
+    options: e.options,
+    printElementType: { type: e.type, title: e.type },
+  }));
   return {
     json: {
       panels: [
@@ -665,8 +701,9 @@ function templateOf(
           height: 296.6,
           paperHeader: 0,
           paperFooter,
-          // 占位元素在前：正文流按数组顺序排，被测元素要排在它后面
-          printElements: [...extraEls, { options: opt, printElementType: pet }],
+          // 占位元素在前：正文流按数组顺序排，被测元素要排在它后面；
+          // after 哨兵排在被测元素之后，用于观察「只推后续元素」的属性。
+          printElements: [...extraEls, { options: opt, printElementType: pet }, ...afterEls],
         },
       ],
     },
@@ -691,10 +728,10 @@ async function main() {
     if (!r.ok) return { ok: false, error: String(r.error).split('\n')[0] };
     await page.evaluate((h: string, c: string) => (window as any).__hp.mount(h, c), r.html, r.css);
     const fp = (await page.evaluate(FINGERPRINT, targetIdx)) as any;
-    // 告警算指纹的一部分：`rowOverflow: 'warn'` 的可见差异只体现在这里
+    // 告警算指纹的一部分：确实拆不了的行溢出时，可见差异只体现在这里
     fp.warnings = r.warnings ?? [];
     /**
-     * 元素整个不见了也是**合法结果**：`showInPage: 'none'` 的语义就是「始终隐藏」。
+     * 元素整个不见了也是**合法结果**：`showInPage: 'none'` 的意思是「始终隐藏」。
      * 早先这里当成错误处理，等于把这个属性的正确行为报成「测试失败」。
      */
     if (fp.missing) {
@@ -759,9 +796,10 @@ async function main() {
           options: { ...scene.options, ...(over.options ?? {}) },
           printData: { ...scene.printData, ...(over.printData ?? {}) },
           typeOptions: { ...scene.typeOptions, ...(over.typeOptions ?? {}) },
-          // 分页专项靠 extra 里的占位元素撑出多页；漏合并会让 fixed 退化成单页，
+          // 分页专项靠 extra 里的占位元素撑出多页；漏合并会让 fixed 改成单页，
           // true/false 都只有 1 段、指纹无差异，被误报成「属性无效」。
           extra: over.extra ?? scene.extra,
+          after: over.after ?? scene.after,
         },
         paperFooter: over.paperFooter ?? 840,
       };
@@ -775,7 +813,7 @@ async function main() {
      * 前提相同的属性共用一次基线渲染。
      */
     const baseCache = new Map<string, Shot | Failure>();
-    /** 全页像素哈希的基线缓存，只在「指纹无差异」的兜底判定里用 */
+    /** 全页像素哈希的基线缓存，只在指纹看不出差异时用来复核 */
     const fullBaseCache = new Map<string, string>();
     const baseFor = async (sc: Scene, ctx: Record<string, unknown>, pf: number): Promise<Shot | Failure> => {
       const k = JSON.stringify([sc.options, sc.printData, sc.typeOptions, ctx, pf]);
@@ -905,8 +943,8 @@ async function main() {
       /**
        * 有意不支持旋转的元素：照常扰动 transform 量到的必然是「无效」，那是设计结果而不是缺口。
        * - 横线/竖线只认 rotate：面板已不提供「旋转角度」(transform)，渲染层也不再读它；
-       *   旋转能力由 schema 循环里的 rotate 覆盖。
-       * - 表格是分页排版块，外壳旋转会让表头/续页/分页与打印框错位，参照也没有该能力；
+       *   旋转属性由 schema 循环里的 rotate 覆盖。
+       * - 表格是分页排版块，外壳旋转会让表头/续页/分页与打印框错位，参照也没有该功能；
        *   rotateOf() 对 table 恒返回 0，面板不注入旋转控件（TABLE_COMPAT.style 为空）。
        */
       if ((type === 'hline' || type === 'vline' || type === 'table') && gp.key === 'transform') {
@@ -914,7 +952,7 @@ async function main() {
         rows.push({
           type, key: gp.key, label: gp.label, tab: '外框几何', control: 'geometry', status: 'skip',
           why: type === 'table'
-            ? '表格不支持旋转：分页排版块旋转后表头/续页会与打印框错位（参照也无此能力）；面板无旋转控件，画布与打印侧都忽略 rotate/transform'
+            ? '表格不支持旋转：分页排版块旋转后表头/续页会与打印框错位（参照也不支持）；面板无旋转控件，画布与打印侧都忽略 rotate/transform'
             : '线元素旋转统一走 rotate（样式 Tab）；transform 已从面板与渲染层移除，rotate 由 schema 逐项覆盖',
         });
         continue;

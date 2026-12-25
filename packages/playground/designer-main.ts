@@ -1,21 +1,22 @@
 /**
  * 设计器演示入口：加载一个 fixture 作为初始模板，接回现有 renderTemplate 预览。
  *
- * 验收锚点：印章组件在注册表里就是 defineElement({...}) 一个对象，
+ * 验收点：印章组件在注册表里就是 defineElement({...}) 一个对象，
  * 这里不写任何「印章专用」代码，它照样出现在组件库、可拖入、改色、撤销、保存、打印。
  */
 import { CanvasMeasurer, DomHtmlMeasurer, InlineRunner, type Template } from '@hp/core';
 import '@hp/elements';
 import { createDesigner, matchPaperPreset } from '@hp/designer';
-import { downloadPdf, downloadVectorPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
+import { downloadPdf, printViaBrowser, renderTemplate } from '@hp/render-html';
 
-const fixtures = import.meta.glob('/fixtures/templates/*.json', { eager: true }) as Record<
+// 手测模板放 manual-templates/：进入设计器下拉，但不参与 golden 对照（那份基线只收对照样本）
+const fixtures = import.meta.glob(['../../fixtures/templates/*.json', '../../fixtures/manual-templates/*.json'], { eager: true }) as Record<
   string,
   { default: { id: string; name: string; json: Template; printData: Record<string, unknown>; extendCss?: string } }
 >;
 const list = Object.entries(fixtures)
   .filter(([p]) => !p.includes('/_'))
-  .map(([p, m]) => ({ path: p, ...m.default }))
+  .map(([p, m]) => ({ path: p.replace(/^\.\.\/\.\.\//, '/'), ...m.default }))
   .sort((a, b) => a.id.localeCompare(b.id));
 
 // 通过 ?fixture=<id> 指定要加载的模板；无参数时回退到第一项。
@@ -33,23 +34,24 @@ let lastH = 841.89;
 let lastOrient: 'portrait' | 'landscape' | undefined;
 let previewHtml = '';
 
-// 预览面板（复用现有渲染链路），挂在页面底部
+// 预览面板（复用现有渲染代码），挂在页面底部
 const previewBox = document.createElement('div');
-previewBox.style.cssText = 'position:fixed;right:0;top:0;width:520px;height:100vh;overflow:auto;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12);display:none;padding:12px';
-previewBox.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+previewBox.style.cssText = 'position:fixed;right:0;top:0;width:min(860px,92vw);height:100vh;display:none;flex-direction:column;background:#eceff3;z-index:99;box-shadow:-2px 0 12px rgba(0,0,0,.12)';
+previewBox.innerHTML = `<div style="flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-bottom:1px solid #e3e6ea;flex-wrap:wrap">
   <strong style="font-weight:600">预览</strong>
   <button data-p="close">关闭</button>
   <button data-p="print">打印</button>
   <button data-p="pdf">PDF(光栅)</button>
-  <button data-p="pdf-vector">PDF(矢量)</button>
   <span data-p="status" style="font-size:12px;color:#6b7280"></span>
 </div>
-<div style="margin-bottom:10px">
-  <label style="display:block;font-size:12px;color:#57606a;margin-bottom:4px">打印数据 JSON（留空则用当前模板的默认数据）</label>
-  <textarea data-p="data" rows="6" spellcheck="false" placeholder='{"字段": "值"}' style="width:100%;font:12px/1.5 ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #d5d9de;border-radius:5px;resize:vertical;box-sizing:border-box"></textarea>
-  <div style="margin-top:6px"><button data-p="apply">应用数据并渲染</button></div>
-</div>
-<div data-p="stage"></div>`;
+<div style="flex:1 1 auto;min-height:0;overflow:auto;padding:12px">
+  <div style="margin-bottom:10px">
+    <label style="display:block;font-size:12px;color:#57606a;margin-bottom:4px">打印数据 JSON（留空则用当前模板的默认数据）</label>
+    <textarea data-p="data" rows="6" spellcheck="false" placeholder='{"字段": "值"}' style="width:100%;font:12px/1.5 ui-monospace,Consolas,monospace;padding:7px 9px;border:1px solid #d5d9de;border-radius:5px;resize:vertical;box-sizing:border-box"></textarea>
+    <div style="margin-top:6px"><button data-p="apply">应用数据并渲染</button></div>
+  </div>
+  <div data-p="stage"></div>
+</div>`;
 document.body.appendChild(previewBox);
 
 // 图片回填演示：?imageDemo=return 用 async return 回填；?imageDemo=seturl 用 ctx.setUrl 回填。
@@ -100,6 +102,7 @@ const designer = createDesigner({
   fields: demoFields,
   extendCss: current.extendCss,
   fontFamily: (current.json.panels[0] as { fontFamily?: string })?.fontFamily,
+  measurer,
   ...imageDemoOptions,
 });
 
@@ -146,7 +149,7 @@ async function renderPreview(): Promise<boolean> {
 }
 
 designer.onPreview = () => {
-  previewBox.style.display = 'block';
+  previewBox.style.display = 'flex';
   void renderPreview();
 };
 
@@ -185,22 +188,7 @@ previewBox.querySelector('[data-p="pdf"]')!.addEventListener('click', () => {
   });
 });
 
-previewBox.querySelector('[data-p="pdf-vector"]')!.addEventListener('click', () => {
-  void outputWithCurrentData().then((ok) => {
-    if (!ok) return;
-    const status = previewBox.querySelector('[data-p="status"]')!;
-    status.textContent = '矢量 PDF 生成中…';
-    void downloadVectorPdf(previewHtml, { widthPt: lastW, heightPt: lastH }, {
-      filename: `${current.id}-vector.pdf`, css: lastCss,
-    })
-      .then((r) => { status.textContent = `矢量 PDF 已生成：${r.pages} 页 / ${Math.round(r.bytes / 1024)} KB`; })
-      .catch((e) => { status.textContent = `矢量 PDF 失败：${String(e.message ?? e)}`; });
-  });
-});
-
 document.title = `设计器 · ${current.id}`;
-
-console.table(list.map((f) => f.id));
 
 type CompareGlobals = {
   __designerTemplate?: Template;

@@ -20,6 +20,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { stitchPages } from './stitch-pages.mjs';
 
 /** 文本行位置误差容忍（pt）。±1pt 是排版上肉眼不可见的量级 */
 const LINE_SHIFT_PT = 1;
@@ -138,7 +139,7 @@ async function extractLines(page, selector) {
 /**
  * 逐页像素 diff。
  *
- * 同尺寸页直接叠；页高不同（参照实现 1119px vs 本工程 1123px，差在页容器边框口径）
+ * 同尺寸页直接叠；页高不同（参照实现 1119px vs 本工程 1123px，差在页容器边框的算法）
  * 时用白底补齐再比 —— 打印纸本来就是白的，补白不会掩盖内容差异。
  */
 async function comparePagePixels(page, aBuf, bBuf, { tolerance = CHANNEL_TOLERANCE } = {}) {
@@ -233,7 +234,7 @@ async function comparePagePixels(page, aBuf, bBuf, { tolerance = CHANNEL_TOLERAN
 /**
  * 文本内容比对（按页）。
  *
- * 口径：**这一页上的字，一个不多一个不少**。
+ * 标准：**这一页上的字，一个不多一个不少**。
  *
  * 为什么按「字符多重集」而不是按行/按顺序比：
  *   - 按行比：换行位置由字体度量决定，两套实现差 0.1pt 就换行不同，
@@ -343,11 +344,15 @@ function comparePages(oldLines, newLines) {
  * @param deps.oldHtml 参照实现输出
  * @param deps.newHtml 本工程输出
  * @param deps.newCss  本工程的 BASE_CSS + extendCss（参照实现用 print-lock.css）
+ * @param deps.refCss  参照侧要补的模板自带 extendCss（剥掉 <style> 标签的纯 CSS）。
+ *                     官方 demo 靠 styleHandler 注入它，harness 的 getHtml 不吃 styleHandler，
+ *                     所以这里手工挂上；不挂则带 .products 等自定义类的模板参照是裸渲染。
  * @param deps.diffPng 差异图输出路径；给 undefined 则不写文件
  */
-export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng }) {
-  // 1. 参照实现：只挂它自己的 print-lock.css，逐页截图 + 抽文本行
-  const oldShots = await runner.shootPages(oldHtml, null, OLD_PAGE_SELECTOR);
+export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, refCss, diffPng }) {
+  // 1. 参照实现：print-lock.css（link）+ 模板自带 extendCss（官方 demo 的 styleHandler 注入），
+  //    两者叠加才是参照在真实 demo 里的样子；本工程的 BASE_CSS 绝不塞给参照。
+  const oldShots = await runner.shootPages(oldHtml, refCss ?? null, OLD_PAGE_SELECTOR);
   const oldLines = await extractLines(runner.page, OLD_PAGE_SELECTOR);
 
   // 2. 本工程：只挂它自己的 BASE_CSS（硬塞旧样式就是伪造环境）
@@ -363,6 +368,7 @@ export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng
   // 4. 像素（逐页，取总面积与总差异）
   const scratch = await runner.scratch();
   const pages = [];
+  const diffPages = [];
   let diffSum = 0;
   let areaSum = 0;
   let worst = null;
@@ -374,12 +380,17 @@ export async function visualDiff({ runner, id, oldHtml, newHtml, newCss, diffPng
       diffSum += p.diff;
       areaSum += p.width * p.height;
       if (!worst || p.ratio > worst.ratio) worst = { ...p, page: i };
-      if (diffPng && worst.page === i) {
+      if (diffPng) {
+        // 逐页收集差异图，最后纵向拼成长图（页间带分界标识），而不是只留最差一页
         const canvas = await scratch.$('#hp-diff-canvas');
-        if (canvas) {
-          await fs.mkdir(path.dirname(diffPng), { recursive: true });
-          await canvas.screenshot({ path: diffPng });
-        }
+        if (canvas) diffPages.push(await canvas.screenshot({ type: 'png' }));
+      }
+    }
+    if (diffPng && diffPages.length) {
+      const stitched = await stitchPages(diffPages);
+      if (stitched) {
+        await fs.mkdir(path.dirname(diffPng), { recursive: true });
+        await fs.writeFile(diffPng, stitched);
       }
     }
   } finally {

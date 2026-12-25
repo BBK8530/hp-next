@@ -1,12 +1,12 @@
 /**
- * 旋转旧模板兼容验收：画布、选中框、属性面板与打印/PDF 共用同一口径（core 的 elementRotateOf）。
+ * 旋转旧模板兼容验收：画布、选中框、属性面板与打印/PDF 共用同一规则（core 的 elementRotateOf）。
  *
  * 规则：
- *   - 普通元素 rotate 有效时优先（显式 0 也能覆盖旧 transform）；只有 rotate 缺失/无效时用旧 transform 兜底；
+ *   - 普通元素 rotate 有效时优先（显式 0 也能覆盖旧 transform）；只有 rotate 缺失/无效时用旧 transform 补上；
  *   - 横线/竖线只认 rotate，旧 transform 不参与；
  *   - 表格两边都不认；
  *   - 印章只认 rotate，旧 rotation 不参与；
- *   - 面板「样式 → 旋转」回显兜底后的角度，编辑后写回 rotate，之后以 rotate 为准。
+ *   - 面板「样式 → 旋转」显示算出来的角度，编辑后写回 rotate，之后以 rotate 为准。
  *
  * 运行前提：dev 已在 5178。
  */
@@ -78,7 +78,7 @@ await load('rect', { ...base, transform: 25 });
   const s = await state();
   check('旧模板 rect transform=25：画布倾斜 25°', angleOf(s.elTransform) === 25, `el=${s.elTransform}`);
   check('旧模板 rect transform=25：选中框同角度 25°', angleOf(s.selTransform) === 25, `sel=${s.selTransform}`);
-  check('旧模板 rect transform=25：面板旋转回显 25', s.panelValue === '25', `panel=${s.panelValue}`);
+  check('旧模板 rect transform=25：面板旋转显示 25', s.panelValue === '25', `panel=${s.panelValue}`);
 
   // 面板把旋转改为 0：写 rotate=0，覆盖旧 transform，画布立即回正
   await page.evaluate(() => {
@@ -106,7 +106,7 @@ await load('hline', { left: 60, top: 80, width: 160, height: 4, title: '线', tr
 {
   const s = await state();
   check('hline transform=45：画布不转（只认 rotate）', angleOf(s.elTransform) === 0, `el=${s.elTransform}`);
-  check('hline transform=45：面板旋转回显 0', s.panelValue === '0', `panel=${s.panelValue}`);
+  check('hline transform=45：面板旋转显示 0', s.panelValue === '0', `panel=${s.panelValue}`);
 }
 
 // 4) 表格两边都不认（且无旋转控件）
@@ -127,7 +127,7 @@ await load('seal', { ...base, width: 100, height: 100, text: '章', rotation: 25
   const s = await state();
   check('seal rotation=25：画布不转（只认 rotate）', angleOf(s.elTransform) === 0 && angleOf(s.innerTransform) === 0,
     `el=${s.elTransform} inner=${s.innerTransform}`);
-  check('seal rotation=25：面板旋转回显 0', s.panelValue === '0', `panel=${s.panelValue}`);
+  check('seal rotation=25：面板旋转显示 0', s.panelValue === '0', `panel=${s.panelValue}`);
 }
 await load('seal', { ...base, width: 100, height: 100, text: '章', rotate: 30 });
 {
@@ -136,7 +136,7 @@ await load('seal', { ...base, width: 100, height: 100, text: '章', rotate: 30 }
     `el=${s.elTransform} inner=${s.innerTransform}`);
 }
 
-// 6) 旋转手柄起点按兜底角度算：旧模板 rect transform=25 拖动旋转手柄，从 25° 起算而不是从 0°
+// 6) 旋转手柄起点按算出来的角度算：旧模板 rect transform=25 拖动旋转手柄，从 25° 起算而不是从 0°
 await load('rect', { ...base, transform: 25 });
 {
   const handle = await page.evaluate(() => {

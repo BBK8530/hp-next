@@ -5,16 +5,21 @@
  * 画布复用 def.render + elementBoxTag（与打印同源），属性面板复用元素的 schema，
  * 组件库复用 registry.list()。新增元素依然只写一个 defineElement(...)。
  *
- * 第一版垂直切片：拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 /
- * 删除 / 撤销重做 / 保存预览。不做多选、对齐分布、标尺。
+ * 拖入新增 / 选中 / 移动 / 缩放 / 吸附 / 属性面板 / 多选对齐 / 纸张 /
+ * 删除 / 撤销重做 / 保存预览。缩放、网格、标尺等视图状态也进同一撤销栈，
+ * 但不写模板 JSON（silent 命令不触发文档变更）。
  * 表格单元格右键提供「向左/向右插入列、删除列」菜单。
  */
 import {
+  CanvasMeasurer,
   defaultRegistry,
   DomHtmlMeasurer,
+  Emitter,
   type ElementRegistry,
+  type EventHandler,
   type Panel,
   type Template,
+  type TextMeasurer,
 } from '@hp/core';
 import {
   CommandStack,
@@ -27,10 +32,16 @@ import {
   RemovePanelCommand,
   SetPanelOptionsCommand,
   SetWillOutOfBoundsCommand,
+  SetZoomCommand,
+  SetGuidesCommand,
   SetColumnsCommand,
+  ReorderElementCommand,
+  type ChangeType,
   type Command,
+  type GuidesState,
 } from './commands.js';
 import { DesignerCanvas } from './canvas.js';
+import { ElementList, ELEMENT_LIST_CSS } from './element-list.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { isDraggable } from './constraints.js';
 import { Palette, PALETTE_CSS } from './palette.js';
@@ -41,6 +52,7 @@ import type { ImagePickHandler } from './image-pick.js';
 import type { ImageCompressOptions } from './image-compress.js';
 import type { AlignMode, Axis } from './align.js';
 
+export type { ChangeType } from './commands.js';
 export { applySchemaOverride } from './config.js';
 export type { SchemaOverride, SchemaOverrides } from './config.js';
 export { fitImageSize, outputMimeOf, compressImageFile, DEFAULT_MAX_EDGE, DEFAULT_QUALITY } from './image-compress.js';
@@ -83,7 +95,7 @@ export function matchPaperPreset(
  * 按横放标志取预设的实际写入尺寸。
  *
  * `PAPER_PRESETS` 存的是纵向尺寸，横放时宽高互换 —— 与 `RotatePaperCommand`
- * 「只交换宽高 + 置 rotate」保持同一套语义，所以横向模板里改选预设不会被打回纵向。
+ * 「只交换宽高 + 置 rotate」按同一套规则，所以横向模板里改选预设不会被打回纵向。
  */
 export function orientedPaper(
   size: { width: number; height: number },
@@ -96,25 +108,31 @@ export function orientedPaper(
 
 export { DesignerDocument } from './document.js';
 export {
-  CommandStack, AddElementCommand, DeleteElementCommand, MoveCommand, ResizeCommand,
+  CommandStack, AddElementCommand, DeleteElementCommand, DeleteElementsCommand, MoveCommand, ResizeCommand,
   SetOptionCommand, MultiMoveCommand, MultiSetOptionCommand, CopyElementsCommand,
   ReplaceDocumentCommand, SetPaperCommand, RotatePaperCommand, RotateCommand,
   AddPanelCommand, RemovePanelCommand, SetPanelOptionsCommand,
-  SetWillOutOfBoundsCommand, SetColumnOptionCommand, SetColumnsCommand,
+  SetWillOutOfBoundsCommand, SetZoomCommand, SetGuidesCommand, SetColumnOptionCommand, SetColumnsCommand,
+  SetGroupFieldsCommand,
+  ReorderElementCommand,
 } from './commands.js';
+export { ElementList, ELEMENT_LIST_CSS } from './element-list.js';
 export { COLUMN_PROPS_SCHEMA } from './column-props.js';
-export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
+export { insertTableColumn, deleteTableColumn, countLeafColumns, isFullRowNode, hintOf, normalizeFields, codeChangeError, optionTargetOf } from './property-panel.js';
 export type { FieldOption } from './property-panel.js';
 export {
-  isDraggable, withinPaper, settleRect, clampGroupDelta, clampLineTop,
-  dragAxisOf, constrainDelta, type DragAxis,
+  isDraggable, elementsInMarquee, withinPaper, settleRect, clampGroupDelta, clampLineTop,
+  dragAxisOf, constrainDelta,
+  resizeRotatedRect, quantizeRotatedResize, clampRotatedRectToPaper,
+  settleRotatedMove, settleRotatedResize, rotationFitsPaper, clampRotationToPaper, rotatedHandleCursor,
+  type ResizeDir, type DragAxis, type RotatedResizeCursor, type MarqueeBox,
 } from './constraints.js';
 export { snapRect, snapResizeRect, ptToPx, pxToPt } from './viewport.js';
 export { boundsOf, alignRects, distributeRects, spaceRects } from './align.js';
 export { renderDesignElement, writeBackAutoWidth } from './render.js';
 export { handlesForType } from './canvas.js';
 export type { HandleDir, TableHeaderCell } from './canvas.js';
-export type { Command, OptionTarget, Rect } from './commands.js';
+export type { Command, GuidesState, OptionTarget, Rect } from './commands.js';
 export type { AlignMode, Axis, Bounds } from './align.js';
 export type { ElementHandle } from './document.js';
 
@@ -122,12 +140,17 @@ export interface CreateDesignerOptions extends DesignerConfig {
   /** 覆盖全局注册表（隔离测试 / 自定义元素集） */
   registry?: ElementRegistry;
   zoom?: number;
+  /**
+   * 文本测量器：设计态折行（长文本）用它量宽，应与打印/预览保持一致。
+   * 不传时浏览器环境用 CanvasMeasurer，无 DOM 环境回退 ApproxMeasurer。
+   */
+  measurer?: TextMeasurer;
   /** 字体候选，font 控件下拉候选 */
   fontList?: string[];
   /**
    * 模板字段字典，字段名下拉的候选来源。
    *
-   * 传 `{ field, text }` 时下拉显示中文名、写回 field（参照的模板级 fields 就是这个用法）；
+   * 传 `{ field, text }` 时下拉显示中文名、写回 field（模板级 fields 就是这个用法）；
    * 不传则退回打印数据的顶层 key。
    */
   fields?: readonly (string | FieldOption)[];
@@ -148,6 +171,33 @@ export interface CreateDesignerOptions extends DesignerConfig {
   actionsContainer?: HTMLElement;
 }
 
+/**
+ * 设计器实例事件。
+ *
+ * 每个实例各有自己的订阅表，不会收到别的实例的事件。
+ * 监听函数里报的错不会挡住同事件的其他监听，但会抛给触发事件的操作。
+ */
+export interface DesignerEvents {
+  /** 模板内容变了；type 说明写了什么，json 是紧凑格式，内容与 toJSON() 一致 */
+  change: { type: ChangeType; template: Template; json: string };
+  /** 选中元素变了，payload 为当前选中的元素数组 */
+  selectionchange: Template['panels'][number]['printElements'];
+  /** 当前页变了，payload 为新的页码（从 0 开始） */
+  panelchange: number;
+  /** 缩放 / 网格 / 标尺 / 允许越界开关变了，payload 是当前设置 */
+  viewchange: { zoom: number; grid: boolean; ruler: boolean; willOutOfBounds: boolean };
+  /** 撤销了一步 */
+  undo: void;
+  /** 重做了一步 */
+  redo: void;
+  /** 用户点了「预览/打印」按钮 */
+  preview: void;
+  /** 用户点了「保存 JSON」，payload 为导出的 JSON 字符串 */
+  save: string;
+  /** 出现错误，payload 与 onError 收到的相同 */
+  error: unknown;
+}
+
 export interface Designer {
   /** 当前模板（引用，实时反映编辑） */
   readonly template: Template;
@@ -164,7 +214,7 @@ export interface Designer {
   /** 多页：删除指定页（至少保留一页） */
   removePanel(index?: number): void;
   deleteSelected(): void;
-  /** 预览回调：外层接现有 renderTemplate / 打印链路 */
+  /** 预览回调：外层接现有 renderTemplate / 打印流程 */
   onPreview?: () => void;
   destroy(): void;
   readonly el: HTMLElement;
@@ -182,7 +232,7 @@ export interface Designer {
   applyPaperPreset(name: string, panelIndex?: number): void;
   rotatePaper(panelIndex?: number): void;
   setGuides(opts: { grid?: boolean; ruler?: boolean }): void;
-  /** 模板级 willOutOfBounds：true 允许元素越出纸张（默认），false 拖动/缩放落点被钳到纸边 */
+  /** 模板级 willOutOfBounds：false 拖动/缩放落点被限制到纸边（默认），true 允许元素越出纸张 */
   setWillOutOfBounds(value: boolean): void;
   readonly willOutOfBounds: boolean;
 
@@ -208,6 +258,11 @@ export interface Designer {
   setFields(fields: readonly (string | FieldOption)[]): void;
   onDataChanged?: (type: string, json: string) => void;
   onError?: (error: unknown) => void;
+  /** 订阅实例事件，返回取消订阅函数 */
+  on<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): () => void;
+  /** 只触发一次的订阅，返回取消订阅函数 */
+  once<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): () => void;
+  off<K extends keyof DesignerEvents>(event: K, handler: EventHandler<DesignerEvents[K]>): void;
 }
 
 export function createDesigner(options: CreateDesignerOptions): Designer {
@@ -215,10 +270,15 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const zoom = options.zoom ?? 1;
   const doc = new DesignerDocument(options, registry);
   const stack = new CommandStack(doc);
+  const events = new Emitter<DesignerEvents>();
+  function reportError(e: unknown): void {
+    designer.onError?.(e);
+    events.emit('error', e);
+  }
 
   const root = document.createElement('div');
   root.className = 'hp-designer';
-  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${JSON_VIEW_CSS}</style>
+  root.innerHTML = `<style>${TOOLBAR_CSS}${PALETTE_CSS}${PROPS_CSS}${ELEMENT_LIST_CSS}${JSON_VIEW_CSS}</style>
     <div class="hp-designer-toolbar">
       <button data-act="undo" title="撤销 Ctrl+Z">撤销</button>
       <button data-act="redo" title="重做 Ctrl+Shift+Z">重做</button>
@@ -278,17 +338,21 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   const props = new PropertyPanel(doc, {
     registry,
     stack,
-    // 字段候选只来自显式声明的字段字典（参照的 fields / 元素 options.fields）；
-    // 不传就是空列表，字段名控件按参照退回「请输入字段名」输入框
+    // 字段候选只来自显式声明的字段字典（fields / 元素 options.fields）；
+    // 不传就是空列表，字段名控件退回「请输入字段名」输入框
     dataFields: normalizeFields(options.fields),
     fontList: options.fontList,
     schemaOverrides: overrides,
     onImageChoose: options.onImageChoose,
     imageCompressOptions: options.imageCompressOptions,
-    onImageError: (e) => designer.onError?.(e),
+    onImageError: reportError,
   });
   const scaleEl = root.querySelector<HTMLElement>('.hp-designer-zoom-val')!;
   const statusEl = root.querySelector<HTMLElement>('.hp-designer-status')!;
+  function setStatus(text: string, isErr = false): void {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('err', isErr);
+  }
 
   // 顶部操作按钮组：导入/查看 JSON、清空、预览/打印、保存 JSON。
   // 传入 actionsContainer 时挂到该容器（页面顶部栏右侧）；否则留在工具栏右侧。
@@ -315,6 +379,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     panelIndex: 0,
     zoom,
     fontFamily: options.fontFamily,
+    measurer: options.measurer ?? new CanvasMeasurer(),
     measureHtml: htmlMeasurer
       ? (html, width, fontSize) => {
           // 页面设置里的面板字体优先，未设置时回退构造默认字体
@@ -325,9 +390,34 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       : undefined,
   });
 
+  // 元素列表与属性面板共用右侧栏：列表常驻上方（可折叠），属性面板在下方滚动。
+  // 列表只依赖画布的当前页，选中/调序/删除都回到画布与命令栈，保持单一数据源。
+  const elements = new ElementList({
+    doc,
+    registry,
+    fields: options.fields,
+    currentPanel: () => canvas.currentPanelIndex,
+    onSelect: (handles) => {
+      const picked = handles.map((h) => h.element);
+      canvas.selectElements(picked);
+      canvas.revealElements(picked);
+    },
+    onReorder: (handle, delta) => {
+      stack.execute(new ReorderElementCommand(doc, handle.panel, handle.element, delta));
+    },
+    onDelete: (handle) => {
+      canvas.select(handle);
+      canvas.deleteSelected();
+    },
+  });
+  const rightRail = document.createElement('div');
+  rightRail.className = 'hp-designer-right';
+  rightRail.appendChild(elements.el);
+  rightRail.appendChild(props.el);
+
   body.appendChild(palette.el);
   body.appendChild(canvas.el);
-  body.appendChild(props.el);
+  body.appendChild(rightRail);
   options.container.appendChild(root);
 
   let currentZoom = zoom;
@@ -335,11 +425,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   /**
    * 撤销/重做后自动切到命令实际作用的页面。
    *
-   * 历史仍是全局单栈（顺序与合并语义不变）：若最近一步发生在别的页，
+   * 历史仍是全局单栈（顺序与合并规则不变）：若最近一步发生在别的页，
    * 画布停着不动会让用户误以为撤销没生效；这里把当前页切到受影响页。
    * - 当前页本身就在受影响范围内（如清空全部）时不跳，避免无谓切页；
    * - 命令作用的页已被移除（撤销新增页 / 重做删除页）或返回空（模板级开关）时不跳，
-   *   当前页索引越界由 render() 的钳制兜底；
+   *   当前页索引越界由 render() 纠正到有效页；
    * - 整份替换后旧页已不在文档中，落到新文档第一页。
    */
   function focusHistoryPage(cmd: Command | undefined, direction: 'undo' | 'redo'): void {
@@ -353,11 +443,21 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     if (index >= 0 && index !== canvas.currentPanelIndex) canvas.setPanel(index);
   }
 
-  const undoOnce = (): void => focusHistoryPage(stack.undo(), 'undo');
-  const redoOnce = (): void => focusHistoryPage(stack.redo(), 'redo');
+  const undoOnce = (): void => {
+    const cmd = stack.undo();
+    focusHistoryPage(cmd, 'undo');
+    afterHistory();
+    if (cmd) events.emit('undo');
+  };
+  const redoOnce = (): void => {
+    const cmd = stack.redo();
+    focusHistoryPage(cmd, 'redo');
+    afterHistory();
+    if (cmd) events.emit('redo');
+  };
 
   /**
-   * 工具栏纸张下拉回显当前面板的实际尺寸。
+   * 工具栏纸张下拉显示当前面板的实际尺寸。
    *
    * 下拉只有 6 个固定预设，而模板尺寸可能不落在预设上（自定义、横向、旧模板）。
    * 正向命中时选中该预设；其余情况用末尾的隐藏项 `option[data-current]` 显示
@@ -401,6 +501,54 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     syncPaperSelect();
   }
 
+  /** 视图状态显示：缩放百分比 + 网格/标尺勾选（撤销/重做后也要跟上） */
+  function syncViewControls(): void {
+    scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
+    const guides = canvas.guides;
+    const grid = root.querySelector<HTMLInputElement>('[data-act="grid"]');
+    const ruler = root.querySelector<HTMLInputElement>('[data-act="ruler"]');
+    if (grid) grid.checked = guides.grid;
+    if (ruler) ruler.checked = guides.ruler;
+  }
+
+  /** 缩放命令的写入口：只改画布与状态变量，不动文档 */
+  function applyZoom(z: number): void {
+    currentZoom = z;
+    canvas.setZoom(currentZoom);
+    syncViewControls();
+  }
+
+  type ViewState = DesignerEvents['viewchange'];
+  function viewState(): ViewState {
+    return {
+      zoom: currentZoom,
+      grid: canvas.guides.grid,
+      ruler: canvas.guides.ruler,
+      willOutOfBounds: doc.willOutOfBounds,
+    };
+  }
+  let lastViewState: ViewState = viewState();
+  function emitViewChangeIfNeeded(): void {
+    const next = viewState();
+    if (next.zoom === lastViewState.zoom
+      && next.grid === lastViewState.grid
+      && next.ruler === lastViewState.ruler
+      && next.willOutOfBounds === lastViewState.willOutOfBounds) return;
+    lastViewState = next;
+    events.emit('viewchange', next);
+  }
+
+  /**
+   * 每条历史（含 silent 视图命令）执行后的收尾。
+   * silent 命令不触发 doc.emit()，所以按钮态和视图控件要在这里一起刷新；
+   * 视图设置真变了才发 viewchange，普通文档编辑不会触发。
+   */
+  function afterHistory(): void {
+    syncViewControls();
+    refreshButtons();
+    emitViewChangeIfNeeded();
+  }
+
   /**
    * 对齐 / 分散 / 等距按钮的禁用态：阈值与 canvas 里各方法开头的守卫一致
    * （align 2 个、distribute 3 个、space 2 个，且只数可拖动元素）。
@@ -428,22 +576,27 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   };
 
   // 文档变更 -> 重绘画布 + 属性面板 + 按钮态
-  doc.onChange((tpl) => {
+  doc.onChange((tpl, type) => {
     canvas.render();
+    elements.render();
     syncProps();
     refreshButtons();
-    statusEl.textContent = canvas.statusHint || '已修改';
+    setStatus(canvas.statusHint || '已修改');
     canvas.statusHint = '';
-    designer.onDataChanged?.('update', JSON.stringify(tpl));
+    const json = JSON.stringify(tpl);
+    designer.onDataChanged?.(type, json);
+    events.emit('change', { type, template: tpl, json });
   });
 
   // 画布选中变化 -> 属性面板（多选时显示批量面板）+ 对齐/分散按钮禁用态
   canvas.onSelectionChange = () => {
+    elements.syncSelection(canvas.selectedAll);
     syncProps();
     refreshActionButtons();
+    events.emit('selectionchange', designer.getSelected());
   };
   // 双向轻量预览：画布拖动回写输入框，属性面板输入回写画布 DOM。
-  // 两者都不写文档、不进撤销栈；落盘仍只走各自的 mouseup/change 命令。
+  // 两者都不写文档、不进撤销栈；保存仍只走各自的 mouseup/change 命令。
   canvas.onLiveGeometry = (values) => props.updateLiveValues(values);
   props.onLivePreview = (key, value) => canvas.previewField(key, value);
   props.onCancelPreview = () => canvas.render();
@@ -453,10 +606,14 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   props.onColumnFocus = (key, cell) => canvas.setSelectedColumn(key, cell);
   // 点自动页码 → 展示页面级设置
   canvas.onPageNumberClick = () => props.showPanel(canvas.currentPanelIndex);
-  // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独回显该页尺寸
-  canvas.onPanelChange = () => syncPaperSelect();
+  // 切页不改文档（不触发 doc.onChange）：纸张下拉要单独显示该页尺寸
+  canvas.onPanelChange = () => {
+    syncPaperSelect();
+    elements.render();
+    events.emit('panelchange', canvas.currentPanelIndex);
+  };
 
-  // 表头右键菜单：插入/删除行、列、对齐、合并、解开（对齐参照 hitable 的菜单项与禁用条件）
+  // 表头右键菜单：插入/删除行、列、对齐、合并、解开
   // 菜单是浮在 body 上的独立层，不在 designer root 内，避免被 overflow 裁剪。
   const ctxMenu = document.createElement('div');
   ctxMenu.className = 'hp-designer-ctxmenu';
@@ -576,9 +733,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     canUndo: () => stack.canUndo,
     canRedo: () => stack.canRedo,
     setZoom: (z) => {
-      currentZoom = Math.max(0.25, Math.min(3, z));
-      canvas.setZoom(currentZoom);
-      scaleEl.textContent = `${Math.round(currentZoom * 100)}%`;
+      const to = Math.max(0.25, Math.min(3, z));
+      if (to === currentZoom) return;
+      stack.execute(new SetZoomCommand(applyZoom, currentZoom, to));
+      afterHistory();
     },
     setPanel: (index) => canvas.setPanel(index),
     addPanel: () => canvas.addPanel(),
@@ -610,10 +768,20 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       if (!panel) return;
       stack.execute(new RotatePaperCommand(doc, panel));
     },
-    setGuides: (opts) => canvas.setGuides(opts),
+    setGuides: (opts) => {
+      const from = canvas.guides as GuidesState;
+      const to: GuidesState = {
+        grid: opts.grid ?? from.grid,
+        ruler: opts.ruler ?? from.ruler,
+      };
+      if (to.grid === from.grid && to.ruler === from.ruler) return;
+      stack.execute(new SetGuidesCommand((state) => canvas.setGuides(state), from, to));
+      afterHistory();
+    },
     setWillOutOfBounds: (value) => {
       if (doc.willOutOfBounds !== value) {
         stack.execute(new SetWillOutOfBoundsCommand(doc, value));
+        afterHistory();
       }
     },
     get willOutOfBounds() { return doc.willOutOfBounds; },
@@ -625,7 +793,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
         stack.execute(new ReplaceDocumentCommand(doc, tpl.panels));
         canvas.setPanel(0);
       } catch (e) {
-        designer.onError?.(e);
+        reportError(e);
       }
     },
     clear: () => {
@@ -671,7 +839,11 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     onDataChanged: undefined,
     onError: undefined,
     onPreview: undefined,
+    on: (event, handler) => events.on(event, handler),
+    once: (event, handler) => events.once(event, handler),
+    off: (event, handler) => events.off(event, handler),
     destroy: () => {
+      events.clear();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onCtxClose);
       window.removeEventListener('keydown', onCtxKey);
@@ -701,7 +873,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(json);
       } else {
-        // 非安全上下文兜底：临时 textarea + execCommand
+        // 非安全上下文的备选办法：临时 textarea + execCommand
         const ta = document.createElement('textarea');
         ta.value = json;
         ta.style.position = 'fixed';
@@ -715,7 +887,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       jsonCopyBtn.textContent = '已复制';
       setTimeout(() => { jsonCopyBtn.textContent = '复制'; }, 1200);
     } catch (e) {
-      designer.onError?.(e);
+      reportError(e);
     }
   }
   actionsEl.querySelector<HTMLButtonElement>('[data-act="view-json"]')!.addEventListener('click', openJsonView);
@@ -742,9 +914,13 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   root.querySelector<HTMLButtonElement>('[data-act="redo"]')!.addEventListener('click', redoOnce);
   root.querySelector<HTMLButtonElement>('[data-act="zoom-in"]')!.addEventListener('click', () => designer.setZoom(currentZoom + 0.1));
   root.querySelector<HTMLButtonElement>('[data-act="zoom-out"]')!.addEventListener('click', () => designer.setZoom(currentZoom - 0.1));
-  actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => designer.onPreview?.());
+  actionsEl.querySelector<HTMLButtonElement>('[data-act="preview"]')!.addEventListener('click', () => {
+    designer.onPreview?.();
+    events.emit('preview');
+  });
   actionsEl.querySelector<HTMLButtonElement>('[data-act="save"]')!.addEventListener('click', () => {
-    const blob = new Blob([doc.toJSON()], { type: 'application/json' });
+    const json = doc.toJSON();
+    const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -752,6 +928,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     a.click();
     URL.revokeObjectURL(url);
     statusEl.textContent = '已保存';
+    events.emit('save', json);
   });
 
   // O1 对齐 / 分布 / 间距
@@ -769,15 +946,16 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // O2 纸张
   root.querySelector<HTMLSelectElement>('[data-act="paper"]')!.addEventListener('change', (e) => {
     const sel = e.target as HTMLSelectElement;
-    // 末尾的「当前尺寸」项只是回显位，选中它不代表要改纸张
+    // 末尾的「当前尺寸」项只是显示位，选中它不代表要改纸张
     if (sel.value === '__current__') {
       syncPaperSelect();
       return;
     }
-    designer.applyPaperPreset(sel.value);
+    // 改当前页纸张，不能固定写第一页
+    designer.applyPaperPreset(sel.value, canvas.currentPanelIndex);
     syncPaperSelect();
   });
-  root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper());
+  root.querySelector<HTMLButtonElement>('[data-act="rotate-paper"]')!.addEventListener('click', () => designer.rotatePaper(canvas.currentPanelIndex));
   root.querySelector<HTMLInputElement>('[data-act="grid"]')!.addEventListener('change', (e) => {
     designer.setGuides({ grid: (e.target as HTMLInputElement).checked });
   });
@@ -793,7 +971,21 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
   // O3 导入 / 清空
   actionsEl.querySelector<HTMLButtonElement>('[data-act="import"]')!.addEventListener('click', () => {
     const raw = window.prompt('粘贴模板 JSON：');
-    if (raw) designer.importTemplate(raw);
+    if (!raw) return; // 取消或空串：不提示、不动画布
+    let parsed: Template;
+    try {
+      parsed = JSON.parse(raw) as Template;
+    } catch (e) {
+      setStatus(`导入失败：JSON 解析失败 ${String((e as Error).message ?? e)}`, true);
+      return;
+    }
+    if (!parsed || !Array.isArray(parsed.panels)) {
+      setStatus('导入失败：模板缺少 panels 数组', true);
+      return;
+    }
+    designer.importTemplate(parsed);
+    const count = parsed.panels.reduce((n, p) => n + (p.printElements?.length ?? 0), 0);
+    setStatus(`已导入 · ${parsed.panels.length} 页 / ${count} 元素`);
   });
   actionsEl.querySelector<HTMLButtonElement>('[data-act="clear-panel"]')!.addEventListener('click', () => {
     if (window.confirm('清空当前页的全部元素？纸张、页眉页脚、页码、水印保留，其它页保留，可用撤销恢复。')) designer.clearPanel();
@@ -822,7 +1014,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     return false;
   };
   const onKey = (e: KeyboardEvent) => {
-    // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）穿透到画布。
+    // 弹窗打开时优先处理，且不让设计器快捷键（撤销/删除/微调）传到画布。
     // 直接 return（不 preventDefault）：保留浏览器原生的复制、Tab 聚焦等行为。
     if (!jsonMask.hidden) {
       if (e.key === 'Escape') {
@@ -836,7 +1028,7 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     // 撤销/重做用 e.code（物理键位 KeyZ/KeyY）判断，而不是 e.key：
     // 输入法激活或特殊键盘布局下，带 Shift 的字母 e.key 会被改写成 'Process'/'Unidentified'，
     // 于是 Ctrl+Shift+Z 匹配不到 'z' 而失效、Ctrl+Y（不带 Shift）却仍生效 —— 两键不等价。
-    // e.code 恒为 KeyZ/KeyY，不受输入法/布局/大小写影响；e.key 仅作老旧环境兜底。
+    // e.code 恒为 KeyZ/KeyY，不受输入法/布局/大小写影响；e.key 只给老旧环境用。
     const code = e.code;
     const lower = e.key?.toLowerCase();
     const isZ = code === 'KeyZ' || lower === 'z';
@@ -887,7 +1079,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
 
   canvas.setZoom(currentZoom);
   canvas.render();
+  // 应用网格/标尺的默认 class 与刻度（setGuides 空对象只触发 class/刻度同步，不改默认值）
+  canvas.setGuides({});
   syncProps();
+  syncViewControls();
   refreshButtons();
 
   return designer;
@@ -914,6 +1109,7 @@ export const TOOLBAR_CSS = `
 .hp-designer-zoom { display: inline-flex; align-items: center; gap: 4px; }
 .hp-designer-zoom-val { min-width: 44px; text-align: center; color: #4b5563; }
 .hp-designer-status { margin-left: auto; color: #9aa4b2; font-size: 12px; }
+.hp-designer-status.err { color: #c0392b; }
 /* flex 容器本身也要能收缩/换行，status 占位让右侧按钮靠边 */
 .hp-designer-toolbar > .hp-designer-status { flex: 1 1 auto; }
 /* 顶部操作按钮组：默认挂在工具栏右侧，也可由 actionsContainer 挂到页面顶部栏最右。
@@ -934,7 +1130,7 @@ export const TOOLBAR_CSS = `
   border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
 .hp-designer-ctxmenu button:hover:not(:disabled) { background: #e8f0fe; color: #1f6feb; }
 .hp-designer-ctxmenu button:disabled { color: #b6bcc6; cursor: default; }
-/* 分隔线与二级菜单（对齐）：与参照的菜单分组感一致 */
+/* 分隔线与二级菜单） */
 .hp-designer-ctxmenu .hp-designer-ctx-sep { height: 1px; margin: 4px 2px; background: #e3e6ea; }
 .hp-designer-ctxmenu .hp-designer-ctx-item { display: block; width: 100%; text-align: left; padding: 5px 10px;
   border: none; border-radius: 4px; background: none; cursor: pointer; font: inherit; }
@@ -943,9 +1139,15 @@ export const TOOLBAR_CSS = `
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub { position: relative; padding-right: 22px; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub.is-disabled:hover .hp-designer-ctx-sub { display: none; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub::after { content: '▸'; position: absolute; right: 8px; opacity: .55; }
-.hp-designer-ctxmenu .hp-designer-ctx-sub { display: none; position: absolute; left: calc(100% + 2px); top: -4px;
+/* 子菜单紧贴父项右缘（left:100%），不再留 2px 空隙：
+   原来 calc(100% + 2px) 的空隙在鼠标从父项滑向子菜单时会打断 :hover 链，
+   子菜单概率性收起。透明 ::before 向左延伸 8px 覆盖边界，吸收亚像素缝隙，
+   滑入全程 hover 链连续；它无背景、不拦截子菜单按钮点击。 */
+.hp-designer-ctxmenu .hp-designer-ctx-sub { display: none; position: absolute; left: 100%; top: -4px;
   min-width: 116px; padding: 4px; background: #fff; border: 1px solid #d7dce3; border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.hp-designer-ctxmenu .hp-designer-ctx-sub::before { content: ''; position: absolute; top: 0; left: -8px;
+  width: 8px; height: 100%; }
 .hp-designer-ctxmenu .hp-designer-ctx-item.has-sub:hover .hp-designer-ctx-sub,
 .hp-designer-ctxmenu .hp-designer-ctx-sub:hover { display: block; }
 `;

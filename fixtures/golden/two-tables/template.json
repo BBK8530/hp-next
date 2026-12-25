@@ -1,0 +1,190 @@
+{
+  "panels": [
+    {
+      "index": 0,
+      "width": 210,
+      "height": 297,
+      "paperHeader": 0,
+      "paperFooter": 780,
+      "printElements": [
+        {
+          "options": {
+            "left": 20,
+            "top": 24,
+            "width": 555,
+            "height": 24,
+            "title": "入库明细",
+            "fontSize": 12,
+            "fontWeight": "700",
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "标题"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 56,
+            "width": 555,
+            "height": 97,
+            "field": "inbound",
+            "fontSize": 9,
+            "cellPadding": 1.5,
+            "tableHeaderRepeat": "true",
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "field": "seq",
+                  "width": 45,
+                  "checked": true,
+                  "align": "center",
+                  "tableTextType": "sequence"
+                },
+                {
+                  "title": "物料编码",
+                  "field": "code",
+                  "width": 110,
+                  "checked": true,
+                  "align": "center"
+                },
+                {
+                  "title": "物料名称",
+                  "field": "name",
+                  "width": 160,
+                  "checked": true
+                },
+                {
+                  "title": "规格",
+                  "field": "spec",
+                  "width": 100,
+                  "checked": true
+                },
+                {
+                  "title": "数量",
+                  "field": "qty",
+                  "width": 70,
+                  "checked": true,
+                  "align": "right",
+                  "tableSummary": "sum"
+                },
+                {
+                  "title": "单位",
+                  "field": "unit",
+                  "width": 70,
+                  "checked": true,
+                  "align": "center"
+                }
+              ]
+            ]
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "入库明细表"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 300,
+            "width": 555,
+            "height": 24,
+            "title": "出库明细",
+            "fontSize": 12,
+            "fontWeight": "700",
+            "textAlign": "center"
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "标题"
+          }
+        },
+        {
+          "options": {
+            "left": 20,
+            "top": 332,
+            "width": 555,
+            "height": 93,
+            "field": "outbound",
+            "fontSize": 9,
+            "cellPadding": 1.5,
+            "tableHeaderRepeat": "true",
+            "tableHeaderBackground": "#e8eef7",
+            "columns": [
+              [
+                {
+                  "title": "序号",
+                  "field": "seq",
+                  "width": 45,
+                  "checked": true,
+                  "align": "center",
+                  "tableTextType": "sequence"
+                },
+                {
+                  "title": "出库单号",
+                  "field": "orderNo",
+                  "width": 130,
+                  "checked": true,
+                  "align": "center"
+                },
+                {
+                  "title": "物料名称",
+                  "field": "name",
+                  "width": 160,
+                  "checked": true
+                },
+                {
+                  "title": "数量",
+                  "field": "qty",
+                  "width": 70,
+                  "checked": true,
+                  "align": "right",
+                  "tableSummary": "sum"
+                },
+                {
+                  "title": "经手人",
+                  "field": "handler",
+                  "width": 80,
+                  "checked": true,
+                  "align": "center"
+                },
+                {
+                  "title": "备注",
+                  "field": "note",
+                  "width": 70,
+                  "checked": true,
+                  "align": "center"
+                }
+              ]
+            ]
+          },
+          "printElementType": {
+            "type": "table",
+            "title": "出库明细表"
+          }
+        },
+        {
+          "options": {
+            "fontSize": 9,
+            "fontWeight": "400",
+            "textAlign": "left",
+            "color": "#000000",
+            "textContentVerticalAlign": "middle",
+            "left": 183.5,
+            "top": 197,
+            "width": 160,
+            "height": 20,
+            "title": "文本",
+            "pageBreak": true
+          },
+          "printElementType": {
+            "type": "text",
+            "title": "文本"
+          }
+        }
+      ]
+    }
+  ]
+}

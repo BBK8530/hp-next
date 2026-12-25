@@ -6,7 +6,7 @@
  *      —— 每条都核对「数据字段」「DOM 计算样式」「旁格没被误伤」「一次撤销精确还原」；
  *   2. 多选两个表头再对齐：矩形内全部生效，仍是一条命令；
  *   3. 对齐之后选择集必须保留（画布高亮 + 属性面板「列」Tab 不消失）；
- *   4. 对齐与列面板的字段联动，以及参照的 halign 优先语义：
+ *   4. 对齐与列面板的字段联动，以及参照的 halign 优先规则：
  *      `halign || align`（有 halign 时右键改 align 不动视觉、清掉 halign 后回落到 align）；
  *   5. 连做两次对齐 = 两条命令，撤销逐个退。
  *
@@ -116,7 +116,7 @@ const SPEC = [
   { idx: 0, label: '左', key: 'align', value: 'left', css: { align: 'left' } },
   { idx: 1, label: '左右居中', key: 'align', value: 'center', css: { align: 'center' } },
   { idx: 2, label: '右', key: 'align', value: 'right', css: { align: 'right' } },
-  { idx: 3, label: '默认', key: 'align', value: '', css: { align: 'center' } },
+  { idx: 3, label: '默认', key: 'align', value: '', css: { align: 'left' } },
   { idx: 4, label: '上', key: 'vAlign', value: 'top', css: { vAlign: 'top' } },
   { idx: 5, label: '垂直居中', key: 'vAlign', value: 'middle', css: { vAlign: 'middle' } },
   { idx: 6, label: '下', key: 'vAlign', value: 'bottom', css: { vAlign: 'bottom' } },

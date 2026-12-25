@@ -7,7 +7,7 @@
  *
  * 根因：旧实现只用 e.key.toLowerCase() 判断，Shift+字母在输入法下 key 不再是 'z'，
  *       Ctrl+Shift+Z 因此失效而 Ctrl+Y 仍工作 —— 两键不等价。
- * 修法：改用 e.code（物理键位 KeyZ/KeyY）判断，e.key 作为兜底。
+ * 修法：改用 e.code（物理键位 KeyZ/KeyY）判断，e.key 只给老旧环境用。
  *
  * 运行前提：dev 在 5178。
  */

@@ -28,6 +28,20 @@ describe('表头网格模型', () => {
     expect(fromColumnRows([[c('A')]], false)).toHaveLength(1);
   });
 
+  it('扁平 columns 插入行后写回升级为二维，新增行不再丢失', () => {
+    // 新拖入的表格 columns 是扁平单层；插入行会变成两行，
+    // 若仍按扁平写回只返回 rows[0]，新行整行丢失（表头右键「插入行」无效果）。
+    const flat = [c('A'), c('B')];
+    const rows = toColumnRows(flat); // 一行
+    const withNewRow = insertRow(rows, 0, 'below'); // 两行
+    const written = fromColumnRows(withNewRow, false) as ColCell[][];
+    expect(Array.isArray(written[0])).toBe(true);
+    expect(written).toHaveLength(2);
+    expect(written[0]!.map((x) => x.title)).toEqual(['A', 'B']);
+    // 再读回来仍是两行，保证下次插入/选列定位正确
+    expect(toColumnRows(written)).toHaveLength(2);
+  });
+
   it('网格按 colspan 展开槽位，rowspan 覆盖后续行', () => {
     const rows = [
       [c('基本信息', { colspan: 2 }), c('金额', { rowspan: 2 })],

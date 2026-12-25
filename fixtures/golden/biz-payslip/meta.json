@@ -1,0 +1,13 @@
+{
+  "id": "biz-payslip",
+  "name": "业务模拟 · 工资条",
+  "generatedAt": "2026-12-23T13:58:37.786Z",
+  "ok": true,
+  "htmlBytes": 40742,
+  "elements": 138,
+  "papers": 8,
+  "size": {
+    "width": 794,
+    "height": 4469
+  }
+}

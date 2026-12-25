@@ -63,7 +63,7 @@ const initial = await page.evaluate((s) => {
 }, sel);
 check('工具栏有「查看 JSON」按钮', initial.hasBtn && initial.label === '查看 JSON', JSON.stringify(initial));
 check('弹窗初始隐藏', initial.hidden === true, String(initial.hidden));
-check('弹窗有 dialog 语义', initial.role === 'dialog', String(initial.role));
+check('弹窗用 dialog 角色', initial.role === 'dialog', String(initial.role));
 
 // ——— 2) 打开与内容一致 ———
 await page.click(sel.btn);

@@ -3,7 +3,7 @@
  *
  * 模板 JSON 的形状直接作为输入模型，不额外发明模型再写转换层——
  * 这样 8 个官方 fixture 可以一个字不改地喂进来，兼容性风险立即归零。
- * 新模型（TemplateModel）随 M1/M4 逐步收敛，转换只需要改这一个文件。
+ * 新模型（TemplateModel）随 M1/M4 逐步并过来，转换只需要改这一个文件。
  */
 import type { WatermarkOptions } from './decorations.js';
 
@@ -50,11 +50,11 @@ export interface Panel {
   paperNumberDisabled?: boolean;
   paperNumberContinue?: boolean;
   paperNumberFormat?: string;
-  /** 偶数页页码切换：开启后偶数页页码从右侧镜像定位（对应参照打印参数 paperNumberToggleInEven） */
+  /** 偶数页页码切换：开启后偶数页页码从右侧镜像定位 */
   paperNumberToggleInEven?: boolean;
-  /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页（参照 panelPaperRule） */
+  /** 打印规则：'' 默认 / 'odd' 保持奇数页 / 'even' 保持偶数页 */
   panelPaperRule?: '' | 'odd' | 'even';
-  /** 分页规则：'' 默认分页 / 'none' 不分页（连续纸，面板高度随内容增长；参照 panelPageRule） */
+  /** 分页规则：'' 默认分页 / 'none' 不分页（连续纸，面板高度随内容增长） */
   panelPageRule?: '' | 'none';
   /** pt，首页 / 偶数页 / 奇数页 / 尾页的内容区下边界（页尾线） */
   firstPaperFooter?: number;
@@ -67,9 +67,9 @@ export interface Panel {
   topOffset?: number;
   /** 面板级默认字体（元素未设置 fontFamily 时继承） */
   fontFamily?: string;
-  /** 纸张方向：'' 默认 / '1' 纵向 / '2' 横向（仅自定义纸质有效，参照 orient） */
+  /** 纸张方向：'' 默认 / '1' 纵向 / '2' 横向（仅自定义纸质有效） */
   orient?: '' | '1' | '2';
-  /** 多面板排列（参照 panelLayoutOptions） */
+  /** 多面板排列 */
   panelLayoutOptions?: PanelLayoutOptions;
   watermarkOptions?: WatermarkOptions;
   printElements?: PrintElement[];

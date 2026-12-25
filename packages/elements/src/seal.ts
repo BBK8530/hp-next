@@ -19,7 +19,7 @@ function starPath(cx: number, cy: number, outer: number, inner: number) {
 }
 
 /**
- * 印章组件 —— 本项目的验收锚点。
+ * 印章组件 —— 本项目的验收点。
  *
  * 它是「自定义组件」这个原始痛点的最小证明：整个实现就是下面这个对象，
  * 没有继承任何内部类、没有属性面板控件类、没有 registerItems、没有 eval。
@@ -82,7 +82,7 @@ export const sealElement = defineElement({
 
     return {
       // 旋转统一走外壳 rotate（元素旋转由外框 transform 负责），章面内层不再自转；
-      // 印章是新增元素，不兼容参照的旧 rotation 字段。
+      // 印章只认 rotate，不认旧 rotation 字段。
       html: `<div style="width:100%;height:100%;opacity:${opacity};${ctx.style}">
   <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
     <circle cx="50" cy="50" r="47" fill="none" stroke="${color}" stroke-width="2.6"/>

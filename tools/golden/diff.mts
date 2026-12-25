@@ -10,7 +10,7 @@
  *     所以它不是默认路径。
  *
  * 三层比对，都建立在「同一次运行、同一块 Chrome」上：
- *   1. 几何（left/top/width/height）—— 单位换算 / 流式补偿 / 分页有没有错；
+ *   1. 几何（left/top/width/height）—— 单位换算 / 流式加高 / 分页有没有错；
  *   2. DOM 文本结构 —— 可见文字逐段比（归一化掉标签类名，只留「哪些字、落在哪」）；
  *   3. 像素 —— 抗锯齿容差内逐像素比，抓边框、颜色、对齐、条码图案这类几何看不到的差异。
  *
@@ -40,7 +40,7 @@ import { VISUAL_KNOWN, VISUAL_DEFAULT } from './visual-known.mjs';
 const ARGS = process.argv.slice(2);
 /** --strict：CI / 提交前用，坐标误差 > 0、或出现未经声明的「参照实现无输出」就非零退出 */
 const STRICT = ARGS.includes('--strict');
-/** --from-snapshot：离线模式，从磁盘读历史快照（判据会退化，见文件头） */
+/** --from-snapshot：离线模式，从磁盘读历史快照（判断会变宽松，见文件头） */
 const FROM_SNAPSHOT = ARGS.includes('--from-snapshot');
 const LIVE = !FROM_SNAPSHOT;
 const VERBOSE = ARGS.includes('--verbose');
@@ -53,7 +53,7 @@ const DIFF_PNG = ARGS.includes('--diff-png');
 /**
  * 渲染层的上限不在代码里写死，而是逐样本登记在 `visual-known.mjs`。
  *
- * 口径是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
+ * 标准是「±1pt / 2% 像素」：2% 是给抗锯齿留的余量（A4 一页约 89 万像素），
  * 文字内容则是零容忍。部分样本与参照实现存在已知差异（打印媒体下的表格字号、
  * 图片占位符、超高行处理），因此采用「逐样本上限 + 必须写原因」：新样本或超限的样本才报警。
  */
@@ -68,9 +68,13 @@ const REPORT = process.env.DIFF_REPORT
     : path.join(GOLD_DIR, '_diff.json');
 
 /** 本工程已实现、可与参照实现逐元素比对的类型（几何由声明值决定） */
-const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval']);
-/** 已实现但高度是算出来的，暂不参与几何比对 */
-const AUTO_HEIGHT = new Set(['table', 'longText', 'html']);
+const COMPARABLE = new Set(['text', 'image', 'hline', 'vline', 'rect', 'oval', 'longText']);
+/**
+ * 已实现但高度是算出来的，暂不参与几何比对。
+ * longText 已移入 COMPARABLE：它外层不写 height，parseOld 读到 h=null，
+ * diff 里 `dh = a.h === null ? 0 : ...` 会跳过高度、只比 x/y/w，可直接对照。
+ */
+const AUTO_HEIGHT = new Set(['table', 'html']);
 
 /**
  * 仍然阻塞自动高度的代码型属性。
@@ -165,6 +169,15 @@ const INTENTIONAL: Array<{ id: string; type: string; field: 'x' | 'y' | 'w' | 'h
     // 条码照样被压到 79%。barAutoWidth 在参照实现里等于没生效。
     note: 'barAutoWidth 单位换算：参照实现把 pt 当 px 再 ×0.75，只撑到 80pt（符号实际 101pt，仍被压缩）；本工程按 pt 撑到 101pt',
   },
+  {
+    id: 'biz-edge-dirty',
+    type: 'longText',
+    field: 'y',
+    // longText 纳入几何判据后暴露：该样本上游表格高度按行高累积，本工程与参照
+    // 对 8pt 字号的默认行高（fontSize×LINE_RATIO=8.67pt）逐行舍入略有不同，
+    // 累积到这个 longText 的 top 差 0.82pt（<1pt，不可感知）。宽高一致、内容一致。
+    note: '上游表格行高累积舍入差：8pt 默认行高逐行四舍五入后，longText 落点差 0.82pt（<1pt 不可感知）；x/宽/内容一致',
+  },
 ];
 
 function findBlocking(template: Template): string[] {
@@ -256,6 +269,7 @@ async function main() {
     const fixture = JSON.parse(await fs.readFile(path.join(TPL_DIR, `${id}.json`), 'utf8')) as {
       json: Template;
       printData: Record<string, unknown>;
+      extendCss?: string;
     };
 
     let cap: CaptureResult;
@@ -287,7 +301,7 @@ async function main() {
     /**
      * 本工程：live 模式下**也在这块浏览器里跑**，和参照实现共用同一套字体与排版。
      *
-     * 之前本工程在 Node 里算，两边测量维度不同：参照实现量真实 DOM 行高，
+     * 之前本工程在 Node 里算，两边测量方式不同：参照实现量真实 DOM 行高，
      * 本工程按字符估算。结果是同一份模板稳定地旧 4 页 / 新 3 页 ——
      * 那差距来自「怎么量」，不是「怎么分页」，永远关不上 G1 那条门。
      */
@@ -397,12 +411,20 @@ async function main() {
      */
     let visual: VisualResult | null = null;
     if (LIVE && !NO_VISUAL && oldHtml && newHtml) {
+      // 参照侧也要带 extendCss：官方 demo 用 styleHandler 把这段 CSS 注入参照引擎，
+      // 而 harness 的 snapshot 只调 getHtml（不吃 styleHandler），所以手工把模板自带的
+      // extendCss 剥掉 <style> 标签后挂给参照截图，否则带 .products 等自定义类的模板
+      // 参照是裸渲染、本工程带样式，像素差被单边放大。与 core 的 stripStyleTag 同款正则。
+      const refCss = fixture.extendCss
+        ? fixture.extendCss.replace(/^\s*<style[^>]*>/i, '').replace(/<\/style>\s*$/i, '').trim()
+        : '';
       visual = (await visualDiff({
         runner: legacy!,
         id,
         oldHtml,
         newHtml,
         newCss,
+        refCss,
         diffPng: DIFF_PNG ? path.join(ROOT, '.tmp/golden-diff', `${id}.png`) : undefined,
       })) as VisualResult;
     }
@@ -511,8 +533,8 @@ async function main() {
   /**
    * 分页一致率：页数完全相同的样本占比。
    *
-   * 这是 G1 决策门的度量口径（门要求 > 90%）。它比几何一致率更严 ——
-   * 坐标对得上只说明元素落在同一处，页数对得上才说明**分页语义**一致：
+   * 这是 G1 决策门的度量标准（门要求 > 90%）。它比几何一致率更严 ——
+   * 坐标对得上只说明元素落在同一处，页数对得上才说明**分页规则**一致：
    * 每页能放多少行、表格怎么切、长文本在哪断行。
    */
   const pageAccuracy = measured.length ? (measured.length - pageMismatch.length) / measured.length : 0;
@@ -542,7 +564,7 @@ async function main() {
    */
   type VisualRow = Record<string, any>;
   const visualRows = measured.filter((r) => r.pixel != null) as VisualRow[];
-  /** 每个样本的上限来自登记表；没登记的用默认上限（给新样本兜底） */
+  /** 每个样本的上限来自登记表；没登记的用默认上限（新样本先用这个） */
   const limitOf = (id: string) => VISUAL_KNOWN[id] ?? VISUAL_DEFAULT;
   const pixelBad: VisualRow[] = visualRows.filter((r) => (r.pixelPct as number) > limitOf(r.id).pixel);
   const textBad: VisualRow[] = visualRows.filter((r) => (r.textBad as number) > limitOf(r.id).content);
@@ -695,7 +717,7 @@ async function main() {
       problems.push(`参照实现无输出且未声明：${undeclared.join(', ')}`);
     }
     /**
-     * 分页一致率（G1 决策门的口径）。
+     * 分页一致率（G1 决策门的标准）。
      *
      * 只在 live 模式判定：那时两边都在浏览器里跑、用的是同一套字体，
      * 「页数必须相同」是可达的硬标准。`--from-snapshot` 下本工程退回 Node 估算，

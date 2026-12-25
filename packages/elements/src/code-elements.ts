@@ -12,11 +12,11 @@ import {
 } from './legacy-controls.js';
 
 /**
- * 条码 / 二维码类型的档位表，与参照设计器逐项对齐。
+ * 条码 / 二维码类型的档位表。
  *
  * value 就是 bwip-js 的 bcid（已实测 4.11.4 全部支持）。分组只影响面板展示：
  * 顶层「默认」项不在任何 group 里，渲染时会作为裸 <option> 排在最前。
- * 注意这里刻意保留参照的分类口径：2D 码（Data Matrix / PDF417 / Aztec 等）
+ * 分类方式：2D 码（Data Matrix / PDF417 / Aztec 等）
  * 归在二维码类型，一维码与 GS1 复合码归在条码类型。
  */
 const BARCODE_TYPE_OPTIONS = [
@@ -193,8 +193,7 @@ export const barcodeElement = defineElement({
             },
             { kind: 'field', key: 'barWidth', label: '条码宽度', control: { type: 'select', options: barWidthOptions } },
             {
-              // 参照 getValue 返回字符串 "true"/"false"（t || void 0），不是 boolean。
-              // 不设 valueType，让面板写字符串，旧引擎（=== "true"）才能识别。
+              // 面板写字符串 "true"/"false"，不设 valueType。
               kind: 'field', key: 'barAutoWidth', label: '条码自动增宽',
               control: {
                 type: 'select', options: [
@@ -204,7 +203,6 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
-            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'hideTitle', label: '标题显示隐藏',
               control: {
@@ -215,6 +213,8 @@ export const barcodeElement = defineElement({
                 ],
               },
             },
+            // 明文模式只在明文显示时才有意义，紧跟在「标题显示隐藏」下面
+            { kind: 'field', key: 'barTextMode', label: '条码文本模式', control: { type: 'select', options: barTextModeOptions }, when: (o) => !hiddenOf(o) },
             {
               kind: 'field', key: 'fixed', label: '位置固定',
               control: {
@@ -230,17 +230,29 @@ export const barcodeElement = defineElement({
         {
           title: '样式',
           children: [
+            // 按相关性分组：条码本身 → 明文文字 → 颜色 → 对齐 → 层级与旋转
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {
@@ -308,7 +320,7 @@ export const barcodeElement = defineElement({
     const view = renderCodeView({
       text: valueText(ctx),
       kind: 'barcode',
-      // 空串=「默认」（参照默认项 value=""），回落 code128
+      // 空串=「默认」，回落 code128
       symbology: String(o.barcodeType || 'code128'),
       scale: num(o.barWidth, 1),
       barcolor: o.barColor === undefined ? undefined : String(o.barColor),
@@ -379,17 +391,29 @@ export const qrcodeElement = defineElement({
         {
           title: '样式',
           children: [
+            // 按相关性分组：二维码本身 → 明文文字 → 颜色 → 对齐 → 层级与旋转
+            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'fontFamily', label: '字体', control: { type: 'font' } },
             { kind: 'field', key: 'fontSize', label: '字体大小', control: { type: 'select', options: fontSizeOptions } },
             { kind: 'field', key: 'fontWeight', label: '字体粗细', control: { type: 'select', options: fontWeightOptions } },
             { kind: 'field', key: 'letterSpacing', label: '字间距', control: { type: 'select', options: letterSpacingOptions } },
+            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
             { kind: 'field', key: 'color', label: '字体颜色', control: { type: 'color' } },
             { kind: 'field', key: 'backgroundColor', label: '背景颜色', control: { type: 'color' } },
-            { kind: 'field', key: 'barColor', label: '条码颜色', control: { type: 'color' } },
             { kind: 'field', key: 'textAlign', label: '左右对齐', control: { type: 'select', options: textAlignOptions } },
             // 上下对齐作用于码图与明文整体在元素框内的位置，由 renderCodeView 统一渲染
-            { kind: 'field', key: 'lineHeight', label: '字体行高', control: { type: 'select', options: lineHeightOptions } },
+            {
+              kind: 'field', key: 'textContentVerticalAlign', label: '上下对齐',
+              control: {
+                type: 'select', options: [
+                  { label: '默认', value: '' },
+                  { label: '垂直居中', value: 'middle' },
+                  { label: '底部', value: 'bottom' },
+                ],
+              },
+            },
             { kind: 'field', key: 'zIndex', label: '元素层级', control: { type: 'number', min: 0, max: 999, step: 1 } },
+            { kind: 'field', key: 'rotate', label: '旋转', control: { type: 'number', suffix: 'deg', step: 1 } },
           ],
         },
         {
@@ -457,7 +481,7 @@ export const qrcodeElement = defineElement({
     const view = renderCodeView({
       text: valueText(ctx),
       kind: 'qrcode',
-      // 空串=「默认」（参照默认项 value=""），回落 qrcode
+      // 空串=「默认」，回落 qrcode
       symbology: String(o.qrcodeType || 'qrcode'),
       barcolor: o.barColor === undefined ? undefined : String(o.barColor),
       level: o.qrCodeLevel,

@@ -1,0 +1,13 @@
+{
+  "id": "two-tables",
+  "name": "入库出库明细（强制分页）",
+  "generatedAt": "2026-12-23T13:59:07.053Z",
+  "ok": true,
+  "htmlBytes": 38328,
+  "elements": 191,
+  "papers": 6,
+  "size": {
+    "width": 794,
+    "height": 3357
+  }
+}

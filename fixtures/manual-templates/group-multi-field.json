@@ -1,0 +1,68 @@
+{
+  "id": "group-multi-field",
+  "name": "多字段分组截图样本",
+  "desc": "groupFields 两字段：dept + team，按组合键扁平分组，带组头与组脚小计",
+  "extendCss": "",
+  "json": {
+    "panels": [
+      {
+        "index": 0,
+        "width": 210,
+        "height": 297,
+        "paperHeader": 24,
+        "paperFooter": 600,
+        "printElements": [
+          {
+            "options": {
+              "left": 20,
+              "top": 14,
+              "width": 560,
+              "height": 18,
+              "title": "多字段分组：按 部门 + 小组（groupFields = ['dept','team']）",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "hideTitle": true,
+              "textAlign": "center"
+            },
+            "printElementType": { "type": "text" }
+          },
+          {
+            "options": {
+              "left": 20,
+              "top": 40,
+              "width": 560,
+              "height": 200,
+              "field": "rows",
+              "fontSize": 9,
+              "cellPadding": 2,
+              "tableHeaderRepeat": "true",
+              "tableBodyRowHeight": 24,
+              "columns": [
+                [
+                  { "title": "序号", "width": 50, "checked": true, "tableTextType": "sequence" },
+                  { "title": "部门", "field": "dept", "width": 100, "checked": true },
+                  { "title": "小组", "field": "team", "width": 100, "checked": true },
+                  { "title": "姓名", "field": "name", "width": 110, "checked": true },
+                  { "title": "金额", "field": "amount", "width": 150, "checked": true, "align": "right", "tableSummary": "sum" }
+                ]
+              ],
+              "groupFormatter": "function(c,a,d,g){ return '<b>组头 ▸ ' + g.dept + ' / ' + g.team + '（' + g.rows.length + ' 人）</b>' }",
+              "groupFooterFormatter": "function(c,a,d,g){ var s=0; g.rows.forEach(function(r){ s += Number(r.amount) }); return '<i>小计 ▸ ' + g.dept + '/' + g.team + ' = ' + s.toFixed(2) + '</i>' }"
+            },
+            "printElementType": { "type": "table", "groupFields": ["dept", "team"] }
+          }
+        ]
+      }
+    ]
+  },
+  "printData": {
+    "rows": [
+      { "dept": "研发部", "team": "前端", "name": "张伟", "amount": 1250 },
+      { "dept": "研发部", "team": "前端", "name": "刘洋", "amount": 5000 },
+      { "dept": "研发部", "team": "后端", "name": "赵敏", "amount": 8750 },
+      { "dept": "市场部", "team": "华东", "name": "李娜", "amount": 2500 },
+      { "dept": "市场部", "team": "华东", "name": "陈静", "amount": 6250 },
+      { "dept": "研发部", "team": "前端", "name": "徐丽", "amount": 12500 }
+    ]
+  }
+}

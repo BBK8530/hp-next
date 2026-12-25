@@ -1,5 +1,5 @@
 /**
- * 装饰端到端验收：设计态水印 + 矢量 PDF 水印/旋转。
+ * 装饰完整流程验收：设计态水印 + 矢量 PDF 水印/旋转。
  *
  * 回归背景：
  *   1) 矢量抄录器只认 DOM 文本节点 / 内联 <svg> / <img> / 纯色背景，
@@ -12,12 +12,13 @@
  *   CHROME_PATH   Chrome 可执行文件
  */
 import puppeteer from 'puppeteer-core';
+import { findChrome } from './chrome-path.mjs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas, Image } from '@napi-rs/canvas';
 
 globalThis.Image = Image;
 
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = findChrome();
 const URL = process.env.DESIGNER_URL ?? 'http://127.0.0.1:5178/designer.html?fixture=deco-demo';
 const FIXTURE = process.env.FIXTURE ?? 'deco-demo';
 

@@ -221,7 +221,7 @@ const mergeTwo = async () => {
 };
 await mergeTwo();
 const afterMerge = await openMenu((await cells()).find((c) => c.text === '商品名称'));
-report('合并后立刻右键：插入/删除可用（选择集已收敛到合并后的格子）',
+report('合并后立刻右键：插入/删除可用（选择集已缩到合并后的格子）',
   !!afterMerge && afterMerge.filter((x) => ['在上方插入行', '在下方插入行', '向左方插入列', '向右方插入列', '删除列'].includes(x.label)).every((x) => !x.disabled),
   afterMerge ? afterMerge.map((x) => `${x.label}${x.disabled ? '(灰)' : ''}`).join('|') : '无菜单');
 await page.keyboard.press('Escape');

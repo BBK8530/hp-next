@@ -40,7 +40,7 @@ const selectEl = async () => {
 };
 const setSelect = async (label, value) => page.evaluate(({ label, value }) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === label);
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === label; });
   if (!sel) return false;
   sel.value = value;
   sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -62,7 +62,7 @@ await load(barcodeTpl(undefined));
 await selectEl();
 const baOpts = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '条码自动增宽');
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === '条码自动增宽'; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 });
 report('barAutoWidth 面板三档', baOpts && baOpts.join(',') === ',true,false', JSON.stringify(baOpts));
@@ -91,7 +91,7 @@ await page.evaluate(() => {
 await sleep(200);
 const bmOpts = await page.evaluate(() => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === '条形码格式');
+    .find((s) => { const lab = s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim().replace(/\?$/, ''); return lab === '条形码格式'; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 });
 report('text.barcodeMode 面板写大写 value', bmOpts && bmOpts.includes('CODE128A') && bmOpts.includes('UPC') && bmOpts.includes('ITF14') && !bmOpts.includes('code128a'), JSON.stringify(bmOpts?.slice(0, 6)));
@@ -99,7 +99,7 @@ await setSelect('条形码格式', 'UPC');
 await sleep(260);
 o = await textOpts();
 report('面板选 UPC 写出大写 "UPC"', o.barcodeMode === 'UPC', `val=${JSON.stringify(o.barcodeMode)}`);
-// 渲染不降级：用写出的 UPC 值重新加载，确认码图真实生成（viewBox 宽 96 = upca，非 code128 的 101）
+// 渲染不退回纯文本：用写出的 UPC 值重新加载，确认码图真实生成（viewBox 宽 96 = upca，非 code128 的 101）
 await load({ panels: [{ width: 210, height: 297, printElements: [{
   options: { left: 20, top: 20, width: 160, height: 40, title: '123456789012', textType: 'barcode', barcodeMode: 'UPC' },
   printElementType: { type: 'text', title: '文本' },
@@ -109,7 +109,7 @@ const bmHtml = await page.evaluate(() => {
   return el ? el.innerHTML : '';
 });
 const vb = bmHtml.match(/viewBox="0 0 (\d+)/);
-report('UPC 写出后渲染为 upca（viewBox 96，非 code128 的 101）', bmHtml.includes('<svg') && !bmHtml.includes('码生成失败') && vb?.[1] === '96', `viewBox宽=${vb?.[1]}`);
+report('UPC 写出后渲染为 upca（viewBox 96，非 code128 的 101）', bmHtml.includes('<svg') && !bmHtml.includes('此格式不支持该文本') && vb?.[1] === '96', `viewBox宽=${vb?.[1]}`);
 
 report('无页面异常', errors.length === 0, errors.slice(0, 2).join('；'));
 console.log(`\n${pass}/${pass + fail} 通过`);

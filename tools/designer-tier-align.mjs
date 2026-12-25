@@ -48,12 +48,12 @@ const openTab = async (name) => {
 };
 const selOpts = (label) => page.evaluate((l) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === l);
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === l; });
   return sel ? [...sel.options].map((o) => o.value) : null;
 }, label);
 const setSel = (label, value) => page.evaluate(({ l, v }) => {
   const sel = [...document.querySelectorAll('.hp-designer-props select')]
-    .find((s) => s.closest('.hp-designer-field')?.querySelector('label')?.textContent.trim() === l);
+    .find((s) => { const f = s.closest('.hp-designer-field'); return f?.querySelector('label')?.textContent.trim().replace(/\?$/, '') === l; });
   if (!sel) return false;
   sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); return true;
 }, { l: label, v: value });

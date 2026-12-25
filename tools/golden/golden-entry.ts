@@ -1,7 +1,7 @@
 /**
  * golden 对比用的本工程浏览器入口。
  *
- * 为什么本工程也要进浏览器：判据是「同一份输入、两套代码各算一遍」，而**测量维度**
+ * 为什么本工程也要进浏览器：判据是「同一份输入、两套代码各算一遍」，而**测量方式**
  * 本身就是结论的一部分。参照实现在 Chrome 里用真实 DOM 量行高，本工程若在 Node 里
  * 按字符类别估算，两者比的就不只是代码，还夹着「估算模型 vs 真实排版」的差异 ——
  * 于是同一台机器上 template1 会稳定地旧 4 页 / 新 3 页，永远关不上 G1 那条门。
@@ -26,7 +26,7 @@ export interface GoldenBox {
 export interface GoldenRender {
   ok: true;
   pages: number;
-  /** 每页的元素几何（pt），与参照实现 HTML 里解析出来的是同一维度 */
+  /** 每页的元素几何（pt），与参照实现 HTML 里解析出来的是同一种测量方式 */
   boxes: GoldenBox[][];
   codeErrors: Array<{ key: string; prop: string; error: string }>;
   warnings: string[];
@@ -45,16 +45,20 @@ export interface GoldenRender {
 export async function render(fixture: {
   json: Template;
   printData: Record<string, unknown>;
+  extendCss?: string;
 }): Promise<GoldenRender | { ok: false; error: string }> {
   try {
     const measurer = new CanvasMeasurer();
-    // extendCss 必须注入，否则表格量高时模板自带的 padding 不生效（template4 差 77pt）
-    const htmlMeasurer = new DomHtmlMeasurer(fixture.json?.extendCss);
+    // extendCss 在 fixture 顶层（extract-fixtures.mjs 从官方 demo 原样带出），
+    // 不在 fixture.json 里。必须注入，否则表格量高时模板自带的 padding 不生效（template4 差 77pt）。
+    // 保留 json 上的读取作备用，兼容把 extendCss 嵌进 json 的历史样本。
+    const extendCss = fixture.extendCss ?? (fixture.json as Template & { extendCss?: string })?.extendCss;
+    const htmlMeasurer = new DomHtmlMeasurer(extendCss);
     const res = await renderTemplate(fixture.json, fixture.printData, {
       runner: new InlineRunner(),
       measurer,
       htmlMeasurer,
-      extendCss: fixture.json?.extendCss,
+      extendCss,
     });
     return {
       ok: true,

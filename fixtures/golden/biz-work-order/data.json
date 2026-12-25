@@ -1,0 +1,72 @@
+{
+  "orderNo": "工单号：WO-2026-1208-002  计划开工：2026-12-09  交期：2026-12-20",
+  "product": "产品：精密轴承组件 6205-2RS    数量：1200 套    客户：宁波华晟精密机械有限公司",
+  "steps": [
+    {
+      "seq": 1,
+      "step": "下料",
+      "machine": "CNC-01",
+      "hours": "2.8",
+      "operator": "张伟",
+      "status": "已完成"
+    },
+    {
+      "seq": 2,
+      "step": "粗车",
+      "machine": "CNC-03",
+      "hours": "2.8",
+      "operator": "王芳",
+      "status": "已完成"
+    },
+    {
+      "seq": 3,
+      "step": "精车",
+      "machine": "CNC-05",
+      "hours": "3.0",
+      "operator": "李娜",
+      "status": "已完成"
+    },
+    {
+      "seq": 4,
+      "step": "铣槽",
+      "machine": "MC-02",
+      "hours": "0.9",
+      "operator": "刘洋",
+      "status": "已完成"
+    },
+    {
+      "seq": 5,
+      "step": "热处理",
+      "machine": "HT-01",
+      "hours": "2.2",
+      "operator": "陈静",
+      "status": "已完成"
+    },
+    {
+      "seq": 6,
+      "step": "磨削",
+      "machine": "GR-04",
+      "hours": "1.4",
+      "operator": "杨帆",
+      "status": "待开始"
+    },
+    {
+      "seq": 7,
+      "step": "清洗",
+      "machine": "WS-01",
+      "hours": "1.9",
+      "operator": "赵磊",
+      "status": "待开始"
+    },
+    {
+      "seq": 8,
+      "step": "终检",
+      "machine": "QC-01",
+      "hours": "1.9",
+      "operator": "黄敏",
+      "status": "待开始"
+    }
+  ],
+  "note": "注意事项：\n1) 首件加工完成后必须送检，检验合格方可批量生产；\n2) 每两小时记录一次设备参数，异常立即停机上报；\n3) 工序间转运使用专用周转箱，禁止混批。",
+  "tech": "1) 粗车留量 0.8mm，精车留量 0.2mm，磨削余量 0.05mm；2) 热处理硬度要求 HRC 58~62，回火两次；\n3) 磨削后表面粗糙度 Ra ≤ 0.32μm；4) 同轴度 ≤ 0.015mm，圆度 ≤ 0.008mm。"
+}

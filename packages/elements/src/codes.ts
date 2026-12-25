@@ -9,7 +9,7 @@
  * 有**两套**编码器：`text` 元素 + `textType: barcode` 走 JsBarcode，
  * 独立的 `barcode` / `qrcode` 控件走 bwip-js。两者的属性名还不一样
  * （`barcodeMode` vs `barcodeType`、`color` vs `barColor`）。
- * 这里统一收口到 bwip-js —— 它两种都覆盖，且能在 Node 里跑。
+ * 这里统一用 bwip-js —— 它两种都覆盖，且能在 Node 里跑。
  * 差异只在明文渲染细节上，已记入 COMPAT。
  */
 import bwipjs from 'bwip-js';
@@ -17,7 +17,7 @@ import bwipjs from 'bwip-js';
 /**
  * 模板的条码格式 → bwip-js 的 bcid（key 是 norm() 后的形式：小写、去空格/连字符/下划线）。
  *
- * 覆盖参照设计器的全部 100 个 bcid（barcodeType 82 + qrcodeType 18），已实测
+ * 覆盖全部 100 个 bcid（barcodeType 82 + qrcodeType 18），已实测
  * bwip-js 4.11.4 全部支持。绝大多数 key 就等于 bcid 自身；特例是 bcid 里含
  * 连字符或大写的几个（gs1-128→gs1128、rationalizedCodabar、gs1-cc→gs1cc），
  * 以及旧清单/JsBarcode 风格的兼容别名（code128a/b/c、upc、itf、msi10…）。
@@ -28,7 +28,7 @@ const SYMBOLOGY: Record<string, string> = {
   code128b: 'code128',
   code128c: 'code128',
   upc: 'upca',
-  // 参照列 tableBarcodeMode 写出的全角括号值 UPC（A）（norm 只删 \s_-，括号保留），
+  // tableBarcodeMode 会出现全角括号值 UPC（A）（norm 只删 \s_-，括号保留），
   // 归一后是 upc（a），需显式映射，否则回落 code128
   'upc（a）': 'upca',
   itf: 'interleaved2of5',
@@ -38,7 +38,7 @@ const SYMBOLOGY: Record<string, string> = {
   msi1110: 'msi',
   pdf417: 'pdf417',
   codabar: 'rationalizedCodabar',
-  // —— 参照全部 bcid（key=norm(bcid)，value=真实 bcid） ——
+  // —— 全部 bcid（key=norm(bcid)，value=真实 bcid） ——
   "ean13": "ean13",
   "ean8": "ean8",
   "upca": "upca",
@@ -144,10 +144,10 @@ const SYMBOLOGY: Record<string, string> = {
 /**
  * 矩阵码（没有"条宽"概念，按正方形排）的 bcid 集合。
  *
- * 收全参照 qrcodeType 的 18 个 2D 符号，以及旧表里的 pdf417。
+ * 收全 qrcodeType 的 18 个 2D 符号，以及旧表里的 pdf417。
  * 注意：symbology 先经 SYMBOLOGY 归一成 bcid 再判 2D，所以这里存的是 bcid。
  * 二维码元素（kind='qrcode'）本身已强制走 2D 分支，这个集合主要用于
- * 条码元素里选到 2D 符号时的兜底，以及 codeSvg 的 eclevel / 正方形渲染判定。
+ * 条码元素里选到 2D 符号时的备用做法，以及 codeSvg 的 eclevel / 正方形渲染判定。
  */
 const MATRIX = new Set([
   'qrcode', 'microqrcode', 'swissqrcode', 'rectangularmicroqrcode',
@@ -160,7 +160,7 @@ const MATRIX = new Set([
 
 /**
  * 只有这些 2D 符号接受 bwip 的 `eclevel` 参数——其余（Aztec 系列、Han Xin、
- * PDF417、hibcpdf417）传了会抛 `invalidOptionType`，导致整码渲染失败降级成文本。
+ * PDF417、hibcpdf417）传了会抛 `invalidOptionType`，导致整码渲染失败、只显示文本。
  * 已用 bwip-js 4.11.4 实测。二维码容错率属性只对这些符号生效。
  */
 const ECLEVEL_BCIDS = new Set([
@@ -225,6 +225,14 @@ export interface CodeResult {
 }
 
 const PT_PER_MM = 72 / 25.4;
+/** 1px = 0.75pt（CSS 参考像素 96dpi），与 core/measure 的 PX_PER_PT 同一换算规则 */
+const PX_PER_PT = 72 / 96;
+/**
+ * barAutoWidth 给符号自然宽度留 5% 余量：ceil(px→pt(1.05 × viewBox宽))。
+ * bwip 的 viewBox 宽是 px，必须换算成 pt 再和元素声明宽度（pt）比较——
+ * 直接拿 px 当 pt 会虚高约 33%，把本不该撑宽的条码撑出纸张。
+ */
+const AUTO_WIDTH_SLACK = 1.05;
 
 function norm(v?: string): string {
   return String(v ?? '')
@@ -251,7 +259,7 @@ function escapeXml(s: string): string {
 }
 
 /**
- * 生成 SVG；失败返回 undefined（由调用方降级为文本 + 告警）。
+ * 生成 SVG；失败返回 undefined（由调用方改成文本并显示告警）。
  */
 export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | undefined {
   const text = value == null ? '' : String(value);
@@ -301,7 +309,7 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
   /**
    * 明文插进 SVG 自己的 `<text>`，不用 bwip 的 `includetext`。
    * 条码本体高度不变，文本作为单独一行加在下面，viewBox 同步加高。
-   * 导出 SVG 时文本仍在里面（不是 div），符合 `barTextMode: 'svg'` 的语义。
+   * 导出 SVG 时文本仍在里面（不是 div），符合 `barTextMode: 'svg'` 的约定。
    */
   if (!matrix && opts.includeText && (opts.textRowPt ?? 0) > 0) {
     const row = opts.textRowPt!;
@@ -325,5 +333,6 @@ export function codeSvg(value: string, opts: CodeOptions = {}): CodeResult | und
   // preserveAspectRatio 保持 none —— 条码硬拉伸（`none slice`），
   // 拉伸到元素宽度才是用户预期的"条码铺满这个框"。
   const svg = raw.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ');
-  return { svg, widthPt: box.w, heightPt: box.h };
+  // 自然宽度换算成 pt（含 5% 余量），供 barAutoWidth 判断/撑宽
+  return { svg, widthPt: Math.ceil(PX_PER_PT * AUTO_WIDTH_SLACK * box.w), heightPt: box.h };
 }

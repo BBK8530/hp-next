@@ -43,7 +43,7 @@ describe('元素内部代码通道', () => {
     expect(html).toContain('<b>20|乙|1</b>');
   });
 
-  it('renderFormatter 抛错时降级为纯文本，不中断整张表', async () => {
+  it('renderFormatter 抛错时改成纯文本，不中断整张表', async () => {
     const t = panel([
       tableEl({
         columns: [[{ title: '值', field: 'v', width: 200, checked: true, renderFormatter: 'function(){ throw new Error("x") }' }]],
@@ -97,9 +97,9 @@ describe('rowsColumnsMerge（0 = 被合并）', () => {
     expect(spans).toEqual([3, 3]);
   });
 
-  it('合并块比整页还高时降级按行切：rowspan 截断到页边界，但一行都不丢', async () => {
+  it('合并块比整页还高时改成按行切：rowspan 截断到页边界，但一行都不丢', async () => {
     // 页高 60pt、元素 top=20、表头 20pt → 首页只剩 20pt，续页 40pt；
-    // 3 行 × 15.6pt = 46.8pt 的合并块任何一页都装不下，必须降级。
+    // 3 行 × 15.6pt = 46.8pt 的合并块任何一页都装不下，必须拆开处理。
     const { tpl, data } = mkTable({}, 6, 60);
     const res = await layoutTemplate(tpl, data, {});
     expect(res.pages.length).toBeGreaterThan(1);
@@ -143,7 +143,7 @@ describe('多行表头', () => {
   });
 });
 
-describe('超高行的处理策略', () => {
+describe('超高行的处理方式', () => {
   const mkRows = (footer: number, extra: Record<string, unknown> = {}) =>
     panel(
       [
@@ -170,7 +170,7 @@ describe('超高行的处理策略', () => {
    */
   const longText = (n: number) => '甲乙丙丁戊'.repeat(n);
 
-  it('默认 split：超高行按行拆到多页，内容不丢、不告警', async () => {
+  it('默认 avoid：超高行超过整页时按行拆到多页，内容不丢、不告警', async () => {
     const text = longText(400);
     const rows = [{ v: '短' }, { v: text }, { v: '短2' }];
     const res = await layoutTemplate(mkRows(200), { rows });
@@ -191,30 +191,205 @@ describe('超高行的处理策略', () => {
     expect(res.warnings).toHaveLength(0);
   });
 
-  it('rowOverflow: warn：整行保留、独占一页并告警', async () => {
-    const res = await layoutTemplate(mkRows(200, { rowOverflow: 'warn' }), {
-      rows: [{ v: '短' }, { v: longText(400) }, { v: '短2' }],
-    });
-    expect(res.pages.length).toBe(3);
-    expect(res.warnings.some((w) => /超过整页可用高度/.test(w))).toBe(true);
+  it('超高行：首页用剩余空间先放前半段，续页直接续接不加标记', async () => {
+    const res = await layoutTemplate(mkRows(200), { rows: [{ v: '短' }, { v: longText(400) }, { v: '短2' }] });
+    const p1Body = /<tbody>([\s\S]*?)<\/tbody>/.exec(res.pages[0]!.elements[0]!.html)![1]!;
+    // 第一页不再空等整段：短行后面紧跟着超高行的第一段
+    expect((p1Body.match(/<tr[ >]/g) ?? []).length).toBe(2);
+    expect(p1Body).toContain('甲乙丙丁戊');
+    // 续页续接内容，但不加「（续）」之类的标记
+    expect(res.pages[1]!.elements[0]!.html).toContain('甲乙丙丁戊');
+    const allHtml = res.pages.map((p) => p.elements[0]!.html).join('');
+    expect(allHtml).not.toContain('（续）');
   });
 
-  it('行高于剩余空间但装得下一页：换页，不拆行', async () => {
+  it('超高行：没显示完的页不出合计，显示完后的页尾出一次合计（不重复计）', async () => {
+    const cols = [[
+      { title: '名称', field: 'name', width: 120, checked: true },
+      { title: '规格', field: 'spec', width: 320, checked: true },
+      { title: '金额', field: 'amount', width: 60, checked: true, tableSummary: 'sum', tableSummaryTitle: true },
+    ]];
+    const res = await layoutTemplate(
+      panel([tableEl({ columns: cols })], 400),
+      {
+        rows: [
+          { name: '甲', spec: 'S1', amount: 118 },
+          { name: '乙', spec: '这是很长的规格说明用来撑高这一行的高度。'.repeat(80), amount: 35 },
+          { name: '丙', spec: 'S3', amount: 50 },
+        ],
+      },
+    );
+    expect(res.pages.length).toBeGreaterThan(1);
+    const footPages = res.pages.filter((p) => p.elements[0]!.html.includes('<tfoot>'));
+    expect(footPages).toHaveLength(1);
+    expect(footPages[0]).toBe(res.pages[res.pages.length - 1]);
+    const lastHtml = footPages[0]!.elements[0]!.html;
+    expect(lastHtml).toContain('合计:203.00');
+    // 合计在表尾（tbody 之后）
+    expect(lastHtml.indexOf('<tfoot>')).toBeGreaterThan(lastHtml.lastIndexOf('<tbody>'));
+    for (const [i, p] of res.pages.entries()) {
+      expect(p.elements[0]!.h as number).toBeLessThanOrEqual((i === 0 ? 380 : 400) + 0.01);
+    }
+  });
+
+  it('avoid：行高于剩余空间但装得下一页 → 整行换页，不拆行', async () => {
     // 1000 字 ≈ 20 行 × 9.75pt = 195pt：比首页剩余空间（180pt）高、但比整页（200pt）矮
     const rows = [{ v: '短' }, { v: '中等'.repeat(500) }, { v: '短2' }];
     const res = await layoutTemplate(mkRows(200), { rows });
-    expect(res.pages.length).toBeGreaterThan(1);
+    expect(res.pages.length).toBe(3);
 
-    // 三行数据一行不拆、一行不丢：每页的行数之和 = 3，且每行内容都是完整的
+    // 三行数据一行不拆、一行不丢：每页正好一行数据
     const perPage = res.pages.map((p) => (p.elements[0]!.html.match(/<tr[ >]/g) ?? []).length - 1);
-    expect(perPage.reduce((a, b) => a + b, 0)).toBe(3);
-    const all = res.pages.map((p) => p.elements[0]!.html).join('');
-    expect(all).toContain('短');
-    expect(all).toContain('中等');
+    expect(perPage).toEqual([1, 1, 1]);
+    const p1 = res.pages[0]!.elements[0]!.html;
+    const p2 = res.pages[1]!.elements[0]!.html;
+    const p3 = res.pages[2]!.elements[0]!.html;
+    expect(p1).toContain('短');
+    expect(p1).not.toContain('中');
+    // 第二行整行落在第二页（首页留白），不跨页
+    expect(p2).toContain('中等');
+    expect(p2.split('中').length - 1).toBe(500);
+    expect(p2.split('等').length - 1).toBe(500);
+    expect(p3).toContain('短2');
+    expect(p3).not.toContain('中等');
+    // 每一页都不超出可用高度（首页 180，续页 200）
+    for (const [i, p] of res.pages.entries()) {
+      expect(p.elements[0]!.h as number).toBeLessThanOrEqual((i === 0 ? 180 : 200) + 0.01);
+    }
     expect(res.warnings).toHaveLength(0);
   });
 
-  it('含 renderFormatter 的超高行无法拆，自动退化为告警', async () => {
+  it('auto：当前页放不下就拆，首页填满，内容不丢、不告警', async () => {
+    const rows = [{ v: '短' }, { v: '中等'.repeat(500) }, { v: '短2' }];
+    const res = await layoutTemplate(mkRows(200, { rowOverflow: 'auto' }), { rows });
+    expect(res.pages.length).toBe(2);
+
+    const p1Body = /<tbody>([\s\S]*?)<\/tbody>/.exec(res.pages[0]!.elements[0]!.html)![1]!;
+    // 第一页：短行 + 第二行拆出的前半段（不再整行换页留白）
+    expect((p1Body.match(/<tr[ >]/g) ?? []).length).toBe(2);
+    expect(p1Body).toContain('短');
+    expect(p1Body).toContain('中等');
+    // 第二页：第二行余下部分 + 第三行
+    const p2Body = /<tbody>([\s\S]*?)<\/tbody>/.exec(res.pages[1]!.elements[0]!.html)![1]!;
+    expect((p2Body.match(/<tr[ >]/g) ?? []).length).toBe(2);
+    expect(p2Body).toContain('短2');
+
+    // 内容一个不多一个不少
+    const all = res.pages.map((p) => p.elements[0]!.html).join('');
+    expect(all.split('中').length - 1).toBe(500);
+    expect(all.split('等').length - 1).toBe(500);
+
+    // 首页基本填满（剩余不足一行），各页都不超出可用高度
+    expect(res.pages[0]!.elements[0]!.h as number).toBeGreaterThan(170);
+    for (const [i, p] of res.pages.entries()) {
+      expect(p.elements[0]!.h as number).toBeLessThanOrEqual((i === 0 ? 180 : 200) + 0.01);
+    }
+    const allHtml = res.pages.map((p) => p.elements[0]!.html).join('');
+    expect(allHtml).not.toContain('（续）');
+    expect(res.warnings).toHaveLength(0);
+  });
+
+  it('auto：超高行（高于整页）同样按页剩余动态拆段，内容不丢、不告警', async () => {
+    const text = longText(400);
+    const rows = [{ v: '短' }, { v: text }, { v: '短2' }];
+    const res = await layoutTemplate(mkRows(200, { rowOverflow: 'auto' }), { rows });
+    expect(res.pages.length).toBeGreaterThan(2);
+    for (const [i, p] of res.pages.entries()) {
+      const el = p.elements[0]!;
+      const cap = i === 0 ? 180 : 200;
+      expect(el.h as number).toBeLessThanOrEqual(cap + 0.01);
+    }
+    const all = res.pages.map((p) => p.elements[0]!.html).join('');
+    for (const ch of '甲乙丙丁戊') {
+      expect(all.split(ch).length - 1).toBe(400);
+    }
+    const p1Body = /<tbody>([\s\S]*?)<\/tbody>/.exec(res.pages[0]!.elements[0]!.html)![1]!;
+    expect((p1Body.match(/<tr[ >]/g) ?? []).length).toBe(2);
+    expect(res.warnings).toHaveLength(0);
+  });
+
+  it('auto：当前页放得下整行时仍整行放当前页', async () => {
+    // 短行能放进首页剩余，不触发拆
+    const res = await layoutTemplate(mkRows(200, { rowOverflow: 'auto' }), { rows: [{ v: '短' }, { v: '短2' }] });
+    expect(res.pages.length).toBe(1);
+    const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(res.pages[0]!.elements[0]!.html)![1]!;
+    expect((body.match(/<tr[ >]/g) ?? []).length).toBe(2);
+  });
+
+  it('auto：行被拆后合计延后到显示完的页尾出一次；avoid 则整行换页', async () => {
+    const cols = [[
+      { title: '名称', field: 'name', width: 120, checked: true },
+      { title: '规格', field: 'spec', width: 320, checked: true },
+      { title: '金额', field: 'amount', width: 60, checked: true, tableSummary: 'sum', tableSummaryTitle: true },
+    ]];
+    const data = {
+      rows: [
+        { name: '甲', spec: 'S1', amount: 118 },
+        { name: '乙', spec: '这是很长的规格说明用来撑高这一行的高度。'.repeat(74), amount: 35 },
+        { name: '丙', spec: 'S3', amount: 50 },
+      ],
+    };
+    // avoid：第二行 384.9pt 能放进整页（400pt）但放不进首页剩余 → 整行换页
+    const avoidRes = await layoutTemplate(
+      panel([tableEl({ columns: cols, rowOverflow: 'avoid' })], 400),
+      data,
+    );
+    const avoidBodies = avoidRes.pages.map((p) => /<tbody>([\s\S]*?)<\/tbody>/.exec(p.elements[0]!.html)?.[1] ?? '');
+    // 首页只有第一行，不含第二行内容；第二行完整地出现在第二页
+    expect(avoidBodies[0]).not.toContain('乙');
+    expect(avoidBodies[1]).toContain('乙');
+
+    // auto：第二行在首页立即拆开，首页不出合计；第二页续完、第三行排完后出一次合计
+    const autoRes = await layoutTemplate(
+      panel([tableEl({ columns: cols, rowOverflow: 'auto' })], 400),
+      data,
+    );
+    expect(autoRes.pages.length).toBe(2);
+    const p1Html = autoRes.pages[0]!.elements[0]!.html;
+    const p2Html = autoRes.pages[1]!.elements[0]!.html;
+    expect(p1Html).toContain('乙');
+    expect(p1Html).not.toContain('<tfoot>');
+    expect(p2Html).toContain('<tfoot>');
+    expect(p2Html).toContain('合计:203.00');
+    const footPages = autoRes.pages.filter((p) => p.elements[0]!.html.includes('<tfoot>'));
+    expect(footPages).toHaveLength(1);
+    expect(footPages[0]).toBe(autoRes.pages[autoRes.pages.length - 1]);
+    // 合计里只统计一次乙
+    expect(p2Html.match(/合计:203\.00/g)).toHaveLength(1);
+  });
+
+  it('avoid 与 auto 对能放进整页的行都只拆不丢：汇总合计相同', async () => {
+    const cols = [[
+      { title: '名称', field: 'name', width: 120, checked: true },
+      { title: '规格', field: 'spec', width: 320, checked: true },
+      { title: '金额', field: 'amount', width: 60, checked: true, tableSummary: 'sum', tableSummaryTitle: true },
+    ]];
+    const data = {
+      rows: [
+        { name: '甲', spec: 'S1', amount: 118 },
+        { name: '乙', spec: '这是很长的规格说明用来撑高这一行的高度。'.repeat(80), amount: 35 },
+        { name: '丙', spec: 'S3', amount: 50 },
+      ],
+    };
+    const footTotals: string[] = [];
+    for (const rowOverflow of ['avoid', 'auto']) {
+      const res = await layoutTemplate(panel([tableEl({ columns: cols, rowOverflow })], 400), data);
+      expect(res.warnings).toHaveLength(0);
+      const footPages = res.pages.filter((p) => p.elements[0]!.html.includes('<tfoot>'));
+      expect(footPages).toHaveLength(1);
+      expect(footPages[0]).toBe(res.pages[res.pages.length - 1]);
+      const html = footPages[0]!.elements[0]!.html;
+      expect(html.indexOf('<tfoot>')).toBeGreaterThan(html.lastIndexOf('<tbody>'));
+      expect(html).toContain('合计:203.00');
+      footTotals.push('203.00');
+      for (const [i, p] of res.pages.entries()) {
+        expect(p.elements[0]!.h as number).toBeLessThanOrEqual((i === 0 ? 380 : 400) + 0.01);
+      }
+    }
+    expect(footTotals).toEqual(['203.00', '203.00']);
+  });
+
+  it('含 renderFormatter 的超高行无法拆，给出易懂的溢出提示', async () => {
     const res = await layoutTemplate(
       panel(
         [
@@ -256,7 +431,66 @@ describe('超高行的处理策略', () => {
         },
       },
     );
-    expect(res.warnings.some((w) => /renderFormatter/.test(w))).toBe(true);
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings[0]).toContain('第 2 行');
+    expect(res.warnings[0]).toContain('不能自动拆分');
+    expect(res.warnings[0]).toContain('只能整行放在单独一页');
+    expect(res.warnings[0]).toContain('不分页');
+    // 面向非技术用户：不出现内部术语与 pt 单位
+    expect(res.warnings[0]).not.toMatch(/renderFormatter|pt|溢出/);
+    expect(res.warnings[0]).toMatch(/厘米|毫米/);
+    // 用元素标题来指代元素（类型中文名 + 字段名），不暴露 panel[0] / 0:5 这类内部 key
+    expect(res.warnings[0]).toMatch(/^表格（rows）：/);
+    expect(res.warnings[0]).not.toContain('panel[');
+    expect(res.warnings[0]).not.toContain('0:3');
+  });
+
+  it('含 renderFormatter 的超高行：auto 档同样不拆并给出不分页建议', async () => {
+    const res = await layoutTemplate(
+      panel(
+        [
+          {
+            options: {
+              left: 20,
+              top: 20,
+              width: 500,
+              field: 'rows',
+              fontSize: 8,
+              rowOverflow: 'auto',
+              columns: [
+                [
+                  { title: '序号', width: 50, checked: true },
+                  {
+                    title: 'HTML',
+                    field: 'v',
+                    width: 450,
+                    checked: true,
+                    renderFormatter: 'function(v){ return "<div>" + v + "</div>" }',
+                  },
+                ],
+              ],
+            },
+            printElementType: { type: 'table' },
+          },
+        ],
+        200,
+      ),
+      { rows: [{ v: '短' }, { v: longText(600) }, { v: '短2' }] },
+      {
+        htmlMeasurer: {
+          kind: 'test',
+          height: (html: string, width: number, fontSize = 8) => {
+            const chars = html.replace(/<[^>]+>/g, '').length;
+            const perLine = Math.max(1, Math.floor(width / fontSize));
+            return Math.ceil(chars / perLine) * fontSize * 1.35;
+          },
+        },
+      },
+    );
+    expect(res.warnings.some((w) => /不能自动拆分/.test(w) && /不分页/.test(w))).toBe(true);
+    expect(res.warnings[0]).not.toMatch(/renderFormatter|pt/);
+    // 这一行无法拆，整行保留在单独一页
+    expect(res.pages.length).toBeGreaterThan(1);
   });
 });
 
@@ -315,6 +549,42 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
   });
 
   /**
+   * J-08：参照每列独立调用 getHeaderStyler，没写 stylerHeader 的列保持默认。
+   * 我们曾把 lastHeaderStyle 声明在循环外，导致它串到后面所有未配置的列。
+   */
+  it('stylerHeader 只作用于配置列，不串到后续列', async () => {
+    const res = await mk([
+      { title: 'A', field: 'a', width: 160, checked: true, stylerHeader: 'function(){ return { background: "#123456" } }' },
+      { title: 'B', field: 'b', width: 160, checked: true },
+      { title: 'C', field: 'c', width: 160, checked: true },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    const ths = [...thead.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths).toHaveLength(3);
+    expect(ths[0]).toContain('background:#123456');
+    // 未配置的两列用默认表头背景，不继承前一列的 #123456
+    expect(ths[1]).not.toContain('#123456');
+    expect(ths[2]).not.toContain('#123456');
+    expect(ths[1]).toContain('background:#e8e8e8');
+    expect(ths[2]).toContain('background:#e8e8e8');
+  });
+
+  it('stylerHeader 报错时该列保持默认，不外溢到其他列', async () => {
+    const res = await mk([
+      { title: 'A', field: 'a', width: 160, checked: true, stylerHeader: 'function(){ throw new Error("x") }' },
+      { title: 'B', field: 'b', width: 160, checked: true },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    const thead = html.slice(html.indexOf('<thead>'), html.indexOf('</thead>'));
+    expect(thead).not.toContain('undefined');
+    const ths = [...thead.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths).toHaveLength(2);
+    expect(ths[0]).toContain('background:#e8e8e8');
+    expect(ths[1]).toContain('background:#e8e8e8');
+  });
+
+  /**
    * 旧引擎的签名是 `rowStyler(rowData, options)` —— 第二个参数是**表格 options**，
    * 不是行下标（`hiprint.bundle.js` 的 `createRowTarget` 里写的是 `r(e, n)`）。
    * 我们曾经传的是行下标，旧模板里 `rowStyler(r, o){ return o.xxx ? ... }` 两边结果完全不同。
@@ -338,7 +608,7 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
     expect(res2.pages[0]!.elements[0]!.html).toContain('background:#f0f0f0');
   });
 
-  it('barcode 列输出矢量 SVG，且不再降级为文本', async () => {
+  it('barcode 列输出矢量 SVG，且不再退回文本', async () => {
     const res = await mk([
       { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode', barcodeType: 'code128' },
     ]);
@@ -352,6 +622,77 @@ describe('列级代码属性与 textType（对齐旧引擎 column API）', () =>
       { title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode' },
     ]);
     expect(res.pages[0]!.elements[0]!.html).toContain('<svg');
+  });
+
+  it('qrcode 列：div 铺满单元格但 SVG 等比居中，不被拉成扁条（保留左右留白）', async () => {
+    const res = await mk([
+      { title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    // 外层 div 铺满整列宽；内层符号 div 高度按边长（20pt），宽度铺满——
+    // 关键是 SVG 用 xMidYMid meet 等比居中，方形本体才不会被拉扁、左右才有留白。
+    expect(html).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(html).not.toContain('preserveAspectRatio="none"');
+    expect(html).toContain('align-items:center');
+  });
+
+  it('qrcode 列即使残留条码字段也输出二维码（evenodd），不被渲染成条码', async () => {
+    const res = await mk([
+      {
+        title: '码', field: 'b', width: 200, checked: true, tableTextType: 'qrcode',
+        tableBarcodeMode: 'CODE128A', barcodeType: 'code128',
+      },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect(html).toContain('<svg');
+    // 二维码 SVG 的 path 用 evenodd 填充；条码是无 fill-rule 的竖条 path
+    expect(html).toContain('fill-rule="evenodd"');
+  });
+
+  it('条码列四周留白：左右 10pt / 上下 5pt，码值文字不压缩本体高度', async () => {
+    const noTitle = await mk([
+      { title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode', barcodeType: 'code128' },
+    ]);
+    const plain = noTitle.pages[0]!.elements[0]!.html;
+    // 留白走 padding，box-sizing:border-box 保证留白计入元素框而非撑破单元格
+    expect(plain).toContain('padding:5.00pt 10.00pt;box-sizing:border-box');
+    // 本体高度 30pt（默认 tableColumnHeight），不因留白被压缩
+    expect(plain).toContain('height:40.00pt');
+
+    const withTitle = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', showCodeTitle: true,
+      },
+    ]);
+    const titled = withTitle.pages[0]!.elements[0]!.html;
+    // 码值文字另占一行，容器高度 = 30 + 5×2 + 文字行高（约 10.83pt）
+    expect(titled).toContain('padding:5.00pt 10.00pt;box-sizing:border-box');
+    expect(titled).toContain('class="hp-code-text"');
+    const boxH = Number(titled.match(/height:([\d.]+)pt;padding:5\.00pt/)?.[1] ?? 0);
+    expect(boxH).toBeGreaterThan(40);
+  });
+
+  it('条码列 tableColumnHeight 无单位值按 px 换算（参照写进 SVG height 属性的换算规则）', async () => {
+    // 参照 `.attr("height", t.tableColumnHeight || "30pt")`：无单位 "30" 被浏览器
+    // 当成 30px = 22.5pt；带 pt 后缀才是 22.5pt 的 4/3。此前一律按 pt 处理，
+    // 导致 biz-payslip 这类显式写 "30" 的模板条码行高偏高 7.5pt。
+    const bare = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', tableColumnHeight: '30' as never,
+      },
+    ]);
+    // 本体 22.5pt + 上下各 5pt = 32.5pt
+    expect(bare.pages[0]!.elements[0]!.html).toContain('height:32.50pt;padding:5.00pt 10.00pt');
+
+    const withUnit = await mk([
+      {
+        title: '码', field: 'a', width: 200, checked: true, tableTextType: 'barcode',
+        barcodeType: 'code128', tableColumnHeight: '30pt' as never,
+      },
+    ]);
+    expect(withUnit.pages[0]!.elements[0]!.html).toContain('height:40.00pt;padding:5.00pt 10.00pt');
   });
 });
 
@@ -389,7 +730,7 @@ describe('条码 / 二维码元素', () => {
    *
    * 旧引擎 `updateTargetText()` 对空值就是 `a.html("")`（条码控件走 bwip 抛错才报红）。
    * 印刷场景里数据缺失很常见，红框/提示文字会被真的印到纸上，所以这里选择留白。
-   * 真正的编码错误（如 CODE39 遇到不支持的字符）仍然输出「码生成失败」。
+   * 真正的编码错误（如 CODE39 遇到不支持的字符）仍然输出「此格式不支持该文本」。
    */
   it('空值输出空白容器，不把警告印到纸上', async () => {
     const res = await layoutTemplate(
@@ -403,7 +744,7 @@ describe('条码 / 二维码元素', () => {
     );
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).not.toContain('<svg');
-    expect(html).not.toContain('码生成失败');
+    expect(html).not.toContain('此格式不支持该文本');
   });
 
   it('编码失败时才给红色提示（CODE39 不支持的字符）', async () => {
@@ -416,7 +757,7 @@ describe('条码 / 二维码元素', () => {
       ]),
       { code: '中文不支持的字符' },
     );
-    expect(res.pages[0]!.elements[0]!.html).toContain('码生成失败');
+    expect(res.pages[0]!.elements[0]!.html).toContain('此格式不支持该文本');
   });
 });
 
@@ -467,6 +808,61 @@ describe('表格汇总行（tfoot）', () => {
       { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', upperCase: 'upperCaseRMB' },
     ]);
     expect(res.pages[0]!.elements[0]!.html).toContain('合计:550.00');
+  });
+
+  it('底部聚合合并列数跨列时不超出表格列数，被覆盖的列不再单独输出单元格', async () => {
+    const res = await mk([
+      { title: '名', field: 'name', width: 100, checked: true },
+      { title: '空', field: 'empty', width: 100, checked: true },
+      { title: '值', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryColspan: 2 },
+      { title: '末', field: 'num', width: 100, checked: true, tableSummary: 'sum' },
+    ]);
+    const html = res.pages[0]!.elements[0]!.html;
+    expect((html.match(/<col style=/g) ?? []).length).toBe(4);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(html)![0];
+    const spans = [...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(spans).toEqual([1, 1, 2]);
+    expect(spans.reduce((a, b) => a + b, 0)).toBe(4);
+  });
+
+  it('末列底部聚合合并列数超出时按剩余列数封顶', async () => {
+    const res = await mk([
+      { title: '名', field: 'name', width: 100, checked: true },
+      { title: '末', field: 'num', width: 100, checked: true, tableSummary: 'sum', tableSummaryColspan: 2 },
+    ]);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(res.pages[0]!.elements[0]!.html)![0];
+    expect([...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([1, 1]);
+  });
+
+  it('两行合并表头下倒数第二列聚合跨 3 列时按剩余 2 列封顶（送货单金额列）', async () => {
+    const cols = [
+      [
+        { title: '商品信息', field: '', width: 240, checked: true, rowspan: 1, colspan: 3 },
+        { title: '数量', field: 'qty', width: 70, checked: true, rowspan: 2, colspan: 1 },
+        { title: '单价', field: 'price', width: 80, checked: true, rowspan: 2, colspan: 1 },
+        {
+          title: '金额', field: 'amount', width: 95, checked: true, rowspan: 2, colspan: 1,
+          tableSummary: 'sum', tableSummaryNumFormat: '2', tableSummaryAlign: 'right', tableSummaryColspan: 3,
+        },
+        { title: '备注', field: '', width: 70, checked: true, rowspan: 2, colspan: 1 },
+      ],
+      [
+        { title: '商品名称', field: 'name', width: 277.5, checked: true, rowspan: 1, colspan: 1 },
+        { title: '规格型号', field: 'spec', width: 161.875, checked: true, rowspan: 1, colspan: 1 },
+        { title: '单位', field: 'unit', width: 115.625, checked: true, rowspan: 1, colspan: 1 },
+      ],
+    ];
+    const r = await layoutTemplate(
+      panel([tableEl({ columns: cols })]),
+      { rows: [{ name: 'A', spec: 'S1', unit: '个', qty: 2, price: 10, amount: 20 }, { name: 'B', spec: 'S2', unit: '件', qty: 1, price: 30, amount: 30 }] },
+    );
+    const html = r.pages[0]!.elements[0]!.html;
+    expect((html.match(/<col style=/g) ?? []).length).toBe(7);
+    const tfoot = /<tfoot>[\s\S]*?<\/tfoot>/.exec(html)![0];
+    const spans = [...tfoot.matchAll(/<td colspan="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(spans).toEqual([1, 1, 1, 1, 1, 2]);
+    expect(spans.reduce((a, b) => a + b, 0)).toBe(7);
+    expect(tfoot).toContain('合计:50.00');
   });
 
   it('tableSummaryTitle: false 隐藏标题', async () => {
@@ -611,12 +1007,17 @@ describe('表格细分边框与表头样式（旧引擎的 10 个属性）', () 
    * `tableHeaderBackground` 这个 option 在旧引擎里没有默认值（config 只有声明），
    * 不设时生效的是 print-lock.css 的 `thead { background: #e8e8e8 }`。
    * 我们早期写 `#f5f5f5` 是凭手感编的，整条表头比旧引擎浅一档。
+   *
+   * 字重按真实预览量测：参照表格只有 tableTarget 类，`.hiprint-printElement-table
+   * thead { font-weight:700 }` 不命中，实际是 tableTarget td 的 normal(400)。
    */
-  it('不设置时保持旧版默认（表头 #e8e8e8 + 700）', async () => {
+  it('不设置时保持旧版默认（表头 #e8e8e8 + 400 普通字重）', async () => {
     const h = await html();
     const th = /<th[^>]*style="([^"]*)"/.exec(h)![1]!;
     expect(th).toContain('background:#e8e8e8');
-    expect(th).toContain('font-weight:700');
+    expect(th).toContain('font-weight:400');
+    // 表尾按同样规则（参照 tableTarget td 同样是 400）
+    expect(h).toContain('font-weight:400');
   });
 });
 
@@ -672,6 +1073,17 @@ describe('自动补全与每页最大行数', () => {
     const res = await mk();
     expect(tbodyRows(res.pages[0]!.elements[0]!.html)).toBe(5);
   });
+
+  it('无数据（空数组 / 不填 field）打印态不渲染表体空行', async () => {
+    const cols = [[{ title: '列', field: 'a', width: 200, checked: true }]];
+    for (const [field, data] of [['rows', { rows: [] }], [undefined, {}], ['', {}]] as const) {
+      const res = await layoutTemplate(
+        panel([tableEl({ columns: cols, field })]),
+        data,
+      );
+      expect(tbodyRows(res.pages[0]!.elements[0]!.html), `field=${field}`).toBe(0);
+    }
+  });
 });
 
 describe('一行多组（gridColumns）', () => {
@@ -700,6 +1112,36 @@ describe('一行多组（gridColumns）', () => {
     expect((html.match(/width:33\.333/g) ?? []).length).toBe(3);
     // 三个表头
     expect((html.match(/<thead>/g) ?? []).length).toBe(3);
+  });
+
+  /**
+   * 一行多组按参照的「浏览器自然折行」模型渲染：文本原样输出、td 带 break-all，
+   * 由浏览器按实际列宽折行并撑高行高（参照 print-lock.css 的 td 规则）。
+   * 不能预插 <br>——测量层按 pt 预算会少折行，导致窄列下内容挤在一起、
+   * 行高比参照小很多（grid2 里 28px vs 参照 40px）。
+   */
+  it('一行多组：文本单元格不预插 <br>，带 word-break:break-all', async () => {
+    const multi = await layoutTemplate(
+      panel([
+        tableEl({
+          columns: [[{ title: '列', field: 'a', width: 40, checked: true }]],
+          gridColumns: 2,
+        }),
+      ]),
+      { rows: [{ a: '内径25 外径52' }] },
+    );
+    const html = multi.pages[0]!.elements[0]!.html;
+    expect(html).toContain('word-break:break-all');
+    expect(html).toContain('内径25 外径52');
+    expect(html).not.toContain('内径25 外<br/>径52');
+
+    // 非一行多组保持原有预折行，不受影响
+    const single = await layoutTemplate(
+      panel([tableEl({ columns: [[{ title: '列', field: 'a', width: 40, checked: true }]] })]),
+      { rows: [{ a: '内径25 外径52' }] },
+    );
+    const singleHtml = single.pages[0]!.elements[0]!.html;
+    expect(singleHtml).not.toContain('word-break:break-all');
   });
 
   /**
@@ -746,14 +1188,15 @@ describe('一行多组（gridColumns）', () => {
     expect(html).not.toContain('margin-left:-0pt');
   });
 
-  it('与合并单元格冲突时退化为单组并告警', async () => {
+  it('与合并单元格冲突时改成单组并告警', async () => {
     const res = await mk({
       gridColumns: 3,
       rowsColumnsMerge: 'function(row, col, colIndex, rowIndex){ return colIndex === 0 && rowIndex === 0 ? [2, 1] : [1, 1] }',
     });
     const html = res.pages[0]!.elements[0]!.html;
     expect(html).not.toContain('display:flex');
-    expect(res.warnings.some((w) => /gridColumns=3 与合并单元格/.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /一行多组/.test(w) && /合并单元格/.test(w) && /普通单组表格/.test(w))).toBe(true);
+    expect(res.warnings[0]).not.toMatch(/gridColumns/);
   });
 
   it('未设置时是单组（默认行为不变）', async () => {
@@ -769,7 +1212,7 @@ describe('一行多组的分页容量', () => {
    * 两种方向的每页容量不同：
    *   顺序填充 → 每列各自能撑到 cap，一页最多 n×cap
    *   横排     → n 列共享一份 cap（各列约 cap/n）
-   * 早期版本按横排语义分页，所以「顺序填充」下数据永远只进第一列。
+   * 早期版本按横排规则分页，所以「顺序填充」下数据永远只进第一列。
    */
   // 单列一页约 40 行（可用高 ~740pt / 每行 ~18.5pt）：
   // 顺序填充 3 列 → 一页 120 行；横排 3 列 → 一页 40 行
@@ -935,12 +1378,35 @@ describe('列级对齐与内边距（halign / vAlign / paddingLeft / paddingRigh
     expect(styleOf(html, 'td')).toContain('padding:2pt 5pt 2pt 9pt');
   });
 
-  it('未设置时保持旧引擎默认：表头居中、正文左对齐、垂直居中', async () => {
+  it('未设置时与参照一致：表头左对齐、正文左对齐、垂直居中', async () => {
     const html = await htmlOf([{ title: '名', field: 'a', width: 200, checked: true }]);
-    expect(styleOf(html, 'th')).toContain('text-align:center');
+    expect(styleOf(html, 'th')).toContain('text-align:left');
     expect(styleOf(html, 'th')).toContain('vertical-align:middle');
     expect(styleOf(html, 'td')).toContain('text-align:left');
     expect(styleOf(html, 'td')).toContain('vertical-align:middle');
+  });
+
+  it('表格级 textAlign 同时作用于表头与正文，列级 halign 仍优先于表头', async () => {
+    const html = (
+      await layoutTemplate(
+        panel([
+          tableEl({
+            textAlign: 'right',
+            columns: [
+              [
+                { title: '名', field: 'a', width: 100, checked: true },
+                { title: '号', field: 'b', width: 100, checked: true, halign: 'center' },
+              ],
+            ],
+          }),
+        ]),
+        { rows: [{ a: 'A0', b: 'B0' }] },
+      )
+    ).pages[0]!.elements[0]!.html;
+    const ths = [...html.matchAll(/<th[^>]*style="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ths[0]).toContain('text-align:right');
+    expect(ths[1]).toContain('text-align:center');
+    expect(styleOf(html, 'td')).toContain('text-align:right');
   });
 });
 
@@ -1125,5 +1591,47 @@ describe('多表格场景', () => {
     expect(h2).toContain('q');
     expect(h1).toContain('S');
     expect(h2).toContain('S');
+  });
+});
+
+describe('表格数据源只接受数组', () => {
+  const COLS = [[{ title: '名称', field: 'name', width: 300, checked: true }]];
+  const bodyCellCount = (html: string) => (html.match(/<td\b/g) ?? []).length;
+
+  async function render(fieldValue: unknown): Promise<string> {
+    const tpl = panel([tableEl({ field: 'rows', columns: COLS })]);
+    const res = await layoutTemplate(tpl, { rows: fieldValue });
+    return res.pages[0]!.elements[0]!.html;
+  }
+
+  it('数组数据源正常渲染表体行', async () => {
+    const html = await render([{ name: 'A' }, { name: 'B' }]);
+    expect(bodyCellCount(html)).toBe(2);
+    expect(html).toContain('A');
+    expect(html).toContain('B');
+  });
+
+  it('空数组不渲染表体空行（表头仍渲染）', async () => {
+    const html = await render([]);
+    expect(bodyCellCount(html)).toBe(0);
+    expect(html).toContain('名称');
+  });
+
+  it.each([
+    ['字符串', '张三'],
+    ['数字', 123],
+    ['对象', { name: 'A' }],
+    ['布尔', true],
+    ['null', null],
+    ['undefined', undefined],
+  ])('%s 数据源不渲染表体（按空数组处理）', async (_label, value) => {
+    const html = await render(value);
+    expect(bodyCellCount(html)).toBe(0);
+    expect(html).toContain('名称'); // 表头仍渲染
+  });
+
+  it('带 length 的字符串不会被误当成多行', async () => {
+    const html = await render('ab');
+    expect(bodyCellCount(html)).toBe(0);
   });
 });

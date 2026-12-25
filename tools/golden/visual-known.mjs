@@ -11,7 +11,7 @@
  *
  * 每条必须有 `why`：说明该差异的具体原因。
  *
- * 数值口径：
+ * 数值标准：
  *   - `pixel`：不一致像素占比上限（百分比，如 8 表示 8%）
  *   - `content`：文字内容对不上的页数上限（0 = 这页的字必须一个不多一个不少）
  *
@@ -22,7 +22,7 @@
  * 更新记录：
  *   - 2026-12-08 首次建立（基线在 screen 媒体下，表格 12pt）
  *   - 2026-12-08 二次重定：判据整体切到 print 媒体，表格/文本/长文本默认值改为纸面的
- *     9pt / 9.75pt / 行高 18pt。**这一轮把「字号口径」这个系统性偏差消掉了**：
+ *     9pt / 9.75pt / 行高 18pt。**这一轮把「字号算法」这个系统性偏差消掉了**：
  *     template7 的文字差异从 9 页降到 0 页、template1 从 4 页降到 3 页，多数样本的
  *     像素差异同步下降。剩下的都是具体实现差异，不再是「两套字号」。
  *   - 2026-12-08 三次重定：加入 6 份模拟业务样本（`tools/golden/mk-business.mjs`）。
@@ -61,9 +61,9 @@ export const VISUAL_KNOWN = {
     why: 'maxRows:12 + autoCompletion + tableTextType:"sequence" 的 45 行跨 4 页分配与参照实现一致，文字逐页一致；剩余像素差为分隔线亚像素',
   },
   'biz-waybill': {
-    pixel: 20,
-    content: 2,
-    why: '条码元素（barTextMode:"svg" + barAutoWidth）的图案本身：参照实现的 bwip-js 把明文画成路径（DOM 里没有文字节点），我们用 <text> 画，于是文字比对里多出一份码值；加上条宽取整不同，整块符号占满标签，像素差被放大到 19%',
+    pixel: 17.5,
+    content: 4,
+    why: '条码元素（barTextMode:"svg" + barAutoWidth）与表格条码列的图案本身：参照实现的 bwip-js 把明文画成路径（DOM 里没有文字节点），我们用 <text> 画，4 页每页都多出一份码值（含表格列码值插在正文字符序列里），于是文字比对 4 页对不上；加上条宽取整不同，整块符号占满标签，像素差被放大到 15.63%',
   },
   'biz-work-order': {
     pixel: 5.5,
@@ -83,7 +83,7 @@ export const VISUAL_KNOWN = {
   'deco-demo': {
     pixel: 4.5,
     content: 0,
-    why: '水印/旋转元素的文字基线偏移 1~11pt（旋转角度的取整口径不同）',
+    why: '水印/旋转元素的文字基线偏移 1~11pt（旋转角度的取整方式不同）',
   },
   'grid-demo': {
     pixel: 3,
@@ -93,7 +93,7 @@ export const VISUAL_KNOWN = {
   'group-demo': {
     pixel: 7.5,
     content: 0,
-    why: '分组行的表头文字水平偏移 15~44pt（同 grid-demo，列宽取整口径）；内容一致',
+    why: '分组行的表头文字水平偏移 15~44pt（同 grid-demo，列宽取整方式）；内容一致',
   },
   'tall-row': {
     pixel: 28,

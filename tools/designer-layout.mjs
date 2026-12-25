@@ -1,5 +1,5 @@
 /**
- * 布局端到端验收：多页缩略条可收起/展开、工具栏窄屏换行不压缩按钮。
+ * 布局完整流程验收：多页缩略条可收起/展开、工具栏窄屏换行不压缩按钮。
  */
 import puppeteer from 'puppeteer-core';
 import { findChrome } from './chrome-path.mjs';
@@ -24,6 +24,16 @@ try {
   page.on('dialog', async (d) => { await d.accept(); });
   await page.goto(URL, { waitUntil: 'networkidle0' });
   await wait();
+
+  // --- 属性面板/右侧栏宽度：宽屏 320px，窄屏 260px ---
+  const rightW = () => page.$eval('.hp-designer-right', (el) => Math.round(el.getBoundingClientRect().width));
+  report('宽屏属性面板 320px', (await rightW()) === 320, `${await rightW()}px`);
+
+  const canvasPad = () => page.$eval('.hp-designer-canvas-scroll', (el) => {
+    const cs = getComputedStyle(el);
+    return `${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft}`;
+  });
+  report('画布滚动区 padding 0 0 16px 0', (await canvasPad()) === '0px 0px 16px 0px', await canvasPad());
 
   const pagesState = () => page.evaluate(() => {
     const box = document.querySelector('.hp-designer-pages');
@@ -74,6 +84,7 @@ try {
       overflowX: el.scrollWidth > el.clientWidth,
     };
   });
+  report('窄屏属性面板 260px', (await rightW()) === 260, `${await rightW()}px`);
   report('工具栏启用 flex-wrap', tb.wrap === 'wrap', tb.wrap);
   report('窄屏换行成两行（高度增加）', tb.h > 60, `${tb.h}px`);
   report('按钮不被压缩（撤销宽高正常、nowrap）', tb.undoW >= 40 && tb.undoH <= 34 && tb.ws === 'nowrap', JSON.stringify(tb));
