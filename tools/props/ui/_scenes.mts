@@ -173,9 +173,10 @@ export const SCENES: Record<string, Scene> = {
         keepInOptions: ['rowsColumnsMerge'],
         typeOptions: GROUP_TYPE,
       },
+      // 不设 groupFields：参照有 groupFields 时会覆盖 groupFieldsFormatter，探针就不生效了
       groupFieldsFormatter: {
         printData: { ...DATA, table: GROUP_DATA },
-        typeOptions: { ...GROUP_TYPE, groupFormatter: 'function(ct, rows, d, gd){ return "<div>组::" + (gd.grp || gd.name || "") + "</div>" }' },
+        options: { groupFormatter: 'function(ct, rows, d, gd){ return "<div>组::" + (gd.grp || gd.name || "") + "</div>" }' },
       },
       groupFormatter: { printData: { ...DATA, table: GROUP_DATA }, typeOptions: GROUP_TYPE },
       groupFooterFormatter: { printData: { ...DATA, table: GROUP_DATA }, typeOptions: GROUP_TYPE },
@@ -409,9 +410,11 @@ function round(v: number, step: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
+// 函数源码写在 options 里：参照只对 options 里的字符串做 eval 编译，
+// printElementType 上的字符串会被当成函数直接调用而报错。
+// groupFields 是字段配置、rowsColumnsMerge 保留原用例测 printElementType 位置。
 export const TYPE_OPTION_KEYS = new Set([
-  'groupFields', 'groupFormatter', 'groupFooterFormatter', 'groupFieldsFormatter',
-  'rowsColumnsMerge', 'gridColumnsFooterFormatter',
+  'groupFields', 'rowsColumnsMerge',
 ]);
 
 export function templateOf(

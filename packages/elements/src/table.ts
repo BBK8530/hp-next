@@ -573,8 +573,10 @@ function paintCell(
  */
 interface GroupHtml {
   html: string;
-  /** true = 整行 HTML（<tr>…</tr>），直接输出；false = 单元格内容，需要包一层 td */
-  raw: boolean;
+  /** row = 用户给了整个 <tr>；cell = 用户给了 <td>；content = 只是单元格里的内容 */
+  shape: 'row' | 'cell' | 'content';
+  /** 第一个 <td> 上写的 colspan，没写按 1 算；量文字折行宽度时用 */
+  colspan: number;
 }
 
 interface VRow {
@@ -615,12 +617,52 @@ interface GroupPlan {
   footerHtml?: GroupHtml;
 }
 
-/** 分组函数返回的可能是整行 <tr>，也可能只是单元格内容 */
-function toGroupHtml(out: unknown, colTotal: number): GroupHtml | undefined {
+/**
+ * 分组函数可以返回整行 <tr>、单元格 <td>，或只是单元格里的内容。
+ * 不主动补 colspan：要跨几列由用户自己写。
+ */
+function toGroupHtml(out: unknown): GroupHtml | undefined {
   if (out === undefined || out === null || out === '') return undefined;
   const html = String(out);
-  if (/^\s*<tr[\s>]/i.test(html)) return { html, raw: true };
-  return { html, raw: false };
+  const shape = /^\s*<tr[\s>]/i.test(html) ? 'row' : /^\s*<td[\s>]/i.test(html) ? 'cell' : 'content';
+  const span = html.match(/<td\b[^>]*\bcolspan\s*=\s*["']?(\d+)/i);
+  const colspan = Math.max(1, Math.min(64, Number(span?.[1]) || 1));
+  return { html, shape, colspan };
+}
+
+/** 量高只要单元格里的内容，不要 <tr>/<td> 外壳 */
+function groupMeasureHtml(gh: GroupHtml): string {
+  if (gh.shape === 'content') return gh.html;
+  const cell = gh.html.match(/<td\b[^>]*>([\s\S]*?)<\/td>/i);
+  return cell ? cell[1]! : gh.html;
+}
+
+/** 用户自己返回的 td/tr 补上表格单元格默认样式，已显式写的属性不覆盖 */
+function withGroupCellDefaults(html: string, cellBorder: string): string {
+  const defaults = [
+    ['padding', '0pt 4pt'],
+    ['box-sizing', 'border-box'],
+    ['vertical-align', 'middle'],
+    ['height', `${ROW_MIN}pt`],
+    ['word-wrap', 'break-word'],
+    ['word-break', 'break-all'],
+  ] as const;
+  return html.replace(/<td\b([^>]*)>/gi, (_, attrs: string) => {
+    const style = attrs.match(/(\sstyle\s*=\s*)(["'])([\s\S]*?)\2/i);
+    const existing = style?.[3] ?? '';
+    const add = defaults
+      .filter(([prop]) => !new RegExp(`\\b${prop}\\s*:`, 'i').test(existing))
+      .map(([prop, val]) => `${prop}:${val}`);
+    if (cellBorder && !/\bborder(-left|-right)?\s*:/i.test(existing)) add.push(cellBorder);
+    if (!add.length) return `<td${attrs}>`;
+    const merged = add.join(';');
+    if (style) {
+      const end = (style.index ?? 0) + style[0].length;
+      const body = existing.trim() ? `${existing.trim().replace(/;$/, '')};${merged}` : merged;
+      return `<td${attrs.slice(0, end - 1)}${body}"${attrs.slice(end)}>`;
+    }
+    return `<td${attrs} style="${merged}">`;
+  });
 }
 
 /**
@@ -701,14 +743,14 @@ function planGroups(
     const groupData = { ...g.key, rows: g.rows };
     if (groupFn) {
       try {
-        g.headerHtml = toGroupHtml(groupFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+        g.headerHtml = toGroupHtml(groupFn(colTotal, rows, ctx.data, groupData, o));
       } catch {
         /* 格式化失败只是没有分组头 */
       }
     }
     if (groupFooterFn) {
       try {
-        g.footerHtml = toGroupHtml(groupFooterFn(colTotal, rows, ctx.data, groupData, o), colTotal);
+        g.footerHtml = toGroupHtml(groupFooterFn(colTotal, rows, ctx.data, groupData, o));
       } catch {
         /* 同上 */
       }
@@ -736,17 +778,23 @@ function buildVRows(
   const vrows: VRow[] = [];
   const srcToV: number[] = [];
 
-  /** 分组头/组尾：整行跨所有列，高度只能量（内容由用户函数返回） */
+  /** 分组头/组尾：默认只有第一列有 td，高度按该列宽度量（内容由用户函数返回） */
   const pushGroupRow = (gh: GroupHtml, kind: 'groupHeader' | 'groupFooter', keepWithNext: boolean) => {
-    const measured = src.measureHtml ? src.measureHtml(gh.html, src.width, src.fontSize) : undefined;
+    const measureW =
+      slots.slice(0, gh.colspan).reduce((sum, sl) => sum + sl.width, 0) || src.width;
+    const measured = src.measureHtml
+      ? src.measureHtml(groupMeasureHtml(gh), measureW, src.fontSize)
+      : undefined;
+    // 分组行至少占一行标准高度（18pt）：表格单元格最小高度就是 18pt，
+    // 只按一行文字算会矮一截，后面的行位置会逐行错开。
     vrows.push({
       src: -1,
       kind,
       groupHtml: gh,
-      height: Math.max(m.lineHeight + m.cellExtra, measured ?? 0),
+      height: Math.max(m.lineHeight + m.cellExtra, ROW_MIN, measured ?? 0),
       keepWithNext,
       spans: slots.map((_, ci) =>
-        ci === 0 ? { rowSpan: 1, colSpan: slots.length, hidden: false } : { rowSpan: 0, colSpan: 0, hidden: true },
+        ci === 0 ? { rowSpan: 1, colSpan: 1, hidden: false } : { rowSpan: 0, colSpan: 0, hidden: true },
       ),
       cells: slots.map(() => ({ html: '', height: 0, lines: [], splittable: true, style: '' })),
     });
@@ -1261,12 +1309,7 @@ function tableHtml(
   // 竖线归单元格、横线归行（见 rowBorderCss 的说明）
   const cellBorder = cellBorderCss(opts.borderOpts?.body.cellBorder, border);
   const rowBorder = rowBorderCss(opts.borderOpts?.body.rowBorder, border);
-  /**
-   * 正文单元格样式。
-   *
-   * `slot` 传 null 表示「跨全部列的整行」（分组头/组尾、补行），此时用全局
-   * cellPadding 和 middle。列级 padding / vAlign 只在有 slot 时生效。
-   */
+  /** 正文单元格样式。`slot` 不传时用表格级左右内边距和垂直居中；列级 padding / vAlign 只在有 slot 时生效。 */
   const tdStyle = (align: string, slot?: Slot) => {
     const pl = slot?.padLeft !== undefined ? slot.padLeft : padX;
     const pr = slot?.padRight !== undefined ? slot.padRight : padX;
@@ -1284,10 +1327,14 @@ function tableHtml(
   const body = rowIndexes
     .map((vi) => {
       const vr = vrows[vi]!;
-      // 分组头/组尾：用户函数返回的整行 HTML 直接输出；否则包一层跨全部列的 td
+      // 分组头/组尾：整个 <tr> 原样输出；<td> 包一层 <tr>；普通内容包 <tr><td>，都不补 colspan。
+      // 每个 td 按普通单元格画左右竖线，横线由 tr 负责。
       if (vr.groupHtml) {
-        if (vr.groupHtml.raw) return vr.groupHtml.html;
-        return `<tr${rowBorder ? ` style="${rowBorder}"` : ''}><td colspan="${slots.length}" style="${tdStyle('left')};height:${vr.height}pt">${vr.groupHtml.html}</td></tr>`;
+        const gh = vr.groupHtml;
+        if (gh.shape === 'row') return withGroupCellDefaults(gh.html, cellBorder);
+        const tr = `<tr${rowBorder ? ` style="${rowBorder}"` : ''}>`;
+        if (gh.shape === 'cell') return `${tr}${withGroupCellDefaults(gh.html, cellBorder)}</tr>`;
+        return `${tr}<td style="${tdStyle('left', undefined)};height:${vr.height}pt">${gh.html}</td></tr>`;
       }
       const cells: string[] = [];
       let skipUntil = -1;
