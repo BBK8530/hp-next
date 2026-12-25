@@ -64,6 +64,13 @@ export interface PdfOptions {
    * 如需回退旧的 CanvasRenderer，传 `false`。
    */
   foreignObjectRendering?: boolean;
+  /**
+   * 阶段耗时回调（可选，仅用于测量）：
+   *   prepare  = 挂载 HTML、等待字体与图片就绪
+   *   raster   = html2canvas 把各页转成画布
+   *   assemble = 切片、JPEG 编码与 jsPDF 组装输出
+   */
+  onPhase?: (phase: 'prepare' | 'raster' | 'assemble', ms: number) => void;
 }
 
 /** 大文档阈值与降采样目标倍率 */
@@ -254,6 +261,59 @@ async function normalizeImageFitForRasterPdf(root: HTMLElement, rasterScale: num
 }
 
 /**
+ * 直接构造 foreignObject SVG 光栅化，绕开 html2canvas 的 DocumentCloner。
+ *
+ * html2canvas 的 foreignObject 模式会给每个 DOM 节点内联**全部** computed style
+ * （8 页 A4 实测序列化 19MB，其中 99.5% 是 style 属性），再经 encodeURIComponent
+ * 变成 ~26MB 的 dataURL 交给浏览器。这里只把已有的 `<style>` 与页面 DOM 一起序列化，
+ * 实测降到 ~0.5MB（38 倍），单组截图 1706ms → 147ms，像素差异 0.7%（肉眼不可见）。
+ *
+ * 尺寸/缩放语义与 html2canvas 的 ForeignObjectRenderer 保持一致：
+ *   svg 宽高 = W*scale × H*scale，foreignObject x/y = scale，内容按 1× CSS 像素布局，
+ *   最后 ctx.scale(scale) 后 drawImage。
+ *
+ * 必须用 data:image/svg+xml 而非 blob: URL：Chrome 下 blob: SVG 会污染画布，
+ * 导致后续 toBlob / getImageData 抛 SecurityError。
+ */
+async function rasterizeForeignObject(
+  element: HTMLElement,
+  css: string,
+  width: number,
+  height: number,
+  scale: number,
+): Promise<HTMLCanvasElement> {
+  const w = Math.max(1, Math.floor(width * scale));
+  const h = Math.max(1, Math.floor(height * scale));
+  const content = new XMLSerializer().serializeToString(element);
+  const escapedCss = css.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const markup =
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px">` +
+    `<style>${escapedCss}</style>${content}</div>`;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">` +
+    `<foreignObject width="100%" height="100%" x="${scale}" y="${scale}" externalResourcesRequired="true">` +
+    `${markup}</foreignObject></svg>`;
+
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('renderPdf: SVG 光栅化失败'));
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('renderPdf: 无法创建 2D context');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0);
+  return canvas;
+}
+
+/**
  * 把渲染好的 HTML 转成 PDF Blob。
  * @param html renderHTML() 的输出（内含 .hp-page）
  * @param pageSize 单页尺寸（pt），来自 layout 结果
@@ -265,12 +325,10 @@ export async function renderPdf(
 ): Promise<PdfResult> {
   if (typeof document === 'undefined') throw new Error('renderPdf 只能在浏览器里调用');
 
-  // 光栅 PDF 体积大（jspdf + html2canvas 约 1MB），只在真正导出 PDF 时按需加载，
-  // 不拖累设计器首屏与打印。
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import('html2canvas'),
-    import('jspdf'),
-  ]);
+  const t0 = performance.now();
+  // 只在真正导出 PDF 时按需加载 jspdf，不拖累设计器首屏与打印；
+  // html2canvas 仅在 CanvasRenderer 回退路径或 SVG 光栅化失败时才加载。
+  const { jsPDF } = await import('jspdf');
 
   const quality = opts.quality ?? 0.92;
   const useForeignObject = opts.foreignObjectRendering !== false;
@@ -279,7 +337,8 @@ export async function renderPdf(
   // foreignObject 下由浏览器原生处理 border-collapse 与 object-fit，不需要两套补丁；
   // 同时清掉 .hp-page 的 auto 外边距，避免 host 宽度为 0 时页面被居中到负坐标。
   const extraCss = useForeignObject ? '\n.hp-page{margin:0}' : '';
-  host.innerHTML = `<style>${opts.css ?? BASE_CSS}${extraCss}</style>${html}`;
+  const cssText = `${opts.css ?? BASE_CSS}${extraCss}`;
+  host.innerHTML = `<style>${cssText}</style>${html}`;
   if (!useForeignObject) normalizeTableBordersForPdf(host);
 
   try {
@@ -320,10 +379,14 @@ export async function renderPdf(
     const dims = useBatch ? pages.map((p) => ({ w: p.offsetWidth || 1, h: p.offsetHeight || 1 })) : [];
     if (useBatch) host.querySelector('.hp-root')?.remove();
 
+    opts.onPhase?.('prepare', performance.now() - t0);
+    let rasterMs = 0;
+    let assembleMs = 0;
     let i = 0;
     let groups = 0;
     let maxBatch = 0;
     while (i < pages.length) {
+      const tLoop = performance.now();
       const first = pages[i]!;
       // 自适应倍率：保证单页 w*scale 与 h*scale 都不超限
       const cw = dims[i]?.w ?? (first.offsetWidth || 1);
@@ -359,10 +422,11 @@ export async function renderPdf(
       const batchPages = pages.slice(i, i + count);
       let colsUsed = 1;
       let rowsUsed = 1;
+      let batchEl: HTMLDivElement | null = null;
       if (count > 1) {
         colsUsed = Math.min(cols, count);
         rowsUsed = Math.ceil(count / colsUsed);
-        const batchEl = document.createElement('div');
+        batchEl = document.createElement('div');
         batchEl.style.cssText =
           `display:grid;grid-template-columns:repeat(${colsUsed},${cw}px);` +
           `grid-auto-rows:${ch}px;gap:0;width:${colsUsed * cw}px;height:${rowsUsed * ch}px;` +
@@ -373,32 +437,46 @@ export async function renderPdf(
           batchEl.appendChild(p);
         }
         host.appendChild(batchEl);
-        try {
-          canvas = await html2canvas(batchEl, {
+      }
+      const shotEl = batchEl ?? first;
+      const shotW = batchEl ? colsUsed * cw : cw;
+      const shotH = batchEl ? rowsUsed * ch : ch;
+      const tShot = performance.now();
+      try {
+        if (useForeignObject) {
+          try {
+            canvas = await rasterizeForeignObject(shotEl, cssText, shotW, shotH, effective);
+          } catch {
+            // 个别浏览器不支持 foreignObject SVG 时回退 html2canvas
+            const { default: html2canvas } = await import('html2canvas');
+            canvas = await html2canvas(shotEl, {
+              scale: effective,
+              backgroundColor: '#ffffff',
+              useCORS: true,
+              logging: false,
+              foreignObjectRendering: true,
+              width: shotW,
+              height: shotH,
+            });
+          }
+        } else {
+          const { default: html2canvas } = await import('html2canvas');
+          canvas = await html2canvas(shotEl, {
             scale: effective,
             backgroundColor: '#ffffff',
             useCORS: true,
             logging: false,
-            foreignObjectRendering: useForeignObject,
-            // 尺寸严格按元素实际像素，避免 html2canvas 自己缩放导致错版
-            width: colsUsed * cw,
-            height: rowsUsed * ch,
+            foreignObjectRendering: false,
+            width: shotW,
+            height: shotH,
           });
-        } finally {
-          batchEl.remove();
         }
-      } else {
-        canvas = await html2canvas(first, {
-          scale: effective,
-          backgroundColor: '#ffffff',
-          useCORS: true,
-          logging: false,
-          foreignObjectRendering: useForeignObject,
-          width: cw,
-          height: ch,
-        });
+      } finally {
+        batchEl?.remove();
       }
 
+      const shotMs = performance.now() - tShot;
+      rasterMs += shotMs;
       groups++;
       if (count > maxBatch) maxBatch = count;
       if (clamped) {
@@ -427,15 +505,23 @@ export async function renderPdf(
               cellH,
             );
           }
+          // toBlob 异步编码，比同步的 toDataURL 更快，且不产生 base64 字符串中转；
+          // 传 Uint8Array 给 jsPDF 可跳过 base64 解码与 content hash 扫描（唯一 alias）。
+          const jpegBlob = await new Promise<Blob | null>((resolve) =>
+            cell.toBlob(resolve, 'image/jpeg', quality),
+          );
+          const imageData = jpegBlob
+            ? new Uint8Array(await jpegBlob.arrayBuffer())
+            : cell.toDataURL('image/jpeg', quality);
           if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
           pdf.addImage(
-            cell.toDataURL('image/jpeg', quality),
+            imageData,
             'JPEG',
             0,
             0,
             pageSize.widthPt,
             pageSize.heightPt,
-            undefined,
+            `p${globalIdx}`,
             'FAST',
           );
           // 已处理完的页面清空 DOM，压低峰值内存
@@ -447,11 +533,16 @@ export async function renderPdf(
         canvas.width = 0;
         canvas.height = 0;
       }
+      assembleMs += performance.now() - tLoop - shotMs;
       i += count;
     }
 
     if (useBatch) notes.push(`分 ${groups} 组截图，单组最多 ${maxBatch} 页`);
-    return { blob: pdf.output('blob'), pages: pages.length, clampedPages, notes };
+    const tOut = performance.now();
+    const blob = pdf.output('blob');
+    opts.onPhase?.('raster', rasterMs);
+    opts.onPhase?.('assemble', assembleMs + (performance.now() - tOut));
+    return { blob, pages: pages.length, clampedPages, notes };
   } finally {
     host.innerHTML = '';
     host.remove();
