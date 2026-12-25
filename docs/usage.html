@@ -127,15 +127,39 @@
         <thead><tr><th>量</th><th>单位</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td><code>panel.width / height</code></td><td>mm</td><td>纸张物理尺寸，打印时换算成 pt</td></tr>
-          <tr><td><code>paperHeader / paperFooter</code></td><td>pt</td><td>可打印区上下界，分页基于此</td></tr>
+          <tr><td><code>panelLayoutOptions.layoutRowGap / layoutColumnGap</code></td><td>mm</td><td>多面板排列的间距</td></tr>
+          <tr><td><code>paperHeader / paperFooter</code>、<code>firstPaperFooter / evenPaperFooter / oddPaperFooter / lastPaperFooter</code></td><td>pt</td><td>可打印区与页尾线，分页基于此</td></tr>
+          <tr><td><code>paperNumberLeft / paperNumberTop</code>、<code>leftOffset / topOffset</code></td><td>pt</td><td>页码位置与整页内容偏移</td></tr>
           <tr><td>元素 <code>left/top/width/height</code></td><td>pt</td><td>相对纸张左上角；1mm ≈ 2.8346pt</td></tr>
-          <tr><td><code>fontSize / lineHeight / letterSpacing / borderWidth</code></td><td>pt</td><td>不是倍数、不是 px</td></tr>
-          <tr><td>水印 <code>width / height</code></td><td>px</td><td>唯一用 px 的属性：SVG 平铺单元（小于水印外接尺寸时自动放大，保证单个水印完整）</td></tr>
+          <tr><td><code>fontSize / lineHeight / letterSpacing / borderWidth</code>、<code>lHeight</code>、<code>contentPadding*</code>、<code>longTextIndent</code>、<code>gridColumnsGutter</code>、<code>borderRadius</code>、<code>tableColumnHeight</code>、<code>tableHeaderRowHeight</code>、<code>tableBodyRowHeight</code>、<code>paddingLeft / paddingRight</code></td><td>pt</td><td>不是倍数、不是 px</td></tr>
+          <tr><td><code>rotate</code></td><td>度</td><td>旋转角度；弧度换算见下方函数</td></tr>
+          <tr><td>水印 <code>fontSize / width / height</code></td><td>px</td><td>水印用 px：字号与 SVG 平铺单元（小于水印外接尺寸时自动放大，保证单个水印完整）</td></tr>
+          <tr><td><code>maxRows</code> / <code>gridColumns</code> / <code>tableSummaryColspan</code></td><td>行 / 组 / 列</td><td>数量，不是长度</td></tr>
+          <tr><td><code>opacity</code>（印章）</td><td>0–1</td><td>不透明度比例</td></tr>
         </tbody>
       </table>
-      <pre><code><span class="kw">import</span> { mmToPt, ptToMm } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
-mmToPt(10);  <span class="cm">// 28.346…pt</span>
-ptToMm(72);  <span class="cm">// 25.4mm</span></code></pre>
+      <p>完整属性清单里每一条都直接标了单位，见 <a href="property-handbook.html">模板属性速查</a>，也可以按 pt / mm / px / 度筛选。同名属性在不同位置单位可能不同：<code>width / height</code> 在纸张上是 mm、在元素上是 pt、在水印里是 px；<code>fontSize</code> 在元素上是 pt、在水印里是 px。</p>
+      <h4>换算工具函数</h4>
+      <p>从 <code>hp-next-print</code>（或 <code>@hp/core</code>）引入。长度支持 <code>pt</code>、<code>mm</code>、<code>cm</code>、<code>in</code>、<code>px</code>，角度支持 <code>deg</code>、<code>rad</code>；px 按 96dpi 算（1px = 0.75pt）。</p>
+      <table>
+        <thead><tr><th>函数</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>toPt(value, from)</code> / <code>fromPt(value, to)</code></td><td>任意长度换成 pt / 从 pt 换出，<code>from</code>、<code>to</code> 取五种长度单位名</td></tr>
+          <tr><td><code>convertLength(value, from, to)</code></td><td>两种长度单位直接换算</td></tr>
+          <tr><td><code>mmToPt</code> / <code>ptToMm</code> / <code>cmToPt</code> / <code>ptToCm</code> / <code>inchToPt</code> / <code>ptToInch</code> / <code>pxToPt</code> / <code>ptToPx</code> / <code>mmToCm</code> / <code>cmToMm</code> / <code>mmToInch</code> / <code>inchToMm</code> / <code>mmToPx</code> / <code>pxToMm</code></td><td>常用两两快捷换算</td></tr>
+          <tr><td><code>degToRad</code> / <code>radToDeg</code> / <code>convertAngle(value, from, to)</code></td><td>度与弧度互转</td></tr>
+          <tr><td><code>parseLength(text, fallbackUnit?)</code></td><td>把 <code>"12.5pt"</code>、<code>"10mm"</code>、<code>"2 cm"</code> 或裸数字解析成 <code>{ value, unit }</code>；不合法返回 <code>undefined</code></td></tr>
+          <tr><td><code>formatLength(value, unit, digits?)</code></td><td>数值转成带单位的文字，去掉多余小数尾零</td></tr>
+          <tr><td><code>convertLengthText(text, to, from?, digits?)</code></td><td>解析、换算、格式化一步做完</td></tr>
+          <tr><td><code>isLengthUnit</code> / <code>isAngleUnit</code> / <code>PAPER_MM</code> / <code>paperSizePt</code></td><td>单位名判断、常见纸型尺寸（mm / pt）</td></tr>
+        </tbody>
+      </table>
+      <pre><code><span class="kw">import</span> { mmToPt, ptToMm, convertLength, convertLengthText, parseLength } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+mmToPt(10);                       <span class="cm">// 28.346…pt</span>
+ptToMm(72);                       <span class="cm">// 25.4mm</span>
+convertLength(1, <span class="st">'in'</span>, <span class="st">'mm'</span>);            <span class="cm">// 25.4</span>
+convertLengthText(<span class="st">'25.4mm'</span>, <span class="st">'pt'</span>);       <span class="cm">// '72pt'</span>
+parseLength(<span class="st">'12.5pt'</span>);                  <span class="cm">// { value: 12.5, unit: 'pt' }</span></code></pre>
 
       <h2 id="render"><span class="num">3</span>渲染：模板 → HTML</h2>
       <h3>3.1 完整渲染流程</h3>
@@ -399,11 +423,11 @@ defineElement({
         <thead><tr><th>属性</th><th>取值与含义</th></tr></thead>
         <tbody>
           <tr><td><code>tableHeaderRepeat</code> / <code>tableFooterRepeat</code></td><td>表头：<code>page</code> 每页 / <code>first</code> 首页 / <code>none</code> 不显示；表尾：<code>page</code> / <code>last</code> 末页 / <code>no</code> 不显示。<code>none</code> 只影响打印/预览输出：<strong>设计态仍显示表头</strong>，以便点选列、右键列菜单与拖动列宽；设计态不标红提示（选中高亮已足够表达），显示/选列行为不变</td></tr>
-          <tr><td><code>autoCompletion</code> / <code>maxRows</code></td><td>自动补全空行到指定行数 / 每页最大行数</td></tr>
+          <tr><td><code>autoCompletion</code> / <code>maxRows</code></td><td>自动补全空行到指定行数 / 每页最大行数（行，不是长度）</td></tr>
           <tr><td><code>rowOverflow</code></td><td>超高行：<code>avoid</code> 整页优先（默认，当前页放不下但下一页能完整放下就整行换页，只有整行超过一页才拆）/ <code>auto</code> 填满页面（放不下就立即拆开接排）；含 <code>renderFormatter</code>、合并单元格或图片/条码等非文字格的行无法按行拆，只能整行保留</td></tr>
           <tr><td><code>gridColumns</code></td><td>一行多组：<code>2</code>/<code>3</code>/<code>4</code>；配合 <code>gridColumnsDirection</code>（<code>horizontal</code> 横排填充）与 <code>gridColumnsGutter</code>（间隔 pt）</td></tr>
           <tr><td>边框类</td><td><code>tableBorder</code> / <code>tableHeaderBorder</code> / <code>tableBodyRowBorder</code> / <code>tableFooterBorder</code> 等：<code>border</code> / <code>noBorder</code> / <code>leftBorder</code> / <code>rightBorder</code> / <code>topBorder</code> / <code>bottomBorder</code> 及组合</td></tr>
-          <tr><td>表头样式</td><td><code>tableHeaderBackground</code>（颜色，可清空）、<code>tableHeaderFontSize</code>、<code>tableHeaderFontWeight</code>、<code>tableHeaderRowHeight</code>、<code>tableBodyRowHeight</code></td></tr>
+          <tr><td>表头样式</td><td><code>tableHeaderBackground</code>（颜色，可清空）、<code>tableHeaderFontSize</code>（pt）、<code>tableHeaderFontWeight</code>、<code>tableHeaderRowHeight</code>（pt）、<code>tableBodyRowHeight</code>（pt）</td></tr>
           <tr><td><code>rowsColumnsMerge</code></td><td><code>(row, col, colIndex, rowIndex, tableData, printData) =&gt; [rowSpan, colSpan]</code>；<code>rowsColumnsMergeClean</code> 控制跨页是否清除合并</td></tr>
           <tr><td>分组函数</td><td><code>groupFieldsFormatter</code> → <code>string[]</code>（分组依据字段）；<code>groupFormatter</code> / <code>groupFooterFormatter</code> → 分组头 / 脚 HTML；<code>groupSequenceContinue</code> 分组序号续编</td></tr>
           <tr><td>表格脚函数</td><td><code>footerFormatter</code>、<code>gridColumnsFooterFormatter</code>（一行多组时的表格脚）</td></tr>
@@ -412,7 +436,7 @@ defineElement({
       </table>
       <p><strong>列级属性</strong>写在每个 column 对象上，共 24 项，常用项如下：</p>
       <ul>
-        <li><code>title</code>（列名）、<code>align</code> / <code>halign</code> / <code>vAlign</code>（三种对齐）、<code>tableColumnHeight</code>、<code>paddingLeft/Right</code>。</li>
+        <li><code>title</code>（列名）、<code>align</code> / <code>halign</code> / <code>vAlign</code>（三种对齐）、<code>tableColumnHeight</code>（pt）、<code>paddingLeft/Right</code>（pt）。</li>
         <li><code>tableTextType</code>：<code>''</code> 文本 / <code>text</code> / <code>sequence</code> 序号 / <code>barcode</code> / <code>qrcode</code> / <code>image</code>；配套 <code>tableBarcodeMode</code>、<code>tableQRCodeLevel</code>、<code>showCodeTitle</code>。</li>
         <li>聚合：<code>tableSummary</code>（<code>count/sum/avg/min/max/text</code>）、<code>tableSummaryTitle</code> / <code>tableSummaryText</code> / <code>tableSummaryColspan</code> / <code>tableSummaryAlign</code> / <code>tableSummaryNumFormat</code> / <code>tableSummaryFormatter</code>。</li>
         <li>代码：<code>renderFormatter</code>（单元格 HTML）、<code>formatter2</code>（格式化值）、<code>styler2</code>（单元格样式）、<code>stylerHeader</code>（表头样式），签名都带 <code>(value, row, index, options)</code>。</li>
@@ -447,8 +471,8 @@ defineElement({
       <table>
         <thead><tr><th>元素</th><th>特殊配置</th></tr></thead>
         <tbody>
-          <tr><td><code>seal</code> 印章</td><td><code>text</code> 环形文字、<code>bottomText</code> 横排文字、<code>star</code> 五角星开关、<code>color</code> 印泥色（可清空）、<code>opacity</code> 不透明度；弧形字号按字数自适应，避免与外圈重叠</td></tr>
-          <tr><td><code>image</code> 图片</td><td><code>src</code> 地址（设计器支持选择文件、压缩并写入 base64，也可通过 <code>onImageChoose</code> 自行上传并回填）；<code>fit</code>：默认不设 <code>object-fit</code>（等同 <code>fill</code> 拉伸填满），可选 <code>contain</code> 等比 / <code>cover</code> 剪裁 / <code>fill</code> 填充 / <code>none</code> 原始尺寸；<code>borderRadius</code> 圆角。两种 PDF 均遵循 <code>fit</code></td></tr>
+          <tr><td><code>seal</code> 印章</td><td><code>text</code> 环形文字、<code>bottomText</code> 横排文字、<code>star</code> 五角星开关、<code>color</code> 印泥色（可清空）、<code>opacity</code> 不透明度（0–1）；弧形字号按字数自适应，避免与外圈重叠</td></tr>
+          <tr><td><code>image</code> 图片</td><td><code>src</code> 地址（设计器支持选择文件、压缩并写入 base64，也可通过 <code>onImageChoose</code> 自行上传并回填）；<code>fit</code>：默认不设 <code>object-fit</code>（等同 <code>fill</code> 拉伸填满），可选 <code>contain</code> 等比 / <code>cover</code> 剪裁 / <code>fill</code> 填充 / <code>none</code> 原始尺寸；<code>borderRadius</code> 圆角（pt）。两种 PDF 均遵循 <code>fit</code></td></tr>
           <tr><td><code>hline</code> / <code>vline</code> 线</td><td><code>borderWidth</code> 线宽（下拉：默认 / 0.75–6.75pt，步长 0.75）、<code>borderStyle</code>（<code>solid/dashed/dotted</code>）、<code>borderColor</code>（可清空）。线画在元素框的上/左边缘；仅显示必要的缩放把手：横线为左右两端，竖线为上下两端</td></tr>
           <tr><td><code>rect</code> / <code>oval</code></td><td><code>borderWidth</code> 线宽（同上拉框）/ <code>borderStyle</code>（样式）/ <code>borderColor</code>（颜色，可清空）/ <code>backgroundColor</code>（可清空）。这三个边框属性的中文名与线元素一致，均为「线宽 / 样式 / 颜色」；这两个元素以边框属性作为描边</td></tr>
           <tr><td><code>html</code></td><td>内容来自 <code>formatter</code> 返回的 HTML；除折行测量外不做其他处理，适用于自定义小部件</td></tr>

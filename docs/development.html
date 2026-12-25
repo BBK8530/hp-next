@@ -128,7 +128,7 @@ defineElement({
 打印：printViaBrowser({ html, css, widthPt, heightPt, title })
 PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       downloadVectorPdf(...)     <span class="cm">// 矢量 · 文字可选中 · 静默下载</span></code></pre>
-      <p>单位约定：模板中 <code>panel.width/height</code> 为 <strong>mm</strong>，元素坐标与尺寸、<code>paperHeader/Footer</code> 为 <strong>pt</strong>。表格等元素的行高由 DOM 实测获得，因此测量环节在浏览器环境执行；几何回归也把内核置于同一无头浏览器中运行，使字体、px→pt 换算与排版引擎一致，比对结果只反映代码差异。</p>
+      <p>单位约定：模板中 <code>panel.width/height</code> 为 <strong>mm</strong>，元素坐标与尺寸、<code>paperHeader/Footer</code> 为 <strong>pt</strong>，水印字号与平铺宽高为 <strong>px</strong>（按 96dpi 换算），旋转为<strong>度</strong>。逐属性的单位见 <a href="property-handbook.html">模板属性速查</a>；换算函数（<code>convertLength</code>、<code>convertAngle</code>、<code>parseLength</code>、<code>formatLength</code> 等）在 <code>packages/core/src/units.ts</code>，从 <code>@hp/core</code> 导出。表格等元素的行高由 DOM 实测获得，因此测量环节在浏览器环境执行；几何回归也把内核置于同一无头浏览器中运行，使字体、px→pt 换算与排版引擎一致，比对结果只反映代码差异。</p>
 
       <h3 id="design-data">设计态与打印态</h3>
       <div class="callout warn"><span class="t">两类数据严格分离</span>设计画布使用设计态数据：元素有 <code>testData</code> 时取该值，没有则为空串（表格为 <code>[{}]</code>），不读取真实打印数据。打印时始终使用 <code>printData</code>。修改数据相关逻辑时，须明确改动作用于设计态还是打印态。</div>
