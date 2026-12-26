@@ -48,6 +48,13 @@ export interface PdfOptions {
   /** 单张画布最多放几页，用来限制内存；不传则只按画布上限计算 */
   maxBatchPages?: number;
   /**
+   * 同组页面共用一张大图（默认关，供性能对比用）：整组只编码一次 JPEG，
+   * 每页用 x/y 偏移露出自己那一格，同组用同一个 alias 让 PDF 只存一份图片字节。
+   * 实测体积和逐页切图差不多（每页内容不同，大图包含全部页的像素），
+   * 但阅读器每页要解整组大图，翻页明显变慢，所以默认仍是逐页切图。
+   */
+  sharedGroupImage?: boolean;
+  /**
    * 页面样式，默认 `BASE_CSS`。
    *
    * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
@@ -489,44 +496,77 @@ export async function renderPdf(
       if (count > 1) { cell.width = cellW; cell.height = cellH; }
 
       try {
-        for (let k = 0; k < count; k++) {
-          const globalIdx = i + k;
-          if (count > 1 && cellCtx) {
-            cellCtx.clearRect(0, 0, cellW, cellH);
-            cellCtx.drawImage(
-              canvas,
-              (k % colsUsed) * cellW,
-              Math.floor(k / colsUsed) * cellH,
-              cellW,
-              cellH,
-              0,
-              0,
-              cellW,
-              cellH,
+        if (opts.sharedGroupImage) {
+          // 整组画布只编码一次；每页靠负 x/y 把对应格子对准纸面，纸边就是裁剪框。
+          const groupBlob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/jpeg', quality),
+          );
+          const imageData = groupBlob
+            ? new Uint8Array(await groupBlob.arrayBuffer())
+            : canvas.toDataURL('image/jpeg', quality);
+          // 画布像素换算回 pt，让每页步进与格子实际像素严格对齐
+          const ptPerPxX = pageSize.widthPt / (cw * effective);
+          const ptPerPxY = pageSize.heightPt / (ch * effective);
+          const stepW = cellW * ptPerPxX;
+          const stepH = cellH * ptPerPxY;
+          const alias = `g${groups - 1}`;
+          for (let k = 0; k < count; k++) {
+            const globalIdx = i + k;
+            if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
+            pdf.addImage(
+              imageData,
+              'JPEG',
+              -(k % colsUsed) * stepW,
+              -Math.floor(k / colsUsed) * stepH,
+              canvas.width * ptPerPxX,
+              canvas.height * ptPerPxY,
+              alias,
+              'FAST',
             );
+            // 已处理完的页面清空 DOM，压低峰值内存
+            if (pages.length > 20) batchPages[k]!.innerHTML = '';
+            opts.onProgress?.(globalIdx + 1, pages.length);
           }
-          // toBlob 异步编码，比同步的 toDataURL 更快，且不产生 base64 字符串中转；
-          // 传 Uint8Array 给 jsPDF 可跳过 base64 解码与 content hash 扫描（唯一 alias）。
-          const jpegBlob = await new Promise<Blob | null>((resolve) =>
-            cell.toBlob(resolve, 'image/jpeg', quality),
-          );
-          const imageData = jpegBlob
-            ? new Uint8Array(await jpegBlob.arrayBuffer())
-            : cell.toDataURL('image/jpeg', quality);
-          if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
-          pdf.addImage(
-            imageData,
-            'JPEG',
-            0,
-            0,
-            pageSize.widthPt,
-            pageSize.heightPt,
-            `p${globalIdx}`,
-            'FAST',
-          );
-          // 已处理完的页面清空 DOM，压低峰值内存
-          if (pages.length > 20) batchPages[k]!.innerHTML = '';
-          opts.onProgress?.(globalIdx + 1, pages.length);
+        } else {
+          for (let k = 0; k < count; k++) {
+            const globalIdx = i + k;
+            if (count > 1 && cellCtx) {
+              cellCtx.clearRect(0, 0, cellW, cellH);
+              cellCtx.drawImage(
+                canvas,
+                (k % colsUsed) * cellW,
+                Math.floor(k / colsUsed) * cellH,
+                cellW,
+                cellH,
+                0,
+                0,
+                cellW,
+                cellH,
+              );
+            }
+            // toBlob 异步编码，比同步的 toDataURL 更快，且不产生 base64 字符串中转；
+            // 传 Uint8Array 给 jsPDF 可跳过 base64 解码与 content hash 扫描（唯一 alias）。
+            const jpegBlob = await new Promise<Blob | null>((resolve) =>
+              cell.toBlob(resolve, 'image/jpeg', quality),
+            );
+            const imageData = jpegBlob
+              ? new Uint8Array(await jpegBlob.arrayBuffer())
+              : cell.toDataURL('image/jpeg', quality);
+            if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
+            pdf.addImage(
+              imageData,
+              'JPEG',
+              0,
+              0,
+              pageSize.widthPt,
+              pageSize.heightPt,
+              `p${globalIdx}`,
+              'FAST',
+            );
+            // 已处理完的页面清空 DOM，压低峰值内存
+            if (pages.length > 20) batchPages[k]!.innerHTML = '';
+            opts.onProgress?.(globalIdx + 1, pages.length);
+          }
         }
       } finally {
         if (count > 1) { cell.width = 0; cell.height = 0; }
