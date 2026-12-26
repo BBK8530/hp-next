@@ -8,6 +8,7 @@
  */
 import { BASE_CSS } from './index.js';
 import { fitImageIntoBox, objectPositionOf } from './image-fit.js';
+import { createPdfAssembler, type PdfAssembler } from './pdf-assembler.js';
 
 export interface PdfPageSize {
   /** 页宽，pt */
@@ -47,6 +48,13 @@ export interface PdfOptions {
   batch?: boolean;
   /** 单张画布最多放几页，用来限制内存；不传则只按画布上限计算 */
   maxBatchPages?: number;
+  /**
+   * 把写 PDF 字节放到 Worker 里做（默认开）：
+   * 主线程只负责截图、切格和编 JPEG，逐页把图片字节交给 Worker 写进一份 PDF，
+   * 写完一页就丢掉这份 JPEG，最后 Worker 返回一个完整 Blob 供下载。
+   * 传 false 改在主线程写字节，便于对比或排查。开启 sharedGroupImage 时仍走 jsPDF。
+   */
+  worker?: boolean;
   /**
    * 同组页面共用一张大图（默认关，供性能对比用）：整组只编码一次 JPEG，
    * 每页用 x/y 偏移露出自己那一格，同组用同一个 alias 让 PDF 只存一份图片字节。
@@ -339,10 +347,8 @@ export async function renderPdf(
   if (typeof document === 'undefined') throw new Error('renderPdf 只能在浏览器里调用');
 
   const t0 = performance.now();
-  // 只在真正导出 PDF 时按需加载 jspdf，不拖累设计器首屏与打印；
+  // 只在真正导出 PDF 时按需加载组装模块（jsPDF 或 Worker），不拖累设计器首屏与打印；
   // html2canvas 仅在 CanvasRenderer 回退路径或 SVG 光栅化失败时才加载。
-  const { jsPDF } = await import('jspdf');
-
   const quality = opts.quality ?? 0.92;
   const useForeignObject = opts.foreignObjectRendering !== false;
   const notes: string[] = [];
@@ -354,7 +360,15 @@ export async function renderPdf(
   host.innerHTML = `<style>${cssText}</style>${html}`;
   if (!useForeignObject) normalizeTableBordersForPdf(host);
 
+  let assembler: PdfAssembler | undefined;
   try {
+    const orientation = pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait';
+    assembler = await createPdfAssembler(pageSize, orientation, {
+      useWorker: opts.worker !== false,
+      sharedGroupImage: Boolean(opts.sharedGroupImage),
+      sharedGroupImageDataUrl: Boolean(opts.sharedGroupImageDataUrl),
+    });
+
     // 字体与图片就绪后再光栅化，否则首屏可能是空白
     if (document.fonts) await document.fonts.ready;
     await Promise.all(
@@ -365,13 +379,6 @@ export async function renderPdf(
 
     const pages = Array.from(host.querySelectorAll<HTMLElement>('.hp-page'));
     if (!pages.length) throw new Error('renderPdf: 没有可输出的页面');
-
-    const pdf = new jsPDF({
-      unit: 'pt',
-      format: [pageSize.widthPt, pageSize.heightPt],
-      orientation: pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait',
-      compress: true,
-    });
 
     // 大文档先把基础倍率压下来，再逐页做上限保护
     const autoScale = opts.autoScale !== false;
@@ -386,7 +393,6 @@ export async function renderPdf(
 
     const clampedPages: number[] = [];
     const useBatch = opts.batch !== false && pages.length > 1;
-    const orientation = pageSize.widthPt > pageSize.heightPt ? 'landscape' : 'portrait';
     // 分组模式下把剩余页面从文档里摘出来，html2canvas 每次克隆当前组，不克隆整份文档。
     // 摘出前先量好每页尺寸，脱离文档后 offsetWidth 会变成 0。
     const dims = useBatch ? pages.map((p) => ({ w: p.offsetWidth || 1, h: p.offsetHeight || 1 })) : [];
@@ -522,17 +528,16 @@ export async function renderPdf(
           const alias = `g${groups - 1}`;
           for (let k = 0; k < count; k++) {
             const globalIdx = i + k;
-            if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
-            pdf.addImage(
+            await assembler!.addPageJpeg({
               imageData,
-              'JPEG',
-              -(k % colsUsed) * stepW,
-              -Math.floor(k / colsUsed) * stepH,
-              canvas.width * ptPerPxX,
-              canvas.height * ptPerPxY,
+              x: -(k % colsUsed) * stepW,
+              y: -Math.floor(k / colsUsed) * stepH,
+              w: canvas.width * ptPerPxX,
+              h: canvas.height * ptPerPxY,
               alias,
-              'FAST',
-            );
+              imgW: canvas.width,
+              imgH: canvas.height,
+            });
             // 已处理完的页面清空 DOM，压低峰值内存
             if (pages.length > 20) batchPages[k]!.innerHTML = '';
             opts.onProgress?.(globalIdx + 1, pages.length);
@@ -555,24 +560,23 @@ export async function renderPdf(
               );
             }
             // toBlob 异步编码，比同步的 toDataURL 更快，且不产生 base64 字符串中转；
-            // 传 Uint8Array 给 jsPDF 可跳过 base64 解码与 content hash 扫描（唯一 alias）。
+            // Uint8Array 可以直接转给 Worker，省掉 base64 编解码。
             const jpegBlob = await new Promise<Blob | null>((resolve) =>
               cell.toBlob(resolve, 'image/jpeg', quality),
             );
             const imageData = jpegBlob
               ? new Uint8Array(await jpegBlob.arrayBuffer())
               : cell.toDataURL('image/jpeg', quality);
-            if (globalIdx > 0) pdf.addPage([pageSize.widthPt, pageSize.heightPt], orientation);
-            pdf.addImage(
+            await assembler!.addPageJpeg({
               imageData,
-              'JPEG',
-              0,
-              0,
-              pageSize.widthPt,
-              pageSize.heightPt,
-              `p${globalIdx}`,
-              'FAST',
-            );
+              x: 0,
+              y: 0,
+              w: pageSize.widthPt,
+              h: pageSize.heightPt,
+              alias: `p${globalIdx}`,
+              imgW: cellW,
+              imgH: cellH,
+            });
             // 已处理完的页面清空 DOM，压低峰值内存
             if (pages.length > 20) batchPages[k]!.innerHTML = '';
             opts.onProgress?.(globalIdx + 1, pages.length);
@@ -589,11 +593,12 @@ export async function renderPdf(
 
     if (useBatch) notes.push(`分 ${groups} 组截图，单组最多 ${maxBatch} 页`);
     const tOut = performance.now();
-    const blob = pdf.output('blob');
+    const blob = await assembler!.finish();
     opts.onPhase?.('raster', rasterMs);
     opts.onPhase?.('assemble', assembleMs + (performance.now() - tOut));
     return { blob, pages: pages.length, clampedPages, notes };
   } finally {
+    assembler?.dispose();
     host.innerHTML = '';
     host.remove();
     document.getElementById(WRAPPER_ID)?.remove();

@@ -202,7 +202,7 @@ document.querySelector(<span class="st">'#stage'</span>).innerHTML =
         <thead><tr><th>API</th><th>关键选项</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code>，可选 <code>paperType / widthMm / heightMm / orient</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式；<code>@page</code> 尺寸按以下规则输出：传了 <code>paperType</code>（预设纸型）时方向只认宽高、忽略 <code>orient</code>，自定义纸质（不传 <code>paperType</code>）时按 <code>orient</code> 定向；未传 mm 宽高时回退 pt</td></tr>
-          <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code>、<code>batch</code>（默认 true）、<code>maxBatchPages</code>、<code>autoScale</code>（默认 true）</td><td>基于 html2canvas 按画布上限把多页排进一张图一次截图，再按页切开；页数达到 50 时自动将倍率降至 1.5；传 <code>batch: false</code> 改回逐页截图，传 <code>maxBatchPages</code> 限制单张画布最多放几页</td></tr>
+          <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code>、<code>batch</code>（默认 true）、<code>maxBatchPages</code>、<code>autoScale</code>（默认 true）、<code>worker</code>（默认 true）</td><td>按画布上限把多页排进一张图一次截图，再按页切开；每页 JPEG 交给 Worker 逐页写进一份 PDF，写完一页就丢掉这份图，最后返回一个完整 Blob；页数达到 50 时自动将倍率降至 1.5；传 <code>batch: false</code> 改回逐页截图，传 <code>maxBatchPages</code> 限制单张画布最多放几页，传 <code>worker: false</code> 改在主线程写 PDF</td></tr>
           <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 false）、<code>css</code>、<code>filename</code></td><td>默认使用系统字体 + UniGB-UCS2-H 标准中文编码，不嵌字形，文字可选中、可搜索；传 <code>embedGlyphs: true</code> 时需自备 <code>fontSubset</code> 与 <code>glyphMap</code></td></tr>
         </tbody>
       </table>

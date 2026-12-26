@@ -15,6 +15,9 @@ const ROOT = path.resolve(HERE, '..');
 const OUT = path.join(ROOT, 'dist-lib');
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'));
+// Worker 内联脚本被 Vite 拆成一个按需加载的小块，发布时要一起带上，
+// 否则库使用者导 PDF 时会找不到 Worker 文件。
+const workerChunks = fs.readdirSync(OUT).filter((f) => /^pdf-worker-[A-Za-z0-9_-]+\.js$/.test(f));
 
 const publishPkg = {
   name: 'hp-next-print',
@@ -62,6 +65,7 @@ const publishPkg = {
     'hp-next.js',
     'hp-next.d.ts',
     'lib-entry.d.ts',
+    ...workerChunks,
     'core',
     'elements',
     'render-html',
@@ -103,10 +107,15 @@ const required = [
   'hp-next.js',
   'hp-next.d.ts',
   'lib-entry.d.ts',
+  ...workerChunks,
   'package.json',
   'README.md',
   'LICENSE',
 ];
+if (!workerChunks.length) {
+  console.error('库产物缺少 PDF Worker 文件');
+  process.exit(1);
+}
 const missing = required.filter((f) => !fs.existsSync(path.join(OUT, f)));
 if (missing.length) {
   console.error('库产物缺少文件：' + missing.join(', '));
