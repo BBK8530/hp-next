@@ -74,6 +74,10 @@ export interface RunOptions {
   customOnly?: boolean;
   /** old 端无此元素（本工程新增）时，只渲染本工程，报告标注而非判 diff */
   refMode?: 'both' | 'new-only';
+  /** 替换扰动值生成规则，默认沿用 _scenes.mts 的抽样值 */
+  variantFn?: (key: string, control: any, current: unknown, type?: string) => Variant[];
+  /** 报告输出根目录，默认 .tmp/props-ui */
+  outRoot?: string;
 }
 
 interface Result {
@@ -104,7 +108,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     byKey: { ...baseScene.byKey, ...(opts.sceneOverride?.byKey ?? {}) },
     keepInOptions: opts.sceneOverride?.keepInOptions ?? baseScene.keepInOptions,
   };
-  const OUT = path.join(OUT_BASE, opts.out ?? type);
+  const OUT = path.join(opts.outRoot ?? OUT_BASE, opts.out ?? type);
   const name = opts.out ?? type; // 报告/日志显示名（page-lines 用 out 区分载体元素）
   fs.mkdirSync(OUT, { recursive: true });
 
@@ -251,7 +255,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
     const { sc, paperFooter } = sceneFor(scene, key, type);
     const ctx = { ...contextFromWhen(p.when), ...(MANUAL_CONTEXT[key] ?? {}) };
     const cur = { ...sc.options, ...ctx }[key] ?? p.def;
-    const variants = variantsFor(key, p.control, cur, type);
+    const variants = (opts.variantFn ?? variantsFor)(key, p.control, cur, type);
     if (!variants.length) {
       results.push({ type, key, label: p.label, tab: p.tab, control: p.control.type, status: 'skip', ratio: null, variant: '', why: '', note: '找不到可用扰动值（控件类型未覆盖）', detail: '', pageCount: { old: 0, new: 0 } });
       console.log(`[${name}] ${key}  跳过：无扰动值`);
@@ -309,7 +313,7 @@ export async function runElement(type: string, baseScene: Scene, opts: RunOption
   const skip = results.filter((r) => r.status === 'skip').length;
   const ok = results.filter((r) => r.status === 'ok').length;
   console.log(`\n[${name}] 合计 ${n} 属性：一致 ${ok} · 差异 ${diff} · 跳过 ${skip} · 出错 ${err}`);
-  console.log(`报告：.tmp/props-ui/${opts.out ?? type}/report.html`);
+  console.log(`报告：${path.relative(ROOT, path.join(OUT, 'report.html'))}`);
   if (opts.strict && (diff || err)) process.exitCode = 1;
   return { type, results, ok, diff, skip, err };
 }
