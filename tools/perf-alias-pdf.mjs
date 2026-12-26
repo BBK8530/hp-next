@@ -1,8 +1,9 @@
 /**
  * 光栅 PDF 两种组内图片做法的耗时与体积对比。
  *
- *   slice  = 现有做法：一组截一张大画布，按格切小画布，每页编一张 JPEG，每页一个 alias
- *   shared = 同组做法：一组截一张大画布，整组只编一张 JPEG，每页用 x/y 偏移取自己那格，同组共用 alias
+ *   slice         = 现有做法：一组截一张大画布，按格切小画布，每页编一张 JPEG，每页一个 alias
+ *   shared       = 同组做法：整组只编一张 JPEG（toBlob → Uint8Array），每页用 x/y 偏移取自己那格，同组共用 alias
+ *   shared-url   = 同组做法，但用 canvas.toDataURL 把整组大图交给 jsPDF
  *
  * 用法：
  *   node tools/perf-alias-pdf.mjs
@@ -31,6 +32,7 @@ const STEPS = arg('pages', '10,50,100,200').split(',').map(Number);
 const MAX_BATCH = arg('max-batch', '') ? Number(arg('max-batch', '')) : undefined;
 const TIMEOUT_MS = Number(arg('timeout', '300000'));
 const SAMPLE_PAGES = Number(arg('samples', '8'));
+const MODES = arg('modes', 'slice,shared,shared-url').split(',');
 const REPORT = path.join(OUT, 'report.json');
 
 function makeTemplate() {
@@ -124,8 +126,8 @@ async function calibrateRows(page, target, rowsPerPage) {
   return { rows, pages, rowsPerPage: rows / Math.max(1, pages) };
 }
 
-async function generate(page, rowCount, sharedGroupImage, name) {
-  const t = await page.evaluate(async ({ template, data, png, delay, sharedGroupImage, maxBatchPages, name }) => {
+async function generate(page, rowCount, mode, name) {
+  const t = await page.evaluate(async ({ template, data, png, delay, mode, maxBatchPages, name }) => {
     const { renderTemplate, renderPdf } = await import('/packages/render-html/src/index.ts');
     const { CanvasMeasurer, DomHtmlMeasurer, InlineRunner } = await import('/packages/core/src/index.ts');
     await import('/packages/elements/src/index.ts');
@@ -145,7 +147,8 @@ async function generate(page, rowCount, sharedGroupImage, name) {
     const pdf = await renderPdf(res.html, pageSize, {
       css: res.css,
       maxBatchPages,
-      sharedGroupImage,
+      sharedGroupImage: mode !== 'slice',
+      sharedGroupImageDataUrl: mode === 'shared-url',
       onPhase: (phase, ms) => phaseLog.push({ phase, ms, at: performance.now() - tPdf }),
     });
     const pdfMs = performance.now() - tPdf;
@@ -169,7 +172,7 @@ async function generate(page, rowCount, sharedGroupImage, name) {
       notes: pdf.notes,
       clampedPages: pdf.clampedPages.length,
     };
-  }, { template: makeTemplate(), data: makeData(rowCount), png: PNG, delay: ASYNC_DELAY, sharedGroupImage, maxBatchPages: MAX_BATCH, name });
+  }, { template: makeTemplate(), data: makeData(rowCount), png: PNG, delay: ASYNC_DELAY, mode, maxBatchPages: MAX_BATCH, name });
 
   const file = path.join(OUT, `${name}.pdf`);
   const fileBytes = await fs.readFile(file);
@@ -233,11 +236,11 @@ async function main() {
       if (cal.pages === target) rowsPerPage = cal.rowsPerPage;
       console.log(`\n=== ${target} 页（${cal.rows} 行，校准得到 ${cal.pages} 页） ===`);
 
-      for (const mode of ['slice', 'shared']) {
+      for (const mode of MODES) {
         const name = `${mode}-${target}p`;
         let r;
         try {
-          r = await generate(page, cal.rows, mode === 'shared', name);
+          r = await generate(page, cal.rows, mode, name);
           const reader = await measureReader(page, name, SAMPLE_PAGES);
           r.reader = reader;
           console.log(

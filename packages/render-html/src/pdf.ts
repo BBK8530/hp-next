@@ -55,6 +55,12 @@ export interface PdfOptions {
    */
   sharedGroupImage?: boolean;
   /**
+   * 共用大图时用 toDataURL 代替 toBlob（默认关，供性能对比）：
+   * 实测 toDataURL 要先同步编 JPEG 再转 base64、jsPDF 再解码，组装耗时多 1.5~4 倍，
+   * 体积不变，因此默认仍走 toBlob → Uint8Array。
+   */
+  sharedGroupImageDataUrl?: boolean;
+  /**
    * 页面样式，默认 `BASE_CSS`。
    *
    * 模板自带的 `extendCss` 必须拼进来，否则导出的 PDF 会丢掉自定义样式
@@ -498,12 +504,16 @@ export async function renderPdf(
       try {
         if (opts.sharedGroupImage) {
           // 整组画布只编码一次；每页靠负 x/y 把对应格子对准纸面，纸边就是裁剪框。
-          const groupBlob = await new Promise<Blob | null>((resolve) =>
-            canvas.toBlob(resolve, 'image/jpeg', quality),
-          );
-          const imageData = groupBlob
-            ? new Uint8Array(await groupBlob.arrayBuffer())
-            : canvas.toDataURL('image/jpeg', quality);
+          const imageData = opts.sharedGroupImageDataUrl
+            ? canvas.toDataURL('image/jpeg', quality)
+            : await (async () => {
+              const groupBlob = await new Promise<Blob | null>((resolve) =>
+                canvas.toBlob(resolve, 'image/jpeg', quality),
+              );
+              return groupBlob
+                ? new Uint8Array(await groupBlob.arrayBuffer())
+                : canvas.toDataURL('image/jpeg', quality);
+            })();
           // 画布像素换算回 pt，让每页步进与格子实际像素严格对齐
           const ptPerPxX = pageSize.widthPt / (cw * effective);
           const ptPerPxY = pageSize.heightPt / (ch * effective);
