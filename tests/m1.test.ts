@@ -358,6 +358,46 @@ describe('固定定位与流式差异（已定位的旧引擎行为）', () => {
   });
 });
 
+describe('并排元素不随跨页兄弟推进页码', () => {
+  const LONG = Array.from({ length: 160 }, (_, i) => `第${i}行内容`).join('\n');
+  it('左侧 longText 跨页时，右侧 text(fixed=false) 仍在并排组起点页', async () => {
+    const t = panel([
+      {
+        options: { left: 20, top: 20, width: 300, height: 760, field: 'veryLong', fontSize: 9 },
+        printElementType: { type: 'longText' },
+      },
+      {
+        options: { left: 360, top: 20, width: 160, height: 36, title: 'MARK', fixed: false },
+        printElementType: { type: 'text' },
+      },
+    ]);
+    const res = await layoutTemplate(t, { veryLong: LONG } as never);
+    expect(res.pages.length).toBeGreaterThan(1);
+    expect(res.pages[0]!.elements.some((e) => e.type === 'text')).toBe(true);
+    for (let p = 1; p < res.pages.length; p++) {
+      expect(res.pages[p]!.elements.some((e) => e.type === 'text')).toBe(false);
+    }
+  });
+
+  it('左侧 longText 跨页时，右侧 longText(fixed=false) 同样留在起点页', async () => {
+    const t = panel([
+      {
+        options: { left: 20, top: 20, width: 300, height: 760, field: 'veryLong', fontSize: 9 },
+        printElementType: { type: 'longText' },
+      },
+      {
+        options: { left: 360, top: 20, width: 160, height: 90, field: 'note', fixed: false, fontSize: 9 },
+        printElementType: { type: 'longText' },
+      },
+    ]);
+    const res = await layoutTemplate(t, { veryLong: LONG, note: '右侧短文本' } as never);
+    expect(res.pages.length).toBeGreaterThan(1);
+    const sideOn = (p: number) => res.pages[p]!.elements.some((e) => e.key === '0:1');
+    expect(sideOn(0)).toBe(true);
+    for (let p = 1; p < res.pages.length; p++) expect(sideOn(p)).toBe(false);
+  });
+});
+
 describe('自动加高（旧引擎实测行为）', () => {
   const mk = (fixed: boolean) =>
     panel([

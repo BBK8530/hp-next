@@ -460,6 +460,15 @@ export async function layoutTemplate(
      */
     let prevBox: { top: number; height: number } | null = null;
 
+    /**
+     * 当前并排组的起始页（0-based）。
+     *
+     * 左侧跨页元素会把全局 `cursorPage` 推到末页（例如 longText 占 3 页），
+     * 但同一排的右侧元素仍应落在并排组的起点页，不能跟着跑到末页。
+     * 每进入一个新组（不与前一个元素并排）时记录当时的 `cursorPage`。
+     */
+    let rowStartPage = 0;
+
     /** 当前元素是否与上一个元素并排（声明 top 落在上一个元素的声明盒内） */
     const sideBySideWith = (declaredTop: number): boolean =>
       prevBox !== null && declaredTop >= prevBox.top && declaredTop < prevBox.top + prevBox.height;
@@ -474,6 +483,9 @@ export async function layoutTemplate(
       const declaredH = numOr(el.options.height, 0);
       /** 与上一个元素并排时，本元素的高度差不往后传（见 prevBox 的说明） */
       const sideBySide = sideBySideWith(declaredTop);
+      if (!sideBySide) rowStartPage = cursorPage;
+      /** 进入本元素处理前的页码，用于识别本元素自身造成的换页（自然溢出 / 强制分页） */
+      const pageAtStart = cursorPage;
       /**
        * 与下一个元素并排时，本元素同样不传播高度差 —— 并排组共享进入组前的位移，
        * 组内任一元素的实际高度差都不该污染组的基准位移，否则先处理的元素改了 delta，
@@ -518,7 +530,7 @@ export async function layoutTemplate(
         applyPageBreak();
         y = declaredTop + delta;
         segments.set(key, [{ html: placeholderHtml(type), height: pt(h) }]);
-        startPageOf.set(key, cursorPage);
+        startPageOf.set(key, sideBySide ? rowStartPage + (cursorPage - pageAtStart) : cursorPage);
         firstYOf.set(key, y);
         if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
         prevBox = { top: declaredTop, height: declaredH };
@@ -539,7 +551,10 @@ export async function layoutTemplate(
           applyPageBreak();
           y = declaredTop + delta;
 
-          const pageBase = globalStart + cursorPage;
+          // 并排时落在组起点页；不能沿用已被左侧跨页元素推后的 cursorPage
+          // （本元素自身触发的换页 pageAtStart→cursorPage 仍要叠加，如强制分页）
+          const startPage = sideBySide ? rowStartPage + (cursorPage - pageAtStart) : cursorPage;
+          const pageBase = globalStart + startPage;
           const segs = await def.paginate(ctx, {
             usableHeight: pt(pageless ? 1e6 : Math.max(0, footerAt(pageBase) - y)),
             continuationHeight: pt(fullBody),
@@ -567,10 +582,10 @@ export async function layoutTemplate(
           }
 
           segments.set(key, segs);
-          startPageOf.set(key, cursorPage);
+          startPageOf.set(key, startPage);
           firstYOf.set(key, y);
           prevBox = { top: declaredTop, height: declaredH };
-          cursorPage += segs.length - 1;
+          cursorPage = Math.max(cursorPage, startPage + segs.length - 1);
           pageCount = Math.max(pageCount, cursorPage + 1);
         } else {
           const res = await def.render(ctx);
@@ -589,7 +604,7 @@ export async function layoutTemplate(
             );
           }
           segments.set(key, [{ html: res.html, height: pt(h) }]);
-          startPageOf.set(key, cursorPage);
+          startPageOf.set(key, sideBySide ? rowStartPage + (cursorPage - pageAtStart) : cursorPage);
           firstYOf.set(key, y);
           if (!sideBySide && !sideBySideWithNext) delta += h - declaredH;
           prevBox = { top: declaredTop, height: declaredH };
@@ -597,7 +612,7 @@ export async function layoutTemplate(
       } catch (e) {
         warnings.push(`${warningElementLabel(el as PrintElement, def)}渲染失败：${(e as Error).message}`);
         segments.set(key, [{ html: placeholderHtml(type), height: ctx.height }]);
-        startPageOf.set(key, cursorPage);
+        startPageOf.set(key, sideBySide ? rowStartPage + (cursorPage - pageAtStart) : cursorPage);
         firstYOf.set(key, declaredTop + delta);
         prevBox = { top: declaredTop, height: declaredH };
       }
