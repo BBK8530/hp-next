@@ -91,7 +91,7 @@
 |---|---|---|---|
 | 浏览器打印 | `print()` / `$print()` | `jquery.hiwprint.js`：创建 `#hiwprint_iframe`（srcdoc），把 `print-lock.css` 的 `<link>` 复制进 iframe，等图片加载（最多 10×500ms）后 `iframe.contentWindow.print()` | 无法感知用户点"打印/取消"；依赖页面里存在 `link[media=print][href*=print-lock]` |
 | 静默打印 | `print2()` / `$print2()` | XHR 抓取 `print-lock.css` 内联 → `html = css + outerHTML` → `socket.emit('news', {...opts, id, html, templateId})` | 未连客户端时 `alert()`；CSS 抓取受同源/CORS 限制；大 HTML 用 `printByFragments` 分片（50 KB/片，10ms 间隔） |
-| PDF | `toPdf()` | `getHtml` → 临时容器 → `dom-to-image-more.toCanvas` → `jsPDF.addImage` | **位图**，非矢量；`scale:2` 仍会糊；`rowspan` 曾是 bug |
+| PDF | `toPdf()` | `getHtml` → 临时容器 → `dom-to-image-more.toCanvas` → `jsPDF.addImage` | 输出是位图，`scale:2` 仍会糊；`rowspan` 曾是 bug |
 
 ### 3.4 设备/客户端功能（hiwebSocket）
 `hiprint.init({host, token})` 或 `hiwebSocket.setHost()` → `socket.io-client@4`，`transports:['websocket']`，`auth:{token}`。
@@ -269,12 +269,12 @@ PrintTemplate.getHtml(data)
 **做什么**
 - 设计器继续用 bundle（只做 A 的外壳改造）；
 - 自研 `@your/renderer`：模板 JSON + data → **纯 DOM（无 jQuery）**，实现同样的分页算法；
-- 输出层自研：`renderHTML()` / `renderPDF()`（pdf-lib 矢量，或服务端 headless） / `renderImage()`；
+- 输出层自研：`renderHTML()` / `renderPDF()`（按页截图写 PDF，或服务端 headless） / `renderImage()`；
 - `print/print2/getHtml/toPdf` 全部走新内核，`design()` 仍走旧内核做预览；
 - 建立**黄金样本回归**：对现有模板批量生成 HTML 快照，逐像素/逐节点比对。
 
 **代价**：6~10 周（分页 + 表格引擎是主体），需要 1 名熟悉排版的前端 + 大量真实模板做回归。
-**效果**：渲染代码干净、可单测、可 Node 端跑、PDF 矢量、体积降 60%，且**这块 IP 归你**。
+**效果**：渲染代码干净、可单测、可 Node 端跑、PDF 输出可控、体积降 60%，且**这块 IP 归你**。
 **风险**：中高。**两套渲染器必须输出一致**是最大成本；表格边界条件多，容易在"奇怪模板"上翻车。
 
 ### 方案 C：全量自研（设计器 + 渲染 + 输出）
@@ -284,7 +284,7 @@ PrintTemplate.getHtml(data)
 **风险**：高。80% 功能=20% 价值，最后 20%（分页边界、合并单元格、奇偶页、序号续排）占 80% 工时。
 
 ### 方案 D：换生态（买/换库）
-- 开源：`pdfmake`（矢量但没有拖拽设计器）、`@react-pdf`、`print-js`（只能打印，无设计器）；
+- 开源：`pdfmake`（能生成 PDF 但没有拖拽设计器）、`@react-pdf`、`print-js`（只能打印，无设计器）；
 - 商业：葡萄城 ActiveReportsJS / 帆软 / sv-print 商业版（`sv-print.ibujian.cn` 是同一作者的增强版，功能更全）；
 - **代价**：集成 1~3 周，但模板 JSON **不兼容**，存量模板要重做或写转换器；商业授权按年付费。
 - **适用**：不想长期养一支排版团队，且能接受"数据迁移成本 + 年费"。
@@ -329,7 +329,7 @@ PrintTemplate.getHtml(data)
 4. **表格引擎**：先做"测量→切页"两阶段（先算出所有行高再分配页），可控、易测。
 5. **函数字符串**：**不要保留 `eval`**。改为注册表（`formatters: { name: fn }`）+ 模板里只存 `name`；对存量模板做一次自动迁移（把 `function(...)` 字符串转成注册项），并对未注册项只显示纯文本 + 告警。
 6. **事件**：实例级 `Emitter`，禁止 `hinnn.event` 式全局总线；`paperNumber` 续排状态挂在实例上。
-7. **PDF**：优先矢量（`pdf-lib` 直绘）或服务端 `node-hiprint-pdf` 思路，避免 `dom-to-image` 位图。
+7. **PDF**：优先按页截图写进 PDF 或服务端 `node-hiprint-pdf` 思路，用 Worker 分担写文件。
 8. **静默打印协议**：**完全沿用** `news` + `templateId` + `html` + 分片协议，保证与 `electron-hiprint` / `node-hiprint-transit` 互通（这是生态锁点，改了就要自己维护客户端）。
 
 ---

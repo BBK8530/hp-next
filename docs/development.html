@@ -48,7 +48,7 @@
       </header>
 
       <h2 id="overview"><span class="num">1</span>工程概述</h2>
-      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF。当前已完成 S（样本库）、M0（模板规则）、M1（布局分页）、M2（元素与设计器）与 M4（矢量 PDF，系统字体 + UniGB-UCS2-H 编码、静默下载）。</p>
+      <p>hp-next 是一套模板驱动的打印设计器工程，包含 ESM 渲染内核与可视化设计器。模板 JSON 与打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF。当前已完成 S（样本库）、M0（模板规则）、M1（布局分页）、M2（元素与设计器）与 M4（元素补齐与水印）。</p>
       <p>仓库采用 npm workspaces 单仓多包结构，工程即位于仓库根目录。所有运行时代码位于 <code>packages/</code>，测试位于 <code>tests/</code>，回归工具与构建脚本位于 <code>tools/</code>。</p>
 
       <h3 id="structure">目录结构</h3>
@@ -57,14 +57,13 @@
         <tbody>
           <tr><td><code>packages/core/</code></td><td>单位换算、模板模型、<code>defineElement</code>、CodeRunner、测量器、分页与布局内核</td></tr>
           <tr><td><code>packages/elements/</code></td><td>内置元素插件：text / longText / table / seal / barcode / qrcode / image / hline / vline / rect / oval / html（页码为面板级配置，无独立元素）</td></tr>
-          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF、矢量 PDF、图片 object-fit 处理</td></tr>
+          <tr><td><code>packages/render-html/</code></td><td>pages → HTML、iframe 打印、光栅 PDF（含 Worker 写 PDF）、图片 object-fit 处理</td></tr>
           <tr><td><code>packages/designer/</code></td><td>设计器：画布、属性面板、组件库、命令栈、吸附与对齐、图片选择回填</td></tr>
           <tr><td><code>packages/playground/</code></td><td>设计器宿主页启动脚本 <code>designer-main.ts</code></td></tr>
           <tr><td><code>fixtures/templates/</code></td><td>模板样本，每份含 <code>json</code> / <code>printData</code> / <code>extendCss</code></td></tr>
           <tr><td><code>fixtures/golden/</code></td><td>回归基线数据（缓存，不作为判据）</td></tr>
           <tr><td><code>tools/golden/</code></td><td>几何 / 分页 / 渲染层回归工具</td></tr>
           <tr><td><code>tools/props/</code></td><td>逐属性扰动与计算样式 / 截图校验</td></tr>
-          <tr><td><code>tools/pdf-visual-check.mjs</code></td><td>矢量 PDF 数值与视觉回归</td></tr>
           <tr><td><code>index.html</code> / <code>designer.html</code></td><td>根路径导航页与设计器入口</td></tr>
         </tbody>
       </table>
@@ -90,12 +89,11 @@
           <tr><td><code>npm run golden:diff</code></td><td>几何 + 分页 + 渲染层回归比对</td></tr>
           <tr><td><code>npm run golden:check</code></td><td>硬闸门：坐标误差为 0、页数一致，否则退出码 1</td></tr>
           <tr><td><code>npm run props:check</code></td><td>逐属性 DOM / 计算样式 / 截图校验（严格模式）</td></tr>
-          <tr><td><code>npm run pdf:visual</code></td><td>矢量 PDF 数值与渲染回归</td></tr>
           <tr><td><code>npm run verify</code></td><td>typecheck + 单测 + 几何回归 + 属性校验，提交前执行</td></tr>
           <tr><td><code>npm run build</code> / <code>preview</code></td><td>多页生产构建（dist）/ 本地预览（4173）</td></tr>
           <tr><td><code>npm run build:lib</code></td><td>构建发布用 ESM 包（dist-lib）</td></tr>
           <tr><td><code>node tools/designer-*.mjs</code></td><td>设计器交互 e2e（布局、多页、属性等），需先启动 dev</td></tr>
-          <tr><td><code>npm run compat:check</code></td><td>浏览器兼容性检查（页面入口、拖入撤销、预览、光栅/矢量 PDF）；可用 <code>COMPAT_BASE</code> 指向 4173 验证生产构建</td></tr>
+          <tr><td><code>npm run compat:check</code></td><td>浏览器兼容性检查（页面入口、拖入撤销、预览、光栅 PDF）；可用 <code>COMPAT_BASE</code> 指向 4173 验证生产构建</td></tr>
         </tbody>
       </table>
 
@@ -126,8 +124,7 @@ defineElement({
   → renderTemplate(...) 一次返回上述结果
 
 打印：printViaBrowser({ html, css, widthPt, heightPt, title })
-PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
-      downloadVectorPdf(...)     <span class="cm">// 矢量 · 文字可选中 · 静默下载</span></code></pre>
+PDF：  downloadPdf(...)          <span class="cm">// 光栅 · 静默下载</span></code></pre>
       <p>单位约定：模板中 <code>panel.width/height</code> 为 <strong>mm</strong>，元素坐标与尺寸、<code>paperHeader/Footer</code> 为 <strong>pt</strong>，水印字号与平铺宽高为 <strong>px</strong>（按 96dpi 换算），旋转为<strong>度</strong>。逐属性的单位见 <a href="property-handbook.html">模板属性速查</a>；换算函数（<code>convertLength</code>、<code>convertAngle</code>、<code>parseLength</code>、<code>formatLength</code> 等）在 <code>packages/core/src/units.ts</code>，从 <code>@hp/core</code> 导出。表格等元素的行高由 DOM 实测获得，因此测量环节在浏览器环境执行；几何回归也把内核置于同一无头浏览器中运行，使字体、px→pt 换算与排版引擎一致，比对结果只反映代码差异。</p>
 
       <h3 id="design-data">设计态与打印态</h3>
@@ -168,32 +165,21 @@ PDF：  downloadPdf(...)          <span class="cm">// 光栅</span>
       <p><strong>图片回填三通道</strong>（<code>packages/designer/src/image-pick.ts</code>）：回调返回非空字符串（支持 Promise，适用于异步上传）时使用返回值；调用 <code>ctx.setUrl(url)</code> 时使用该值（可在异步回调中多次调用）；两者均未提供则视为取消，不修改 <code>src</code>。<code>ctx.toDataUrl()</code> 暴露内置 canvas 压缩，可用于"先本地压缩预览、再异步上传"。未传回调时走默认流程：选择文件 → 压缩 → 写入 base64。演示开关为 <code>?imageDemo=return</code> / <code>?imageDemo=seturl</code>。</p>
 
       <h2 id="pdf"><span class="num">6</span>PDF 输出</h2>
-      <table>
-        <thead><tr><th></th><th>光栅 PDF</th><th>矢量 PDF</th></tr></thead>
-        <tbody>
-          <tr><th>入口</th><td><code>downloadPdf</code></td><td><code>downloadVectorPdf</code></td></tr>
-          <tr><th>原理</th><td>html2canvas 截图后嵌图</td><td>自研 PDF writer，文字写入文本层，阅读器用本机中文字体显示</td></tr>
-          <tr><th>文字可选中</th><td>否</td><td>是（Type0 + UniGB-UCS2-H + ToUnicode）</td></tr>
-          <tr><th>体积</th><td>较大（MB 级）</td><td>小（KB 级，不嵌字体字节）</td></tr>
-        </tbody>
-      </table>
       <ul>
-        <li>这两种导出都是静默下载，不弹出预览对话框。</li>
-        <li>矢量 PDF 不内嵌字形：使用标准中文编码 <code>UniGB-UCS2-H</code> 与系统字体名（默认 <code>SimHei</code>），任意常见汉字都能显示，不依赖构建期字符集；显示效果依赖阅读端有中文字体（Windows 自带黑体/宋体）。需要内嵌字形时由调用方显式传 <code>embedGlyphs: true</code> 及自备的 <code>fontSubset / glyphMap</code>。</li>
-        <li><code>object-fit</code>：html2canvas 不支持该属性，光栅 PDF 在截图前按 <code>object-fit</code> 预渲染图片并等待加载完成。矢量与光栅共用 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
-        <li>矢量 writer 实现要点：UTF-16BE 文本编码与 ToUnicode、GB1 半/全角字宽 <code>/W</code>、DCTDecode JPEG XObject、evenodd 填充（二维码使用 <code>f*</code>，不能仅按描边处理）、rowspan 横线裁剪、SVG 变换。</li>
+        <li>入口是 <code>downloadPdf</code>（静默下载，不弹预览对话框）和 <code>renderPdf</code>（返回 Blob 供调用方自己处理）。</li>
+        <li>原理：按画布上限把多页排进一张图，一次截图后切成每页 JPEG，再交给 Worker 逐页写进同一份 PDF，写完一页就丢掉这份图。<code>packages/render-html/src/stream-pdf.ts</code> 负责写 PDF 对象，<code>pdf-worker.ts</code> 是 Worker 侧代码，<code>pdf-assembler.ts</code> 负责选择 Worker 或主线程；浏览器不允许建 blob Worker 时自动改在主线程写。<code>worker: false</code> 可强制走主线程。</li>
+        <li>页面内容是截图，文字变成图片，不能选中或搜索；放大到很大时会发虚。可以调高 <code>scale</code> 换清晰度，代价是文件更大。</li>
+        <li><code>object-fit</code>：html2canvas 不支持该属性，截图前按 <code>object-fit</code> 预渲染图片并等待加载完成，用到 <code>packages/render-html/src/image-fit.ts</code> 的纯函数 <code>fitImageIntoBox</code> / <code>objectPositionOf</code>。单值 <code>object-position: left</code> 时第二轴居中。</li>
       </ul>
 
       <h2 id="verification"><span class="num">7</span>验证方式</h2>
-      <p>验证分为四层，约束强度依次提升。<code>npm run verify</code> 串起前三层，PDF 另执行 <code>npm run pdf:visual</code>。</p>
+      <p>验证分为三层，<code>npm run verify</code> 串起这三层；PDF 导出与页面入口另由 <code>npm run compat:check</code> 覆盖。</p>
       <ul>
         <li><strong>单测</strong>：纯 Node 环境，覆盖元素渲染、分页、属性映射、把手精简等。固定串行执行。</li>
         <li><strong>几何回归 golden</strong>：对固定样本计算元素坐标与页数，与基线比对；坐标误差必须为 0、页数必须一致。基线资源缺失时先执行 <code>npm run golden:bundle</code>。<code>fixtures/golden/</code> 下的 <code>full.html</code> 为缓存，不是判据；<code>--from-snapshot</code> 只用于没有 Chrome 的环境。</li>
         <li><strong>属性矩阵 props</strong>：对每个元素的每项可改属性做扰动，比对 DOM、计算样式与截图，用于发现"面板可改但渲染未读取"的失效属性。</li>
-        <li><strong>视觉回归 PDF</strong>：通过 <code>pdfjs-dist</code> 与 <code>@napi-rs/canvas</code> 做数值与截图断言。</li>
         <li><strong>浏览器兼容 <code>compat:check</code></strong>：在指定浏览器中加载全部页面与三个样本，验证组件拖入 / 撤销、属性面板、预览渲染、光栅 PDF 导出均可执行且无页面异常；把 <code>CHROME_PATH</code> 指向 Chrome 97 即可验证兼容下限。</li>
       </ul>
-      <div class="callout danger"><span class="t">坐标断言的实现约定</span>PDF 坐标系原点在左下角，y 越大越靠上；<code>getTextContent()</code> 中 y=26 表示"距底部 26pt"，不是距顶部。定位视觉问题时先写数值断言（DOM 与 PDF 里同一个文字的 y 的误差以 15pt 为上限）再下结论，不以观感判断。画面正确性分四项独立断言：文本层完整（内容流 Tm/Tj 与 ToUnicode）、Chrome 阅读器画面非空、标准编码正确、文字位置正确。</div>
 
       <h2 id="deploy"><span class="num">8</span>构建与部署</h2>
       <p>部署到 Vercel 时，Root Directory 保持仓库根目录，构建命令 <code>npm run build</code>，产物目录 <code>dist/</code>。<code>vite.config.ts</code> 以多页入口构建导航页、设计器与 <code>docs/</code> 下各文档；构建插件在 <code>closeBundle</code> 阶段将 <code>fixtures/templates/</code> 与 <code>compare/legacy/</code> 原样拷入 dist，保证线上路径与开发环境一致。<code>npm run preview</code>（4173）用于本地验证产物。发布 npm 包时使用 <code>npm run build:lib</code>，产物在 <code>dist-lib/</code>。</p>

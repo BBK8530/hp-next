@@ -336,8 +336,6 @@ for each panel（按 index 顺序）:
 > 如果将来需要，实现方式是 `pages[] → HTML 字符串 → socket.emit('news', { html, templateId, printer })`，
 > 协议与旧版一致、客户端不用改；`pages[]` 里已经是自包含 HTML，不需要为此改动引擎。
 
-> PDF 矢量输出（pdf-lib 直绘）暂缓：需要元素接口新增 `drawToPdf` 方法，属于增强项，不阻塞使用。
-
 ---
 
 ## 6. 设计器架构
@@ -386,7 +384,6 @@ packages/
     src/text.ts  long-text.ts  image.ts  table/  barcode.ts  qrcode.ts
     src/line.ts  shape.ts  html.ts  watermark.ts
   render-html/          # PageModel[] → HTML + print CSS
-  render-pdf/           # PageModel[] → 矢量 PDF（pdf-lib）
   render-image/         # PageModel[] → PNG（可选）
   transport/            # browser-print（socket-print 不做，见 §5）
   designer/             # 设计器内核（框架无关 DOM）+ 命令栈 + 属性面板渲染器
@@ -519,7 +516,7 @@ export const seal = defineElement<{ src: string; opacity: number; caption: strin
 | 表格分页边界条件失控 | 高 | 两阶段算法 + 把 CHANGELOG 里每条 fix 转成 fixture 用例（60 KB changelog 是免费的用例库） |
 | 两套引擎输出不一致导致迁移阻塞 | 高 | 黄金样本库（Phase 0 必做）+ 只承诺结构等价不承诺像素等价 |
 | 设计器交互细节做不全（吸附/多选/标尺） | 中 | M2 只做"能用的 6 个交互"，其余按用户反馈补；先有垂直切片再谈完备 |
-| 自定义组件的 HTML 无法矢量化 PDF | 中 | PDF 分情况处理（矢量优先，HTML 转成图片顶上），并在插件文档里标注 |
+| 自定义组件的 HTML 在 PDF 里发虚 | 中 | 光栅 PDF 用 `scale` 提高清晰度，并在插件文档里标注 |
 | 工期被"补齐 11 种元素"拖垮 | 高 | 内置元素与自定义组件**用同一套接口**，先把 `html` 元素做扎实作为通用备选 |
 
 ---

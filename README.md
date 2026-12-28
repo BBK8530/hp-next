@@ -1,6 +1,6 @@
 # hp-next
 
-基于 TypeScript 的打印模板设计引擎与可视化设计器，适用于业务单据、标签、票据等打印场景：用同一份模板 JSON 描述纸张、元素与数据绑定，在浏览器内完成模板设计、实时预览、分页渲染、浏览器打印，以及 PDF（光栅 / 文字可选中矢量）导出。
+基于 TypeScript 的打印模板设计引擎与可视化设计器，适用于业务单据、标签、票据等打印场景：用同一份模板 JSON 描述纸张、元素与数据绑定，在浏览器内完成模板设计、实时预览、分页渲染、浏览器打印，以及光栅 PDF 导出。
 
 - **纯前端**：排版、分页、条码生成与 PDF 导出均在浏览器或 Node 内完成，不依赖服务端排版服务。
 - **模板即数据**：直接读写 `panels → printElements → options / printElementType` 结构的 JSON，方便与存量模板互通。
@@ -54,8 +54,7 @@
 
 - `renderTemplate()` 生成页面 HTML + CSS，可直接用于预览或打印。
 - 浏览器打印：通过独立的 iframe 文档输出。
-- 光栅 PDF：逐页渲染为图片写入 PDF。
-- 矢量 PDF：文字可选中 / 可搜索，使用系统字体 + UniGB-UCS2-H 标准中文编码（不内嵌字体，不受固定字符集限制），支持条码、二维码、图片与 SVG 路径，按 DOM 精确抄录位置。
+- 光栅 PDF：按组截图、切出每页图片，交给 Worker 逐页写进一份 PDF；文字会变成图片，不能选中或搜索。
 
 ## 工程结构
 
@@ -66,7 +65,7 @@ packages/
   core/                单位、模板模型、defineElement、代码执行器、测量、分页、布局
   elements/            13 类元素的 schema 与渲染实现
   designer/            画布交互、命令栈、属性面板、列编辑、JSON 查看
-  render-html/         HTML 渲染、iframe 打印、光栅 / 矢量 PDF
+  render-html/         HTML 渲染、iframe 打印、光栅 PDF
   playground/          设计器宿主页启动脚本（designer-main.ts）
 api/
   status.js            手动测试用例状态接口（Vercel Serverless + Upstash Redis）
@@ -98,7 +97,6 @@ npm run dev        # http://localhost:5178/
 | `npm run compare` | 启动离线基准页面（端口 5188） |
 | `npm run golden:diff` / `golden:check` | 版面、分页与渲染层一致性检查 |
 | `npm run props:matrix` / `props:check` | 逐属性扰动验证「面板能改 = 渲染生效」 |
-| `npm run pdf:visual` | 矢量 PDF 逐页渲染视觉校验 |
 | `npm run deco:check` | 水印 / 旋转 / 装饰相关完整流程检查 |
 | `npm run compat:check` | 浏览器兼容性检查（页面入口 + 预览 + PDF 导出，最低 Chrome 97） |
 
@@ -125,7 +123,6 @@ npm run dev        # http://localhost:5178/
 - **属性矩阵**：`npm run props:matrix` 对每个「元素 × 属性」做扰动并真实渲染，确认属性既能在面板修改、渲染端也确实生效。
 - **设计器 e2e**：`tools/designer-*.mjs` 使用 `puppeteer-core` 驱动真实浏览器，覆盖布局、多页、表格操作、属性面板、JSON 查看等交互（先运行 `npm run dev`）。
 - **浏览器兼容**：最低支持 Chrome 97，站点与库的构建目标均为 `chrome97`。`npm run compat:check` 覆盖全部页面入口、组件拖入与撤销、预览渲染、光栅 PDF 导出；默认连开发服务，`COMPAT_BASE=http://127.0.0.1:4173` 可验证生产构建，`CHROME_PATH` 指向 Chrome 97 即可做下限回归。
-- **PDF 视觉校验**：`npm run pdf:visual` 将生成的矢量 PDF 逐页渲染成图片，检查文字、图形与图片是否完整。
 
 更详细的原理、判据与已知差异说明见 `docs/development.html`。
 

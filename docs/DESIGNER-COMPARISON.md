@@ -123,7 +123,7 @@
 | 数据变更回调 | demo `567` `onDataChanged(type,json)` | ✅ | `onDataChanged(type, json)`，`doc.emit()` 时触发 |
 | 更新错误回调 | demo `571` `onUpdateError(e)` | ✅ | `onError(e)`，导入坏 JSON / 配置错误时触发 |
 | 打印 / 分批打印 | demo `68-79` | ✅ | `onPreview` 回调接回 `renderTemplate` + `printViaBrowser`（分批打印在 transport 层） |
-| PDF 导出 | demo `83-100` | ✅ | 接回 `downloadPdf`（当前光栅，矢量 PDF 属后续工程项） |
+| PDF 导出 | demo `83-100` | ✅ | 接回 `downloadPdf`（光栅） |
 | IPP 网络打印 | demo `103-115` | ⛔ | 明确不做 socket/IPP 静默打印（见 COMPAT 决策） |
 | 图片选择回调 | demo `531-550` `onImageChooseClick` | ✅ | `createDesigner({onImageChoose})`，src 字段旁"选择…"按钮，宿主返回 URL 写回 |
 
@@ -176,7 +176,7 @@
 |---|---|---|---|---|
 | **O9** | 配置动态改写 `setConfig()` | 动态改写配置、QT 模式、i18n | `config.ts` 的 `applySchemaOverride()` 纯函数（hide/replace/add，递归命中 group，不改入参）；`Designer.setConfig(type, override|null)` 原地改写并即时重绘属性面板。**QT 唯一 field 模式与 i18n 未做**——前者是独立约束功能，后者需整套文案层，均不在本轮范围 | ✅（核心） |
 | **O10** | 图片选择器回调 | `onImageChooseClick` | `createDesigner({ onImageChoose })`；图片元素 `src` 字段旁加"选择…"按钮，宿主返回 URL（支持 Promise）写回 src 并进命令栈 | ✅ |
-| **O11** | 矢量 PDF | PDF 导出（质量升级） | **评估结论：不在设计器层实现**。当前 `downloadPdf` 走 html2canvas 光栅；矢量 PDF 需把 DOM/CSS 排版翻译成 PDF 绘图指令 + 中文字体子集嵌入（数 MB 字形数据），属渲染层独立工程，与"设计器交互缺口"无关。对照表保留此项作为渲染层路线图的输入 | ⛔（评估不做） |
+| **O11** | PDF 导出质量升级 | PDF 导出（质量升级） | **不在设计器层实现**：`downloadPdf` 走光栅截图与 Worker 逐页写出；PDF 输出属于渲染层的事，与"设计器交互缺口"无关 | ⛔（评估不做） |
 
 ---
 

@@ -55,7 +55,7 @@
       </header>
 
       <h2 id="overview"><span class="num">1</span>概述</h2>
-      <p><code>hp-next-print</code> 是模板驱动的打印渲染内核与可视化设计器。以模板 JSON 和打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF 或矢量 PDF（支持中文选取）。包内设计器用于在浏览器中可视化编辑同一份模板 JSON。</p>
+      <p><code>hp-next-print</code> 是模板驱动的打印渲染内核与可视化设计器。以模板 JSON 和打印数据为输入，输出可打印 HTML、浏览器打印结果、光栅 PDF。包内设计器用于在浏览器中可视化编辑同一份模板 JSON。</p>
       <div class="callout tip">
         <span class="t">两种使用方式</span>
         <strong>方式 A · 仅渲染</strong>：已有模板 JSON 时，直接调用渲染函数输出 HTML 或 PDF，无需引入设计器。<br>
@@ -78,7 +78,7 @@
         <tbody>
           <tr><td>顶层</td><td><code>layoutTemplate</code>、<code>renderTemplate</code></td><td>模板 + 数据 → 分页结果 / HTML</td></tr>
           <tr><td>顶层</td><td><code>renderHTML</code>、<code>renderPage</code>、<code>BASE_CSS</code></td><td>拼装 HTML 与基础样式</td></tr>
-          <tr><td>顶层</td><td><code>printViaBrowser</code>、<code>renderPdf</code>、<code>downloadPdf</code>、<code>renderVectorPdf</code>、<code>downloadVectorPdf</code></td><td>打印与两种 PDF</td></tr>
+          <tr><td>顶层</td><td><code>printViaBrowser</code>、<code>renderPdf</code>、<code>downloadPdf</code></td><td>打印与光栅 PDF</td></tr>
           <tr><td>顶层</td><td><code>defineElement</code>、<code>ElementRegistry</code>、<code>defaultRegistry</code></td><td>注册自定义元素</td></tr>
           <tr><td>顶层</td><td><code>textElement</code> 等 12 个内置元素、<code>codeSvg</code> 等工具</td><td>按需取用内置元素</td></tr>
           <tr><td>顶层</td><td><code>mmToPt</code>、<code>ptToMm</code>、<code>pt</code>、<code>mm</code>、<code>PAPER_MM</code></td><td>单位换算</td></tr>
@@ -189,24 +189,21 @@ document.querySelector(<span class="st">'#stage'</span>).innerHTML =
 
       <h3 id="output">3.3 打印与 PDF</h3>
       <p>出稿以第 3.1 节得到的 <code>result</code> 为输入，调用对应的打印或 PDF 函数。同一模板换数据重复出稿时，重新执行 <code>renderTemplate(template, data)</code> 即可。</p>
-      <pre><code><span class="kw">import</span> { printViaBrowser, downloadPdf, downloadVectorPdf } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
+      <pre><code><span class="kw">import</span> { printViaBrowser, downloadPdf } <span class="kw">from</span> <span class="st">'hp-next-print'</span>;
 
 <span class="kw">const</span> first = result.pages[0];
 <span class="kw">await</span> printViaBrowser({ html: result.html, css: result.css,
   widthPt: first.width, heightPt: first.height, title: <span class="st">'发货单'</span> });
 <span class="kw">await</span> downloadPdf(result.html, { widthPt: first.width, heightPt: first.height },
-  { css: result.css, scale: 2, quality: .92, filename: <span class="st">'发货单.pdf'</span> });
-<span class="kw">await</span> downloadVectorPdf(result.html, { widthPt: first.width, heightPt: first.height },
-  { css: result.css, filename: <span class="st">'发货单-矢量.pdf'</span> });</code></pre>
+  { css: result.css, scale: 2, quality: .92, filename: <span class="st">'发货单.pdf'</span> });</code></pre>
       <table>
         <thead><tr><th>API</th><th>关键选项</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td><code>printViaBrowser</code></td><td><code>html / css / widthPt / heightPt / title</code>，可选 <code>paperType / widthMm / heightMm / orient</code></td><td>在隐藏 iframe 的独立文档中调用 <code>print()</code>，不影响宿主样式；<code>@page</code> 尺寸按以下规则输出：传了 <code>paperType</code>（预设纸型）时方向只认宽高、忽略 <code>orient</code>，自定义纸质（不传 <code>paperType</code>）时按 <code>orient</code> 定向；未传 mm 宽高时回退 pt</td></tr>
-          <tr><td><code>downloadPdf</code>（光栅）</td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code>、<code>batch</code>（默认 true）、<code>maxBatchPages</code>、<code>autoScale</code>（默认 true）、<code>worker</code>（默认 true）</td><td>按画布上限把多页排进一张图一次截图，再按页切开；每页 JPEG 交给 Worker 逐页写进一份 PDF，写完一页就丢掉这份图，最后返回一个完整 Blob；页数达到 50 时自动将倍率降至 1.5；传 <code>batch: false</code> 改回逐页截图，传 <code>maxBatchPages</code> 限制单张画布最多放几页，传 <code>worker: false</code> 改在主线程写 PDF</td></tr>
-          <tr><td><code>downloadVectorPdf</code></td><td><code>embedGlyphs</code>（默认 false）、<code>css</code>、<code>filename</code></td><td>默认使用系统字体 + UniGB-UCS2-H 标准中文编码，不嵌字形，文字可选中、可搜索；传 <code>embedGlyphs: true</code> 时需自备 <code>fontSubset</code> 与 <code>glyphMap</code></td></tr>
+          <tr><td><code>downloadPdf</code></td><td><code>scale</code>（默认 2）、<code>quality</code>（默认 .92）、<code>css</code>、<code>onProgress</code>、<code>batch</code>（默认 true）、<code>maxBatchPages</code>、<code>autoScale</code>（默认 true）、<code>worker</code>（默认 true）</td><td>按画布上限把多页排进一张图一次截图，再按页切开；每页 JPEG 交给 Worker 逐页写进一份 PDF，写完一页就丢掉这份图，最后返回一个完整 Blob；页数达到 50 时自动将倍率降至 1.5；传 <code>batch: false</code> 改回逐页截图，传 <code>maxBatchPages</code> 限制单张画布最多放几页，传 <code>worker: false</code> 改在主线程写 PDF</td></tr>
         </tbody>
       </table>
-      <p>需自行处理 Blob 上传时，使用 <code>renderPdf</code> / <code>renderVectorPdf</code>。其签名与 <code>download*</code> 系列一致，返回 <code>{ blob, pages, … }</code>。</p>
+      <p>需自行处理 Blob 上传时，使用 <code>renderPdf</code>。其签名与 <code>downloadPdf</code> 一致，返回 <code>{ blob, pages, … }</code>。</p>
 
       <h2 id="designer"><span class="num">4</span>集成设计器</h2>
       <p><code>designer.createDesigner(options)</code> 创建完整的 DOM 子树（工具栏、组件库、画布、属性面板），样式由设计器自行注入，调用方只需提供挂载容器。</p>
@@ -472,7 +469,7 @@ defineElement({
         <thead><tr><th>元素</th><th>特殊配置</th></tr></thead>
         <tbody>
           <tr><td><code>seal</code> 印章</td><td><code>text</code> 环形文字、<code>bottomText</code> 横排文字、<code>star</code> 五角星开关、<code>color</code> 印泥色（可清空）、<code>opacity</code> 不透明度（0–1）；弧形字号按字数自适应，避免与外圈重叠</td></tr>
-          <tr><td><code>image</code> 图片</td><td><code>src</code> 地址（设计器支持选择文件、压缩并写入 base64，也可通过 <code>onImageChoose</code> 自行上传并回填）；<code>fit</code>：默认不设 <code>object-fit</code>（等同 <code>fill</code> 拉伸填满），可选 <code>contain</code> 等比 / <code>cover</code> 剪裁 / <code>fill</code> 填充 / <code>none</code> 原始尺寸；<code>borderRadius</code> 圆角（pt）。两种 PDF 均遵循 <code>fit</code></td></tr>
+          <tr><td><code>image</code> 图片</td><td><code>src</code> 地址（设计器支持选择文件、压缩并写入 base64，也可通过 <code>onImageChoose</code> 自行上传并回填）；<code>fit</code>：默认不设 <code>object-fit</code>（等同 <code>fill</code> 拉伸填满），可选 <code>contain</code> 等比 / <code>cover</code> 剪裁 / <code>fill</code> 填充 / <code>none</code> 原始尺寸；<code>borderRadius</code> 圆角（pt）。光栅 PDF 遵循 <code>fit</code></td></tr>
           <tr><td><code>hline</code> / <code>vline</code> 线</td><td><code>borderWidth</code> 线宽（下拉：默认 / 0.75–6.75pt，步长 0.75）、<code>borderStyle</code>（<code>solid/dashed/dotted</code>）、<code>borderColor</code>（可清空）。线画在元素框的上/左边缘；仅显示必要的缩放把手：横线为左右两端，竖线为上下两端</td></tr>
           <tr><td><code>rect</code> / <code>oval</code></td><td><code>borderWidth</code> 线宽（同上拉框）/ <code>borderStyle</code>（样式）/ <code>borderColor</code>（颜色，可清空）/ <code>backgroundColor</code>（可清空）。这三个边框属性的中文名与线元素一致，均为「线宽 / 样式 / 颜色」；这两个元素以边框属性作为描边</td></tr>
           <tr><td><code>html</code></td><td>内容来自 <code>formatter</code> 返回的 HTML；除折行测量外不做其他处理，适用于自定义小部件</td></tr>
@@ -496,7 +493,7 @@ defineElement({
         <thead><tr><th>问题</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td>画布上绑定字段显示为空？</td><td>属正常现象。设计态仅读取 <code>testData</code>，未填写时显示为空；实际值仅在渲染或打印时写入</td></tr>
-          <tr><td>导出的 PDF 中文不显示 / 乱码？</td><td>矢量 PDF 默认不内嵌字形，用 <code>UniGB-UCS2-H</code> + 系统字体名（默认 <code>SimHei</code>）显示，依赖阅读端有中文字体（Windows 自带黑体/宋体，Chrome / Acrobat 均可正常显示）；阅读器缺少中文字体时会回退。需要跨环境一致字形时，可显式传 <code>embedGlyphs: true</code> 并自备覆盖所需字符的 <code>fontSubset / glyphMap</code></td></tr>
+          <tr><td>导出的 PDF 中文不对 / 缺字？</td><td>光栅 PDF 会把截图时显示的字形固化进图片，导出前先等字体加载完成（<code>await document.fonts.ready</code>），并确认本机装有模板选用的字体；缺字体时页面显示成什么，PDF 里就是什么</td></tr>
           <tr><td>光栅 PDF 很慢？</td><td>通过 <code>scale</code> 降低倍率；页数达到 50 时已自动降至 1.5 倍。可通过 <code>onProgress</code> 反馈进度</td></tr>
           <tr><td>模板里自定义 CSS 在 PDF 里丢了？</td><td>渲染时传 <code>extendCss</code>，出 PDF 时将 <code>result.css</code> 传给 <code>css</code> 选项</td></tr>
           <tr><td>颜色需要恢复默认？</td><td>单击颜色控件旁的「清空」按钮，写回 <code>undefined</code>：画布回落到默认色，保存的 JSON 不包含该键</td></tr>

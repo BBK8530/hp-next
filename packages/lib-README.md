@@ -67,7 +67,7 @@ const d = designer.createDesigner({ /* 宿主容器等配置 */ });
 
 ## 导出说明
 
-- 顶层导出：模板模型与布局（`layoutTemplate`、`renderTemplate`）、HTML 渲染（`renderHTML`、`renderPage`、`BASE_CSS`）、打印与 PDF（`printViaBrowser`、`renderPdf`、`downloadPdf`、`renderVectorPdf`、`downloadVectorPdf`）、自定义元素（`defineElement`、`ElementRegistry`、`defaultRegistry`）、内置元素与单位换算等。
+- 顶层导出：模板模型与布局（`layoutTemplate`、`renderTemplate`）、HTML 渲染（`renderHTML`、`renderPage`、`BASE_CSS`）、打印与光栅 PDF（`printViaBrowser`、`renderPdf`、`downloadPdf`）、自定义元素（`defineElement`、`ElementRegistry`、`defaultRegistry`）、内置元素与单位换算等。
 - 设计器导出：`designer` 命名空间（`createDesigner`、命令类、`PAPER_PRESETS` 等）。
 - 产物仅声明 `"."` 一个导出路径；不支持 `hp-next-print/designer` 等子路径导入。
 

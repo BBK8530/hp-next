@@ -202,8 +202,7 @@ B 级视觉属性已全部补齐（条码细项 8 项 + 字间距）。
 **仍未做（本轮明确不做）**：右键菜单、多面板切换 UI、i18n、逐元素 `draggable` 锁定、
 `willOutOfBounds` 开关、QT 唯一 field 模式、外部容器选择器、页眉页脚线、页码双击、水印；
 `coordinate` / `widthHeight` / `optionsGroup` 等更细的设计器专用控件。
-**O11 矢量 PDF 评估不做**：当前光栅 PDF 够用，矢量 PDF 需 DOM→PDF 绘图指令翻译 + 中文字体子集嵌入，
-属渲染层独立工程，与设计器交互无关。
+**O11 PDF 只做光栅**：直接把页面截图写进 PDF，不做逐元素翻译成 PDF 绘图指令与字体子集嵌入。
 
 **仍属设计器专用、渲染无关**：`pageBreak`、`showInPage`、`unShowInPage`、`axis`、`fixed`、
 `testData` —— 已进各元素「基础/高级」Tab（对齐旧版 prop-tabs），值存模板 JSON；
