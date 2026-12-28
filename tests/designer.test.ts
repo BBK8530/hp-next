@@ -287,6 +287,20 @@ describe('视口换算与吸附', () => {
     expect(r.guides.some((g) => g.axis === 'x' && g.pos === 100)).toBe(true);
   });
 
+  it('拖动时水平中线对齐另一元素的水平中线', () => {
+    const other = { left: 100, top: 100, width: 100, height: 50 }; // x 中线 = 150
+    const r = snapRect({ left: 142, top: 300, width: 20, height: 10 }, [other], { width: 595, height: 842 }, 3);
+    expect(r.left).toBe(140);
+    expect(r.guides.some((g) => g.axis === 'x' && g.pos === 150)).toBe(true);
+  });
+
+  it('拖动时垂直中线对齐另一元素的垂直中线', () => {
+    const other = { left: 100, top: 100, width: 100, height: 50 }; // y 中线 = 125
+    const r = snapRect({ left: 300, top: 118, width: 20, height: 10 }, [other], { width: 595, height: 842 }, 3);
+    expect(r.top).toBe(120);
+    expect(r.guides.some((g) => g.axis === 'y' && g.pos === 125)).toBe(true);
+  });
+
   it('snapRect 滞回：进入阈值内吸附，拉开到释放阈值内保持，超过释放阈值才松开', () => {
     const other = { left: 100, top: 100, width: 100, height: 50 };
     const canvas = { width: 595, height: 842 };

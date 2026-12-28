@@ -170,6 +170,14 @@ export interface CreateDesignerOptions extends DesignerConfig {
    * 传入时把这一组按钮挂到该容器（如页面最上方栏的右侧）；不传时仍留在工具栏右侧。
    */
   actionsContainer?: HTMLElement;
+  /** 主选中框左上角显示宽高 box，hover 未选中元素时同样显示（对齐参照 showSizeBox，默认 true） */
+  showSizeBox?: boolean;
+  /** 拖动/缩放时显示坐标位置信息（对齐参照 HIPRINT_CONFIG.showPosition，默认 true） */
+  showPosition?: boolean;
+  /** 坐标是否带 pt 单位（对齐参照 HIPRINT_CONFIG.positionUnit，默认 true） */
+  positionUnit?: boolean;
+  /** 坐标标签改为线模式：红字无底色、居中在线上（对齐参照 positionLineMode，默认 false） */
+  positionLineMode?: boolean;
 }
 
 /**
@@ -381,6 +389,10 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
     zoom,
     fontFamily: options.fontFamily,
     measurer: options.measurer ?? new CanvasMeasurer(),
+    showSizeBox: options.showSizeBox,
+    showPosition: options.showPosition,
+    positionUnit: options.positionUnit,
+    positionLineMode: options.positionLineMode,
     measureHtml: htmlMeasurer
       ? (html, width, fontSize) => {
           // 页面设置里的面板字体优先，未设置时回退构造默认字体

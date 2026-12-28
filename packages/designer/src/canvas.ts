@@ -156,6 +156,12 @@ export function handlesForType(type: string | undefined): HandleDir[] {
   return (type && TYPE_HANDLES[type]) || HANDLES;
 }
 
+/** 宽高 box 文案：与参照 showSizeBox 一致，如 "316.5pt x 19.5pt" */
+function sizeBoxText(width: number, height: number): string {
+  const fmt = (n: number) => `${Number(n.toFixed(2))}pt`;
+  return `${fmt(width)} x ${fmt(height)}`;
+}
+
 /**
  * 元素在设计画布上的旋转角，elementHtml 与 drawOverlay 共用同一规则：
  * 直接复用 core 的 elementRotateOf（与打印/PDF 同源）——
@@ -192,6 +198,14 @@ export interface CanvasOptions {
   /** 文本测量器：与打印/预览共用同一套量宽规则（浏览器下 CanvasMeasurer） */
   measurer?: TextMeasurer;
   measureHtml?: (html: string, width: number, fontSize?: number) => number | undefined;
+  /** 主选中框左上角显示宽高 box（对齐参照 HIPRINT_CONFIG.showSizeBox，默认 true）；hover 未选中元素时同样显示 */
+  showSizeBox?: boolean;
+  /** 拖动/缩放时在纸张上显示坐标位置信息（对齐参照 HIPRINT_CONFIG.showPosition，默认 true） */
+  showPosition?: boolean;
+  /** 坐标是否带 pt 单位（对齐参照 HIPRINT_CONFIG.positionUnit，默认 true） */
+  positionUnit?: boolean;
+  /** 坐标标签改为红字无底色、居中在线上（对齐参照 HIPRINT_CONFIG.positionLineMode，默认 false） */
+  positionLineMode?: boolean;
 }
 
 interface DragState {
@@ -261,6 +275,9 @@ export class DesignerCanvas {
   private pageEl: HTMLDivElement;
   private layerEl: HTMLDivElement;
   private overlayEl: HTMLDivElement;
+  /** hover 未选中元素时的宽高 box（独立于 overlay，不随选中重绘/拖动清理而抖动） */
+  private hoverBoxEl: HTMLDivElement;
+  private hoverKey: string | null = null;
   /** 设计态辅助层：页眉/页脚线、水印、自动页码 */
   private headerLineEl: HTMLDivElement;
   private footerLineEl: HTMLDivElement;
@@ -347,6 +364,8 @@ export class DesignerCanvas {
     this.layerEl.className = 'hp-designer-layer';
     this.overlayEl = document.createElement('div');
     this.overlayEl.className = 'hp-designer-overlay';
+    this.hoverBoxEl = document.createElement('div');
+    this.hoverBoxEl.className = 'hp-designer-hover-box';
     // 标尺容器：grid 布局，标尺占上方/左侧，页面在右下，互不遮挡
     this.rulerBox = document.createElement('div');
     this.rulerBox.className = 'hp-designer-ruler-box';
@@ -358,6 +377,7 @@ export class DesignerCanvas {
     this.pageEl.appendChild(this.pageNumberEl);
     this.pageEl.appendChild(this.layerEl);
     this.pageEl.appendChild(this.overlayEl);
+    this.pageEl.appendChild(this.hoverBoxEl);
 
     this.bindEvents();
   }
@@ -1627,12 +1647,94 @@ export class DesignerCanvas {
           }).join('')
         : '';
       const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
-      return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${handles}</div>`;
+      // 左上角宽高 box（showSizeBox）：与主选中手柄同源，纯展示不接管指针，
+      // 因此 nw/n/w/r 等手柄与元素拖拽命中完全不受影响。
+      const sizeBox = isPrimary && this.opts.showSizeBox !== false
+        ? `<div class="hp-designer-size-box" aria-hidden="true">${sizeBoxText(width, height)}</div>`
+        : '';
+      return `<div class="${cls}" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">${sizeBox}${handles}</div>`;
     });
     // 多选选框放在细框之前：细框继承 overlay 的 pointer-events:none 只是视觉，
     // 手柄（pointer-events:auto）在其后绘制，仍压在选框上方可点。
     const group = this.selection.length > 1 ? this.groupBoxHtml() : '';
     this.overlayEl.innerHTML = group + frames.join('') + guides.map((g) => this.guideHtml(g)).join('');
+    this.syncHoverBox();
+  }
+
+  /** hover 未选中元素时显示宽高 box（对齐参照 .hiprint-printElement:hover .resize-panel .size-box） */
+  private syncHoverBox(): void {
+    if (this.opts.showSizeBox === false || !this.hoverKey || this.drag
+      || this.marquee || this.lineDrag || this.pageNumDrag || this.colGrip || this.cellDrag) {
+      this.hoverBoxEl.innerHTML = '';
+      return;
+    }
+    const handle = this.doc.findByKey(this.hoverKey);
+    // 主选中已有自己的宽高 box，避免重复叠画；多选时 hover 非主选元素仍显示
+    // 注意 findByKey 返回新建的 handle，必须按 key 比较而非对象引用
+    if (!handle || handle.panel !== this.doc.panelAt(this.panelIndex) || this.selected?.key === this.hoverKey) {
+      this.hoverBoxEl.innerHTML = '';
+      return;
+    }
+    const o = handle.element.options;
+    const left = num(o.left, 0);
+    const top = num(o.top, 0);
+    const width = num(o.width, 100);
+    const height = num(o.height, 20);
+    const rot = elementRotate(handle.element);
+    const tf = rot ? `;transform:rotate(${rot}deg);transform-origin:center` : '';
+    this.hoverBoxEl.innerHTML = `<div class="hp-designer-hover-frame" style="left:${left}pt;top:${top}pt;width:${width}pt;height:${height}pt${tf}">`
+      + `<div class="hp-designer-size-box">${sizeBoxText(width, height)}</div></div>`;
+  }
+
+  /**
+   * 拖动中只显示一种信息，且显示「本次实际发生变化」的那一种：
+   * 位置变了 → 隐藏宽高 box，显示 4 条边界定位线 + top/left 坐标标签（对齐参照 createLineOfPosition）；
+   * 只改尺寸（left/top 未变）→ 隐藏坐标信息，显示实时更新的宽高 box（对齐参照 refreshSizeBox）。
+   */
+  private syncDragInfo(rect: Rect, from: Rect): void {
+    const posChanged = Math.abs(rect.left - from.left) > 0.001
+      || Math.abs(rect.top - from.top) > 0.001;
+    const sizeBox = this.overlayEl.querySelector<HTMLElement>('.hp-designer-sel.is-primary .hp-designer-size-box');
+    if (sizeBox) {
+      sizeBox.textContent = sizeBoxText(rect.width, rect.height);
+      sizeBox.classList.toggle('is-hidden', posChanged);
+    }
+    if (posChanged) this.drawPositionLines(rect);
+    else this.clearPositionLines();
+  }
+
+  private clearPositionLines(): void {
+    this.overlayEl.querySelectorAll('.hp-designer-pos').forEach((n) => n.remove());
+  }
+
+  /**
+   * 位置变化时的坐标信息（对齐参照 createLineOfPosition）：
+   * 4 条贯穿纸张的虚线（上/左/右/下边界）+ 左上角 top/left 坐标标签；
+   * 坐标标签受 showPosition / positionUnit / positionLineMode 控制，拖动结束随 overlay 清空。
+   */
+  private drawPositionLines(rect: Rect): void {
+    this.clearPositionLines();
+    const f = (n: number) => `${Number(n.toFixed(1))}`;
+    const unit = this.opts.positionUnit === false ? '' : 'pt';
+    const lineMode = this.opts.positionLineMode === true;
+    const l = `${rect.left}pt`;
+    const t = `${rect.top}pt`;
+    const r = `${rect.left + rect.width}pt`;
+    const b = `${rect.top + rect.height}pt`;
+    const parts = [
+      `<div class="hp-designer-pos hp-designer-pos-line hp-designer-pos-line-h" style="top:${t}"></div>`,
+      `<div class="hp-designer-pos hp-designer-pos-line hp-designer-pos-line-v" style="left:${l}"></div>`,
+      `<div class="hp-designer-pos hp-designer-pos-line hp-designer-pos-line-v" style="left:${r}"></div>`,
+      `<div class="hp-designer-pos hp-designer-pos-line hp-designer-pos-line-h" style="top:${b}"></div>`,
+    ];
+    if (this.opts.showPosition !== false) {
+      const lm = lineMode ? ' is-line-mode' : '';
+      parts.push(
+        `<div class="hp-designer-pos hp-designer-pos-label hp-designer-pos-top${lm}" style="top:${t};left:${l}">${f(rect.top)}${unit}</div>`,
+        `<div class="hp-designer-pos hp-designer-pos-label hp-designer-pos-left${lm}" style="top:${t};left:${l}">${f(rect.left)}${unit}</div>`,
+      );
+    }
+    this.overlayEl.insertAdjacentHTML('beforeend', parts.join(''));
   }
 
   private guideHtml(g: GuideLine): string {
@@ -1869,6 +1971,7 @@ export class DesignerCanvas {
         multiCurrent: multiFrom?.map((r) => ({ ...r })),
         collapseOnNoMove: keepMulti,
       };
+      this.clearHover();
       e.preventDefault();
     });
 
@@ -1950,13 +2053,18 @@ export class DesignerCanvas {
     this.overlayEl.addEventListener('mousedown', (e) => {
       this.finishHeaderEdit();
       this.releaseExternalFocus();
-    const h = (e.target as HTMLElement).closest<HTMLElement>('[data-h]');
+    const target = e.target as HTMLElement;
+    const h = target.closest<HTMLElement>('[data-h]');
     if (!h || !this.selection.length) {
       // 多选选框：整组拖动的唯一入口（盖在元素上方，拖动时不会误点元素打回单选）
-      const groupEl = (e.target as HTMLElement).closest<HTMLElement>('.hp-designer-group');
-      if (!groupEl || e.button !== 0) return;
-      // 默认选中态只有多选才画选框；框选态单元素也按框选处理
-      if (this.selection.length < 2 && !this.marqueeMode) return;
+      const groupEl = target.closest<HTMLElement>('.hp-designer-group');
+      // 宽高 box 兼作左上角拖动区（对齐参照 showSizeBox 所在的拖动区）：
+      // box 自身可接收指针，但 z-index 低于手柄（box 1 / 手柄 2），
+      // nw/n/w/r 等手柄在重叠处依然优先命中，拖动/缩放/旋转不受任何影响。
+      const onSizeBox = !!target.closest('.hp-designer-size-box');
+      if ((!groupEl && !onSizeBox) || e.button !== 0) return;
+      // 默认选中态只有多选才画选框；框选态单元素也按框选处理；宽高 box 拖动不受此限
+      if (!onSizeBox && this.selection.length < 2 && !this.marqueeMode) return;
       if (e.ctrlKey || e.metaKey) {
         // Ctrl/⌘ 点选：选框盖住了元素，按坐标找回下面的元素做切换
         const targetHandle = this.handleAtClient(e.clientX, e.clientY);
@@ -1987,6 +2095,7 @@ export class DesignerCanvas {
         multiCurrent: multiFrom.map((r) => ({ ...r })),
         collapseOnNoMove: false,
       };
+      this.clearHover();
       e.stopPropagation();
       e.preventDefault();
       return;
@@ -2007,6 +2116,7 @@ export class DesignerCanvas {
         pageRect: this.pageEl.getBoundingClientRect(),
         rotateFrom: h.dataset.h === 'r' ? elementRotate(primary.element) : undefined,
       };
+      this.clearHover();
       if (h.dataset.h === 'r') {
         this.dragFromRotate = elementRotate(primary.element);
         this.pendingRotateAngle = this.dragFromRotate;
@@ -2024,8 +2134,36 @@ export class DesignerCanvas {
       e.preventDefault();
     });
 
+    // hover 宽高 box：pageEl 上监听冒泡的 mouseover，元素与纸张空白都会触发
+    this.pageEl.addEventListener('mouseover', this.onHover);
+    this.pageEl.addEventListener('mouseleave', this.clearHover);
+
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mouseup', this.onMouseUp);
+  }
+
+  private onHover = (e: MouseEvent): void => {
+    if (this.drag || this.marquee || this.lineDrag || this.pageNumDrag || this.colGrip || this.cellDrag) return;
+    const node = (e.target as HTMLElement | null)?.closest<HTMLElement>('.hp-designer-el[data-key]');
+    const key = node && this.layerEl.contains(node) ? (node.dataset.key ?? null) : null;
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    this.syncHoverBox();
+  };
+
+  private clearHover = (): void => {
+    if (!this.hoverKey) return;
+    this.hoverKey = null;
+    this.hoverBoxEl.innerHTML = '';
+  };
+
+  /** 拖动落定后按鼠标落点恢复 hover 宽高 box（参照 removeLineOfPosition 恢复 size-box） */
+  private restoreHoverAt(clientX: number, clientY: number): void {
+    const hit = typeof document.elementFromPoint === 'function'
+      ? document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.hp-designer-el[data-key]')
+      : undefined;
+    this.hoverKey = hit && this.layerEl.contains(hit) ? (hit.dataset.key ?? null) : null;
+    this.syncHoverBox();
   }
 
   private onMouseMove = (e: MouseEvent): void => {
@@ -2382,6 +2520,7 @@ export class DesignerCanvas {
     const { handle, from, mode, current, multiFrom, multiCurrent, collapseOnNoMove, snapState } = this.drag;
     this.drag = null;
     this.overlayEl.innerHTML = '';
+    this.restoreHoverAt(e.clientX, e.clientY);
 
     // 旋转手柄：一条 RotateCommand
     if (mode === 'r') {
@@ -2477,6 +2616,10 @@ export class DesignerCanvas {
       const dir = h.dataset.h as HandleDir;
       if (dir !== 'r') h.style.cursor = rotatedHandleCursor(dir, angle);
     }
+    if (this.drag?.mode === 'r') {
+      // 旋转不改变 left/top/width/height：保持宽高 box，不显示坐标位置信息
+      this.clearPositionLines();
+    }
   }
 
   /** 多选拖动预览 */
@@ -2516,6 +2659,9 @@ export class DesignerCanvas {
         group.style.top = `${b.top}pt`;
         group.style.width = `${b.width}pt`;
         group.style.height = `${b.height}pt`;
+        this.overlayEl.querySelector('.hp-designer-sel.is-primary .hp-designer-size-box')
+          ?.classList.add('is-hidden');
+        this.drawPositionLines(b);
       }
     }
     this.drawGuides(guides);
@@ -2533,6 +2679,8 @@ export class DesignerCanvas {
       sel.style.top = `${rect.top}pt`;
       sel.style.width = `${rect.width}pt`;
       sel.style.height = `${rect.height}pt`;
+      // 拖动中只显示一种信息：位置变了显示坐标，只改尺寸显示实时宽高 box
+      this.syncDragInfo(rect, this.drag?.from ?? rect);
     }
     const key = this.selected?.key;
     if (key) {
@@ -2931,7 +3079,30 @@ export const DESIGNER_CSS = `
 .hp-designer-header-editor option { color: #111; background: #fff; }
 .hp-designer-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .hp-designer-sel { position: absolute; border: 1pt solid #1f6feb; box-sizing: border-box; }
-.hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; }
+/* 左上角宽高 box（参照 showSizeBox）：兼作拖动区（cursor:move），但 z-index 低于手柄，
+   与 nw/n/w/r 手柄重叠时手柄优先命中，不影响任何缩放、旋转与元素拖动操作 */
+.hp-designer-size-box { position: absolute; left: 0; top: -20px; box-sizing: border-box;
+  min-height: 19px; padding: 0 4px; border: 1px solid #d92d20; border-radius: 6px 6px 0 0;
+  background: #e5484d; color: #fff; font: 11px/17px ui-monospace,Menlo,Consolas,monospace;
+  white-space: nowrap; pointer-events: auto; cursor: move; user-select: none; z-index: 1; }
+.hp-designer-size-box.is-hidden { display: none; }
+/* hover 宽高 box（参照 .hiprint-printElement:hover .resize-panel .size-box）：
+   独立浮层、pointer-events:none，只显示宽高不显示手柄，不影响命中与拖动 */
+.hp-designer-hover-box { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.hp-designer-hover-frame { position: absolute; box-sizing: border-box; }
+.hp-designer-hover-frame .hp-designer-size-box { pointer-events: none; }
+/* 拖动/缩放时的位置信息（参照 createLineOfPosition / topPosition / leftPosition） */
+.hp-designer-pos { position: absolute; pointer-events: none; }
+.hp-designer-pos-line-h { left: 0; right: 0; border-top: 1px dashed #a9a9a9; }
+.hp-designer-pos-line-v { top: 0; bottom: 0; border-left: 1px dashed #a9a9a9; }
+.hp-designer-pos-label { white-space: nowrap; background: #e5484d; color: #fff;
+  border-radius: 20rem; padding: 0 3pt; font: 12px/1.4 ui-monospace,Menlo,Consolas,monospace; z-index: 3; }
+.hp-designer-pos-top { transform: translate(2pt, -100%); }
+.hp-designer-pos-left { transform: translate(calc(-100% - 2pt), 2pt); }
+.hp-designer-pos-label.is-line-mode { background: transparent; color: #e5484d; }
+.hp-designer-pos-top.is-line-mode { transform: translate(-50%, -100%); }
+.hp-designer-pos-left.is-line-mode { transform: translate(-100%, -33%); }
+.hp-designer-h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1px solid #1f6feb; border-radius: 2px; pointer-events: auto; z-index: 2; }
 .hp-designer-h[data-h="nw"] { left: -4px; top: -4px; cursor: nwse-resize; }
 .hp-designer-h[data-h="n"] { left: calc(50% - 4px); top: -4px; cursor: ns-resize; }
 .hp-designer-h[data-h="ne"] { right: -4px; top: -4px; cursor: nesw-resize; }
