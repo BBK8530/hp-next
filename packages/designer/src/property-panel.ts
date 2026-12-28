@@ -5,6 +5,7 @@
  * 所以单独置顶一组，不要求每个元素在 schema 里重复声明。
  */
 import {
+  cleanNumber,
   compileSync,
   codeExample,
   DEFAULT_PAGE_NUMBER_FORMAT,
@@ -29,6 +30,11 @@ import { compressImageFile, type ImageCompressOptions } from './image-compress.j
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
 import type { TableHeaderCell } from './canvas.js';
+
+/** 数值输入框显示/写回文本：清掉 251.77600000000007 这类浮点二进制尾噪 */
+function numText(v: unknown): string {
+  return typeof v === 'number' ? String(cleanNumber(v)) : v === undefined || v === null ? '' : String(v);
+}
 
 /** 下拉浮层宽度上限：比宽屏属性面板（320px）略宽，长文案到此为止再靠 scrollWidth 换行/滚动 */
 const DROPDOWN_MAX_WIDTH = 360;
@@ -999,7 +1005,7 @@ export class PropertyPanel {
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
       const input = this.el.querySelector<HTMLInputElement>(`input[data-prop-key="${key}"]`);
       if (!input || input === document.activeElement) continue;
-      input.value = String(Math.round(value * 100) / 100);
+      input.value = numText(value);
     }
   }
 
@@ -1115,18 +1121,9 @@ export class PropertyPanel {
     const bag = panel as unknown as Record<string, unknown>;
     const wm = (panel.watermarkOptions ?? {}) as Record<string, unknown>;
     const layoutOpts = (panel.panelLayoutOptions ?? {}) as Record<string, unknown>;
-    const val = (key: string, fallback: unknown = '') => {
-      const v = bag[key];
-      return v === undefined || v === null ? String(fallback) : String(v);
-    };
-    const wmVal = (key: string, fallback: unknown = '') => {
-      const v = wm[key];
-      return v === undefined || v === null ? String(fallback) : String(v);
-    };
-    const loVal = (key: string, fallback: unknown = '') => {
-      const v = layoutOpts[key];
-      return v === undefined || v === null ? String(fallback) : String(v);
-    };
+    const val = (key: string, fallback: unknown = '') => numText(bag[key] ?? fallback);
+    const wmVal = (key: string, fallback: unknown = '') => numText(wm[key] ?? fallback);
+    const loVal = (key: string, fallback: unknown = '') => numText(layoutOpts[key] ?? fallback);
     // fontSize 存的是 CSS 长度（如 '14px'），滑块只显示数值部分
     const wmFontSize = parseInt(wmVal('fontSize', '14'), 10) || 14;
     const wmNum = (key: string, fallback: number) => {
@@ -1278,7 +1275,7 @@ export class PropertyPanel {
       const raw = input.value;
       if (input instanceof HTMLInputElement && (input.type === 'number' || input.type === 'range')) {
         const n = parseFloat(raw);
-        return Number.isFinite(n) ? n : undefined;
+        return Number.isFinite(n) ? cleanNumber(n) : undefined;
       }
       return raw;
     };
@@ -1538,7 +1535,7 @@ export class PropertyPanel {
       const input = document.createElement('input');
       input.type = 'number';
       input.step = '0.5';
-      input.value = bag[key] === undefined || bag[key] === null ? '' : String(bag[key]);
+      input.value = numText(bag[key]);
       input.placeholder = labels[i];
       input.dataset.propKey = key;
       // 画布拖动/resize 时两个输入框都要跟着更新（updateLiveValues 按 data-prop-key 命中）
@@ -1546,8 +1543,8 @@ export class PropertyPanel {
         const raw = Number(input.value);
         if (input.value === '' || !Number.isFinite(raw)) return;
         // 宽/高不允许负值（min=0）；位置坐标不设 min，仍可为负。
-        const n = min === undefined ? raw : Math.max(min, raw);
-        if (String(n) !== input.value) input.value = String(n);
+        const n = cleanNumber(min === undefined ? raw : Math.max(min, raw));
+        if (numText(n) !== input.value) input.value = numText(n);
         this.opts.stack.execute(new SetOptionCommand(this.doc, handle.element, key, bag[key], n, 'options'));
         bag[key] = n;
         if (synced) {
@@ -1770,7 +1767,7 @@ export class PropertyPanel {
         if (control.min !== undefined) input.min = String(control.min);
         if (control.max !== undefined) input.max = String(control.max);
         if (control.step !== undefined) input.step = String(control.step);
-        input.value = value === undefined || value === null ? '' : String(value);
+        input.value = numText(value);
         // 画布拖动/resize 时按 key 回写输入框；列属性/普通数值字段不会命中，互不影响。
         input.dataset.propKey = key;
         const live = !batch && LIVE_GEOMETRY_KEYS.has(key);
@@ -1815,9 +1812,9 @@ export class PropertyPanel {
               left: numOf('left', 0), top: numOf('top', 0),
               width: numOf('width', 100), height: numOf('height', 20),
             }, n, prev, handle.panel);
-            input.value = String(n);
+            input.value = numText(n);
           }
-          commit(n);
+          commit(cleanNumber(n));
         });
         return wrap;
       }
@@ -2340,7 +2337,7 @@ export class PropertyPanel {
         if (control.min !== undefined) input.min = String(control.min);
         if (control.max !== undefined) input.max = String(control.max);
         if (control.step !== undefined) input.step = String(control.step);
-        input.value = value === undefined || value === null ? '' : String(value);
+        input.value = numText(value);
         const wrap = document.createElement('div');
         wrap.className = 'hp-designer-num';
         wrap.appendChild(input);
@@ -2354,7 +2351,7 @@ export class PropertyPanel {
           // 清空写 undefined 回默认（清空返回 undefined），不再直接忽略
           if (input.value === '') { commit(undefined); return; }
           if (!Number.isFinite(n)) return;
-          commit(n);
+          commit(cleanNumber(n));
         });
         return wrap;
       }

@@ -4,7 +4,7 @@
  * 命令持有元素对象引用而不是数组下标 —— 增删元素后不会索引漂移。
  * 连续拖动 / 连续输入用 merge 合成一条，避免一次拖动产生几十条历史。
  */
-import type { Panel, PrintElement } from '@hp/core';
+import { cleanNumber, type Panel, type PrintElement } from '@hp/core';
 import type { DesignerDocument } from './document.js';
 
 /** 文档变更类型：随 change 事件与 onDataChanged(type, json) 一起传给调用方 */
@@ -496,7 +496,14 @@ abstract class GeometryCommand implements Command {
     protected from: Rect,
     to: Rect,
   ) {
-    this.to = to;
+    // 几何数值落库前统一去浮点尾噪（251.77600000000007 -> 251.776），
+    // 避免属性面板与导出 JSON 出现二进制舍入残差；from 保持原值以便撤销完整还原。
+    this.to = {
+      left: cleanNumber(to.left),
+      top: cleanNumber(to.top),
+      width: cleanNumber(to.width),
+      height: cleanNumber(to.height),
+    };
   }
 
   protected abstract apply(r: Rect): void;
@@ -612,7 +619,7 @@ export class SetOptionCommand implements Command {
     to: unknown,
     private target: OptionTarget = 'options',
   ) {
-    this.to = to;
+    this.to = typeof to === 'number' ? cleanNumber(to) : to;
   }
 
   private bag(): Record<string, unknown> {
@@ -664,7 +671,12 @@ export class MultiMoveCommand implements Command {
     private from: Rect[],
     to: Rect[],
   ) {
-    this.to = to;
+    this.to = to.map((r) => ({
+      left: cleanNumber(r.left),
+      top: cleanNumber(r.top),
+      width: cleanNumber(r.width),
+      height: cleanNumber(r.height),
+    }));
   }
 
   private apply(rects: Rect[]): void {
@@ -707,7 +719,7 @@ export class MultiSetOptionCommand implements Command {
     private target: OptionTarget = 'options',
   ) {
     this.fromValues = from;
-    this.to = to;
+    this.to = typeof to === 'number' ? cleanNumber(to) : to;
   }
 
   private bag(el: PrintElement): Record<string, unknown> {
@@ -909,7 +921,7 @@ export class RotateCommand implements Command {
     private from: number,
     to: number,
   ) {
-    this.to = to;
+    this.to = cleanNumber(to);
   }
 
   private apply(v: number): void { this.element.options.rotate = v; }

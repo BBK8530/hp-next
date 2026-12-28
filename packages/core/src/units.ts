@@ -117,6 +117,16 @@ export function parseLength(input: string | number, fallbackUnit: LengthUnit = '
   return { value, unit };
 }
 
+/**
+ * 规整数值精度、去掉浮点二进制尾噪：251.77600000000007 -> 251.776。
+ * 默认保留 3 位小数（0.001pt，与本工程坐标取整精度一致，远小于打印误差），
+ * 用于属性面板显示与命令落库，避免长串无意义小数出现在输入框与导出 JSON 中。
+ */
+export function cleanNumber(value: number, maxDecimals = 3): number {
+  if (!Number.isFinite(value)) return value;
+  return Number(value.toFixed(Math.max(0, Math.min(6, maxDecimals))));
+}
+
 /** 把数值格式化成带单位的字符串，去掉多余的小数尾零 */
 export function formatLength(value: number, unit: LengthUnit, digits = 2): string {
   if (!Number.isFinite(value)) return '';

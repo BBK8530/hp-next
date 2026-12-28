@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cmToMm,
+  cleanNumber,
   cmToPt,
   convertAngle,
   convertLength,
@@ -109,5 +110,19 @@ describe('长度文字解析、换算与格式化', () => {
     expect(convertLengthText('18', 'cm', 'mm')).toBe('1.8cm');
     expect(formatLength(72.004, 'pt')).toBe('72pt');
     expect(formatLength(Number.NaN, 'pt')).toBe('');
+  });
+});
+
+describe('数值精度规整与浮点尾噪清理', () => {
+  it('统一保留 3 位小数并去掉尾零', () => {
+    expect(cleanNumber(251.77600000000007)).toBe(251.776);
+    expect(String(cleanNumber(251.77600000000007))).toBe('251.776');
+    expect(cleanNumber(45.00000000000001)).toBe(45);
+    expect(cleanNumber(0.30000000000000004)).toBe(0.3);
+    expect(cleanNumber(8.010567890000004)).toBe(8.011);
+    expect(cleanNumber(1.23456789)).toBe(1.235);
+    expect(cleanNumber(1.23456789, 5)).toBe(1.23457);
+    expect(Number.isNaN(cleanNumber(Number.NaN))).toBe(true);
+    expect(cleanNumber(Infinity)).toBe(Infinity);
   });
 });
