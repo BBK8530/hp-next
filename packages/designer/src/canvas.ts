@@ -63,6 +63,7 @@ import {
   type ColumnRows,
   type SlotInfo,
 } from './table-grid.js';
+import { tableEditFlagsOf } from './table-edit.js';
 
 export type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 const HANDLES: HandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'r'];
@@ -919,6 +920,9 @@ export class DesignerCanvas {
       const grips = host.querySelector<HTMLElement>('[data-table-grips]');
       if (!grips) continue;
       grips.innerHTML = '';
+      const flags = tableEditFlagsOf(el);
+      // editable 或 columnResizable 关掉时不摆列宽手柄
+      if (!flags.editable || !flags.columnResizable) continue;
       const rows = toColumnRows((el.options as Record<string, unknown>).columns);
       const grid = buildHeaderGrid(rows);
       if (!grid.width) continue;
@@ -1164,6 +1168,8 @@ export class DesignerCanvas {
    */
   private beginColumnGrip(handle: ElementHandle, slot: number, e: MouseEvent): void {
     if (!Number.isFinite(slot)) return;
+    const flags = tableEditFlagsOf(handle.element);
+    if (!flags.editable || !flags.columnResizable) return;
     const key = this.doc.keyOf(handle.element);
     const t = this.tableGridOf(key);
     if (!t) return;
@@ -1287,6 +1293,8 @@ export class DesignerCanvas {
    */
   private beginHeaderEdit(handle: ElementHandle, th: HTMLElement, rowIdx: number, colIdx: number): void {
     if (this.headerEditing) return;
+    const flags = tableEditFlagsOf(handle.element);
+    if (!flags.editable || !flags.columnTitleEditable) return;
     const colsRaw = (handle.element.options as Record<string, unknown>).columns;
     const arr = Array.isArray(colsRaw)
       ? (colsRaw as unknown[])
@@ -1402,12 +1410,14 @@ export class DesignerCanvas {
       input.type = 'text';
       input.className = 'hp-designer-header-editor';
       input.value = String(col.title ?? '');
-      input.title = '列名；用 列名#字段 可同时改绑定字段';
-      // 文本框里写 `列名#字段` 时按 # 拆分，同时改标题与绑定字段
-      // （首尾带 # 视为普通标题，与列属性面板的判定一致）
+      input.title = flags.isEnableEditField
+        ? '列名；用 列名#字段 可同时改绑定字段'
+        : '列名';
+      // isEnableEditField 关掉时只改标题，不按 # 拆分字段
+      // （首尾带 # 一律视为普通标题）
       const commitText = (raw: string) => {
         const text = raw.trim();
-        if (text.includes('#') && !text.startsWith('#') && !text.endsWith('#')) {
+        if (flags.isEnableEditField && text.includes('#') && !text.startsWith('#') && !text.endsWith('#')) {
           const [t, f] = text.split('#');
           commit(t ?? '', f);
           return;
@@ -1891,6 +1901,8 @@ export class DesignerCanvas {
       if (!keyEl) return; // 空白处让浏览器原生菜单
       const handle = this.doc.findByKey(keyEl.dataset.key!);
       if (!handle || handle.element.printElementType?.type !== 'table') return;
+      const flags = tableEditFlagsOf(handle.element);
+      if (!flags.editable || !flags.isEnableContextMenu) return;
       const headRect = keyEl.querySelector('thead')?.getBoundingClientRect();
       if (!headRect) return;
       const inHead = e.clientX >= headRect.left && e.clientX <= headRect.right

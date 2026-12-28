@@ -24,6 +24,7 @@ import {
 import { applySchemaOverride, type SchemaOverrides } from './config.js';
 import { clampRotationToPaper } from './constraints.js';
 import { COLUMN_PROPS_SCHEMA } from './column-props.js';
+import { tableEditFlagsOf } from './table-edit.js';
 import { compressImageFile, type ImageCompressOptions } from './image-compress.js';
 import type { ImagePickContext, ImagePickHandler } from './image-pick.js';
 import type { DesignerDocument, ElementHandle } from './document.js';
@@ -2106,6 +2107,9 @@ export class PropertyPanel {
     const wrap = document.createElement('div');
     wrap.className = 'hp-designer-cols';
     const cols = leafColumnsOf(value);
+    const flags = tableEditFlagsOf(handle.element);
+    const checkEditable = flags.editable && flags.columnDisplayEditable;
+    const sortEditable = flags.editable && flags.columnDisplayIndexEditable;
 
     const list = document.createElement('ul');
     list.className = 'hp-designer-col-list';
@@ -2116,13 +2120,15 @@ export class PropertyPanel {
       const leafRow = Math.max(0, columnsOfRows(value).length - 1);
       const active = this.selectedCell?.row === leafRow && this.selectedCell?.col === i;
       li.className = 'hp-designer-col-item' + (active ? ' is-active' : '');
-      li.draggable = true;
+      li.draggable = sortEditable;
       li.dataset.idx = String(i);
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = col.checked !== false; // checked 默认 true
+      cb.disabled = !checkEditable;
       cb.addEventListener('change', () => {
+        if (!checkEditable) return;
         const next = cols.map((c, j) => (j === i ? { ...c, checked: cb.checked } : c));
         this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
         this.render();
@@ -2134,32 +2140,38 @@ export class PropertyPanel {
       title.title = '点击编辑该列属性';
       title.addEventListener('click', () => this.selectColumn(i));
 
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'hp-designer-col-del';
-      del.textContent = '×';
-      del.title = '删除该列';
-      del.addEventListener('click', () => {
-        const next = cols.slice();
-        next.splice(i, 1);
-        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
-        if (this.selectedCell?.row === leafRow && this.selectedCell?.col === i) this.selectedCell = null;
-        this.notifyColumnFocus();
-        this.render();
-      });
+      li.append(cb, title);
 
-      li.append(cb, title, del);
+      if (flags.editable && flags.isEnableDeleteColumn) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'hp-designer-col-del';
+        del.textContent = '×';
+        del.title = '删除该列';
+        del.addEventListener('click', () => {
+          const next = cols.slice();
+          next.splice(i, 1);
+          this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, withLeafColumns(value, next)));
+          if (this.selectedCell?.row === leafRow && this.selectedCell?.col === i) this.selectedCell = null;
+          this.notifyColumnFocus();
+          this.render();
+        });
+        li.append(del);
+      }
 
       li.addEventListener('dragstart', () => {
+        if (!sortEditable) { dragFrom = -1; return; }
         dragFrom = i;
         li.classList.add('is-dragging');
       });
       li.addEventListener('dragover', (e) => {
+        if (!sortEditable) return;
         e.preventDefault();
         li.classList.add('is-drop-target');
       });
       li.addEventListener('dragleave', () => li.classList.remove('is-drop-target'));
       li.addEventListener('drop', (e) => {
+        if (!sortEditable) return;
         e.preventDefault();
         li.classList.remove('is-drop-target');
         if (dragFrom < 0 || dragFrom === i) return;
@@ -2189,24 +2201,32 @@ export class PropertyPanel {
      * 新列结构：title/field 留空、width 继承相邻列、
      * checked=true。列数组增删/形状变化统一走 SetColumnsCommand（可撤销）。
      */
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'hp-designer-col-add';
-    add.textContent = '+ 添加列';
-    add.addEventListener('click', () => {
-      const leafRow = Math.max(0, columnsOfRows(value).length - 1);
-      const at = this.selectedCell?.row === leafRow ? this.selectedCell.col : -1;
-      const { columns, index } = insertTableColumn(value, at);
-      this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, columns));
-      this.selectedCell = { row: leafRow, col: index }; // 自动选中新列，直接接着编辑它的列属性
-      this.notifyColumnFocus();
-      this.render();
-    });
-    wrap.appendChild(add);
+    if (flags.editable && flags.isEnableInsertColumn) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'hp-designer-col-add';
+      add.textContent = '+ 添加列';
+      add.addEventListener('click', () => {
+        const leafRow = Math.max(0, columnsOfRows(value).length - 1);
+        const at = this.selectedCell?.row === leafRow ? this.selectedCell.col : -1;
+        const { columns, index } = insertTableColumn(value, at);
+        this.opts.stack.execute(new SetColumnsCommand(this.doc, handle.element, value, columns));
+        this.selectedCell = { row: leafRow, col: index }; // 自动选中新列，直接接着编辑它的列属性
+        this.notifyColumnFocus();
+        this.render();
+      });
+      wrap.appendChild(add);
+    }
 
+    const tipParts = ['点列名编辑列属性'];
+    if (checkEditable) tipParts.unshift('勾选=显示');
+    if (sortEditable) tipParts.splice(1, 0, '拖拽排序');
+    if (flags.editable && (flags.isEnableInsertColumn || flags.isEnableDeleteColumn || flags.isEnableInsertRow || flags.isEnableDeleteRow)) {
+      tipParts.push('也可在画布表格表头右键增删行/列');
+    }
     const tip = document.createElement('div');
     tip.className = 'hp-designer-code-tip';
-    tip.textContent = '勾选=显示；拖拽排序；点列名编辑列属性；也可在画布表格单元格右键插入/删除列';
+    tip.textContent = tipParts.join('；');
     wrap.appendChild(tip);
     return wrap;
   }
@@ -2229,6 +2249,7 @@ export class PropertyPanel {
     }
 
     const col = rows[cell.row]![cell.col] as Record<string, unknown>;
+    const flags = tableEditFlagsOf(handle.element);
     const head = document.createElement('div');
     head.className = 'hp-designer-col-props-head';
     const name = String(col.title ?? col.field ?? `列${cell.col + 1}`);
@@ -2269,8 +2290,8 @@ export class PropertyPanel {
       row.appendChild(lab);
 
       const commit = (v: unknown) => {
-        // title 支持 列名#字段 语法：一次写回 title + field/columnId
-        if (node.key === 'title' && typeof v === 'string' && v.includes('#') && !v.trim().startsWith('#') && !v.trim().endsWith('#')) {
+        // isEnableEditField 关掉时 title 只写标题，不按 # 拆出字段
+        if (node.key === 'title' && flags.isEnableEditField && typeof v === 'string' && v.includes('#') && !v.trim().startsWith('#') && !v.trim().endsWith('#')) {
           const [t, f] = v.split('#');
           writeCell({ ...col, title: t, field: f, columnId: f });
           return;

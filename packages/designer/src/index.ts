@@ -44,6 +44,7 @@ import { DesignerCanvas } from './canvas.js';
 import { ElementList, ELEMENT_LIST_CSS } from './element-list.js';
 import { DesignerDocument, type DesignerConfig, type ElementHandle } from './document.js';
 import { isDraggable } from './constraints.js';
+import { tableEditFlagsOf } from './table-edit.js';
 import { Palette, PALETTE_CSS } from './palette.js';
 import { PropertyPanel, PROPS_CSS, insertTableColumn, deleteTableColumn, countLeafColumns, normalizeFields, type FieldOption } from './property-panel.js';
 import { JSON_VIEW_CSS, renderJsonTree } from './json-view.js';
@@ -643,56 +644,79 @@ export function createDesigner(options: CreateDesignerOptions): Designer {
       line.className = 'hp-designer-ctx-sep';
       ctxMenu.appendChild(line);
     };
+    const flags = tableEditFlagsOf(info.handle.element);
     const single = !!info.cell && info.single;
-    addItem('在上方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'above' }));
-    addItem('在下方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'below' }));
+    // 开关关掉的菜单项直接不列出来；选中状态不满足的项仍灰显，提示为什么点不了
+    if (flags.isEnableInsertRow) {
+      addItem('在上方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'above' }));
+      addItem('在下方插入行', single, () => canvas.runTableOp({ type: 'insertRow', side: 'below' }));
+    }
     sep();
-    addItem('向左方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'left' }));
-    addItem('向右方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'right' }));
+    if (flags.isEnableInsertColumn) {
+      addItem('向左方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'left' }));
+      addItem('向右方插入列', single, () => canvas.runTableOp({ type: 'insertColumn', side: 'right' }));
+    }
     sep();
-    addItem('删除行', single && info.canDeleteRow, () => canvas.runTableOp({ type: 'deleteRow' }));
-    addItem('删除列', single && info.canDeleteColumn, () => canvas.runTableOp({ type: 'deleteColumn' }));
+    if (flags.isEnableDeleteRow) {
+      addItem('删除行', single && info.canDeleteRow, () => canvas.runTableOp({ type: 'deleteRow' }));
+    }
+    if (flags.isEnableDeleteColumn) {
+      addItem('删除列', single && info.canDeleteColumn, () => canvas.runTableOp({ type: 'deleteColumn' }));
+    }
     sep();
 
     // 对齐：悬停展开子菜单，水平四档 + 垂直四档（空值=默认/清除）。
     // 用 div 承载子菜单，避免 button 里嵌 button（非法嵌套会让点击事件错乱）。
-    const alignItem = document.createElement('div');
-    alignItem.className = 'hp-designer-ctx-item has-sub' + (info.cell ? '' : ' is-disabled');
-    alignItem.textContent = '对齐';
-    const sub = document.createElement('div');
-    sub.className = 'hp-designer-ctx-sub';
-    const addAlign = (label: string, key: 'align' | 'halign' | 'vAlign', value: string): void => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'hp-designer-ctx-item';
-      b.textContent = label;
-      // 没选中任何表头单元格（比如右键落在拖动区）时真禁用：
-      // 父项只是灰着，但子菜单仍能展开，按钮必须自己 disabled，否则点了没反应。
-      b.disabled = !info.cell;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (b.disabled) return;
-        canvas.runTableOp({ type: 'align', key, value });
-        closeCtxMenu();
-      });
-      sub.appendChild(b);
-    };
-    addAlign('左', 'align', 'left');
-    addAlign('左右居中', 'align', 'center');
-    addAlign('右', 'align', 'right');
-    addAlign('默认', 'align', '');
-    const subSep = document.createElement('div');
-    subSep.className = 'hp-designer-ctx-sep';
-    sub.appendChild(subSep);
-    addAlign('上', 'vAlign', 'top');
-    addAlign('垂直居中', 'vAlign', 'middle');
-    addAlign('下', 'vAlign', 'bottom');
-    addAlign('默认', 'vAlign', '');
-    alignItem.appendChild(sub);
-    ctxMenu.appendChild(alignItem);
+    if (flags.columnAlignEditable) {
+      const alignItem = document.createElement('div');
+      alignItem.className = 'hp-designer-ctx-item has-sub' + (info.cell ? '' : ' is-disabled');
+      alignItem.textContent = '对齐';
+      const sub = document.createElement('div');
+      sub.className = 'hp-designer-ctx-sub';
+      const addAlign = (label: string, key: 'align' | 'halign' | 'vAlign', value: string): void => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'hp-designer-ctx-item';
+        b.textContent = label;
+        // 没选中任何表头单元格（比如右键落在拖动区）时真禁用：
+        // 父项只是灰着，但子菜单仍能展开，按钮必须自己 disabled，否则点了没反应。
+        b.disabled = !info.cell;
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (b.disabled) return;
+          canvas.runTableOp({ type: 'align', key, value });
+          closeCtxMenu();
+        });
+        sub.appendChild(b);
+      };
+      addAlign('左', 'align', 'left');
+      addAlign('左右居中', 'align', 'center');
+      addAlign('右', 'align', 'right');
+      addAlign('默认', 'align', '');
+      const subSep = document.createElement('div');
+      subSep.className = 'hp-designer-ctx-sep';
+      sub.appendChild(subSep);
+      addAlign('上', 'vAlign', 'top');
+      addAlign('垂直居中', 'vAlign', 'middle');
+      addAlign('下', 'vAlign', 'bottom');
+      addAlign('默认', 'vAlign', '');
+      alignItem.appendChild(sub);
+      ctxMenu.appendChild(alignItem);
+    }
     sep();
-    addItem('合并单元格', info.canMerge, () => canvas.runTableOp({ type: 'merge' }));
-    addItem('解开单元格', info.canSplit && info.single, () => canvas.runTableOp({ type: 'split' }));
+    if (flags.isEnableMergeCell) {
+      addItem('合并单元格', info.canMerge, () => canvas.runTableOp({ type: 'merge' }));
+      addItem('解开单元格', info.canSplit && info.single, () => canvas.runTableOp({ type: 'split' }));
+    }
+    // 整组开关关掉后可能留下空分组线，清掉首尾和相邻的线
+    const nodes = Array.from(ctxMenu.children);
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i]!;
+      if (!n.classList.contains('hp-designer-ctx-sep')) continue;
+      const prev = nodes[i - 1];
+      const next = nodes[i + 1];
+      if (!prev || !next || next.classList.contains('hp-designer-ctx-sep')) n.remove();
+    }
 
     ctxMenu.style.display = 'block';
     // 先显示再测量，定位在鼠标处并夹在视口内
